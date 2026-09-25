@@ -72,7 +72,10 @@ fn a_card_is_made_with_a_ticket_id_or_a_local_key() {
 fn find_says_take_ask_or_new() {
     let data = tempfile::tempdir().unwrap();
     desk(data.path());
-    output(data.path(), &["task", "new", "Не поддерживаются файлы rtf в родном формате", "--id", "ACME-7310"]);
+    output(
+        data.path(),
+        &["task", "new", "Не поддерживаются файлы rtf в родном формате", "--id", "ACME-7310"],
+    );
     output(data.path(), &["task", "new", "Экспорт отчёта в файл rtf", "--id", "ACME-4200"]);
 
     let by_id = output(data.path(), &["task", "find", "ACME-7310 что-то совсем другое"]);
@@ -132,7 +135,10 @@ fn a_card_is_opened_written_against_and_closed() {
         data.path(),
         &["task", "note", "ACME-7310", "--kind", "decision", "Fix the parser, not the export."],
     );
-    output(data.path(), &["task", "note", "ACME-7310", "--kind", "plan", "Add the rtf branch to the loader."]);
+    output(
+        data.path(),
+        &["task", "note", "ACME-7310", "--kind", "plan", "Add the rtf branch to the loader."],
+    );
     output(data.path(), &["task", "note", "ACME-7310", "--kind", "next", "Write the loader test first."]);
     output(
         data.path(),
