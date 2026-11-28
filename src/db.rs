@@ -4657,16 +4657,21 @@ impl Db {
     /// the far column: what the other end recorded as a consumer is a donor
     /// seen from this side.
     pub fn links_of(&self, project_id: i64) -> Result<Vec<crate::link::Link>> {
+        // A consumer's own end is `from` (see migration 38), and a version
+        // anchored there that is not out yet is a reading still to come.
         let sql = "
             SELECT l.id, l.kind, l.note,
                    np.name, nv.name, nv.shipped_at IS NOT NULL,
                    fp.name, fv.name, fv.shipped_at IS NOT NULL,
-                   l.from_project = ?1
+                   l.from_project = ?1,
+                   l.waits = 1 OR (l.kind = 'consumer' AND cv.id IS NOT NULL AND cv.shipped_at IS NULL),
+                   (SELECT group_concat(r.area, ',') FROM link_reads r WHERE r.link_id = l.id)
               FROM links l
               JOIN projects np ON np.id = CASE WHEN l.from_project = ?1 THEN l.from_project ELSE l.to_project END
               JOIN projects fp ON fp.id = CASE WHEN l.from_project = ?1 THEN l.to_project ELSE l.from_project END
          LEFT JOIN versions nv ON nv.id = CASE WHEN l.from_project = ?1 THEN l.from_version ELSE l.to_version END
          LEFT JOIN versions fv ON fv.id = CASE WHEN l.from_project = ?1 THEN l.to_version ELSE l.from_version END
+         LEFT JOIN versions cv ON cv.id = l.from_version
              WHERE l.from_project = ?1 OR l.to_project = ?1
           ORDER BY l.kind, fp.name, l.id";
         let mut stmt = self.conn.prepare(sql)?;
@@ -4680,9 +4685,58 @@ impl Db {
                 note: row.get(2)?,
                 near: end_from(row, 3, 4, 5)?,
                 far: end_from(row, 6, 7, 8)?,
+                waits: row.get(10)?,
+                reads: areas_from(row.get(11)?),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// Says what the consumer of a tie reads of its supplier, whole: the areas
+    /// it reads, none for all of it, and whether that reading is still to
+    /// come with no version of the consumer named for it.
+    ///
+    /// The areas are what `link::area` made of what was typed. A pair reads
+    /// nothing, and a reading a version is anchored for waits for that
+    /// version, so neither can be said to wait; the schema refuses both, and
+    /// this says why in words first.
+    pub fn set_link_reads(&self, id: i64, areas: &[String], waits: bool) -> Result<crate::link::Link> {
+        let found: Option<(String, i64, Option<String>, i64)> = self
+            .conn
+            .query_row(
+                "SELECT l.kind, l.from_project, v.name, l.to_project FROM links l LEFT JOIN versions v ON v.id = l.from_version WHERE l.id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        let Some((kind, consumer, anchored, supplier)) = found else {
+            bail!("the record has no link [{id}]; `rigger link list` prints the ids");
+        };
+        let name = |project: i64| -> Result<String> { Ok(self.conn.query_row("SELECT name FROM projects WHERE id = ?1", [project], |r| r.get(0))?) };
+        if kind != "consumer" {
+            bail!(
+                "[{id}] is a pair: {} and {} are two halves of one capability, and neither reads the other; what a project reads is said of a consumer",
+                name(consumer)?,
+                name(supplier)?
+            );
+        }
+        if waits && let Some(version) = anchored {
+            bail!(
+                "[{id}] is anchored at {} {version}: its reading comes with that version and waits until it is out, so there is nothing more to say",
+                name(consumer)?
+            );
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM link_reads WHERE link_id = ?1", [id])?;
+        for area in areas {
+            tx.execute("INSERT OR IGNORE INTO link_reads (link_id, area) VALUES (?1, ?2)", params![id, area])?;
+        }
+        tx.execute("UPDATE links SET waits = ?1 WHERE id = ?2", params![waits, id])?;
+        tx.commit()?;
+        self.links_of(consumer)?
+            .into_iter()
+            .find(|l| l.id == id)
+            .ok_or_else(|| anyhow::anyhow!("link [{id}] went missing while it was written"))
     }
 
     /// Every link of the record between two projects in the work, each read
@@ -4717,6 +4771,9 @@ impl Db {
                         note: row.get(2)?,
                         near: end_from(row, 3, 4, 5)?,
                         far: end_from(row, 6, 7, 8)?,
+                        // Only pairs drift, and a pair reads nothing.
+                        reads: Vec::new(),
+                        waits: false,
                     },
                     near_project: row.get(9)?,
                     near_version: row.get(11)?,
@@ -5017,6 +5074,14 @@ fn end_from(row: &rusqlite::Row, project: usize, version: usize, shipped: usize)
         shipped: version.as_ref().map(|_| row.get(shipped)).transpose()?,
         version,
     })
+}
+
+/// The areas of a tie as `group_concat` gives them, sorted: an area holds
+/// no comma (the schema says so), so the comma is a safe seam.
+fn areas_from(joined: Option<String>) -> Vec<String> {
+    let mut areas: Vec<String> = joined.map(|j| j.split(',').map(str::to_string).collect()).unwrap_or_default();
+    areas.sort();
+    areas
 }
 
 /// A task from `id, title, status, snoozed_until`, its sleep read against

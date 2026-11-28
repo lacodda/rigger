@@ -97,7 +97,7 @@ This is what lets an assistant write a research note or fix a vision into the re
 
 `record_shipped` is what a release engine calls when it has made a release: the `tag`, whether a `release` with its archives went out, the `registries` it reached, and whether it was `installed` for the owner or `deployed`. The version closes on it, and `sync`'s own look at GitHub does not overwrite it. See [`note --kind shipped`](/rigger/reference/note/#a-release-as-the-engine-made-it).
 
-`link` states a tie between two products, anchoring a version on a side by writing it `kasl@v1.13.0`. Only pairs are checked for drift, and the drift is raised on the owner's own screens without anyone asking. See [`link`](/rigger/reference/link/).
+`link` states a tie between two products, anchoring a version on a side by writing it `kasl@v1.13.0`. Only pairs are checked for drift, and the drift is raised on the owner's own screens without anyone asking. A consumer's tie takes `reads`, the commit scopes and paths it reads of the other, and `waits`, for a reading still to come; said of a tie already recorded, they replace what it said. See [`link`](/rigger/reference/link/#what-a-consumer-reads).
 
 The recording tools - `record_decision`, `record_finding`, `record_pitfall`, `record_change`, `record_plan` and `set_next_step` - take a `task` instead of a `project`: the event is then written against that card, under the desk the cards live in.
 

@@ -584,12 +584,14 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "link",
-            "Tie two projects together so the record can see the line as a graph. `pair` is two halves of one capability and neither ships alone; `consumer` is this project drawing on the other; `donor` is the other drawing on this one. Anchor a version on a side by writing it as `kasl@v1.13.0`. Only pairs are checked for drift - `queue` says when one half shipped without the other. A tie the record already holds bare or with other versions is named in the answer: both are kept, and the one not meant is for the owner to remove.",
+            "Tie two projects together so the record can see the line as a graph. `pair` is two halves of one capability and neither ships alone; `consumer` is this project drawing on the other; `donor` is the other drawing on this one. Anchor a version on a side by writing it as `kasl@v1.13.0`. Only pairs are checked for drift - `queue` says when one half shipped without the other. A consumer's tie can say what it reads of the other - its commit scopes, and paths written with a `/` - so that a breaking release moves it only when it reaches one of them, and can say its reading is still to come, so that none moves it yet; a reading a version of the consumer brings is anchored there instead and waits for it. Said of a tie already recorded, `reads` and `waits` replace what it said. A tie the record already holds bare or with other versions is named in the answer: both are kept, and the one not meant is for the owner to remove.",
             json!({
                 "from": { "type": "string", "description": "Project on this side, or `project@version`" },
                 "to": { "type": "string", "description": "Project on the other side, or `project@version`" },
                 "kind": { "type": "string", "description": "pair, consumer or donor; pair when omitted" },
                 "note": { "type": "string", "description": "A sentence saying what the two share" },
+                "reads": { "type": "array", "items": { "type": "string" }, "description": "What the consumer reads of the other: commit scopes such as `version`, and paths of its repository such as `src/line.rs`; all of it when omitted" },
+                "waits": { "type": "boolean", "description": "The consumer reads none of it yet, and no version of it is named for the reading" },
             }),
             &["from", "to"],
         ),
@@ -1031,6 +1033,25 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 bail!("a link joins two projects; {} is one", from.name);
             }
             let note = args.get("note").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty());
+            let typed: Vec<String> = match args.get("reads") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::Array(items)) => items
+                    .iter()
+                    .map(|item| {
+                        item.as_str()
+                            .map(str::to_string)
+                            .ok_or_else(|| anyhow::anyhow!("`reads` is a list of areas, each a string"))
+                    })
+                    .collect::<Result<_>>()?,
+                Some(Value::String(text)) => text.split(',').map(str::to_string).collect(),
+                Some(_) => bail!("`reads` is a list of areas: commit scopes and paths"),
+            };
+            let areas = crate::link_areas(&typed)?;
+            let waits = args.get("waits").and_then(Value::as_bool).unwrap_or(false);
+            let said = !areas.is_empty() || waits;
+            if said {
+                crate::check_reading(kind, (&from_name, from_version.as_deref()), (&to_name, to_version.as_deref()), waits)?;
+            }
             let (id, change, anchored) = db.add_link(&crate::db::NewLink {
                 kind,
                 from_project: from.id,
@@ -1039,6 +1060,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 to_version: to_version.as_deref(),
                 note,
             })?;
+            let reading = if said { Some(db.set_link_reads(id, &areas, waits)?) } else { None };
             let arrow = if kind.symmetric() { "<->" } else { "->" };
             let side = |name: &str, version: Option<&String>| match version {
                 Some(v) => format!("{name} {v}"),
@@ -1051,10 +1073,13 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             );
             let links = db.links_of(from.id)?;
             let alike = links.iter().find(|l| l.id == id).map(|l| crate::link::alike(&links, l)).unwrap_or_default();
-            let head = match change {
+            let mut head = match change {
                 crate::db::Change::Added => format!("[{id}] {both}"),
                 _ => format!("[{id}] already recorded: {both}"),
             };
+            if let Some(reading) = &reading {
+                head.push_str(&format!("\n  {}", crate::reading_line(reading)));
+            }
             Ok(format!("{head}\n{}", crate::render_alike(&alike)).trim_end().to_string())
         }
         "links" => {

@@ -111,6 +111,73 @@ pub struct Link {
     pub near: End,
     pub far: End,
     pub note: Option<String>,
+    /// What the consumer reads of its supplier, as `Area::of` reads each:
+    /// commit scopes and paths, sorted. Empty for the whole of it - and for
+    /// a pair, which reads nothing of its other half.
+    pub reads: Vec<String>,
+    /// Whether the reading is still to come: said to be, or the consumer's
+    /// end is anchored at a version that is not out yet. A tie that waits
+    /// is moved by no break of its supplier.
+    pub waits: bool,
+}
+
+/// One thing a consumer reads of its supplier, as a tie names it.
+///
+/// A tie is not a package, so it has no directory to be reached through.
+/// What it has instead is what the consumer actually reads: the commands it
+/// runs, which the supplier's commits name by their scope, or the files it
+/// reads, which they change. Either is enough to tell a breaking commit that
+/// reached it from one that did not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Area<'a> {
+    /// A commit scope: `feat(version)!` reaches a tie that names `version`.
+    Scope(&'a str),
+    /// A path of the supplier's repository from its root, a directory or a
+    /// file: a commit that changed a file under it reaches the tie.
+    Path(&'a str),
+}
+
+impl<'a> Area<'a> {
+    /// An area as a tie keeps it. With a `/` in it, it is a path - a file at
+    /// the root is written `./name`, and a trailing `/` says nothing more;
+    /// without one, it is a commit scope.
+    pub fn of(text: &'a str) -> Self {
+        if text.contains('/') {
+            Area::Path(text.strip_prefix("./").unwrap_or(text).trim_end_matches('/'))
+        } else {
+            Area::Scope(text)
+        }
+    }
+}
+
+/// An area as it was typed, made into the one the record keeps, or the
+/// reason it cannot be: a scope in lower case, as the line writes them, and
+/// a path as it was written.
+pub fn area(text: &str) -> Result<String, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("an area is a commit scope, such as `version`, or a path, such as `src/line.rs`; an empty one names nothing".into());
+    }
+    if text.chars().any(|c| c.is_whitespace() || c == ',') {
+        return Err(format!(
+            "'{text}' is more than one area: name each scope or path apart, such as `version,src/line.rs`"
+        ));
+    }
+    if text.contains('\\') {
+        return Err(format!(
+            "'{text}' is written with `\\`: a path of a repository is written with `/`, as git writes it"
+        ));
+    }
+    match Area::of(text) {
+        Area::Path(path) if path.is_empty() || path == "." => {
+            Err(format!("'{text}' is the whole of the repository: name no area for a tie that reads all of it"))
+        }
+        Area::Path(path) if path.starts_with('/') || path.split('/').any(|part| part == "..") => Err(format!(
+            "'{text}' is not in the repository: a path is written from its root, such as `src/line.rs`"
+        )),
+        Area::Path(_) => Ok(text.to_string()),
+        Area::Scope(scope) => Ok(scope.to_ascii_lowercase()),
+    }
 }
 
 /// The other links that state the same tie as `link`, anchored differently.
@@ -302,6 +369,8 @@ mod tests {
                 near,
                 far,
                 note: None,
+                reads: Vec::new(),
+                waits: false,
             },
             near_ahead,
             far_ahead,
@@ -401,6 +470,8 @@ mod tests {
             near,
             far,
             note: None,
+            reads: Vec::new(),
+            waits: false,
         }
     }
 
@@ -459,6 +530,25 @@ mod tests {
         let elsewhere = tie(3, Kind::Pair, bare("a"), bare("c"));
         let links = vec![pair.clone(), uses, elsewhere];
         assert!(alike(&links, &pair).is_empty());
+    }
+
+    /// A scope has no `/` and a path has one; a file at the root is written
+    /// `./name`, so that it is not taken for a scope of the same name.
+    #[test]
+    fn an_area_is_a_scope_or_a_path_by_its_slash() {
+        assert_eq!(Area::of("version"), Area::Scope("version"));
+        assert_eq!(Area::of("src/line.rs"), Area::Path("src/line.rs"));
+        assert_eq!(Area::of("crates/core/"), Area::Path("crates/core"));
+        assert_eq!(Area::of("./release.toml"), Area::Path("release.toml"));
+    }
+
+    #[test]
+    fn an_area_is_kept_as_the_line_writes_it_or_refused_with_why() {
+        assert_eq!(area(" Version ").as_deref(), Ok("version"), "a scope in lower case");
+        assert_eq!(area("docs/Guide.md").as_deref(), Ok("docs/Guide.md"), "a path as written");
+        for refused in ["", "  ", "two words", "a,b", "./", "/", "../other/src", "/etc/passwd", "src\\line.rs"] {
+            assert!(area(refused).is_err(), "{refused:?} was kept");
+        }
     }
 
     /// A list of links is printed as a column, so the kind has to honour a

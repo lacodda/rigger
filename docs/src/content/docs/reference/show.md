@@ -116,6 +116,9 @@ The screen as data: the same facts, without the text form's sentences.
 | `links[].far.version` | string or null | The version anchored on this side, when one is. |
 | `links[].far.shipped` | boolean or null | Whether that version has a tag; `null` when no version is anchored. |
 | `links[].note` | string or null | The note recorded with the link. |
+| `links[].reads` | array | What the consumer reads of the other end: [commit scopes and paths](/rigger/reference/link/#what-a-consumer-reads); empty when it reads all of it, and for a pair. |
+| `links[].reads[]` | string | One of them. |
+| `links[].waits` | boolean | Whether the reading is [still to come](/rigger/reference/link/#a-reading-still-to-come). |
 | `asked` | array | Open wishes a neighbour asked this project for. |
 | `asked[]` | object | One wish. |
 | `asked[].id` | integer | The wish's id. |

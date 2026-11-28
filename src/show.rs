@@ -295,7 +295,14 @@ fn render_neighbours(screen: &Screen) -> String {
                 None => String::new(),
             };
             let note = found.note.as_deref().map(|n| format!(" — {n}")).unwrap_or_default();
-            let _ = writeln!(out, "  {far}{near}{note}");
+            // What a consumer reads, when the tie says: it is what a breaking
+            // release of the other end has to reach to move it.
+            let reading = match (found.waits, found.reads.is_empty()) {
+                (false, true) => String::new(),
+                (false, false) => format!(" · reads {}", found.reads.join(", ")),
+                (true, _) => " · waits: not read yet".to_string(),
+            };
+            let _ = writeln!(out, "  {far}{near}{reading}{note}");
         }
     }
 
@@ -424,6 +431,8 @@ mod tests {
                 shipped: far_version.map(|_| false),
             },
             note: None,
+            reads: Vec::new(),
+            waits: false,
         }
     }
 
@@ -441,6 +450,21 @@ mod tests {
         assert!(text.contains("Paired with:\n  sample-server v0.3.0 (here: v0.9.0)"), "{text}");
         assert!(text.contains("Draws on:\n  widgets\n"), "{text}");
         assert!(text.contains("Drawn on by:\n  downstream\n"), "{text}");
+    }
+
+    /// A tie that says what it reads says so on the screen, and one whose
+    /// reading is still to come says that instead.
+    #[test]
+    fn what_a_consumer_reads_is_on_its_line() {
+        let mut s = screen();
+        let mut reads = link_of(link::Kind::Consumer, "widgets", None, None);
+        reads.reads = vec!["src/api.rs".into(), "version".into()];
+        let mut waits = link_of(link::Kind::Consumer, "gadgets", None, None);
+        waits.waits = true;
+        s.links = vec![reads, waits];
+        let text = render(&s);
+        assert!(text.contains("  widgets · reads src/api.rs, version\n"), "{text}");
+        assert!(text.contains("  gadgets · waits: not read yet\n"), "{text}");
     }
 
     /// A project tied to nothing prints no heading at all, rather than an

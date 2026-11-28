@@ -207,6 +207,124 @@ fn a_tie_kept_twice_from_both_ends_is_one_after_the_migration() {
     );
 }
 
+/// A consumer's tie says what it reads of the other and whether it reads it
+/// yet, on the line it is listed on and from either end. Said again, the
+/// reading replaces what was said. A pair reads nothing, and a reading that
+/// comes with an anchored version waits for it already: both are refused
+/// before anything is written.
+#[test]
+fn a_tie_says_what_its_consumer_reads() {
+    let data = tempfile::tempdir().unwrap();
+    two_projects(data.path());
+    let added = output(
+        data.path(),
+        &["link", "add", "alpha", "beta", "--kind", "consumer", "--reads", "Version, src/api.rs"],
+    );
+    assert!(added.contains("[1] alpha -> beta (consumer)"), "{added}");
+    assert!(
+        added.contains("reads src/api.rs, version: a breaking release of beta moves alpha when it reaches one of them"),
+        "{added}"
+    );
+    assert_eq!(
+        output(data.path(), &["link", "list", "alpha"]).trim(),
+        "[1] consumer  alpha -> beta  [reads src/api.rs, version]"
+    );
+    assert_eq!(
+        output(data.path(), &["link", "list", "beta"]).trim(),
+        "[1] donor     beta -> alpha  [reads src/api.rs, version]"
+    );
+
+    let waits = output(data.path(), &["link", "reads", "1", "--waits"]);
+    assert!(waits.contains("waits: it reads none of beta yet"), "{waits}");
+    assert_eq!(output(data.path(), &["link", "list"]).trim(), "[1] consumer  alpha -> beta  [waits]");
+    assert!(output(data.path(), &["link", "uses"]).contains("alpha uses beta [1] - a tie in the record; waits: not read yet"));
+    assert!(output(data.path(), &["link", "reads", "1", "note"]).contains("reads note"));
+    assert!(output(data.path(), &["link", "reads", "1"]).contains("reads all of beta"));
+    assert_eq!(output(data.path(), &["link", "list"]).trim(), "[1] consumer  alpha -> beta");
+    // Restated through `link add`, the same tie is read anew and kept once.
+    let again = output(data.path(), &["link", "add", "beta", "alpha", "--kind", "donor", "--reads", "note"]);
+    assert!(again.contains("[1] already recorded"), "{again}");
+    assert!(again.contains("reads note: a breaking release of beta moves alpha"), "{again}");
+
+    rigger(data.path())
+        .args(["link", "add", "alpha", "beta", "--reads", "note"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("are a pair"));
+    rigger(data.path())
+        .args(["link", "add", "alpha@v0.2.0", "beta", "--kind", "consumer", "--waits"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("comes with alpha v0.2.0"));
+    assert_eq!(output(data.path(), &["link", "list"]).lines().count(), 1, "nothing half recorded");
+    rigger(data.path())
+        .args(["link", "reads", "1", "two words"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("more than one area"));
+    rigger(data.path())
+        .args(["link", "reads", "9", "note"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("has no link [9]"));
+    output(data.path(), &["link", "add", "alpha", "beta"]);
+    rigger(data.path())
+        .args(["link", "reads", "2", "note"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("[2] is a pair"));
+}
+
+/// A reading that comes with a version of the consumer is anchored there, and
+/// waits until that version has a tag: nobody has to come back and say so.
+#[test]
+fn a_reading_anchored_at_a_version_waits_until_it_ships() {
+    let data = tempfile::tempdir().unwrap();
+    two_projects(data.path());
+    let added = output(data.path(), &["link", "add", "alpha@v0.2.0", "beta", "--kind", "consumer", "--reads", "note"]);
+    assert!(added.contains("[1] alpha v0.2.0 -> beta (consumer)"), "{added}");
+    assert!(added.contains("waits for alpha v0.2.0, which brings the reading of note"), "{added}");
+    assert!(output(data.path(), &["link", "uses"]).contains("waits for alpha v0.2.0, which brings the reading"));
+    ship(data.path(), "alpha", "v0.2.0", "2026-10-01");
+    let list = output(data.path(), &["link", "list"]);
+    assert_eq!(list.trim(), "[1] consumer  alpha v0.2.0 -> beta  [reads note]");
+    assert!(!output(data.path(), &["link", "uses"]).contains("waits"));
+    rigger(data.path())
+        .args(["link", "reads", "1", "--waits"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("is anchored at alpha v0.2.0"));
+}
+
+/// What a reading cannot be, the schema refuses, whoever writes to it: a pair
+/// that reads, a pair or an anchored tie that waits, an area that is empty or
+/// is two. And a tie forgotten takes its areas with it.
+#[test]
+fn the_record_refuses_a_reading_that_cannot_be() {
+    let data = tempfile::tempdir().unwrap();
+    two_projects(data.path());
+    output(data.path(), &["link", "add", "alpha", "beta"]);
+    output(data.path(), &["link", "add", "alpha@v0.2.0", "beta", "--kind", "consumer", "--reads", "note"]);
+    output(data.path(), &["link", "add", "alpha", "beta", "--kind", "consumer"]);
+    let db = rusqlite::Connection::open(old_record::path(data.path())).unwrap();
+    db.pragma_update(None, "foreign_keys", "ON").unwrap();
+    for refused in [
+        "UPDATE links SET waits = 1 WHERE id = 1",
+        "UPDATE links SET waits = 1 WHERE id = 2",
+        "UPDATE links SET waits = 2 WHERE id = 3",
+        "INSERT INTO link_reads (link_id, area) VALUES (1, 'note')",
+        "INSERT INTO link_reads (link_id, area) VALUES (3, '')",
+        "INSERT INTO link_reads (link_id, area) VALUES (3, ' note')",
+        "INSERT INTO link_reads (link_id, area) VALUES (3, 'note,version')",
+    ] {
+        assert!(db.execute(refused, []).is_err(), "{refused} was written");
+    }
+    db.execute("UPDATE links SET waits = 1 WHERE id = 3", []).unwrap();
+    output(data.path(), &["link", "remove", "2"]);
+    let left: i64 = db.query_row("SELECT count(*) FROM link_reads", [], |r| r.get(0)).unwrap();
+    assert_eq!(left, 0, "a tie forgotten takes its areas with it");
+}
+
 /// A version the project does not have is a typo. Anchored silently to
 /// nothing, the link could never drift - and a warning that cannot fire is
 /// worse than no warning, because it reads as one that is watching.

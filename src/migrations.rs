@@ -744,4 +744,40 @@ pub const MIGRATIONS: &[&str] = &[
     ) WHERE note IS NULL;
     DROP TABLE links_turned;
     ",
+    // v39: what a consumer reads of the project it draws on, and whether it
+    // reads it yet.
+    //
+    // A tie in the record named no package, so a breaking release of its
+    // supplier moved its consumer whatever the release changed: a change to
+    // one command moved every project that reads another, and a tie written
+    // for a reading still to be built moved its consumer for a release it
+    // could not have been touched by. Now a tie can name what it reads -
+    // commit scopes, or paths of the supplier's repository - the way a
+    // package names its directory, and can say its reading is still to come.
+    //
+    // A table of its own for the areas rather than a list in a column: an
+    // area is said once per tie and never empty, and the schema holds both.
+    // Only a consumer reads: a pair is two halves of one capability, and the
+    // trigger refuses an area on one for the same reason the links table
+    // refuses a donor - it is written by the CLI and by MCP.
+    //
+    // `waits` is the reading no version of the consumer names yet. A reading
+    // a version names is anchored there instead - the consumer's end of the
+    // tie - and waits until that version is out, which needs nobody to come
+    // back and say so; the check keeps the two from being said at once, so a
+    // tie cannot go on waiting past the release that brought its reading.
+    "
+    ALTER TABLE links ADD COLUMN waits INTEGER NOT NULL DEFAULT 0
+        CHECK (waits IN (0, 1) AND (waits = 0 OR (kind = 'consumer' AND from_version IS NULL)));
+    CREATE TABLE link_reads (
+        link_id INTEGER NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+        area    TEXT NOT NULL CHECK (length(area) > 0 AND area = trim(area) AND instr(area, ',') = 0),
+        PRIMARY KEY (link_id, area)
+    );
+    CREATE TRIGGER link_reads_only_a_consumer BEFORE INSERT ON link_reads
+    WHEN (SELECT kind FROM links WHERE id = NEW.link_id) IS NOT 'consumer'
+    BEGIN
+        SELECT RAISE(ABORT, 'only a consumer reads what it draws on: a pair is two halves of one capability');
+    END;
+    ",
 ];
