@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.52.0] - 2026-11-28
+
+### Bug Fixes
+- Set a tie's reading apart from its note, and take AREA as a word
+
+### Features
+- Name what a consumer reads, and let a tie wait for its reading
+
+### Testing
+- Build an old record by migrating up to its schema
+
 ## [0.51.0] - 2026-11-22
 
 ### Features
