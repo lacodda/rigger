@@ -165,8 +165,8 @@ $ rigger link list record
 [6] donor     record -> planner  [waits; reads history, summary]
 
 $ rigger link uses record
-planner uses record [6] - a tie in the record; reads history, summary; waits: not read yet
-runner uses record [4] - a tie in the record; reads note, project, version
+planner uses record [6] - a tie in the record · reads history, summary · waits: not read yet
+runner uses record [4] - a tie in the record · reads note, project, version
 ```
 
 ## JSON
@@ -281,7 +281,7 @@ A tie says why two projects belong together, and somebody has to write it. What 
 ```console
 $ rigger link uses
 gadget uses widget - widget-ui ^0.4.0
-sample uses widget [3] - the JSON of its export; reads export
+sample uses widget [3] - the JSON of its export · reads export
 ```
 
 A project uses a neighbour when a manifest of its own asks for a package the neighbour's manifests publish. A package marked private or `publish = false` publishes nothing, a path or workspace dependency is the project's own, and a package two projects both publish is left out rather than guessed at.

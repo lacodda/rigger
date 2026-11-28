@@ -420,7 +420,7 @@ fn a_tie_is_reached_through_what_it_reads() {
     assert_eq!(asks(&found, "scraper"), 1, "its file did not change: {found:#}");
 
     let said = text(data.path(), &["link", "uses", "record"]);
-    assert!(said.contains("runner uses record [1] - a tie in the record; reads note, version"), "{said}");
+    assert!(said.contains("runner uses record [1] - a tie in the record · reads note, version"), "{said}");
     assert!(!said.contains("waits"), "{said}");
 }
 

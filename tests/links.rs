@@ -237,7 +237,7 @@ fn a_tie_says_what_its_consumer_reads() {
     let waits = output(data.path(), &["link", "reads", "1", "--waits"]);
     assert!(waits.contains("waits: it reads none of beta yet"), "{waits}");
     assert_eq!(output(data.path(), &["link", "list"]).trim(), "[1] consumer  alpha -> beta  [waits]");
-    assert!(output(data.path(), &["link", "uses"]).contains("alpha uses beta [1] - a tie in the record; waits: not read yet"));
+    assert!(output(data.path(), &["link", "uses"]).contains("alpha uses beta [1] - a tie in the record · waits: not read yet"));
     assert!(output(data.path(), &["link", "reads", "1", "note"]).contains("reads note"));
     assert!(output(data.path(), &["link", "reads", "1"]).contains("reads all of beta"));
     assert_eq!(output(data.path(), &["link", "list"]).trim(), "[1] consumer  alpha -> beta");
