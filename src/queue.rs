@@ -459,11 +459,11 @@ pub fn use_line(item: &Use) -> String {
         None => format!("{} uses {} - {through}", item.consumer, item.supplier),
     };
     if !item.reads.is_empty() {
-        line.push_str(&format!("; reads {}", item.reads.join(", ")));
+        line.push_str(&format!(" · reads {}", item.reads.join(", ")));
     }
     match (&item.until, item.waits) {
-        (Some(version), _) => line.push_str(&format!("; waits for {} {version}, which brings the reading", item.consumer)),
-        (None, true) => line.push_str("; waits: not read yet"),
+        (Some(version), _) => line.push_str(&format!(" · waits for {} {version}, which brings the reading", item.consumer)),
+        (None, true) => line.push_str(" · waits: not read yet"),
         (None, false) => {}
     }
     line
@@ -1373,13 +1373,13 @@ mod tests {
     fn a_use_says_what_it_reads_and_what_it_waits_for() {
         let mut reads = tie(&["note", "version"], false);
         reads.note = Some("runs two commands".into());
-        assert_eq!(use_line(&reads), "reader uses record [1] - runs two commands; reads note, version");
-        assert_eq!(use_line(&tie(&[], true)), "reader uses record [1] - a tie in the record; waits: not read yet");
+        assert_eq!(use_line(&reads), "reader uses record [1] - runs two commands · reads note, version");
+        assert_eq!(use_line(&tie(&[], true)), "reader uses record [1] - a tie in the record · waits: not read yet");
         let mut until = tie(&[], true);
         until.until = Some("v0.9.0".into());
         assert_eq!(
             use_line(&until),
-            "reader uses record [1] - a tie in the record; waits for reader v0.9.0, which brings the reading"
+            "reader uses record [1] - a tie in the record · waits for reader v0.9.0, which brings the reading"
         );
         assert_eq!(use_line(&package(".")), "reader uses record - record-core 1");
     }

@@ -7742,10 +7742,10 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 36] = [
-        "ACCENT", "ACCENT2", "ALIAS", "BRANCH", "BUDGET", "CHANGE", "CODE", "COMMAND", "DAY", "DIR", "FILE", "FORM", "FROM", "HUB", "HUBS", "ID", "KEY",
-        "KIND", "LIMIT", "MB", "N", "NAME", "PATH", "PROJECT", "ROOT", "SINCE", "SLUG", "STATUS", "TAG", "TASK", "TO", "TURNS", "URL", "VALUE", "VERSION",
-        "WHO",
+    const WORDS: [&str; 37] = [
+        "ACCENT", "ACCENT2", "ALIAS", "AREA", "BRANCH", "BUDGET", "CHANGE", "CODE", "COMMAND", "DAY", "DIR", "FILE", "FORM", "FROM", "HUB", "HUBS", "ID",
+        "KEY", "KIND", "LIMIT", "MB", "N", "NAME", "PATH", "PROJECT", "ROOT", "SINCE", "SLUG", "STATUS", "TAG", "TASK", "TO", "TURNS", "URL", "VALUE",
+        "VERSION", "WHO",
     ];
 
     /// Every value the command line takes is named as free text or as a word,
