@@ -15,6 +15,8 @@ use std::path::Path;
 use assert_cmd::Command;
 use predicates::prelude::*;
 
+mod old_record;
+
 fn rigger(data: &Path) -> Command {
     let mut cmd = Command::cargo_bin("rigger").unwrap();
     cmd.env("RIGGER_DATA_DIR", data);
@@ -153,39 +155,27 @@ fn a_tie_written_from_its_other_end_is_the_tie_already_recorded() {
 #[test]
 fn a_tie_kept_twice_from_both_ends_is_one_after_the_migration() {
     let data = tempfile::tempdir().unwrap();
-    two_projects(data.path());
-    let db_path = data.path().join("profiles").join("line").join("rigger.db");
+    rigger(data.path()).arg("init").assert().success();
+    let db_path = old_record::path(data.path());
     {
-        let db = rusqlite::Connection::open(&db_path).unwrap();
-        db.execute_batch(
-            "DROP TABLE links;
-             CREATE TABLE links (
-                 id INTEGER PRIMARY KEY,
-                 kind TEXT NOT NULL CHECK (kind IN ('pair', 'consumer', 'donor')),
-                 from_project INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-                 from_version INTEGER REFERENCES versions(id) ON DELETE SET NULL,
-                 to_project INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-                 to_version INTEGER REFERENCES versions(id) ON DELETE SET NULL,
-                 note TEXT,
-                 created_at TEXT NOT NULL,
-                 CHECK (from_project <> to_project)
-             );
-             CREATE UNIQUE INDEX links_once ON links (
-                 kind, from_project, COALESCE(from_version, -1), to_project, COALESCE(to_version, -1)
-             );
-             PRAGMA user_version = 37;",
-        )
-        .unwrap();
-        let alpha: i64 = db.query_row("SELECT id FROM projects WHERE name = 'alpha'", [], |r| r.get(0)).unwrap();
-        let beta: i64 = db.query_row("SELECT id FROM projects WHERE name = 'beta'", [], |r| r.get(0)).unwrap();
-        let (low, high) = (alpha.min(beta), alpha.max(beta));
+        let db = old_record::at(&db_path, 37);
+        for (id, name) in [(1, "alpha"), (2, "beta")] {
+            let root = data.path().join(name);
+            std::fs::create_dir_all(&root).unwrap();
+            db.execute(
+                "INSERT INTO projects (id, name, path, created_at) VALUES (?1, ?2, ?3, '2026-09-01T00:00:00Z')",
+                rusqlite::params![id, name, root.to_str().unwrap()],
+            )
+            .unwrap();
+        }
+        let (alpha, beta) = (1, 2);
         let rows = [
             // One tie twice: as a consumer, and from the far end as a donor
             // that alone carries the note.
             (3, "consumer", alpha, beta, None),
             (5, "donor", beta, alpha, Some("the reader")),
             // A pair kept in the higher-first order, alone: turned round.
-            (7, "pair", high, low, Some("one capability")),
+            (7, "pair", beta, alpha, Some("one capability")),
         ];
         for (id, kind, from, to, note) in rows {
             db.execute(

@@ -14,6 +14,8 @@ use std::process::Command;
 
 use assert_cmd::Command as TestCommand;
 
+mod old_record;
+
 fn rigger(data: &Path) -> TestCommand {
     let mut cmd = TestCommand::cargo_bin("rigger").unwrap();
     cmd.env("RIGGER_DATA_DIR", data);
@@ -431,27 +433,27 @@ fn a_crlf_document_goes_back_out_unchanged() {
 #[test]
 fn the_migration_takes_the_carriage_returns_out_of_what_the_record_holds() {
     let data = tempfile::tempdir().unwrap();
-    project(data.path());
-    let db = data.path().join("profiles").join("line").join("rigger.db");
-    let conn = rusqlite::Connection::open(&db).unwrap();
+    rigger(data.path()).arg("init").assert().success();
+    let root = data.path().join("alpha");
+    std::fs::create_dir_all(&root).unwrap();
+    let db = old_record::path(data.path());
+    let conn = old_record::at(&db, 29);
     // The record as the schema before it left things: text with CRLF in it,
     // and no notes on hub files.
+    conn.execute(
+        "INSERT INTO projects (id, name, path, created_at) VALUES (1, 'alpha', ?1, '2026-09-01T00:00:00Z')",
+        [root.to_str().unwrap()],
+    )
+    .unwrap();
     conn.execute_batch(
-        "ALTER TABLE versions DROP COLUMN went_out_at;
-         ALTER TABLE state_lines DROP COLUMN session_id;
-         ALTER TABLE versions DROP COLUMN installed_at; ALTER TABLE versions DROP COLUMN deployed_at;
-         DROP TABLE project_settings;
-         ALTER TABLE events DROP COLUMN resolved_at; ALTER TABLE events DROP COLUMN waits;
-         ALTER TABLE projects DROP COLUMN weight; ALTER TABLE projects ADD COLUMN tier TEXT;
-         ALTER TABLE projects ADD COLUMN rhythm_weeks INTEGER; ALTER TABLE versions ADD COLUMN planned_week TEXT;
-         DROP TABLE hub_files;
-         DROP TABLE attachments;
-         UPDATE documents SET body = 'one' || char(13) || char(10) || 'two';
-         UPDATE events SET body = 'three' || char(13) || char(10) || 'four' WHERE kind = 'question';
-         UPDATE sessions SET notes = 'five' || char(13) || char(10) || 'six' WHERE notes IS NOT NULL;
+        "INSERT INTO documents (project_id, kind, slug, title, body, created_at, updated_at)
+             VALUES (1, 'rituals', 'rituals', 'Rituals', 'one' || char(13) || char(10) || 'two', '2026-09-01T00:00:00Z', '2026-09-01T00:00:00Z');
+         INSERT INTO events (project_id, kind, body, created_at)
+             VALUES (1, 'question', 'three' || char(13) || char(10) || 'four', '2026-09-01T00:00:00Z');
+         INSERT INTO sessions (project_id, started_at, ended_at, day, notes)
+             VALUES (1, '2026-09-01T00:00:00Z', '2026-09-01T01:00:00Z', '2026-09-01', 'five' || char(13) || char(10) || 'six');
          INSERT INTO documents (project_id, kind, slug, title, body, created_at, updated_at)
-             VALUES (1, 'other', 'note', 'Note', 'a' || char(13) || char(10) || 'b', '2026-09-01T00:00:00Z', '2026-09-01T00:00:00Z');
-         PRAGMA user_version = 29;",
+             VALUES (1, 'other', 'note', 'Note', 'a' || char(13) || char(10) || 'b', '2026-09-01T00:00:00Z', '2026-09-01T00:00:00Z');",
     )
     .unwrap();
     drop(conn);
@@ -467,7 +469,7 @@ fn the_migration_takes_the_carriage_returns_out_of_what_the_record_holds() {
         1,
         "the text itself is kept"
     );
-    assert_eq!(count("SELECT count(*) FROM hub_files"), 0, "the table is there again, empty");
+    assert_eq!(count("SELECT count(*) FROM hub_files"), 0, "the table is made, and empty");
 }
 
 /// A text written through the tool has no file, and an address of its own

@@ -1,0 +1,747 @@
+//! The schema of the record, one migration at a time.
+//!
+//! Kept apart from the rest of the database code, and free of anything but
+//! the SQL, so that the tests can run the same list up to any schema: a
+//! record an older rigger left behind is built by migrating a new file up to
+//! that schema, not by taking every later migration away from a current one
+//! by hand - a list each new migration had to be added to, in five places,
+//! and that only CI found short.
+//!
+//! An applied migration is frozen: a change is a new migration.
+
+/// Migrations in order. Index + 1 is the schema version they bring the
+/// database to.
+pub const MIGRATIONS: &[&str] = &[
+    // v1: the five entities of the model.
+    "
+    CREATE TABLE projects (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT NOT NULL UNIQUE,
+        path       TEXT NOT NULL UNIQUE,
+        remote     TEXT,
+        tier       TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE versions (
+        id           INTEGER PRIMARY KEY,
+        project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name         TEXT NOT NULL,
+        title        TEXT,
+        status       TEXT NOT NULL DEFAULT 'planned',
+        planned_week TEXT,
+        shipped_at   TEXT,
+        UNIQUE (project_id, name)
+    );
+    CREATE TABLE tasks (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        version_id INTEGER REFERENCES versions(id) ON DELETE SET NULL,
+        title      TEXT NOT NULL,
+        status     TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL,
+        closed_at  TEXT
+    );
+    CREATE TABLE sessions (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        started_at TEXT NOT NULL,
+        ended_at   TEXT
+    );
+    CREATE TABLE events (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        session_id INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
+        version_id INTEGER REFERENCES versions(id) ON DELETE SET NULL,
+        task_id    INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+        kind       TEXT NOT NULL,
+        body       TEXT NOT NULL,
+        author     TEXT NOT NULL DEFAULT 'assistant',
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX events_by_project ON events (project_id, created_at);
+    ",
+    // v2: what git says about a project, refreshed by `sync`. Kept on the
+    // project rather than derived on every read: a walk of history costs
+    // more than a column, and the packet wants the number, not the walk.
+    "
+    ALTER TABLE projects ADD COLUMN commits_since_tag INTEGER;
+    ALTER TABLE projects ADD COLUMN last_commit_at TEXT;
+    ALTER TABLE projects ADD COLUMN synced_at TEXT;
+    -- Where a shipped version's date came from. 'tag' is proof; anything
+    -- else is a claim read from a plan, and the difference is the whole
+    -- point of `sync` - a date alone cannot tell them apart, because an
+    -- imported hub carries dates too.
+    ALTER TABLE versions ADD COLUMN shipped_source TEXT;
+    ",
+    // v3: the commit an event came from. A commit is read again on every
+    // sync, so the hash - not the text - is what makes recording it twice
+    // impossible; a rewritten message would otherwise arrive as a second
+    // event about the same change.
+    "
+    ALTER TABLE events ADD COLUMN commit_hash TEXT;
+    CREATE UNIQUE INDEX events_by_commit ON events (project_id, commit_hash) WHERE commit_hash IS NOT NULL;
+    -- Where a task sits in its stage. A plan is edited: rewording a line
+    -- used to add a second task and leave the first one open for ever,
+    -- because the text was the only thing identifying it.
+    ALTER TABLE tasks ADD COLUMN position INTEGER;
+    ",
+    // v4: a full-text index over event bodies, kept in step with the table
+    // by triggers rather than by remembering to write to both.
+    //
+    // `content=` makes it an external-content index: the text is not stored
+    // twice, the index holds only what it needs to search. `unicode61`
+    // folds case and strips diacritics for Cyrillic as well as Latin, which
+    // matters because these events are written in both.
+    "
+    -- The moment a version shipped, beside the day it shipped on.
+    -- `shipped_at` is a day because that is what a changelog and a calendar
+    -- speak in; but this line ships several versions on one day, and `why`
+    -- has to know which events belong to which release. The day cannot tell
+    -- them apart, so the tag's own timestamp is kept as well.
+    ALTER TABLE versions ADD COLUMN shipped_ts TEXT;
+    CREATE VIRTUAL TABLE events_fts USING fts5(
+        body,
+        content='events',
+        content_rowid='id',
+        tokenize='unicode61'
+    );
+    INSERT INTO events_fts(rowid, body) SELECT id, body FROM events;
+    CREATE TRIGGER events_fts_insert AFTER INSERT ON events BEGIN
+        INSERT INTO events_fts(rowid, body) VALUES (new.id, new.body);
+    END;
+    CREATE TRIGGER events_fts_delete AFTER DELETE ON events BEGIN
+        INSERT INTO events_fts(events_fts, rowid, body) VALUES ('delete', old.id, old.body);
+    END;
+    CREATE TRIGGER events_fts_update AFTER UPDATE OF body ON events BEGIN
+        INSERT INTO events_fts(events_fts, rowid, body) VALUES ('delete', old.id, old.body);
+        INSERT INTO events_fts(rowid, body) VALUES (new.id, new.body);
+    END;
+    ",
+    // v5: how fast a project is meant to release. `tier` has been a column
+    // since v1 and was never written to - a place kept for the rotation the
+    // owner's calendar described. The rhythm joins it, because a tier alone
+    // cannot say a project has fallen behind: A is "every two or three
+    // weeks", and the number is what a check can be made of.
+    //
+    // Nullable on purpose. A project with no tier is not in the rotation by
+    // omission rather than by decision, and the calendar says so instead of
+    // inventing a default that would make it look scheduled.
+    "
+    ALTER TABLE projects ADD COLUMN rhythm_weeks INTEGER;
+    ",
+    // v6: what kind of thing a project is. Everything recorded so far has
+    // been a repository, and every part of rigger assumed so - `sync` asks
+    // git about it, `doctor` lists it as never synced until git answers.
+    //
+    // A retro needs somewhere to leave its summary that is not one of the
+    // projects it looked at, and that place has no repository and never
+    // will. Recording it as a repo-less repository made `sync` warn about
+    // it on every run and `doctor` advise a command that could not help:
+    // the record would have been nagging about a project working exactly
+    // as intended. So the kind is written down instead of assumed.
+    //
+    // `NOT NULL DEFAULT` rather than nullable: every existing row is a
+    // repository, and there is no third state where the kind is unknown.
+    "
+    ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'repo';
+    ",
+    // v7: the prose of a hub, which until now lived only in markdown.
+    //
+    // The import read a hub's skeleton - version headings, checkboxes,
+    // dated decisions, questions - and left the rest on disk. Measured on
+    // this project's own hub before the export was written: the changelog
+    // is 88% prose the record had never held, and the plan 42%. Generating
+    // those files from the record would therefore have deleted most of
+    // them, which is the opposite of what an export is for.
+    //
+    // So the prose comes into the record first. A version keeps the entry
+    // written about it, a session keeps its diary entry, and the plan keeps
+    // the parts that are neither a stage nor a task - a preamble, a map,
+    // the headings that group stages into blocks.
+    "
+    ALTER TABLE versions ADD COLUMN notes TEXT;
+    -- How the hub wrote the stage: how deep its heading sat, and whether
+    -- its prose came before the tasks or after them. Both are shape rather
+    -- than content, and both are lost the moment an export guesses.
+    ALTER TABLE versions ADD COLUMN heading_depth INTEGER;
+    ALTER TABLE versions ADD COLUMN notes_first INTEGER;
+    -- The stage heading exactly as the hub wrote it. An export cannot
+    -- compose one: the same hub writes both `выпущен` and `выпущена`,
+    -- because the word agrees with whatever noun the owner had in mind.
+    ALTER TABLE versions ADD COLUMN heading TEXT;
+    -- How many runs of prose stood before the stage in its file. A plan
+    -- groups stages under block headings, and the blocks are prose; without
+    -- this an export can only pile every stage below every heading.
+    ALTER TABLE versions ADD COLUMN after_prose INTEGER;
+    ALTER TABLE sessions ADD COLUMN heading TEXT;
+    ALTER TABLE sessions ADD COLUMN notes TEXT;
+    -- Whether a rule stood between this entry and the next. It belongs to
+    -- neither entry, and dropping it lost a separator from every busy day.
+    ALTER TABLE sessions ADD COLUMN followed_by_rule INTEGER;
+    -- Prose of a project's plan that belongs to no single stage, kept by
+    -- the section it was found in so that the export can put it back where
+    -- it was rather than in one lump at the top.
+    CREATE TABLE hub_prose (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        file       TEXT NOT NULL,
+        position   INTEGER NOT NULL,
+        heading    TEXT,
+        body       TEXT NOT NULL,
+        UNIQUE (project_id, file, position)
+    );
+    ",
+    // Prose written after a stage's list, kept apart from the prose written
+    // before it. A stage is explained first and concluded afterwards, and
+    // 123 stages across this line's hubs do both; a single field with a
+    // flag for its side could hold one half or the other, so the closing
+    // line of each of them was written above its own list. The flag stays
+    // in the table, unread: it belongs to a shipped migration.
+    "
+    ALTER TABLE versions ADD COLUMN notes_after TEXT;
+    ",
+    // Where a stage stood among the stages of its file, so an export can
+    // put the stages of one block back in the order they were written in.
+    // `after_prose` names the block and no more: all seven stages of one
+    // hub's changelog follow the same single run, and without this the
+    // export fell back on the order the rows happened to come out of the
+    // table - which is not an order, and wrote that changelog backwards.
+    // A rank rather than a line number: the export writes its marker above
+    // everything, so line numbers would drift by two on every run.
+    "
+    ALTER TABLE versions ADD COLUMN rank INTEGER;
+    ",
+    // How many blank lines a diary left after the rule between two entries.
+    // Not a constant and not a habit of a hub: one diary writes one after
+    // most of its rules and two after four of them, and two others write
+    // none, so writing one for everybody moved every line below the first
+    // entry that disagreed.
+    "
+    ALTER TABLE sessions ADD COLUMN gap_after INTEGER;
+    ",
+    // The same for a run of prose: a hub separates its blocks with a rule,
+    // and the blank lines around it are the hub's own. Most write one, one
+    // writes two, and two put the next heading straight under the rule.
+    "
+    ALTER TABLE hub_prose ADD COLUMN gap_after INTEGER;
+    ",
+    // And the same for a stage: the rule that separates two of them, and
+    // the blank lines after it, are written by the hub and not by a rule
+    // of the export's own.
+    "
+    ALTER TABLE versions ADD COLUMN gap_after INTEGER;
+    ",
+    // Where a diary entry stood among the entries of its file. A date is
+    // not an order: several sittings share a day, and ordering by date
+    // alone left them to whatever order the rows came out of the table.
+    "
+    ALTER TABLE sessions ADD COLUMN rank INTEGER;
+    ",
+    // Where a project's hub is. `doctor --hubs` used to guess it beside the
+    // repository, and the hubs of this line live in a notes vault instead -
+    // so the check found no files to compare and reported that every
+    // generated file matched the record, on a hub it had never read.
+    // Recorded when a hub is imported or exported, because that is when the
+    // directory is actually in hand.
+    "
+    ALTER TABLE projects ADD COLUMN hub_path TEXT;
+    ",
+    // The "Состояние" block a hub keeps in its README: one dated line per
+    // thing worth telling, newest first. Not a field on a version, because
+    // 32 of the 310 lines across this line's hubs name no version at all -
+    // a project founded, a plan reground, a stand brought up. The date
+    // carries the hub's own mark beside it ("2026-09-05 (ночь)"), which is
+    // how a hub tells apart three sittings in one day.
+    "
+    CREATE TABLE state_lines (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        position   INTEGER NOT NULL,
+        stamp      TEXT,
+        body       TEXT NOT NULL,
+        gap_after  INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (project_id, position)
+    );
+    ",
+    // v16: the day a session's diary entry is dated. A sitting read from a
+    // hub started at that day's midnight, but a sitting the record opened
+    // itself started when it started - and may end days later, which is
+    // the day its entry belongs to. Without a day of its own, the entry a
+    // session leaves could not be told apart from the same entry read
+    // back from the file.
+    "
+    ALTER TABLE sessions ADD COLUMN day TEXT;
+    UPDATE sessions SET day = substr(started_at, 1, 10) WHERE notes IS NOT NULL;
+    ",
+    // v17: a task's status is a word from a vocabulary rather than one of
+    // two. `open` becomes `new`; `active`, `waiting-handoff` and `frozen`
+    // join `done` and `dropped`. The ticket profile lives on these: a
+    // ticket handed to another team is neither open nor done.
+    "
+    UPDATE tasks SET status = 'new' WHERE status = 'open';
+    ",
+    // v18: a task can be a card - the unit of work at a desk. A card has a
+    // key (the ticket id, or a local one until a tracker gives it one),
+    // aliases (the ids it went by before it moved), a summary, and links
+    // to the repositories it is worked in, each with a branch. Events
+    // already carried a task id; now they have something to point at.
+    // `settings` holds what the desk needs to remember between commands:
+    // which card is open.
+    "
+    ALTER TABLE tasks ADD COLUMN key TEXT;
+    ALTER TABLE tasks ADD COLUMN aliases TEXT;
+    ALTER TABLE tasks ADD COLUMN summary TEXT;
+    ALTER TABLE tasks ADD COLUMN updated_at TEXT;
+    CREATE INDEX tasks_by_key ON tasks (key);
+    CREATE TABLE task_projects (
+        task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        branch     TEXT,
+        role       TEXT,
+        PRIMARY KEY (task_id, project_id)
+    );
+    CREATE TABLE settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    ",
+    // v19: a project's handwritten texts, which until now lived only as
+    // files in a hub: the vision, the prose of the decisions journal, the
+    // rituals only that project can state, and its research notes. The
+    // record is the truth for everything else already; a text that lives
+    // only in a file is a text the record cannot show, search or carry to
+    // another machine.
+    //
+    // A document is addressed by project and slug, so `doc show rigger
+    // vision` is stable while the title is free to change. `kind` groups
+    // them - a project has one vision and many research notes - and the
+    // unique index is on the slug rather than the kind for that reason.
+    "
+    CREATE TABLE documents (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        kind       TEXT NOT NULL,
+        slug       TEXT NOT NULL,
+        title      TEXT NOT NULL,
+        body       TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (project_id, slug)
+    );
+    CREATE INDEX documents_by_kind ON documents (project_id, kind);
+    ",
+    // v20: the file a document was read from, so an export writes it back
+    // to the same place. Without it the filename was composed from the
+    // title, and a research note whose title is not its filename came back
+    // as a second file beside the first - found on this project's own hub,
+    // where one note became two on the first `export --docs`.
+    "ALTER TABLE documents ADD COLUMN source_file TEXT;",
+    // v21: the command that says a project is fit to commit. Until now it
+    // lived in seventeen skill files, one copy each, and drifted from the
+    // workflow it was supposed to mirror. A project states it once, the
+    // packet prints it, and `rigger gate` runs it - so "the gate is green"
+    // stops being something an assistant reports and becomes something the
+    // record witnessed.
+    "ALTER TABLE projects ADD COLUMN gate TEXT;",
+    // v22: documents are searchable, and a project can name a command to
+    // run when a sitting closes.
+    //
+    // The search index is the same arrangement events have had since v5 -
+    // an external-content FTS5 table kept by triggers - because `find`
+    // should not have to know which of the two it is reading. A document
+    // carries its title into the index as well as its body: a vision is
+    // found by its name as often as by a sentence inside it.
+    //
+    // The hook is a column on the project rather than a setting of the
+    // profile: what has to happen when a sitting on rhapsod ends (publish
+    // the novellas) has nothing to do with what has to happen on kasl.
+    "
+    ALTER TABLE projects ADD COLUMN on_session_end TEXT;
+    CREATE VIRTUAL TABLE documents_fts USING fts5(
+        title,
+        body,
+        content = 'documents',
+        content_rowid = 'id'
+    );
+    INSERT INTO documents_fts(rowid, title, body) SELECT id, title, body FROM documents;
+    CREATE TRIGGER documents_fts_insert AFTER INSERT ON documents BEGIN
+        INSERT INTO documents_fts(rowid, title, body) VALUES (new.id, new.title, new.body);
+    END;
+    CREATE TRIGGER documents_fts_delete AFTER DELETE ON documents BEGIN
+        INSERT INTO documents_fts(documents_fts, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
+    END;
+    CREATE TRIGGER documents_fts_update AFTER UPDATE OF title, body ON documents BEGIN
+        INSERT INTO documents_fts(documents_fts, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
+        INSERT INTO documents_fts(rowid, title, body) VALUES (new.id, new.title, new.body);
+    END;
+    ",
+    // v23: what a product looks like from outside - its mark, its colours,
+    // what shape of thing it is, and where its shopfronts are.
+    //
+    // This existed in three places and agreed in none: a table in a notes
+    // vault, a constant in lyrn that `lyrn new` reads, and whatever a
+    // README happened to say. lyrn's copy was five products behind on the
+    // day this was written, and nothing could have told anyone - a
+    // hardcoded list does not know it is stale. The record holds it once
+    // and `export --line` publishes it, so the list a generator reads is
+    // the list a session updates.
+    //
+    // A column apiece rather than a blob: `code` is unique across the line
+    // by the rule of the mark, and a rule the schema can hold is a rule
+    // that cannot be broken by a careless write.
+    "
+    ALTER TABLE projects ADD COLUMN mark_code TEXT;
+    ALTER TABLE projects ADD COLUMN accent TEXT;
+    ALTER TABLE projects ADD COLUMN accent2 TEXT;
+    ALTER TABLE projects ADD COLUMN form TEXT;
+    ALTER TABLE projects ADD COLUMN docs_url TEXT;
+    CREATE UNIQUE INDEX projects_by_mark ON projects (mark_code) WHERE mark_code IS NOT NULL;
+    ",
+    // v24: the line as a graph - what a project is tied to, what principle
+    // a decision stands on, and which neighbour asked for a wish.
+    //
+    // Eighteen projects were eighteen separate lists, and everything they
+    // share lived in prose: that kasl and kasl-server are two halves of one
+    // thing, that lyrid draws on dowel, that rhapsod's HTTPS door is what
+    // hilvan is waiting for. Prose cannot be checked, so the halves drifted
+    // and only a review caught it - twice.
+    //
+    // A table of its own rather than a column on `versions`. A pair is
+    // symmetric and a consumer is directed, and both are needed at once; a
+    // "paired version" column could hold one link per version and could not
+    // tell the two apart. Versions are optional on each side on purpose: a
+    // tie between products outlives any pair of versions, and demanding a
+    // version would mean inventing one.
+    //
+    // `CHECK` rather than a check in Rust: a kind the schema refuses is a
+    // kind that cannot be written by a careless caller, and this table is
+    // written by the CLI, by MCP and by the import.
+    "
+    CREATE TABLE links (
+        id             INTEGER PRIMARY KEY,
+        kind           TEXT NOT NULL CHECK (kind IN ('pair', 'consumer', 'donor')),
+        from_project   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        from_version   INTEGER REFERENCES versions(id) ON DELETE SET NULL,
+        to_project     INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        to_version     INTEGER REFERENCES versions(id) ON DELETE SET NULL,
+        note           TEXT,
+        created_at     TEXT NOT NULL,
+        CHECK (from_project <> to_project)
+    );
+    CREATE INDEX links_by_from ON links (from_project);
+    CREATE INDEX links_by_to ON links (to_project);
+    -- One link per pair of ends. A version anchor is part of the identity:
+    -- kasl v1.12 <-> kasl-server v0.22 and kasl v1.13 <-> kasl-server v0.23
+    -- are two links, not one rewritten. `COALESCE` because a NULL never
+    -- equals a NULL, and without it the unversioned tie could be recorded
+    -- as many times as it was mentioned.
+    CREATE UNIQUE INDEX links_once ON links (
+        kind, from_project, COALESCE(from_version, -1), to_project, COALESCE(to_version, -1)
+    );
+    -- The principle a decision stands on, by name. A column rather than a
+    -- table of its own: a principle has no properties beyond its name, and
+    -- the vocabulary is the set of names already used - which is what makes
+    -- it the profile's own dictionary rather than a list someone maintains.
+    ALTER TABLE events ADD COLUMN principle TEXT;
+    CREATE INDEX events_by_principle ON events (principle) WHERE principle IS NOT NULL;
+    -- The neighbour who asked for a wish. A wish from a neighbour is still a
+    -- wish - same table, same `resolve`, same place in the plan - so this is
+    -- a field on it rather than a kind of its own, which would have doubled
+    -- every query that already reads wishes.
+    ALTER TABLE events ADD COLUMN asked_by INTEGER REFERENCES projects(id) ON DELETE SET NULL;
+    ",
+    // v25: the rhythm and the facts - when a question has to be answered by,
+    // and what the outside world says about a version the tag called shipped.
+    //
+    // A question with no date waits for ever and looks the same on its
+    // fortieth day as on its first. Some of them hold up a release, and
+    // those have a day after which the answer is too late - the day is what
+    // lets the inbox tell the two apart.
+    //
+    // Delivery sits beside `status` rather than replacing it. The tag is the
+    // fact the calendar counts (ADR 0005): it says the work was finished.
+    // Whether the shopfront got it - a release with its archives, a green
+    // publish, the registries - is a second fact about the same version, and
+    // v0.4.0 of this very product showed the two part company: tagged,
+    // counted as shipped, and missing from crates.io. Folding the second
+    // into the first would un-ship every project that tags without making
+    // GitHub releases, which is a way of working and not a failure.
+    //
+    // `CHECK` for the same reason the links table has one: the states are
+    // written by `sync`, by `note --kind shipped` and by MCP.
+    "
+    ALTER TABLE events ADD COLUMN due TEXT;
+    ALTER TABLE versions ADD COLUMN delivery TEXT CHECK (delivery IN ('tag-only', 'no-assets', 'released', 'publish-running', 'publish-failed', 'published'));
+    ALTER TABLE versions ADD COLUMN registries TEXT;
+    ALTER TABLE versions ADD COLUMN delivered_by TEXT CHECK (delivered_by IN ('engine', 'github'));
+    ",
+    // v26: a card's activity, read from git. Branches whose name carries a
+    // card's name, and commits whose message does - facts `sync` finds, not
+    // entries anybody writes. Branches are the repository's state and are
+    // replaced on every read, so a branch deleted after its merge leaves the
+    // card; commits are history and stay, so a card keeps what was done for
+    // it after its branch is gone. Tables of their own rather than events:
+    // an event is something the record was told, and a commit is looked up
+    // by its hash, which is what makes reading it twice a no-op.
+    "
+    CREATE TABLE task_branches (
+        task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name       TEXT NOT NULL,
+        remote     TEXT,
+        tip        TEXT NOT NULL,
+        tip_at     TEXT NOT NULL,
+        subject    TEXT NOT NULL,
+        PRIMARY KEY (task_id, project_id, name)
+    );
+    CREATE INDEX task_branches_by_project ON task_branches (project_id);
+    CREATE TABLE task_commits (
+        task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        hash       TEXT NOT NULL,
+        at         TEXT NOT NULL,
+        subject    TEXT NOT NULL,
+        PRIMARY KEY (task_id, project_id, hash)
+    );
+    ",
+    // v27: the day a task sleeps until. Beside the status rather than one
+    // of its words: the status says what state the work is in, sleep says
+    // when to come back to it, and a status of `snoozed` would have erased
+    // the one it replaced - nobody could say what a woken task goes back
+    // to. A day rather than a moment: a task is put down until Monday, not
+    // until 09:14.
+    "ALTER TABLE tasks ADD COLUMN snoozed_until TEXT;",
+    // v28: a project can be retired - taken out of the work for good, with
+    // its history kept. The tier `out` was the nearest thing, and it is not
+    // this: `out` means "worked on when asked", so the line's skill went on
+    // offering the project, the calendar went on giving it a row, and the
+    // inbox went on asking about it.
+    //
+    // A moment rather than a flag, because "since when" is the first thing
+    // asked of a retirement; and the decision that says why, by id, so the
+    // reason is read from the history rather than kept twice. `SET NULL`
+    // on that id leaves the project retired: losing the note of why must
+    // not quietly bring a project back.
+    //
+    // Triggers rather than a check in Rust: the record is written by the
+    // CLI, by MCP and by the import, and a project taken out of the work
+    // that went on gathering events, sittings, stages and tasks would be
+    // back in it by the side door. What it already holds can still be
+    // edited - a wish sorted, a task closed - so it can be tidied; nothing
+    // new is added. The message names no project because a trigger cannot
+    // spell one; the commands that know the name say it first.
+    "
+    ALTER TABLE projects ADD COLUMN retired_at TEXT;
+    ALTER TABLE projects ADD COLUMN retired_by INTEGER REFERENCES events(id) ON DELETE SET NULL;
+    CREATE TRIGGER events_not_into_retired BEFORE INSERT ON events
+    WHEN (SELECT retired_at FROM projects WHERE id = NEW.project_id) IS NOT NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'the project is retired: its history reads, but nothing new is recorded against it - `rigger project unretire` brings it back');
+    END;
+    CREATE TRIGGER sessions_not_into_retired BEFORE INSERT ON sessions
+    WHEN (SELECT retired_at FROM projects WHERE id = NEW.project_id) IS NOT NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'the project is retired: its history reads, but nothing new is recorded against it - `rigger project unretire` brings it back');
+    END;
+    CREATE TRIGGER versions_not_into_retired BEFORE INSERT ON versions
+    WHEN (SELECT retired_at FROM projects WHERE id = NEW.project_id) IS NOT NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'the project is retired: its history reads, but nothing new is recorded against it - `rigger project unretire` brings it back');
+    END;
+    CREATE TRIGGER tasks_not_into_retired BEFORE INSERT ON tasks
+    WHEN (SELECT retired_at FROM projects WHERE id = NEW.project_id) IS NOT NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'the project is retired: its history reads, but nothing new is recorded against it - `rigger project unretire` brings it back');
+    END;
+    ",
+    // v29: one line about a project, for the projects whose manifest says
+    // nothing. The description has always come from the `Cargo.toml` or
+    // `package.json` that publishes the product, and that stays the truth
+    // where there is one. A project worked on in a folder with no manifest
+    // - a library of texts, a set of notes - had no line at all, and its
+    // skill told every session it was "a project recorded in rigger".
+    //
+    // Nullable, and written only where the manifest is silent: a second
+    // copy beside the manifest's would be a second truth, and the first
+    // edit to either would make them disagree without saying so.
+    "ALTER TABLE projects ADD COLUMN about TEXT;",
+    // v30: what the record last accounted for in each file of a hub - the
+    // digest of the text an export wrote there, or an import took in.
+    //
+    // Without it a hub file that differed from the record could mean two
+    // opposite things, and `doctor --hubs` could not tell them apart: the
+    // record moved on since the export (nothing to lose, export again), or
+    // somebody wrote in the file (an edit the next export throws away).
+    // Measured on the line's hubs: of 66 files it named, two held an edit.
+    // A digest rather than the text: "was this file touched" needs nothing
+    // more, and a copy of every hub would double the record for a diff that
+    // `export --check` already prints.
+    //
+    // And the text the record holds, rid of carriage returns. A document
+    // read from a CRLF file kept them, and the export, converting the line
+    // endings the file used, wrote each one back as `\r\r\n`. The record
+    // keeps LF; the ending is a property of the file, applied on the way out.
+    "
+    CREATE TABLE hub_files (
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        file       TEXT NOT NULL,
+        digest     TEXT NOT NULL,
+        at         TEXT NOT NULL,
+        PRIMARY KEY (project_id, file)
+    );
+    UPDATE documents SET body = replace(body, char(13) || char(10), char(10)) WHERE instr(body, char(13)) > 0;
+    UPDATE documents SET body = rtrim(body, char(13) || char(10) || char(32) || char(9))
+        WHERE body <> rtrim(body, char(13) || char(10) || char(32) || char(9));
+    UPDATE sessions SET notes = replace(notes, char(13) || char(10), char(10)) WHERE instr(notes, char(13)) > 0;
+    UPDATE events SET body = replace(body, char(13) || char(10), char(10)) WHERE instr(body, char(13)) > 0;
+    ",
+    // v31: the files of a hub that are not texts - kept byte for byte.
+    //
+    // The record took in every markdown file of a hub by v0.31.0, and a hub
+    // still held what lived nowhere else: voice samples beside a research
+    // note, the raw scrape a seed list was cut from, the scripts an import
+    // was run with, the queries a benchmark was measured on. Moving them
+    // into the repositories was the other way out, and the wrong one: they
+    // are the owner's material - private by the rule of the line - and a
+    // retired project has no repository to move them into.
+    //
+    // The bytes rather than a path to them: a record that points at a file
+    // in the vault is a record that loses it with the vault. The size is
+    // not a column - `length(bytes)` is the size, and a second copy of it
+    // is a second truth. The digest is one: it is what tells a file on disk
+    // that says what the record holds from one somebody has changed, and
+    // reading every blob to answer that would read the whole record.
+    "
+    CREATE TABLE attachments (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        path       TEXT NOT NULL,
+        bytes      BLOB NOT NULL,
+        digest     TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (project_id, path)
+    );
+    ",
+    // v32: a place in a queue instead of a calendar. A project has a weight,
+    // and how often it comes round follows from it; the tiers and rhythms that
+    // described a calendar nobody aimed anything at go, and so does the week a
+    // version was aimed at.
+    "
+    ALTER TABLE projects ADD COLUMN weight INTEGER NOT NULL DEFAULT 2;
+    UPDATE projects SET weight = CASE tier WHEN 'A' THEN 3 WHEN 'B' THEN 2 WHEN 'C' THEN 1 WHEN 'out' THEN 0 ELSE 2 END;
+    ALTER TABLE projects DROP COLUMN rhythm_weeks;
+    ALTER TABLE projects DROP COLUMN tier;
+    ALTER TABLE versions DROP COLUMN planned_week;
+    DELETE FROM settings WHERE key = 'week_toast';
+    ",
+    // v33: what moves the queue. A wish a neighbour placed can be built, which
+    // says more than `sorted` does and has a moment the neighbour can be held
+    // to; and it can say that the neighbour's stage is waiting for it.
+    "
+    ALTER TABLE events ADD COLUMN resolved_at TEXT;
+    ALTER TABLE events ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
+    ",
+    // v34: a number set for one project, where the record's own is not right
+    // for it.
+    "
+    CREATE TABLE project_settings (
+        project_id INTEGER NOT NULL REFERENCES projects (id),
+        key        TEXT NOT NULL,
+        value      INTEGER NOT NULL,
+        PRIMARY KEY (project_id, key)
+    );
+    ",
+    // v35: a shipped version installed for the owner, and deployed. The release
+    // engine proved both and could only say so in the text of an event, so
+    // "released, not installed" took reading prose to see. What it already said
+    // is read out of that text here, once: only its own two sentences, and not
+    // what a person wrote about a release in other words.
+    "
+    ALTER TABLE versions ADD COLUMN installed_at TEXT;
+    ALTER TABLE versions ADD COLUMN deployed_at TEXT;
+    UPDATE versions SET installed_at = (
+        SELECT MIN(e.created_at) FROM events e
+         WHERE e.project_id = versions.project_id AND e.kind = 'shipped'
+           AND substr(e.body, 1, length(versions.name) + 9) = versions.name || ' went out'
+           AND instr(e.body, 'installed from the release and proven by its hash') > 0
+    ) WHERE status = 'shipped';
+    UPDATE versions SET deployed_at = (
+        SELECT MIN(e.created_at) FROM events e
+         WHERE e.project_id = versions.project_id AND e.kind = 'shipped'
+           AND substr(e.body, 1, length(versions.name) + 9) = versions.name || ' went out'
+           AND instr(e.body, 'deployed by turnout') > 0
+    ) WHERE status = 'shipped';
+    ",
+    // v36: the sitting a state line was written in. A line saying where the
+    // work stands at the start of a stage was kept apart from the sitting
+    // that wrote it, so the sitting's diary had the work and not where it
+    // began. Lines read in from a hub belong to no sitting, as before.
+    "
+    ALTER TABLE state_lines ADD COLUMN session_id INTEGER REFERENCES sessions(id) ON DELETE SET NULL;
+    ",
+    // v37: the moment a release went out, beside the moment of its commit.
+    // `shipped_ts` is the commit the tag points at, which is what a commit is
+    // in a release or not by; but a release goes out later - after its CI and
+    // its tag - and a blocker said in between was settled by it. The engine's
+    // word is when the record learnt it went out, so its first word that the
+    // version went out is read out of the text of what it said, once, as v35
+    // read the install and the deploy.
+    "
+    ALTER TABLE versions ADD COLUMN went_out_at TEXT;
+    UPDATE versions SET went_out_at = (
+        SELECT MIN(e.created_at) FROM events e
+         WHERE e.project_id = versions.project_id AND e.kind = 'shipped'
+           AND substr(e.body, 1, length(versions.name) + 9) = versions.name || ' went out'
+    ) WHERE status = 'shipped';
+    ",
+    // v38: a tie is held one way round. A donor is a consumer written from the
+    // other end, and a pair reads the same in either order, but the row kept
+    // them as typed - so `link add dowel lyrid --kind donor` beside `lyrid
+    // dowel --kind consumer` was a second row for one tie, and the index that
+    // says a link exists once could not see it. Every tie is now kept as a
+    // consumer, or as a pair with the lower project id first, and the table
+    // refuses any other shape: a double from the far end cannot be written.
+    // Rows are rewritten under their own ids, which the list prints and
+    // `link remove` takes; of two rows that turn out to be one tie the older
+    // is kept, with the other's note if it had none.
+    "
+    CREATE TEMP TABLE links_turned AS
+    SELECT id,
+           CASE kind WHEN 'donor' THEN 'consumer' ELSE kind END AS kind,
+           CASE WHEN kind = 'donor' OR (kind = 'pair' AND from_project > to_project) THEN to_project ELSE from_project END AS from_project,
+           CASE WHEN kind = 'donor' OR (kind = 'pair' AND from_project > to_project) THEN to_version ELSE from_version END AS from_version,
+           CASE WHEN kind = 'donor' OR (kind = 'pair' AND from_project > to_project) THEN from_project ELSE to_project END AS to_project,
+           CASE WHEN kind = 'donor' OR (kind = 'pair' AND from_project > to_project) THEN from_version ELSE to_version END AS to_version,
+           note, created_at
+      FROM links;
+    DROP TABLE links;
+    CREATE TABLE links (
+        id             INTEGER PRIMARY KEY,
+        kind           TEXT NOT NULL CHECK (kind IN ('pair', 'consumer')),
+        from_project   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        from_version   INTEGER REFERENCES versions(id) ON DELETE SET NULL,
+        to_project     INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        to_version     INTEGER REFERENCES versions(id) ON DELETE SET NULL,
+        note           TEXT,
+        created_at     TEXT NOT NULL,
+        CHECK (from_project <> to_project),
+        CHECK (kind = 'consumer' OR from_project < to_project)
+    );
+    CREATE INDEX links_by_from ON links (from_project);
+    CREATE INDEX links_by_to ON links (to_project);
+    CREATE UNIQUE INDEX links_once ON links (
+        kind, from_project, COALESCE(from_version, -1), to_project, COALESCE(to_version, -1)
+    );
+    INSERT OR IGNORE INTO links (id, kind, from_project, from_version, to_project, to_version, note, created_at)
+    SELECT id, kind, from_project, from_version, to_project, to_version, note, created_at FROM links_turned ORDER BY id;
+    UPDATE links SET note = (
+        SELECT t.note FROM links_turned t
+         WHERE t.note IS NOT NULL AND t.kind = links.kind
+           AND t.from_project = links.from_project AND COALESCE(t.from_version, -1) = COALESCE(links.from_version, -1)
+           AND t.to_project = links.to_project AND COALESCE(t.to_version, -1) = COALESCE(links.to_version, -1)
+         ORDER BY t.id LIMIT 1
+    ) WHERE note IS NULL;
+    DROP TABLE links_turned;
+    ",
+];

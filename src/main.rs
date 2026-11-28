@@ -29,6 +29,7 @@ mod kasl;
 mod line;
 mod link;
 mod mcp;
+mod migrations;
 mod open;
 mod owner;
 mod paint;

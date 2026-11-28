@@ -13,6 +13,8 @@ use assert_cmd::Command as TestCommand;
 use predicates::prelude::*;
 use serde_json::Value;
 
+mod old_record;
+
 fn rigger(data: &Path) -> TestCommand {
     let mut cmd = TestCommand::cargo_bin("rigger").unwrap();
     cmd.env("RIGGER_DATA_DIR", data);
@@ -264,28 +266,34 @@ fn a_debt_is_said_and_does_not_hold_the_queue() {
 fn what_the_engine_said_in_text_comes_over_on_the_migration() {
     let data = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
-    project(data.path(), work.path());
-    for tag in ["v0.1.0", "v0.2.0", "v0.3.0", "v0.4.0"] {
-        rigger(data.path())
-            .args(["note", "sample", "--kind", "shipped", "--tag", tag, "--release"])
-            .assert()
-            .success();
-    }
-    let db = {
-        let doctor = text(data.path(), &["doctor"]);
-        let line = doctor.lines().find(|l| l.starts_with("database:")).unwrap().to_string();
-        PathBuf::from(line.trim_start_matches("database:").trim())
-    };
+    let root = work.path().join("sample");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch", "main"]);
+    rigger(data.path()).arg("init").assert().success();
+    let db = old_record::path(data.path());
     {
-        let conn = rusqlite::Connection::open(&db).unwrap();
-        conn.execute_batch(
-            "ALTER TABLE versions DROP COLUMN went_out_at;
-             ALTER TABLE state_lines DROP COLUMN session_id;
-             ALTER TABLE versions DROP COLUMN installed_at;
-             ALTER TABLE versions DROP COLUMN deployed_at;
-             PRAGMA user_version = 34;",
+        let conn = old_record::at(&db, 34);
+        conn.execute(
+            "INSERT INTO projects (id, name, path, created_at) VALUES (1, 'sample', ?1, '2026-09-01T00:00:00Z')",
+            [root.to_str().unwrap()],
         )
         .unwrap();
+        // Four releases, each with the word that it went out, said after
+        // everything below: the first word is what counts.
+        for (id, tag) in ["v0.1.0", "v0.2.0", "v0.3.0", "v0.4.0"].iter().enumerate() {
+            conn.execute(
+                "INSERT INTO versions (id, project_id, name, status, shipped_at, shipped_ts, shipped_source, delivery)
+                 VALUES (?1, 1, ?2, 'shipped', '2026-10-04', '2026-10-04T09:00:00Z', 'tag', 'released')",
+                rusqlite::params![id as i64 + 1, tag],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO events (project_id, kind, body, author, created_at)
+                 VALUES (1, 'shipped', ?1 || ' went out: the release with its archives', 'engine', '2026-10-07T10:00:00Z')",
+                [tag],
+            )
+            .unwrap();
+        }
         let said = [
             (
                 "v0.2.0",
@@ -337,6 +345,9 @@ fn what_the_engine_said_in_text_comes_over_on_the_migration() {
     };
     assert_eq!(went_out("v0.2.0").as_deref(), Some("2026-10-05T10:00:00Z"), "the first of its words");
     assert_eq!(went_out("v0.3.0").as_deref(), Some("2026-10-05T10:00:00Z"), "an install alone is not going out");
-    let own = went_out("v0.4.0").expect("its own word went out");
-    assert_ne!(own, "2026-10-06T10:00:00Z", "v0.40.0's sentence is not v0.4.0's");
+    assert_eq!(
+        went_out("v0.4.0").as_deref(),
+        Some("2026-10-07T10:00:00Z"),
+        "its own word, and not v0.40.0's sentence"
+    );
 }
