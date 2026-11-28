@@ -1,0 +1,43 @@
+//! A record as an older rigger left it.
+//!
+//! Built by running the product's own migrations up to the schema asked for,
+//! on a file of its own. What a test then writes into it is SQL of that
+//! schema, and a schema that has shipped never changes - so a new migration
+//! asks nothing of the tests that build an old record. Taking every later
+//! migration away from a current record by hand did: each new one had to be
+//! undone in five places, and only CI saw the place that was missed.
+
+// Each test file takes what it needs of this.
+#![allow(dead_code)]
+
+use std::path::{Path, PathBuf};
+
+#[path = "../../src/migrations.rs"]
+mod migrations;
+
+/// Where the record of the default profile lives under a data directory.
+pub fn path(data: &Path) -> PathBuf {
+    data.join("profiles").join("line").join("rigger.db")
+}
+
+/// Replaces the record at `db` with an empty one at `schema`, as a rigger
+/// that stopped there made it, and opens it. The next command migrates it
+/// the rest of the way.
+pub fn at(db: &Path, schema: usize) -> rusqlite::Connection {
+    assert!(
+        (1..=migrations::MIGRATIONS.len()).contains(&schema),
+        "schema {schema} is not one of the {} the record has had",
+        migrations::MIGRATIONS.len()
+    );
+    if db.exists() {
+        std::fs::remove_file(db).unwrap();
+    }
+    let conn = rusqlite::Connection::open(db).unwrap();
+    conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+    for (i, sql) in migrations::MIGRATIONS.iter().take(schema).enumerate() {
+        let target = i + 1;
+        conn.execute_batch(&format!("BEGIN; {sql} PRAGMA user_version = {target}; COMMIT;"))
+            .unwrap_or_else(|e| panic!("migration to schema {target}: {e}"));
+    }
+    conn
+}

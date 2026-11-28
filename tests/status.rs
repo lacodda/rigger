@@ -11,6 +11,8 @@ use std::path::Path;
 use assert_cmd::Command;
 use predicates::prelude::*;
 
+mod old_record;
+
 fn rigger(data: &Path) -> Command {
     let mut cmd = Command::cargo_bin("rigger").unwrap();
     cmd.env("RIGGER_DATA_DIR", data);
@@ -173,52 +175,22 @@ fn a_hubs_box_neither_resets_nor_loses_a_status() {
 #[test]
 fn an_open_task_from_before_reads_as_new() {
     let data = tempfile::tempdir().unwrap();
-    project(data.path());
-    let db_path = data.path().join("profiles").join("line").join("rigger.db");
-    let db = rusqlite::Connection::open(&db_path).unwrap();
-    // What an older rigger wrote, and the version it wrote it at - with
-    // what later schemas added taken away, so the migrations run again.
-    //
-    // Every later migration that adds to a table this database already has
-    // must be undone here too, or it runs a second time against a column
-    // that is already there and fails on the duplicate. That is the price
-    // of making an old database by subtraction, and it is paid on purpose:
-    // the alternative is a binary fixture nobody can read or amend.
+    rigger(data.path()).arg("init").assert().success();
+    let root = data.path().join("sample");
+    std::fs::create_dir_all(&root).unwrap();
+    // What an older rigger wrote, at the schema it wrote it at.
+    let db_path = old_record::path(data.path());
+    let db = old_record::at(&db_path, 16);
+    db.execute(
+        "INSERT INTO projects (id, name, path, created_at) VALUES (1, 'sample', ?1, '2026-09-01T00:00:00Z')",
+        [root.to_str().unwrap()],
+    )
+    .unwrap();
     db.execute_batch(
-        "UPDATE tasks SET status = 'open';
-         DROP TABLE task_projects; DROP TABLE settings; DROP INDEX tasks_by_key;
-         ALTER TABLE tasks DROP COLUMN key; ALTER TABLE tasks DROP COLUMN aliases;
-         ALTER TABLE tasks DROP COLUMN summary; ALTER TABLE tasks DROP COLUMN updated_at;
-         ALTER TABLE projects DROP COLUMN gate;
-         ALTER TABLE projects DROP COLUMN on_session_end;
-         DROP INDEX projects_by_mark;
-         ALTER TABLE projects DROP COLUMN mark_code; ALTER TABLE projects DROP COLUMN accent;
-         ALTER TABLE projects DROP COLUMN accent2; ALTER TABLE projects DROP COLUMN form;
-         ALTER TABLE projects DROP COLUMN docs_url;
-         DROP TABLE documents_fts;
-         DROP TABLE documents;
-         DROP INDEX events_by_principle;
-         ALTER TABLE events DROP COLUMN principle; ALTER TABLE events DROP COLUMN asked_by;
-         DROP TABLE links;
-         ALTER TABLE events DROP COLUMN due;
-         ALTER TABLE versions DROP COLUMN delivery; ALTER TABLE versions DROP COLUMN registries;
-         ALTER TABLE versions DROP COLUMN delivered_by;
-         DROP TABLE task_branches; DROP TABLE task_commits;
-         ALTER TABLE tasks DROP COLUMN snoozed_until;
-         DROP TRIGGER events_not_into_retired; DROP TRIGGER sessions_not_into_retired;
-         DROP TRIGGER versions_not_into_retired; DROP TRIGGER tasks_not_into_retired;
-         ALTER TABLE projects DROP COLUMN retired_by; ALTER TABLE projects DROP COLUMN retired_at;
-         ALTER TABLE versions DROP COLUMN went_out_at;
-         ALTER TABLE state_lines DROP COLUMN session_id;
-         ALTER TABLE versions DROP COLUMN installed_at; ALTER TABLE versions DROP COLUMN deployed_at;
-         DROP TABLE project_settings;
-         ALTER TABLE events DROP COLUMN resolved_at; ALTER TABLE events DROP COLUMN waits;
-         ALTER TABLE projects DROP COLUMN weight; ALTER TABLE projects ADD COLUMN tier TEXT;
-         ALTER TABLE projects ADD COLUMN rhythm_weeks INTEGER; ALTER TABLE versions ADD COLUMN planned_week TEXT;
-         ALTER TABLE projects DROP COLUMN about;
-         DROP TABLE hub_files;
-         DROP TABLE attachments;
-         PRAGMA user_version = 16;",
+        "INSERT INTO versions (id, project_id, name, title) VALUES (1, 1, 'v0.2.0', 'Second');
+         INSERT INTO tasks (project_id, version_id, title, status, created_at, position) VALUES
+             (1, 1, 'do one thing', 'open', '2026-09-01T00:00:00Z', 0),
+             (1, 1, 'do another', 'open', '2026-09-01T00:00:00Z', 1);",
     )
     .unwrap();
     drop(db);
@@ -228,6 +200,8 @@ fn an_open_task_from_before_reads_as_new() {
     let db = rusqlite::Connection::open(&db_path).unwrap();
     let left: i64 = db.query_row("SELECT COUNT(*) FROM tasks WHERE status = 'open'", [], |r| r.get(0)).unwrap();
     assert_eq!(left, 0, "no task is left under the old word");
+    let new: i64 = db.query_row("SELECT COUNT(*) FROM tasks WHERE status = 'new'", [], |r| r.get(0)).unwrap();
+    assert_eq!(new, 2, "both are read under the new one");
 }
 
 /// The tiers a record kept become weights the first time this version opens it,
@@ -238,31 +212,25 @@ fn tiers_become_weights() {
     let data = tempfile::tempdir().unwrap();
     rigger(data.path()).arg("init").assert().success();
     let names = ["high", "normal", "low", "aside", "none"];
+    let db = old_record::at(&old_record::path(data.path()), 31);
     for name in names {
         let root = data.path().join(name);
         std::fs::create_dir_all(root.join(".git")).unwrap();
-        rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+        db.execute(
+            "INSERT INTO projects (name, path, created_at) VALUES (?1, ?2, '2026-09-01T00:00:00Z')",
+            [name, root.to_str().unwrap()],
+        )
+        .unwrap();
     }
-
-    let db = data.path().join("profiles").join("line").join("rigger.db");
-    let conn = rusqlite::Connection::open(&db).unwrap();
-    conn.execute_batch(
-        "ALTER TABLE versions DROP COLUMN went_out_at;
-         ALTER TABLE state_lines DROP COLUMN session_id;
-         ALTER TABLE versions DROP COLUMN installed_at; ALTER TABLE versions DROP COLUMN deployed_at;
-         DROP TABLE project_settings;
-         ALTER TABLE events DROP COLUMN resolved_at; ALTER TABLE events DROP COLUMN waits;
-         ALTER TABLE projects DROP COLUMN weight; ALTER TABLE projects ADD COLUMN tier TEXT;
-         ALTER TABLE projects ADD COLUMN rhythm_weeks INTEGER; ALTER TABLE versions ADD COLUMN planned_week TEXT;
-         UPDATE projects SET tier = 'A', rhythm_weeks = 2 WHERE name = 'high';
+    db.execute_batch(
+        "UPDATE projects SET tier = 'A', rhythm_weeks = 2 WHERE name = 'high';
          UPDATE projects SET tier = 'B', rhythm_weeks = 4 WHERE name = 'normal';
          UPDATE projects SET tier = 'C', rhythm_weeks = 6 WHERE name = 'low';
          UPDATE projects SET tier = 'out' WHERE name = 'aside';
-         INSERT OR REPLACE INTO settings (key, value) VALUES ('week_toast', '2026-W45');
-         PRAGMA user_version = 31;",
+         INSERT INTO settings (key, value) VALUES ('week_toast', '2026-W45');",
     )
     .unwrap();
-    drop(conn);
+    drop(db);
 
     let out = rigger(data.path()).args(["priority", "--json"]).assert().success();
     let found: serde_json::Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
