@@ -495,6 +495,35 @@ enum LinkCommand {
         /// A sentence saying what the two share
         #[arg(long)]
         note: Option<String>,
+        /// What the consumer reads of the other: commit scopes and paths of its
+        /// repository, by commas; all of it when none are named. See `link reads`
+        #[arg(long, value_name = "AREA", value_delimiter = ',')]
+        reads: Vec<String>,
+        /// The consumer reads none of it yet, and no version of the consumer is
+        /// named for the reading. See `link reads`
+        #[arg(long)]
+        waits: bool,
+    },
+    /// Say what a consumer reads of what it draws on, by the id `link list` prints
+    ///
+    /// A breaking release moves a consumer when it reaches what the tie names:
+    /// a commit whose scope is named - `feat(version)!` reaches `version` - or
+    /// one that changed a file under a named path, written with a `/`, such as
+    /// `src/line.rs`, or `./release.toml` for a file at the root. A commit with
+    /// no scope, or whose files cannot be read, reaches the tie. Naming no area
+    /// says it reads all of it. What is said replaces what was said before.
+    Reads {
+        /// Id of the link
+        id: i64,
+        /// Commit scopes and paths of the supplier's repository
+        #[arg(value_name = "AREA", value_delimiter = ',')]
+        areas: Vec<String>,
+        /// The reading is still to come, and no version of the consumer is named
+        /// for it: no breaking release moves the consumer until this is said
+        /// again without it. A reading a version brings is anchored there
+        /// instead, `project@version`, and waits until that version is out
+        #[arg(long)]
+        waits: bool,
     },
     /// The ties one project has, read from its side
     List {
@@ -1530,7 +1559,15 @@ fn run(cli: Cli) -> Result<()> {
             waits,
         } => wish(&project, &text, from_project.as_deref(), waits, json),
         Command::Link { command } => match command {
-            LinkCommand::Add { from, to, kind, note } => link_add(&from, &to, kind, note.as_deref(), json),
+            LinkCommand::Add {
+                from,
+                to,
+                kind,
+                note,
+                reads,
+                waits,
+            } => link_add(&from, &to, kind, note.as_deref(), &reads, waits, json),
+            LinkCommand::Reads { id, areas, waits } => link_reads(id, &areas, waits, json),
             LinkCommand::List { project } => link_list(project.as_deref(), json),
             LinkCommand::Remove { id } => link_remove(id, json),
             LinkCommand::Drift {} => link_drift(json),
@@ -2724,7 +2761,36 @@ fn link_side(text: &str) -> (&str, Option<&str>) {
     }
 }
 
-fn link_add(from: &str, to: &str, kind: LinkKind, note: Option<&str>, json: bool) -> Result<()> {
+/// The areas typed on a command line or sent by a tool, as the record keeps
+/// them; the first that cannot be kept says why.
+pub(crate) fn link_areas<S: AsRef<str>>(typed: &[S]) -> Result<Vec<String>> {
+    typed.iter().map(|t| link::area(t.as_ref()).map_err(|why| anyhow::anyhow!(why))).collect()
+}
+
+/// What `link add` may say about a tie's reading, checked before the tie is
+/// written, so that a refusal leaves nothing half recorded: a pair reads
+/// nothing, and a reading that comes with an anchored version of the
+/// consumer waits for that version already.
+pub(crate) fn check_reading(kind: link::Kind, from: (&str, Option<&str>), to: (&str, Option<&str>), waits: bool) -> Result<()> {
+    let (consumer, version) = match kind {
+        link::Kind::Pair => bail!(
+            "{} and {} are a pair, two halves of one capability, and neither reads the other: what is read is said of a consumer",
+            from.0,
+            to.0
+        ),
+        link::Kind::Consumer => from,
+        link::Kind::Donor => to,
+    };
+    if waits && let Some(version) = version {
+        bail!(
+            "the reading comes with {consumer} {version}, which is anchored, and waits until that version is out: waiting is said of a reading no version names yet"
+        );
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn link_add(from: &str, to: &str, kind: LinkKind, note: Option<&str>, reads: &[String], waits: bool, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let (from_name, from_version) = link_side(from);
     let (to_name, to_version) = link_side(to);
@@ -2734,6 +2800,11 @@ fn link_add(from: &str, to: &str, kind: LinkKind, note: Option<&str>, json: bool
         bail!("a link joins two projects; {} is one", from_project.name);
     }
     let kind = kind.to_domain();
+    let areas = link_areas(reads)?;
+    let said = !areas.is_empty() || waits;
+    if said {
+        check_reading(kind, (from_name, from_version), (to_name, to_version), waits)?;
+    }
     let (id, change, anchored) = db.add_link(&db::NewLink {
         kind,
         from_project: from_project.id,
@@ -2742,6 +2813,8 @@ fn link_add(from: &str, to: &str, kind: LinkKind, note: Option<&str>, json: bool
         to_version,
         note,
     })?;
+    // Read back from the consumer's end, whichever end was typed first.
+    let reading = if said { Some(db.set_link_reads(id, &areas, waits)?) } else { None };
     let links = db.links_of(from_project.id)?;
     let link = links.iter().find(|l| l.id == id);
     let alike = link.map(|l| link::alike(&links, l)).unwrap_or_default();
@@ -2762,8 +2835,50 @@ fn link_add(from: &str, to: &str, kind: LinkKind, note: Option<&str>, json: bool
         db::Change::Added => println!("[{id}] {both}"),
         _ => println!("[{id}] already recorded: {both}"),
     }
+    if let Some(reading) = &reading {
+        println!("  {}", reading_line(reading));
+    }
     print!("{}", render_alike(&alike));
     Ok(())
+}
+
+/// Says what the consumer of a tie reads, and so what moves it.
+fn link_reads(id: i64, areas: &[String], waits: bool, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let areas = link_areas(areas)?;
+    let link = db.set_link_reads(id, &areas, waits)?;
+    if json {
+        return print_json(&serde_json::json!({ "link": link }));
+    }
+    println!("[{id}] {} -> {}", link.near.project, link.far.project);
+    println!("  {}", reading_line(&link));
+    Ok(())
+}
+
+/// What a tie's reading means for its consumer, in a sentence; `link` is
+/// read from the consumer's end, as `set_link_reads` gives it.
+pub(crate) fn reading_line(link: &link::Link) -> String {
+    let consumer = &link.near.project;
+    let supplier = &link.far.project;
+    let areas = link.reads.join(", ");
+    let anchored = link.near.version.as_ref().filter(|_| link.near.shipped == Some(false));
+    match (link.waits, anchored, link.reads.is_empty()) {
+        (true, Some(version), _) => {
+            let what = if link.reads.is_empty() { String::new() } else { format!(" of {areas}") };
+            format!("waits for {consumer} {version}, which brings the reading{what}: no breaking release of {supplier} moves it until that version is out")
+        }
+        (true, None, true) => format!(
+            "waits: it reads none of {supplier} yet, so no breaking release of {supplier} moves it; `rigger link reads {}` once it does",
+            link.id
+        ),
+        (true, None, false) => format!(
+            "will read {areas}, and waits: no breaking release of {supplier} moves it until `rigger link reads {} {}` says it reads them",
+            link.id,
+            link.reads.join(" ")
+        ),
+        (false, _, true) => format!("reads all of {supplier}: any breaking release of it moves {consumer}"),
+        (false, _, false) => format!("reads {areas}: a breaking release of {supplier} moves {consumer} when it reaches one of them"),
+    }
 }
 
 /// The links that state the same tie with other anchors, said after a link is
@@ -2844,7 +2959,19 @@ fn render_link(found: &link::Link) -> String {
     };
     let arrow = if found.kind.symmetric() { "<->" } else { "->" };
     let note = found.note.as_deref().map(|n| format!("  {n}")).unwrap_or_default();
-    format!("[{}] {:<9} {} {arrow} {}{note}", found.id, found.kind, side(&found.near), side(&found.far))
+    let reading = match (found.waits, found.reads.is_empty()) {
+        (false, true) => String::new(),
+        (false, false) => format!("  [reads {}]", found.reads.join(", ")),
+        (true, true) => "  [waits]".to_string(),
+        (true, false) => format!("  [waits; reads {}]", found.reads.join(", ")),
+    };
+    format!(
+        "[{}] {:<9} {} {arrow} {}{reading}{note}",
+        found.id,
+        found.kind,
+        side(&found.near),
+        side(&found.far)
+    )
 }
 
 fn link_remove(id: i64, json: bool) -> Result<()> {

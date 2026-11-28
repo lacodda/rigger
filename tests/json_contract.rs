@@ -605,7 +605,15 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("note", &["note", "beta", "Which colour?", "--kind", "question", "--due", "2026-01-01"]);
 
     r.json("link add", &["link", "add", "alpha@v0.3.0", "beta@v0.1.0", "--note", "the shared reader"]);
-    r.json("link add", &["link", "add", "beta", "alpha", "--kind", "consumer"]);
+    let uses = r.json("link add", &["link", "add", "beta", "alpha", "--kind", "consumer"]);
+    let uses_id = uses["link"]["id"].as_i64().unwrap_or_default().to_string();
+    r.json("link reads", &["link", "reads", &uses_id, "version", "src/api.rs"]);
+    // The same tie anchored, read with what it waits for: the tie above is
+    // alike it, with what that one reads. It goes again, so the lists below
+    // read the record they always did.
+    let anchored = r.json("link add", &["link", "add", "beta@v0.1.0", "alpha", "--kind", "consumer", "--reads", "note"]);
+    let anchored_id = anchored["link"]["id"].as_i64().unwrap_or_default().to_string();
+    r.json("link remove", &["link", "remove", &anchored_id]);
     r.json("link add", &["link", "add", "alpha", "notes", "--note", "the notes of a release"]);
     r.json(
         "link add",

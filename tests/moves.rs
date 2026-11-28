@@ -358,6 +358,72 @@ fn a_tie_in_the_record_is_a_use() {
     assert_eq!(uses["uses"][0]["note"], "reads its JSON");
 }
 
+/// A tie reaches through what it says its project reads: a commit scope it
+/// names, or a file changed under a path it names - so a program that runs two
+/// commands of another is not moved by a break of a third. A tie whose reading
+/// is still to come is moved by nothing until it is said to read; and a
+/// reading a version of the project brings waits until that version is out.
+#[test]
+fn a_tie_is_reached_through_what_it_reads() {
+    let data = tempfile::tempdir().unwrap();
+    rigger(data.path()).arg("init").assert().success();
+    let record = project(data.path(), "record", LONER);
+    let tie = |consumer: &str, extra: &[&str]| -> String {
+        let mut args = vec!["link", "add", consumer, "record", "--kind", "consumer", "--json"];
+        args.extend(extra);
+        let added: Value = serde_json::from_str(&text(data.path(), &args)).unwrap();
+        added["link"]["id"].as_i64().unwrap().to_string()
+    };
+    project(data.path(), "runner", LONER);
+    tie("runner", &["--reads", "version,note"]);
+    project(data.path(), "scraper", LONER);
+    tie("scraper", &["--reads", "src/line.rs"]);
+    project(data.path(), "planner", LONER);
+    let planner = tie("planner", &["--waits"]);
+    let future = project(data.path(), "future", LONER);
+    tie("future@v0.3.0", &[]);
+    project(data.path(), "anyone", LONER);
+    tie("anyone", &[]);
+    let asks = |found: &Value, name: &str| entry(found, name)["moved"].as_array().unwrap().len();
+
+    release_of(&record, &["src/queue.rs"], "feat(queue)!: one order for everything", "v0.2.0");
+    let found = queue(data.path());
+    assert_eq!(asks(&found, "anyone"), 1, "a tie that names nothing reads all of it: {found:#}");
+    for untouched in ["runner", "scraper", "planner", "future"] {
+        assert_eq!(asks(&found, untouched), 0, "{untouched}: {found:#}");
+    }
+
+    release_of(&record, &["src/line.rs"], "feat(version)!: show the stage whole", "v0.3.0");
+    let found = queue(data.path());
+    assert_eq!(asks(&found, "runner"), 1, "its scope: {found:#}");
+    assert_eq!(
+        entry(&found, "runner")["moved"][0]["head"],
+        "record broke what it uses: feat(version): show the stage whole"
+    );
+    assert_eq!(asks(&found, "scraper"), 1, "its file: {found:#}");
+    assert_eq!(asks(&found, "planner"), 0, "it reads nothing yet: {found:#}");
+    assert_eq!(asks(&found, "future"), 0, "its reading comes with v0.3.0: {found:#}");
+
+    // The reading arrives, and what broke since its last turn reaches it.
+    assert!(text(data.path(), &["link", "reads", &planner]).contains("reads all of record"));
+    assert_eq!(asks(&queue(data.path()), "planner"), 2);
+
+    // The version that brings the reading goes out; the next break reaches it.
+    release(&future, "feat: read the record", "v0.2.0");
+    release(&future, "feat: read it whole", "v0.3.0");
+    rigger(data.path()).args(["sync", "future"]).assert().success();
+    assert_eq!(asks(&queue(data.path()), "future"), 0, "its release took up what came before");
+    release_of(&record, &["README.md"], "feat!: a break that names no scope", "v0.4.0");
+    let found = queue(data.path());
+    assert_eq!(asks(&found, "future"), 1, "{found:#}");
+    assert_eq!(asks(&found, "runner"), 2, "no scope may be any scope: {found:#}");
+    assert_eq!(asks(&found, "scraper"), 1, "its file did not change: {found:#}");
+
+    let said = text(data.path(), &["link", "uses", "record"]);
+    assert!(said.contains("runner uses record [1] - a tie in the record; reads note, version"), "{said}");
+    assert!(!said.contains("waits"), "{said}");
+}
+
 /// Set aside on purpose, a project stays aside: only the owner's word brings it
 /// back. And one that has not released yet has nothing to catch up with.
 #[test]

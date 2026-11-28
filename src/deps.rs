@@ -127,7 +127,9 @@ pub fn home_of<'a>(homes: &'a BTreeSet<String>, path: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
-fn within(dir: &str, path: &str) -> bool {
+/// Whether `path` lies in `dir`: is it, or is under it. `.` holds every
+/// path, and a name that only begins with `dir` is not under it.
+pub fn within(dir: &str, path: &str) -> bool {
     dir == "." || path.strip_prefix(dir).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
