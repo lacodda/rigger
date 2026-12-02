@@ -52,8 +52,8 @@ use std::collections::HashMap;
 use anyhow::Result;
 use serde::Serialize;
 
+use crate::commands::plural;
 use crate::db::{Db, Kind};
-use crate::plural;
 
 /// Why a project comes where it does, strongest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]

@@ -13,9 +13,9 @@
 use anyhow::{Context, Result};
 use serde::Serialize;
 
+use crate::commands::plural;
 use crate::config;
 use crate::db::{Db, Kind, Project};
-use crate::plural;
 
 /// The ritual, as `rigger refactor ritual` prints it.
 pub const RITUAL: &str = include_str!("refactor.ritual.md");

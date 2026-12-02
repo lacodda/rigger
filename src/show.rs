@@ -179,15 +179,15 @@ pub fn render(screen: &Screen) -> String {
     let _ = writeln!(
         out,
         "{} planned, {} open",
-        crate::plural(screen.versions_planned as usize, "version", "versions"),
-        crate::plural(screen.tasks_open as usize, "task", "tasks")
+        crate::commands::plural(screen.versions_planned as usize, "version", "versions"),
+        crate::commands::plural(screen.tasks_open as usize, "task", "tasks")
     );
     if screen.questions > 0 || screen.wishes > 0 {
         let _ = writeln!(
             out,
             "{} waiting on you, {} unsorted",
             screen.questions,
-            crate::plural(screen.wishes, "wish", "wishes")
+            crate::commands::plural(screen.wishes, "wish", "wishes")
         );
     }
 
@@ -239,7 +239,7 @@ pub fn render(screen: &Screen) -> String {
         if screen.files.count > 0 {
             let kept = format!(
                 "{} kept, {}",
-                crate::plural(screen.files.count, "file", "files"),
+                crate::commands::plural(screen.files.count, "file", "files"),
                 crate::size_of(screen.files.bytes)
             );
             let _ = writeln!(out, "  {:<9} {:<34}             rigger doc files {}", "files", kept, screen.name);

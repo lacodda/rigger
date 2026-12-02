@@ -195,7 +195,7 @@ impl Watch {
     /// Starts looking at the sitting of the project the server's directory
     /// belongs to. A server started anywhere else holds nothing.
     fn start(db: &Db) -> Option<Watch> {
-        let project = crate::project_here(db, None).ok()?;
+        let project = crate::commands::project_here(db, None).ok()?;
         if project.ensure_working().is_err() {
             return None;
         }
