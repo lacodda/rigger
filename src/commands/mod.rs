@@ -1,6 +1,7 @@
 //! What each command does: one module per family of commands, called by `run` in main.rs.
 
 pub(crate) mod card;
+pub(crate) mod task;
 
 use anyhow::{Context, Result, bail};
 
