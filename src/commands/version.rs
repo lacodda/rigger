@@ -1,0 +1,215 @@
+//! `rigger version`: one version whole, and stages added to the plan or moved in it.
+
+use anyhow::{Result, bail};
+
+use crate::commands::{open_project, plural, print_json, working_project};
+use crate::context;
+use crate::db;
+use crate::db::Db;
+use crate::delivery;
+use crate::paths;
+
+/// One version, whole.
+///
+/// The JSON is a contract, not a convenience: a release engine reads it to
+/// learn which number goes out on Friday and under what title, so every
+/// field is named on the reference page and a test holds the two together.
+/// Adds a stage to the plan, or tasks to a stage already there.
+///
+/// The plan was something only a hub could hold: a stage came from a
+/// heading in a markdown file and nowhere else, so a person with no hub -
+/// anyone but the line it was built in - had no way to say what comes next.
+/// Numbers skipped between one version and the next planned one: after 1.0 comes
+/// 1.1, not 1.2. Only the minor is counted: patches come and go, and a new major
+/// starts its own count.
+fn skipped_versions(lines: &[db::VersionLine]) -> Vec<String> {
+    let parts = |version: &str| -> Option<(u64, u64)> {
+        let mut numbers = version.trim_start_matches('v').split('.');
+        Some((numbers.next()?.parse().ok()?, numbers.next()?.parse().ok()?))
+    };
+    let mut out = Vec::new();
+    for pair in lines.windows(2) {
+        if let (Some((major, minor)), Some((next_major, next_minor))) = (parts(&pair[0].version), parts(&pair[1].version))
+            && major == next_major
+            && next_minor > minor + 1
+        {
+            out.extend((minor + 1..next_minor).map(|skipped| format!("v{major}.{skipped}")));
+        }
+    }
+    out
+}
+
+/// The whole plan of a project.
+/// A project's plan as `version list` reads it, and what its numbering skips.
+fn plan_lines(db: &Db, project_id: i64, all: bool) -> Result<(Vec<db::VersionLine>, Vec<String>)> {
+    let current = db.current_stage(project_id)?.map(|stage| stage.version);
+    let mut lines = db.version_lines(project_id)?;
+    for line in &mut lines {
+        line.current = current.as_deref() == Some(line.version.as_str());
+    }
+    if !all {
+        lines.retain(|line| line.status != "shipped");
+    }
+    let skipped = skipped_versions(&lines);
+    Ok((lines, skipped))
+}
+
+pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let project = open_project(&db, project)?;
+    let (lines, skipped) = plan_lines(&db, project.id, all)?;
+    if json {
+        return print_json(&serde_json::json!({ "project": project.name, "versions": lines, "skipped": skipped }));
+    }
+    if lines.is_empty() {
+        println!("Nothing is planned for {}.", project.name);
+        return Ok(());
+    }
+    let width = lines.iter().map(|line| line.version.chars().count()).max().unwrap_or(0);
+    for line in &lines {
+        let mark = if line.current { ">" } else { " " };
+        let title = line.title.as_deref().unwrap_or("");
+        let state = match (line.status.as_str(), &line.shipped_at) {
+            ("shipped", Some(on)) => format!("shipped {on}"),
+            ("shipped", None) => "shipped".to_string(),
+            _ => format!("{} open of {}", line.open, line.tasks),
+        };
+        println!("{mark} {:<width$}  {state:<16}  {title}", line.version);
+    }
+    if !skipped.is_empty() {
+        println!("\nSkipped in the numbering: {}", skipped.join(", "));
+    }
+    Ok(())
+}
+
+pub(crate) fn version_add(project: &str, version: &str, title: Option<&str>, tasks: &[String], json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let project = working_project(&db, project)?;
+    if !names_a_version(version) {
+        bail!("'{version}' is not a version; write it as a tag would be, such as v0.3.0");
+    }
+    let title = title.map(str::trim).filter(|t| !t.is_empty());
+    let (version_id, name, change) = db.add_version(project.id, version, title)?;
+    let mut added = 0;
+    for task in tasks.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+        if db.add_plan_task(project.id, version_id, task)? == db::Change::Added {
+            added += 1;
+        }
+    }
+    if json {
+        return version_show(&project.name, Some(&name), true);
+    }
+    let tasks = plural(added, "task", "tasks");
+    match change {
+        db::Change::Added => println!("Added {name} to {}, with {tasks}", project.name),
+        db::Change::Updated => println!("{name} is now called {}; {tasks} added", title.unwrap_or_default()),
+        db::Change::Unchanged => println!("{name} was in the plan already; {tasks} added"),
+    }
+    Ok(())
+}
+
+pub(crate) fn version_move(project: &str, from: &str, to: &str, shift: bool, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let project = working_project(&db, project)?;
+    if !names_a_version(to) {
+        bail!("'{to}' is not a version; write it as a tag would be, such as v0.3.0");
+    }
+    let moved = db.move_version(project.id, from, to, shift)?;
+    if json {
+        let (versions, skipped) = plan_lines(&db, project.id, false)?;
+        return print_json(&serde_json::json!({ "project": project.name, "moved": moved, "versions": versions, "skipped": skipped }));
+    }
+    if moved.is_empty() {
+        println!("{from} is {to} already; nothing moved");
+    }
+    for step in &moved {
+        println!("{} is now {}", step.from, step.to);
+    }
+    Ok(())
+}
+
+/// Whether text names a version the way a tag does: `v` and then a digit.
+pub(crate) fn names_a_version(text: &str) -> bool {
+    text.strip_prefix('v').is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let project = open_project(&db, project)?;
+    let Some(card) = db.version_card(project.id, version)? else {
+        // Only reachable without a version named: a named one that is not
+        // in the record is refused by the lookup itself.
+        match json {
+            true => println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({ "project": project.name, "version": null }))?
+            ),
+            false => println!("{} has no stage being built; every version in the record has shipped.", project.name),
+        }
+        return Ok(());
+    };
+    let open: Vec<&db::Task> = card.tasks.iter().filter(|t| db::is_open_status(&t.status)).collect();
+    // Only the newest version can owe anything: see `delivery::owed`.
+    let newest = db.latest_delivery(project.id)?.is_some_and(|newest| newest.version == card.version);
+    let owed = match newest {
+        true => delivery::owed(&project, card.installed_at.as_deref(), card.deployed_at.as_deref()),
+        false => Vec::new(),
+    };
+
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "project": project.name,
+                "version": card.version,
+                "title": card.title,
+                "status": card.status,
+                "shipped_at": card.shipped_at,
+                "delivery": card.delivery,
+                "registries": card.registries,
+                "installed_at": card.installed_at,
+                "deployed_at": card.deployed_at,
+                "owed": owed,
+                "tasks": card.tasks,
+                "open_tasks": open.len(),
+            }))?
+        );
+        return Ok(());
+    }
+
+    match &card.title {
+        Some(title) => println!("{} {} · {title}", project.name, card.version),
+        None => println!("{} {}", project.name, card.version),
+    }
+    println!();
+    if card.status == "shipped" {
+        let on = card.shipped_at.as_deref().unwrap_or("an unknown day");
+        match card.delivery {
+            Some(delivery) => println!("shipped    on {on} - {}", delivery.describe()),
+            None => println!("shipped    on {on}"),
+        }
+        if !card.registries.is_empty() {
+            println!("reached    {}", card.registries.join(", "));
+        }
+        for (what, at, debt) in [
+            ("installed", &card.installed_at, delivery::Owed::Install),
+            ("deployed", &card.deployed_at, delivery::Owed::Deploy),
+        ] {
+            match at.as_deref().and_then(|at| at.split('T').next()) {
+                Some(day) => println!("{what:<10} on {day}"),
+                None if owed.contains(&debt) => println!("{what:<10} not yet"),
+                None => {}
+            }
+        }
+    }
+    println!("tasks      {} open of {}", open.len(), card.tasks.len());
+    for task in &card.tasks {
+        let back = if task.woke.is_some() {
+            format!("  ({})", context::BACK)
+        } else {
+            String::new()
+        };
+        println!("  [{}] {:<7} {}{back}", task.id, task.status, task.title);
+    }
+    Ok(())
+}
