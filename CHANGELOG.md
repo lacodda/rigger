@@ -2,6 +2,40 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.52.1] - 2026-12-02
+
+### CI
+- Keep temporary files on the work disk on Windows
+
+### Documentation
+- Say where the command line and the commands live
+
+### Refactoring
+- Move the command line into cli.rs
+- Gather the helpers every command shares in commands/mod.rs
+- Move the card's screen into commands/card.rs
+- Move the task commands into commands/task.rs
+- Move the tray commands into commands/tray.rs
+- Move the link commands into commands/link.rs
+- Move inbox and digest into commands/inbox.rs
+- Move note, wish, resolve and event into commands/note.rs
+- Move find and why into commands/find.rs
+- Move doc and rules into commands/doc.rs
+- Move init, profile and backup into commands/profile.rs
+- Move the skill commands into commands/skill.rs
+- Move import and adopt into commands/import.rs
+- Move show and context into commands/show.rs
+- Move sync into commands/sync.rs
+- Move the project commands and gate into commands/project.rs
+- Move the version commands into commands/version.rs
+- Move the session commands into commands/session.rs
+- Move go, queue and the turn's numbers into commands/queue.rs
+- Move export into commands/export.rs
+- Move doctor into commands/doctor.rs
+
+### Testing
+- Read every file under src for the commands its texts name
+
 ## [0.52.0] - 2026-11-28
 
 ### Bug Fixes
