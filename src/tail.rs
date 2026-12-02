@@ -15,9 +15,9 @@
 use anyhow::Result;
 use serde::Serialize;
 
+use crate::commands::plural;
 use crate::config;
 use crate::db::{Db, Kind, Project};
-use crate::plural;
 
 /// The ritual, as `rigger tail ritual` prints it.
 pub const RITUAL: &str = include_str!("tail.ritual.md");
@@ -95,7 +95,7 @@ pub fn of(db: &Db, project: &Project) -> Result<Tail> {
         (None, _) => false,
     };
     let since = last_pass.as_deref().unwrap_or(project.created_at.as_str());
-    let days_since = crate::days_since_utc(since);
+    let days_since = crate::commands::days_since_utc(since);
 
     let due = if project.kind == Kind::Folder || project.weight == 0 {
         None

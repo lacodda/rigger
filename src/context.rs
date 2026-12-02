@@ -16,8 +16,8 @@
 use anyhow::{Result, bail};
 use serde::Serialize;
 
+use crate::commands::plural;
 use crate::db::{Db, DocLine, EventWritten, Project, Task};
-use crate::plural;
 
 /// Tokens are approximated from characters. A tokeniser would be exact for
 /// one model and wrong for the next, and this number decides only how much

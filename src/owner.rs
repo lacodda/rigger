@@ -14,8 +14,8 @@
 
 use serde::Serialize;
 
+use crate::commands::plural;
 use crate::db::{DigestFacts, Waiting};
-use crate::plural;
 
 /// A group of questions that appear to ask the same thing.
 #[derive(Debug, Serialize)]

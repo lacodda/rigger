@@ -8,6 +8,7 @@ mod adopt;
 mod answers;
 mod card;
 mod cli;
+mod commands;
 mod commit;
 mod config;
 mod context;
@@ -57,6 +58,10 @@ use clap::FromArgMatches;
 use crate::cli::{
     Cli, Command, DocCommand, IdeasCommand, LinkCommand, LinkKind, NoteKind, ProfileCommand, ProjectCommand, QueueCommand, RefactorCommand, SessionCommand,
     TailCommand, TaskCommand, TrayCommand, VersionCommand, command_line, full_command_line, short_command_line,
+};
+use crate::commands::{
+    as_it_stands, days_since_utc, first_line, open_project, plural, print_card_json, print_event_json, print_json, print_project_json, print_task_json,
+    project_here, working_project,
 };
 use crate::db::Db;
 
@@ -944,57 +949,6 @@ fn listed_projects(db: &Db) -> Result<Vec<skill::Listed>> {
         .collect();
     listed.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(listed)
-}
-
-fn open_project(db: &Db, name: &str) -> Result<db::Project> {
-    if let Some(project) = db.project_by_name(name)? {
-        return Ok(project);
-    }
-    // The profile's own name is a place, not a typo: it is where facts
-    // about every project go - the rituals of the line, a retro across all
-    // of them. Made on demand rather than by a setup step nobody would know
-    // to run, the way a desk makes itself the first time a card needs one.
-    if name == profile::Config::load()?.current_name() {
-        return db.profile_project();
-    }
-    bail!("no project named '{name}'; see `rigger project list`")
-}
-
-/// A project in the work, for the commands that add to its history.
-///
-/// A retired project refuses new history at the schema, but a trigger
-/// cannot name the project it refused; these commands refuse first, and
-/// say which project and since when.
-fn working_project(db: &Db, name: &str) -> Result<db::Project> {
-    let project = open_project(db, name)?;
-    project.ensure_working()?;
-    Ok(project)
-}
-
-/// A project named outright, or the one the working directory sits in.
-///
-/// A hook has no project name to pass: the Stop hook of an assistant is
-/// handed a working directory and nothing else. But it runs *in* the
-/// project, and the record already knows every project by its path - so the
-/// directory is the name, and the hook needs to be told nothing.
-///
-/// Walks upwards, because a session ends wherever the last command left the
-/// shell, which may be a subdirectory of the checkout.
-fn project_here(db: &Db, name: Option<&str>) -> Result<db::Project> {
-    if let Some(name) = name {
-        return open_project(db, name);
-    }
-    let here = std::env::current_dir().context("cannot read the working directory")?;
-    let here = dunce::canonicalize(&here).unwrap_or(here);
-    for dir in here.ancestors() {
-        if let Some(project) = db.project_by_path(&dir.to_string_lossy())? {
-            return Ok(project);
-        }
-    }
-    bail!(
-        "no project recorded at {} or above it; name one, or add this directory with `rigger project add`",
-        here.display()
-    )
 }
 
 fn show_project(project: &str, json: bool) -> Result<()> {
@@ -2306,19 +2260,6 @@ fn day_before(days: i64) -> String {
         .unwrap_or_default()
 }
 
-/// Whole days between a recorded timestamp and now.
-pub(crate) fn days_since_utc(timestamp: &str) -> Option<i64> {
-    let then: jiff::Timestamp = timestamp.parse().ok()?;
-    Some(((jiff::Timestamp::now().as_second() - then.as_second()) / 86_400).max(0))
-}
-
-/// A count and its noun, agreed: `1 task`, `2 tasks`. One for the whole
-/// binary - three copies of it had drifted, and the project's screen said
-/// "1 versions planned" while the packet said "1 version planned".
-pub(crate) fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
-
 /// A body given on the command line, or read from standard input when it
 /// is `-`: a document is prose, and prose arrives from a pipe as often as
 /// from a keyboard.
@@ -2973,50 +2914,6 @@ const ACTIVE_SINCE: &str = "active_since";
 /// A card left open this long is not in hand any more: a desk that forgot
 /// to close it yesterday must not be told today that it is.
 const STALE_HOURS: i64 = 8;
-
-/// Prints one JSON document on stdout: what `--json` promises of every
-/// command.
-fn print_json(value: &impl serde::Serialize) -> Result<()> {
-    println!("{}", serde_json::to_string_pretty(value)?);
-    Ok(())
-}
-
-/// A card after a write, as `--json` prints it: the card as it now stands,
-/// and the repositories it is worked in.
-fn print_card_json(db: &Db, card_id: i64) -> Result<()> {
-    let card = db.card(card_id)?.context("the card just written is not in the record")?;
-    print_json(&serde_json::json!({ "card": card, "links": db.card_links(card_id)? }))
-}
-
-/// A task after a write, as `--json` prints it: a card or a task of a plan.
-fn print_task_json(db: &Db, task_id: i64) -> Result<()> {
-    let task = db.task_written(task_id)?.context("the task just written is not in the record")?;
-    print_json(&serde_json::json!({ "task": task }))
-}
-
-/// An event after a write, as `--json` prints it, with whether this write
-/// is what put it there or the record already held it.
-fn print_event_json(db: &Db, id: Option<i64>, changed: bool) -> Result<()> {
-    let event = match id {
-        Some(id) => db.event_written(id)?,
-        None => None,
-    }
-    .context("the event just written is not in the record")?;
-    print_json(&serde_json::json!({ "event": event, "changed": changed }))
-}
-
-/// A project as `project show --json` prints it, read again after a write.
-fn print_project_json(db: &Db, name: &str) -> Result<()> {
-    let project = db.project_by_name(name)?.context("the project just written is not in the record")?;
-    print_json(&as_it_stands(project))
-}
-
-/// A project as a reader outside the record takes it: with the gate in force,
-/// which is what a release engine compares its own against.
-fn as_it_stands(mut project: db::Project) -> db::Project {
-    project.gate = gate::stated(&project).map(|gate| gate.command);
-    project
-}
 
 /// A card by whatever names it, or a clear refusal.
 fn find_card(db: &Db, text: &str) -> Result<card::Card> {
@@ -5771,11 +5668,6 @@ fn write_diary(db: &Db, project: &db::Project, path: &Path, entry: &hub::DiaryEn
     let out = export::with_line_ending(&out, ending);
     std::fs::write(path, out).with_context(|| format!("cannot write {}", path.display()))?;
     Ok(path.display().to_string())
-}
-
-/// The first line of a body, for a screen with room for one.
-fn first_line(text: &str) -> &str {
-    text.lines().find(|l| !l.trim().is_empty()).unwrap_or(text).trim()
 }
 
 /// Writes a hub back out of the record.
