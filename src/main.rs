@@ -1,7 +1,9 @@
 //! rigger - one seat for all your projects and tasks.
 //!
-//! The command surface grows one release at a time; this release brings the
-//! database, projects and `doctor`.
+//! This file starts the program and hands each command to the code that does
+//! it (`run`). What is typed is in `cli`; what each family of commands does
+//! is in `commands`; the record itself, and what is read from git, hubs and
+//! neighbours, is in the modules below.
 
 mod activity;
 mod adopt;
