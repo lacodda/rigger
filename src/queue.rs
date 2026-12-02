@@ -1200,7 +1200,7 @@ pub fn render(queue: &Queue) -> String {
     if !queue.parted.is_empty() {
         out.push_str("\nPairs out of step\n");
         for item in &queue.parted {
-            out.push_str(&format!("  {}\n", crate::drift_line(item)));
+            out.push_str(&format!("  {}\n", crate::commands::link::drift_line(item)));
         }
     }
 

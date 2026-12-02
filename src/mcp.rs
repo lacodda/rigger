@@ -1014,7 +1014,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 let Some(text) = args.get(key).and_then(Value::as_str) else {
                     bail!("this tool needs `{key}`: a project, or `project@version`");
                 };
-                let (project, version) = crate::link_side(text);
+                let (project, version) = crate::commands::link::link_side(text);
                 Ok((project.to_string(), version.map(str::to_string)))
             };
             let (from_name, from_version) = side("from")?;
@@ -1046,11 +1046,11 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 Some(Value::String(text)) => text.split(',').map(str::to_string).collect(),
                 Some(_) => bail!("`reads` is a list of areas: commit scopes and paths"),
             };
-            let areas = crate::link_areas(&typed)?;
+            let areas = crate::commands::link::link_areas(&typed)?;
             let waits = args.get("waits").and_then(Value::as_bool).unwrap_or(false);
             let said = !areas.is_empty() || waits;
             if said {
-                crate::check_reading(kind, (&from_name, from_version.as_deref()), (&to_name, to_version.as_deref()), waits)?;
+                crate::commands::link::check_reading(kind, (&from_name, from_version.as_deref()), (&to_name, to_version.as_deref()), waits)?;
             }
             let (id, change, anchored) = db.add_link(&crate::db::NewLink {
                 kind,
@@ -1078,9 +1078,9 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 _ => format!("[{id}] already recorded: {both}"),
             };
             if let Some(reading) = &reading {
-                head.push_str(&format!("\n  {}", crate::reading_line(reading)));
+                head.push_str(&format!("\n  {}", crate::commands::link::reading_line(reading)));
             }
-            Ok(format!("{head}\n{}", crate::render_alike(&alike)).trim_end().to_string())
+            Ok(format!("{head}\n{}", crate::commands::link::render_alike(&alike)).trim_end().to_string())
         }
         "links" => {
             let project = project(db)?;
@@ -1095,7 +1095,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             }
             let mut out = String::new();
             for found in &links {
-                out.push_str(&crate::render_link(found));
+                out.push_str(&crate::commands::link::render_link(found));
                 out.push('\n');
             }
             for item in &uses {
