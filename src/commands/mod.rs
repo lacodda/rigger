@@ -6,6 +6,7 @@ pub(crate) mod find;
 pub(crate) mod inbox;
 pub(crate) mod link;
 pub(crate) mod note;
+pub(crate) mod profile;
 pub(crate) mod task;
 pub(crate) mod tray;
 
