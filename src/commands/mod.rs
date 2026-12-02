@@ -10,6 +10,7 @@ pub(crate) mod note;
 pub(crate) mod profile;
 pub(crate) mod show;
 pub(crate) mod skill;
+pub(crate) mod sync;
 pub(crate) mod task;
 pub(crate) mod tray;
 

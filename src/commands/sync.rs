@@ -1,0 +1,134 @@
+//! `rigger sync`: tags and commits read into facts.
+
+use anyhow::Result;
+
+use crate::commands::{first_line, working_project};
+use crate::db;
+use crate::db::Db;
+use crate::delivery;
+use crate::paths;
+use crate::sync;
+
+/// Reads git for one project, or for every recorded project.
+pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let projects = match project {
+        Some(name) => vec![working_project(&db, name)?],
+        None => db.projects()?,
+    };
+    let mut reports = Vec::new();
+    // Why GitHub stopped being asked, once it has. Offline, every project
+    // would fail the same way, and eighteen lines saying so hide the one
+    // project that changed; the first failure ends the asking for the run.
+    let mut unreachable: Option<String> = None;
+    for project in &projects {
+        // A place the record keeps for itself has no repository, and asking
+        // git about it would warn on every run about a project working
+        // exactly as intended. Named on its own it says so once, rather
+        // than failing at something it was never meant to do.
+        if !project.kind.reads_git() {
+            if projects.len() == 1 {
+                match project.kind {
+                    db::Kind::Folder => println!("{} is a folder with no repository; there is no git to read", project.name),
+                    _ => println!("{} is a place the record keeps for itself; there is no repository to read", project.name),
+                }
+            }
+            continue;
+        }
+        let mut report = sync::sync(&db, project)?;
+        if unreachable.is_none() {
+            let tags: Vec<&str> = report.shipped.iter().map(|s| s.version.as_str()).collect();
+            match sync::read_delivery(&db, project, &tags)? {
+                Ok(note) => report.delivery = note,
+                // No `gh` is a way of working, not a failure: the tag stays
+                // the fact it always was, and nothing is said.
+                Err(delivery::Unread::NoGh) => unreachable = Some(String::new()),
+                Err(delivery::Unread::Failed(why)) => unreachable = Some(why),
+            }
+        }
+        reports.push(report);
+    }
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&reports)?);
+        return Ok(());
+    }
+    for report in &reports {
+        print_sync(report, projects.len() > 1);
+    }
+    if let Some(why) = unreachable.filter(|w| !w.is_empty()) {
+        println!("GitHub was not read, so releases and publish runs were not checked: {}", first_line(&why));
+    }
+    Ok(())
+}
+
+/// One project's sync, as a line or as a paragraph.
+///
+/// A quiet project prints nothing when several are synced at once: a run
+/// across the whole line is read for what changed, and seventeen "nothing
+/// changed" lines hide the two that did.
+fn print_sync(report: &sync::Report, many: bool) {
+    let quiet = !report.changed() && report.untagged.is_empty() && report.warnings.is_empty() && report.short_delivery().is_none();
+    if many && quiet {
+        return;
+    }
+    println!("{}:", report.project);
+    for warning in &report.warnings {
+        println!("  note: {warning}");
+    }
+    let newly: Vec<&sync::Shipped> = report.shipped.iter().filter(|s| s.newly).collect();
+    for shipped in &newly {
+        let unplanned = report.unplanned.contains(&shipped.version);
+        let note = if unplanned { "  (not in the plan)" } else { "" };
+        println!("  shipped    {} on {}{note}", shipped.version, shipped.date);
+    }
+    if report.changes_recorded > 0 {
+        let n = report.changes_recorded;
+        let plural = if n == 1 { "change" } else { "changes" };
+        println!("  read       {n} {plural} from commit messages");
+    }
+    for version in &report.untagged {
+        println!("  no tag     {version} is closed in the plan");
+    }
+    // A short delivery is said on every run until it is fixed: it is not
+    // news but a standing fault, and the calendar counts the version as
+    // shipped all the while. A full one is said once, when it is learnt.
+    if let Some(note) = &report.delivery
+        && (note.state.is_short() || note.newly)
+    {
+        println!("  delivery   {}: {}", note.version, note.state.describe());
+    }
+    // Activity is state, not news: it says the same thing on every run until
+    // someone commits. Printed when there is something else to say, so a run
+    // that changed nothing does not end with a line that looks like it did.
+    if report.commits_since_tag > 0 && !quiet {
+        let since = match report.shipped.iter().max_by_key(|s| db::version_order(&s.version)) {
+            Some(newest) => format!(" since {}", newest.version),
+            None => String::new(),
+        };
+        let when = report.last_commit_at.as_deref().unwrap_or("unknown");
+        let commits = report.commits_since_tag;
+        let plural = if commits == 1 { "commit" } else { "commits" };
+        println!("  activity   {commits} {plural}{since}, last on {when}");
+    }
+    // A card is news when this read tied it to the repository or found new
+    // commits for it; a branch already known is state, like activity.
+    for card in report.cards.iter().filter(|c| c.linked_now || c.new_commits > 0) {
+        let mut said = Vec::new();
+        if card.new_commits > 0 {
+            let plural = if card.new_commits == 1 { "commit" } else { "commits" };
+            said.push(format!("{} new {plural}", card.new_commits));
+        }
+        if card.branches > 0 {
+            let plural = if card.branches == 1 { "branch" } else { "branches" };
+            said.push(format!("{} {plural}", card.branches));
+        }
+        if card.linked_now {
+            said.push("linked now".to_string());
+        }
+        println!("  card       {}: {}", card.key, said.join(", "));
+    }
+    if quiet {
+        println!("  nothing changed");
+    }
+}
