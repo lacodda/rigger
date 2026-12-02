@@ -3,6 +3,7 @@
 pub(crate) mod card;
 pub(crate) mod inbox;
 pub(crate) mod link;
+pub(crate) mod note;
 pub(crate) mod task;
 pub(crate) mod tray;
 
