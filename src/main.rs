@@ -68,6 +68,7 @@ use crate::commands::note::{note, note_on_card, note_shipped, resolve, show_even
 use crate::commands::profile::{
     BACKUP_STALE_DAYS, KEEP_BACKUPS, backup, backup_state, init, profile_add, profile_list, profile_set, profile_show, profile_use,
 };
+use crate::commands::show::{show_context, show_project};
 use crate::commands::skill::{refresh_line_skill, write_line_skill, write_skill};
 use crate::commands::task::{
     task_active, task_alias, task_close, task_context, task_find, task_freeze, task_handoff, task_incoming, task_link, task_list, task_new, task_open,
@@ -499,44 +500,6 @@ fn run(cli: Cli) -> Result<()> {
         Command::Backup { keep, list } => backup(keep, list, json),
         Command::Doctor { hubs } => doctor(hubs, json),
     }
-}
-
-fn show_project(project: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
-    let project = open_project(&db, project)?;
-    let about = repo::about(&project);
-    let screen = show::build(&db, &project, about)?;
-    if json {
-        println!("{}", serde_json::to_string_pretty(&screen)?);
-        return Ok(());
-    }
-    print!("{}", show::render(&screen));
-    Ok(())
-}
-
-fn show_context(project: &str, json: bool, explain: bool, budget: usize) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
-    let project = open_project(&db, project)?;
-    let packet = context::build(&db, &project, budget)?;
-
-    if json {
-        println!("{}", serde_json::to_string_pretty(&packet)?);
-        return Ok(());
-    }
-    let text = context::render(&packet);
-    print!("{text}");
-    if explain {
-        println!("\n## Cost");
-        for cost in context::costs(&packet) {
-            println!("{:<14} {:>5} tokens", cost.section, cost.tokens);
-        }
-        println!("{:<14} {:>5} tokens of {budget}", "total", context::estimate_tokens(&text));
-        // What the budget refused, by name. The packet says how many
-        // events it dropped; this says which, so that "there is something
-        // you have not seen" can be acted on.
-        print!("{}", context::render_dropped(&packet));
-    }
-    Ok(())
 }
 
 /// What a turn should start with besides its stage: a refactoring, when it is
