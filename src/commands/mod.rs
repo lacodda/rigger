@@ -9,6 +9,7 @@ pub(crate) mod link;
 pub(crate) mod note;
 pub(crate) mod profile;
 pub(crate) mod project;
+pub(crate) mod queue;
 pub(crate) mod session;
 pub(crate) mod show;
 pub(crate) mod skill;
