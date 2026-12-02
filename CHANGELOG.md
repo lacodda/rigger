@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 ## [0.52.1] - 2026-12-02
 
+A refactoring release: nothing a user or an assistant sees has changed. The
+file every command lived in - 7870 lines, edited 96 times in six months - is
+now the entry point and the dispatch; the command line and each family of
+commands have a file of their own. And CI stopped waiting on a slow disk: the
+Windows tests made their records on the runner's system disk, where a SQLite
+commit costs about ten times what it does on the work disk.
+
+| Measured | 0.52.0 | 0.52.1 |
+| --- | --- | --- |
+| `src/main.rs` | 7870 lines, every command in it | 528 lines: the start, and `run` handing each command on |
+| Where the commands are | one file | `cli.rs` (the command line) and 19 files under `commands/`, the largest 675 lines |
+| Debug build after editing one command (median of four, taken in turn) | 6.5 s | 5.3 s |
+| CI on a push, its longest job (Windows) | 17 min | 8 min |
+| The Windows test step | 15 min 4 s | 6 min 14 s |
+| The Windows test binaries, summed | 874 s | 347 s |
+| Unit tests | 292 | 292 |
+| 240 help texts, 66 commands on a copy of a real record, 14 MCP answers | - | the same, byte for byte |
+
 ### CI
 - Keep temporary files on the work disk on Windows
 
