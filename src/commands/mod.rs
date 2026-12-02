@@ -1,6 +1,7 @@
 //! What each command does: one module per family of commands, called by `run` in main.rs.
 
 pub(crate) mod card;
+pub(crate) mod inbox;
 pub(crate) mod link;
 pub(crate) mod task;
 pub(crate) mod tray;
