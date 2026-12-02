@@ -2,6 +2,7 @@
 
 pub(crate) mod card;
 pub(crate) mod task;
+pub(crate) mod tray;
 
 use anyhow::{Context, Result, bail};
 
