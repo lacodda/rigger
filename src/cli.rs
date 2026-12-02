@@ -3,7 +3,7 @@
 use clap::{CommandFactory, Parser, Subcommand};
 use std::path::PathBuf;
 
-use crate::KEEP_BACKUPS;
+use crate::commands::profile::KEEP_BACKUPS;
 use crate::context;
 use crate::link;
 use crate::profile;
