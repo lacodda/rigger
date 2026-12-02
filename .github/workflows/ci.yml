@@ -24,6 +24,16 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      # Every test makes its record in a temporary directory, and on a Windows
+      # runner TEMP is on the system disk, where a SQLite commit costs about
+      # ten times what it does on the work disk: 39 commits took 763 ms there
+      # and 83 ms in RUNNER_TEMP. The tests waited 15 minutes for it.
+      - name: Keep temporary files on the work disk
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Format
         run: cargo fmt --check
       - name: Lint
