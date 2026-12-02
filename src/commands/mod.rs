@@ -2,6 +2,7 @@
 
 pub(crate) mod card;
 pub(crate) mod doc;
+pub(crate) mod export;
 pub(crate) mod find;
 pub(crate) mod import;
 pub(crate) mod inbox;
