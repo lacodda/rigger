@@ -7694,13 +7694,23 @@ mod tests {
     fn every_command_the_texts_name_is_one_the_command_line_takes() {
         use clap::error::ErrorKind;
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        // Every file under src, however deep: a module moved into a directory
+        // keeps its hints checked.
+        let mut files = Vec::new();
+        let mut dirs = vec![src.clone()];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else if matches!(path.extension().and_then(|e| e.to_str()), Some("rs" | "md")) {
+                    files.push(path);
+                }
+            }
+        }
         let mut checked = 0;
         let mut wrong = Vec::new();
-        for entry in std::fs::read_dir(&src).unwrap() {
-            let path = entry.unwrap().path();
-            if !matches!(path.extension().and_then(|e| e.to_str()), Some("rs" | "md")) {
-                continue;
-            }
+        for path in files {
             let text = std::fs::read_to_string(&path).unwrap();
             for (at, _) in text.match_indices("`rigger ") {
                 let rest = &text[at + 1..];
@@ -7727,7 +7737,7 @@ mod tests {
                         | ErrorKind::InvalidValue
                         | ErrorKind::ValueValidation
                 ) {
-                    let file = path.file_name().unwrap().to_string_lossy();
+                    let file = path.strip_prefix(&src).unwrap_or(&path).display();
                     let why = err.to_string();
                     wrong.push(format!("{file}: `{quoted}` - {}", why.lines().next().unwrap_or_default()));
                 }
