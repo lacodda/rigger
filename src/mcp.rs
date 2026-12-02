@@ -847,7 +847,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             let first = "This is where the task stands, from rigger. Pick up from the next step; record against it with the `task` argument \
                  of `record_decision`, `record_finding`, `record_pitfall`, `record_plan` and `record_change`, and leave the next line \
                  with `set_next_step`.\n\n";
-            Ok(first.to_string() + &crate::render_card(db, &card, budget)?)
+            Ok(first.to_string() + &crate::commands::card::render_card(db, &card, budget)?)
         }
         "resolve" => {
             let project = project(db)?;
