@@ -240,7 +240,7 @@ pub fn render(screen: &Screen) -> String {
             let kept = format!(
                 "{} kept, {}",
                 crate::commands::plural(screen.files.count, "file", "files"),
-                crate::size_of(screen.files.bytes)
+                crate::commands::doc::size_of(screen.files.bytes)
             );
             let _ = writeln!(out, "  {:<9} {:<34}             rigger doc files {}", "files", kept, screen.name);
         }
