@@ -1085,8 +1085,8 @@ pub fn why(c: &Candidate) -> String {
 fn heads(moved: &[Note]) -> String {
     match moved {
         [] => String::new(),
-        [first] => first.head.clone(),
-        [first, rest @ ..] => format!("{} (and {} more)", first.head, rest.len()),
+        [first] => format!("{} [{}]", first.head, first.id),
+        [first, rest @ ..] => format!("{} [{}] (and {} more)", first.head, first.id, rest.len()),
     }
 }
 
@@ -1577,7 +1577,7 @@ mod tests {
         assert_eq!(queue.order[2].moved, vec![broke.clone()], "what will move it is named all the same");
         let said = render(&queue);
         assert!(
-            said.contains("pulled  v0.2.0  waited 1 of 2 releases before moving up: lib broke what it uses: feat!: a part"),
+            said.contains("pulled  v0.2.0  waited 1 of 2 releases before moving up: lib broke what it uses: feat!: a part [4]"),
             "{said}"
         );
         // What is left out of the order is not part of what the share is of.
@@ -1592,7 +1592,8 @@ mod tests {
         let queue = choose(&line(pulled.clone()));
         assert_eq!(queue.order[0].project, "pulled");
         assert_eq!(queue.order[0].reason, Reason::Moved);
-        assert_eq!(why(&queue.order[0]), "moved up: lib broke what it uses: feat!: a part");
+        // With the id that reads it whole, whichever project the event is in.
+        assert_eq!(why(&queue.order[0]), "moved up: lib broke what it uses: feat!: a part [4]");
 
         // The owner's word, and a stage that cannot go on, move it at once.
         let asks: [fn(&mut Standing); 2] = [
@@ -1617,7 +1618,7 @@ mod tests {
         let queue = choose(&line(pulled));
         assert_eq!(
             why(&queue.order[0]),
-            "not finished: 1 changed file not committed; to take up: lib broke what it uses: feat!: a part"
+            "not finished: 1 changed file not committed; to take up: lib broke what it uses: feat!: a part [4]"
         );
     }
 

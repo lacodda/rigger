@@ -63,7 +63,7 @@ Nothing shipped yet
 ## Recent
 - [1] 2026-10-07 · decision · Read sheets with one library, not two
 
-(Any [id] above reads whole with `rigger event sample <id>`.)
+(Any [id] above reads whole with `rigger event <id>`.)
 ```
 
 [`rigger go sample`](/rigger/reference/go/) starts the assistant in the project, with a sitting open and that packet the first thing it reads; `rigger go` alone works out which project comes next, by the [queue](/rigger/reference/queue/). Connected to the [MCP server](/rigger/reference/mcp/) - the installer registers it - the assistant reads and writes the record itself; everything below is what it does through its tools, shown as the commands a person would type.

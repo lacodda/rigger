@@ -15,7 +15,7 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger context`](/rigger/reference/context/) | v0.3.0 | Print the context packet for a project |
 | [`rigger note`](/rigger/reference/note/), `rigger wish` | v0.3.0 | Record an event or a wish |
 | [`rigger resolve`](/rigger/reference/resolve/) | v0.7.0 | Answer a question or sort a wish |
-| [`rigger event`](/rigger/reference/event/) | v0.28.0 | Read one recorded event whole, by the id the packet printed |
+| [`rigger event`](/rigger/reference/event/) | v0.28.0 | Read one recorded event whole, by the id the packet, the queue or a search printed |
 | [`rigger mcp`](/rigger/reference/mcp/) | v0.5.0 | Serve the packet and the recording tools over MCP |
 | [`rigger sync`](/rigger/reference/sync/) | v0.6.0 | Read tags and commits into facts; the branches and commits of task cards (v0.24.0) |
 | [`rigger find`](/rigger/reference/find/) | v0.8.0 | Search every project's events |

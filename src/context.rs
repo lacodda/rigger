@@ -372,7 +372,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     let reserve = estimate_tokens(&format!("\n## Recent\n{}", events_footer(999, 9999)))
         + estimate_tokens(&questions_footer(999, &project.name))
         + estimate_tokens(&wishes_footer(999))
-        + estimate_tokens(&read_whole(&project.name));
+        + estimate_tokens(&read_whole());
     let mut spent = estimate_tokens(&render(&packet)) + reserve;
     packet.events_beyond_window = beyond_window;
 
@@ -573,8 +573,14 @@ fn wishes_footer(omitted: usize) -> String {
 }
 
 /// The line that says how to read whole what the packet only names.
-fn read_whole(project: &str) -> String {
-    format!("\n(Any [id] above reads whole with `rigger event {project} <id>`.)\n")
+fn read_whole() -> String {
+    "\n(Any [id] above reads whole with `rigger event <id>`.)\n".to_string()
+}
+
+/// A commit as a person copies it: the first seven characters, which is
+/// what git prints and what it takes back.
+fn short_hash(hash: &str) -> &str {
+    hash.get(..7).unwrap_or(hash)
 }
 
 /// What the packet says about the events it did not print. Said even when
@@ -934,7 +940,7 @@ pub fn render(packet: &Packet) -> String {
     // Said once, under the last list that carries ids: a line that names
     // a text is only as good as the way to read it.
     if !packet.blockers.is_empty() || !packet.questions.is_empty() || !packet.wishes.is_empty() || !packet.events.is_empty() {
-        out.push_str(&read_whole(&packet.project));
+        out.push_str(&read_whole());
     }
     out.push_str(&render_documents(packet));
     if let Some(next) = &packet.next_step {
@@ -959,24 +965,20 @@ fn render_documents(packet: &Packet) -> String {
     out
 }
 
-/// One event whole, by the id a packet printed.
+/// One event whole, by the id a packet, the queue or a search printed.
 ///
-/// Refused when the id is another project's: ids are counted across the
-/// whole record, and a number copied from the wrong packet should read as a
-/// mistake rather than as somebody else's text taken for this project's.
-pub fn read(db: &Db, project: &Project, id: i64) -> Result<EventWritten> {
-    let Some(event) = db.event_written(id)? else {
-        bail!("there is no [{id}] in the record; the packet lists the ids");
-    };
-    if event.project != project.name {
-        bail!(
-            "[{id}] belongs to {}, not to {}; `rigger event {} {id}` reads it",
-            event.project,
-            project.name,
-            event.project
-        );
+/// The id alone: ids are counted across the whole record, so one number
+/// names one event, and the record knows whose it is. Asking for the
+/// project as well made every id copied from the queue - where a
+/// neighbour's change stands in another project's line - a guess, and a
+/// refusal when the guess was wrong. The first line of what is printed
+/// names the project, so a number from the wrong packet still reads as
+/// what it is.
+pub fn read(db: &Db, id: i64) -> Result<EventWritten> {
+    match db.event_written(id)? {
+        Some(event) => Ok(event),
+        None => bail!("there is no [{id}] in the record; the packet, the queue and `rigger find` list the ids"),
     }
-    Ok(event)
 }
 
 /// An event whole, as `rigger event` prints it: what it is and whose on the
@@ -985,6 +987,11 @@ pub fn read(db: &Db, project: &Project, id: i64) -> Result<EventWritten> {
 pub fn render_whole(event: &EventWritten) -> String {
     let day = event.created_at.split('T').next().unwrap_or(&event.created_at);
     let mut out = format!("[{}] {} · {} · {day}\n", event.id, event.kind, event.project);
+    // A change read out of git says the commit, so that the diff is one
+    // command away in the project's repository.
+    if let Some(hash) = &event.commit_hash {
+        out.push_str(&format!("from the commit {}\n", short_hash(hash)));
+    }
     if let Some(card) = &event.card {
         out.push_str(&format!("on the card {card}\n"));
     }

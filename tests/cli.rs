@@ -537,7 +537,7 @@ fn a_long_queue_leaves_room_for_what_was_decided() {
     assert!(!packet.contains("Wish 000"), "the oldest wish is the first to go:\n{packet}");
     assert!(packet.contains("Pick a colour."), "{packet}");
     assert!(packet.contains("more wishes left out by the budget"), "{packet}");
-    assert!(packet.contains("rigger event proj <id>"), "the packet says how to read a line whole:\n{packet}");
+    assert!(packet.contains("rigger event <id>"), "the packet says how to read a line whole:\n{packet}");
 
     // What was left out is named with its id, and the id reads it whole.
     let (_, explained) = text.split_once("\n## Left out\n").expect("--explain names what it left out");
@@ -545,14 +545,14 @@ fn a_long_queue_leaves_room_for_what_was_decided() {
     assert!(line.contains("the queue's share of the budget is spent"), "{line}");
     let id = line.split('[').nth(1).and_then(|r| r.split(']').next()).unwrap();
     rigger(data.path())
-        .args(["event", "proj", id])
+        .args(["event", id])
         .assert()
         .success()
         .stdout(predicate::str::contains("Wish 000").and(predicate::str::contains("How to fix it: one more paragraph.")));
 }
 
-/// One event whole, by the id a packet printed - and a refusal, not someone
-/// else's text, when the id belongs to another project.
+/// One event whole, by the id alone - whichever project's it is, since ids
+/// are counted across the whole record and the record knows whose it is.
 #[test]
 fn an_event_is_read_whole_by_its_id() {
     let data = tempfile::tempdir().unwrap();
@@ -571,24 +571,27 @@ fn an_event_is_read_whole_by_its_id() {
         .assert()
         .success()
         .stdout(predicate::str::contains(format!("- [{id}] (other asks) Ship the reader first. (+")).and(predicate::str::contains("A third paragraph").not()));
-    rigger(data.path()).args(["event", "proj", &id]).assert().success().stdout(
-        predicate::str::contains(format!("[{id}] wish · proj · "))
+    // Read from anywhere - here from the other project's directory, where
+    // `rigger` would take `other` for the project in hand - it is still
+    // proj's wish, and the first line says so.
+    rigger(data.path()).current_dir(&other).args(["event", &id]).assert().success().stdout(
+        predicate::str::starts_with(format!("[{id}] wish · proj · "))
             .and(predicate::str::contains("asked by other"))
-            .and(predicate::str::contains("A third paragraph the packet never shows.")),
+            .and(predicate::str::contains("A third paragraph the packet never shows."))
+            .and(predicate::str::contains("from the commit").not()),
     );
 
     // The pair of a write: the same event, in the form `wish --json` printed.
-    let out = rigger(data.path()).args(["event", "proj", &id, "--json"]).output().unwrap();
+    let out = rigger(data.path()).args(["event", &id, "--json"]).output().unwrap();
     let read: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(read["event"], written["event"]);
+    assert!(read["event"]["commit_hash"].is_null(), "{read}");
 
+    // The form that named the project too is gone, not half-kept: a
+    // project name is not an id.
+    rigger(data.path()).args(["event", "proj", &id]).assert().failure();
     rigger(data.path())
-        .args(["event", "other", &id])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains(format!("belongs to proj, not to other; `rigger event proj {id}`")));
-    rigger(data.path())
-        .args(["event", "proj", "999999"])
+        .args(["event", "999999"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("there is no [999999] in the record"));

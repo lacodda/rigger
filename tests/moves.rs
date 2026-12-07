@@ -252,15 +252,27 @@ fn every_reason_to_come_first_is_named() {
         ],
         "{found:#}"
     );
+    // The first reason with the id that reads it whole: `rigger event` takes
+    // it alone, though the event may be a neighbour's.
+    let ids: Vec<i64> = entry(&found, "app")["moved"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_i64().unwrap())
+        .collect();
     let said = text(data.path(), &["queue"]);
-    assert!(said.contains("moved up: the owner asked (and 2 more)"), "{said}");
+    assert!(said.contains(&format!("moved up: the owner asked [{}] (and 2 more)", ids[0])), "{said}");
 
     // Back in its turn, the owner's word is gone, and what broke is still named.
     let said = text(data.path(), &["queue", "back", "app"]);
     assert!(
-        said.contains("app stays moved up: library broke what it uses: feat: change the part (and 1 more)."),
+        said.contains(&format!(
+            "app stays moved up: library broke what it uses: feat: change the part [{}] (and 1 more).",
+            ids[1]
+        )),
         "{said}"
     );
+    assert!(text(data.path(), &["event", &ids[1].to_string()]).contains("change the part"));
     let found = queue(data.path());
     assert_eq!(entry(&found, "app")["moved"].as_array().unwrap().len(), 2, "{found:#}");
 }

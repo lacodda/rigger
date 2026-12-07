@@ -389,6 +389,7 @@ Everything a session learns goes against the card as events: `rigger task note <
 | `event.principle` | string or null | The principle it cites, `null` when none. |
 | `event.asked_by` | string or null | Who asked, for a question; `null` otherwise. |
 | `event.due` | string or null | The day a question is due as `YYYY-MM-DD`; `null` otherwise. |
+| `event.commit_hash` | string or null | The commit a change was read from; null for what a person wrote. |
 | `changed` | boolean | Whether this write put the event there; `false` when the record already held it. |
 
 ## The packet of a card

@@ -57,7 +57,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `queue` | Which project to work on now, when none was named - the answer [`rigger queue`](/rigger/reference/queue/) prints, read from git first |
 | `set_priority` | A project's weight: `project` and `change`, which is `up`, `down` or a whole number |
 | `move_first` | Puts a project first until its next release, with a `why`; the same as [`queue first`](/rigger/reference/queue/#queue-first) |
-| `event` | One recorded event whole, by the `[id]` the packet printed: a wish before building it, a decision the packet cut to its first sentence |
+| `event` | One recorded event whole, by the `[id]` alone, as the packet or the queue printed it: a wish before building it, a decision the packet cut to its first sentence, a neighbour's change to take up |
 | `plan` | The stage being built and its open tasks, each with an id |
 | `record_decision` | A decision and the reason behind it |
 | `record_finding` | Something learnt about the code or the domain |
