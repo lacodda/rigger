@@ -162,6 +162,7 @@ A name the record does not have is refused: a wish recorded from a neighbour tha
 | `event.principle` | string or null | The principle a decision stands on. |
 | `event.asked_by` | string or null | The project that asked for a wish with `--from`. |
 | `event.due` | string or null | The day a question is due, as `YYYY-MM-DD`. |
+| `event.commit_hash` | string or null | The commit a change was read from; null for what a person wrote. |
 
 With `--kind state` it prints the state line instead.
 

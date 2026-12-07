@@ -124,10 +124,9 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
 
 /// One event whole, by the id the packet printed. Under `--json` it is the
 /// event in the form a write prints it, so `note` and this are a pair.
-pub(crate) fn show_event(project: &str, id: i64, json: bool) -> Result<()> {
+pub(crate) fn show_event(id: i64, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
-    let project = open_project(&db, project)?;
-    let event = context::read(&db, &project, id)?;
+    let event = context::read(&db, id)?;
     if json {
         return print_json(&serde_json::json!({ "event": event }));
     }

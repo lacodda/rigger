@@ -286,9 +286,7 @@ pub(crate) enum Command {
     Mcp,
     /// Read one recorded event whole: a wish, a question, a decision the packet shortened
     Event {
-        /// Project name
-        project: String,
-        /// Id of the event, as the packet lists it in brackets
+        /// Id of the event, as the packet, the queue or a search lists it in brackets
         id: i64,
     },
     /// Answer a question or sort a wish, so it leaves the packet

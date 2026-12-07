@@ -48,7 +48,7 @@ Nothing shipped yet
 ## Recent
 - [1] 2026-10-07 · decision · Read sheets with one library, not two
 
-(Any [id] above reads whole with `rigger event sample <id>`.)
+(Any [id] above reads whole with `rigger event <id>`.)
 ```
 
 Through the [MCP server](https://lacodda.github.io/rigger/reference/mcp/) the assistant writes back as it works - decisions, findings, the next step. A tag is the proof a version shipped, and the commits since are the changelog:

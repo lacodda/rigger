@@ -467,7 +467,7 @@ fn run(cli: Cli) -> Result<()> {
             ),
         },
         Command::Mcp => mcp::serve(),
-        Command::Event { project, id } => show_event(&project, id, json),
+        Command::Event { id } => show_event(id, json),
         Command::Resolve { project, id, answer, built } => resolve(&project, id, answer.as_deref(), built, json),
         Command::Wish {
             project,

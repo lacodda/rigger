@@ -109,7 +109,7 @@ Last shipped: v0.1.0 on 2026-10-07
 - [3] 2026-10-07 · change · feat: read a sheet
 - [1] 2026-09-04 · decision · One library for every format — Two readers drifted apart within a week.
 
-(Any [id] above reads whole with `rigger event sample <id>`.)
+(Any [id] above reads whole with `rigger event <id>`.)
 
 ## Written down
 - decisions · Решения · 2026-10-07 — `rigger doc show sample decisions`
@@ -118,7 +118,7 @@ Last shipped: v0.1.0 on 2026-10-07
 A wish is one line there, however many paragraphs the hub gave it; [`event`](/rigger/reference/event/) reads it whole by its id:
 
 ```console
-$ rigger event sample 2
+$ rigger event 2
 [2] wish · sample · 2026-10-07
 
 **05.09.2026 · Read ODS too**

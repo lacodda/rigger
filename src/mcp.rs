@@ -466,12 +466,11 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "event",
-            "Read one recorded event whole by the [id] the packet printed: a wish before building it, a question before acting near it, a decision the packet shortened to its first sentence.",
+            "Read one recorded event whole by the [id] the packet or the queue printed: a wish before building it, a question before acting near it, a decision the packet shortened to its first sentence, a neighbour's change the queue says to take up. The id alone names it; what is printed says whose it is.",
             json!({
-                "project": project_arg(),
-                "id": { "type": "integer", "description": "Id of the event, as the packet lists it in brackets" },
+                "id": { "type": "integer", "description": "Id of the event, as the packet or the queue lists it in brackets" },
             }),
-            &["project", "id"],
+            &["id"],
         ),
         tool(
             "plan",
@@ -740,11 +739,10 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             Ok(context::render(&context::build(db, &project, budget)?))
         }
         "event" => {
-            let project = project(db)?;
             let Some(id) = args.get("id").and_then(Value::as_i64) else {
                 bail!("this tool needs an `id`; the packet lists them in brackets");
             };
-            Ok(context::render_whole(&context::read(db, &project, id)?))
+            Ok(context::render_whole(&context::read(db, id)?))
         }
         "plan" => {
             let project = project(db)?;

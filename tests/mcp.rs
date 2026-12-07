@@ -192,6 +192,22 @@ fn a_session_reads_the_record_and_writes_to_it() {
     assert!(picked.starts_with("Next: proj  v0.2.0 · Second stage"), "{picked}");
     assert!(picked.contains("2 questions wait on the owner"), "{picked}");
 
+    // A line the packet names reads whole by its id alone: the id is the
+    // record's, and what comes back says whose it is.
+    let id = packet
+        .lines()
+        .find(|l| l.contains("Count days without a commit."))
+        .and_then(|l| l.split('[').nth(1))
+        .and_then(|r| r.split(']').next())
+        .unwrap_or_else(|| panic!("{packet}"))
+        .parse::<i64>()
+        .unwrap();
+    let whole = server.call(10, "event", json!({ "id": id }));
+    assert!(whole.starts_with(&format!("[{id}] wish · proj · ")), "{whole}");
+    let listed = server.request(11, "tools/list", json!({}));
+    let event = listed["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "event").unwrap();
+    assert_eq!(event["inputSchema"]["required"], json!(["id"]), "{event}");
+
     server.finish();
 }
 

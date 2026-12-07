@@ -370,6 +370,8 @@ pub struct EventWritten {
     pub principle: Option<String>,
     pub asked_by: Option<String>,
     pub due: Option<String>,
+    /// The commit it was read from, for a change `sync` read out of git.
+    pub commit_hash: Option<String>,
 }
 
 /// A task as a write that changed it reports it: a card (with its key) or
@@ -4899,7 +4901,7 @@ impl Db {
         let row = self
             .conn
             .query_row(
-                "SELECT e.id, p.name, e.task_id, e.kind, e.body, e.created_at, e.principle, a.name, e.due
+                "SELECT e.id, p.name, e.task_id, e.kind, e.body, e.created_at, e.principle, a.name, e.due, e.commit_hash
                  FROM events e JOIN projects p ON p.id = e.project_id LEFT JOIN projects a ON a.id = e.asked_by
                  WHERE e.id = ?1",
                 [id],
@@ -4915,6 +4917,7 @@ impl Db {
                             principle: r.get(6)?,
                             asked_by: r.get(7)?,
                             due: r.get(8)?,
+                            commit_hash: r.get(9)?,
                         },
                         r.get::<_, Option<i64>>(2)?,
                     ))

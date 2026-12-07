@@ -138,7 +138,7 @@ fn a_retired_project_reads_by_name() {
     assert!(packet.contains("rigger project unretire attic"), "{packet}");
     let json: Value = serde_json::from_str(&output(data.path(), &["context", "attic", "--json"])).unwrap();
     let decision = json["state"]["retired"]["decision"].as_i64().expect("the decision is named by id");
-    assert!(output(data.path(), &["event", "attic", &decision.to_string()]).contains("nobody climbs up there"));
+    assert!(output(data.path(), &["event", &decision.to_string()]).contains("nobody climbs up there"));
 
     assert!(output(data.path(), &["show", "attic"]).contains("retired"));
     assert!(output(data.path(), &["project", "show", "attic"]).contains("retired: "));

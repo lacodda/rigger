@@ -32,7 +32,7 @@ Gate: cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && ca
 ## Recent
 - [3] 2026-09-03 · decision · The record is the database — Prose cannot be filtered.
 
-(Any [id] above reads whole with `rigger event sample <id>`.)
+(Any [id] above reads whole with `rigger event <id>`.)
 
 ## Next step
 Ship the importer next.

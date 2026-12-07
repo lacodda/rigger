@@ -1,13 +1,13 @@
 ---
 title: event
-description: Read one recorded event whole, by the id the packet printed.
+description: Read one recorded event whole, by the id the packet, the queue or a search printed.
 ---
 
 ```
-rigger event <PROJECT> <ID> [--json]
+rigger event <ID> [--json]
 ```
 
-Prints one event of the record whole - a wish, a question, a decision, a finding - by the id in brackets that the [context packet](/rigger/reference/context/) printed in front of it.
+Prints one event of the record whole - a wish, a question, a decision, a finding, a change read from a commit - by the id in brackets that the [context packet](/rigger/reference/context/), the [queue](/rigger/reference/queue/) or [`find`](/rigger/reference/find/) printed in front of it.
 
 The packet names; this reads. A wish is written to be acted on cold, so it runs to paragraphs, and forty of them at full length cost a packet twice its budget before a single event. So the packet carries each question, wish and event as one line - a heading or a first sentence, with how much more there is - and the line's id is how a session gets the rest when it needs it:
 
@@ -17,7 +17,7 @@ The packet names; this reads. A wish is written to be acted on cold, so it runs 
 ```
 
 ```console
-$ rigger event sample 4
+$ rigger event 4
 [4] wish · sample · 2026-10-07
 asked by charts
 
@@ -26,22 +26,32 @@ asked by charts
 Some of the sheets arrive from LibreOffice, and the reader drops them today.
 ```
 
-The first line says what it is, whose, and when it was recorded. Under it, what else the record knows about it, when it knows something: the card it was written against, the neighbour who asked for a wish, the day a question is due, the principle a decision stands on. Then the text, as it was written.
+The first line says what it is, whose, and when it was recorded. Under it, what else the record knows about it, when it knows something: the commit a change was read from, the card it was written against, the neighbour who asked for a wish, the day a question is due, the principle a decision stands on. Then the text, as it was written.
 
 A question or a wish that was [resolved](/rigger/reference/resolve/) is still there to read; its kind says what happened to it - `answered` or `sorted`.
 
-## Ids belong to one project
+## The id alone
 
-Ids are counted across the whole record, so a number copied from another project's packet would otherwise read as somebody else's text taken for this one's. It is refused instead, with the command that reads it:
+Ids are counted across the whole record, so one number names one event, and the record knows whose it is. Nothing else is asked for. The queue is where this matters most: a project [moved up](/rigger/reference/queue/#moved-up) because a neighbour broke what it uses stands there with the neighbour's change, and that change is the neighbour's event, not the project's:
 
 ```console
-$ rigger event charts 4
-error: [4] belongs to sample, not to charts; `rigger event sample 4` reads it
+$ rigger queue
+Next: app  v0.4.0 · Reader
+  moved up: library broke what it uses: feat(core): read a sheet by name [12]
+$ rigger event 12
+[12] change · library · 2026-10-09
+from the commit 3f9a2c1
+
+breaking: feat(core): read a sheet by name
 ```
+
+The first line names the project, so a number copied from the wrong packet still reads as what it is. A change read out of git says its commit - the first seven characters, which git takes back - so the diff is one command away in that project's repository.
+
+Until v0.53.0 the command took the project too, and refused an id that was another project's: every id copied from the queue was a guess at whose it was.
 
 ## From an assistant
 
-The MCP server offers the same as an `event` tool, taking `project` and `id`. An assistant reads a wish whole before building it, and a question whole before working near it.
+The MCP server offers the same as an `event` tool, taking `id`. An assistant reads a wish whole before building it, a question whole before working near it, and a neighbour's change whole before taking it up.
 
 ## JSON
 
@@ -60,10 +70,11 @@ The event in the form a write prints it - [`note`](/rigger/reference/note/) and 
 | `event.principle` | string or null | The principle a decision stands on. |
 | `event.asked_by` | string or null | The project that asked for a wish. |
 | `event.due` | string or null | The day a question is due, as `YYYY-MM-DD`. |
+| `event.commit_hash` | string or null | The commit a change was read from, whole; null for what a person wrote. |
 
 ## Related
 
 - [`context`](/rigger/reference/context/) - where the ids come from.
-- [`find`](/rigger/reference/find/) - when there is no id yet, only a word.
+- [`find`](/rigger/reference/find/) - when there is no id yet: a word, or the newest events of a project.
 - [`resolve`](/rigger/reference/resolve/) - closing a question or a wish once it is read.
 - [`mcp`](/rigger/reference/mcp/) - the same, as an assistant's tool.

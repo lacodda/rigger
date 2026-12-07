@@ -150,7 +150,7 @@ pub(crate) fn project_show(name: &str, json: bool) -> Result<()> {
     println!("  since:   {}", project.created_at);
     if let Some(at) = &project.retired_at {
         match project.retired_by {
-            Some(id) => println!("  retired: {at} - why in [{id}], `rigger event {} {id}`", project.name),
+            Some(id) => println!("  retired: {at} - why in [{id}], `rigger event {id}`"),
             None => println!("  retired: {at}"),
         }
     }
