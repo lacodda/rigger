@@ -165,18 +165,28 @@ Where a thing was said, and what went into a release:
 
 ```console
 $ rigger find sheet
-sample       2026-10-07  decision  Read sheets with one library, not two
-sample       2026-10-07  change    feat: read a sheet
+sample       2026-10-07  decision  [1] Read sheets with one library, not two
+sample       2026-10-07  change    [4] feat: read a sheet
+(Any [id] above reads whole with `rigger event <id>`.)
 
 $ rigger why sample v0.1.0
 v0.1.0 · First light — shipped 2026-10-07
 the work from the start of the record
 
-2026-10-07  decision  Read sheets with one library, not two
-2026-10-07  answered  Which file formats come first?
-2026-10-07  finding   A merged cell is read as its first cell
-2026-10-07  change    feat: read a sheet
-2026-10-07  change    feat: write the report
+2026-10-07  decision  [1] Read sheets with one library, not two
+2026-10-07  answered  [2] Which file formats come first?
+2026-10-07  finding   [3] A merged cell is read as its first cell
+2026-10-07  change    [4] feat: read a sheet
+2026-10-07  change    [5] feat: write the report
+(Any [id] above reads whole with `rigger event <id>`.)
+```
+
+And with no word, the newest first - what the project found and tripped over this month:
+
+```console
+$ rigger find --project sample --kind finding --kind pitfall --since 30d
+2026-10-07  finding   [3] A merged cell is read as its first cell
+(Any [id] above reads whole with `rigger event <id>`.)
 ```
 
 Which project comes next, across all of them, and why:

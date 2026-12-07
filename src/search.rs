@@ -13,7 +13,7 @@
 use anyhow::{Result, bail};
 use serde::Serialize;
 
-use crate::db::{Db, Found, FoundDoc, VersionFacts};
+use crate::db::{Db, Found, FoundDoc, Narrow, VersionFacts};
 
 /// Where a search gets its answers.
 ///
@@ -32,8 +32,8 @@ use crate::db::{Db, Found, FoundDoc, VersionFacts};
 pub trait Provider {
     /// What the provider is called, for saying which one answered.
     fn name(&self) -> &'static str;
-    fn events(&self, query: &str, project: Option<&str>, kind: Option<&str>, limit: u32) -> Result<Vec<Found>>;
-    fn documents(&self, query: &str, project: Option<&str>, limit: u32) -> Result<Vec<FoundDoc>>;
+    fn events(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<Found>>;
+    fn documents(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<FoundDoc>>;
 }
 
 /// The provider that ships: SQLite's own full-text index.
@@ -44,12 +44,12 @@ impl Provider for Fts<'_> {
         "fts5"
     }
 
-    fn events(&self, query: &str, project: Option<&str>, kind: Option<&str>, limit: u32) -> Result<Vec<Found>> {
-        self.0.find_events(&as_fts_query(query), project, kind, limit)
+    fn events(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<Found>> {
+        self.0.find_events(&as_fts_query(query), narrow, limit)
     }
 
-    fn documents(&self, query: &str, project: Option<&str>, limit: u32) -> Result<Vec<FoundDoc>> {
-        self.0.find_documents(&as_fts_query(query), project, limit)
+    fn documents(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<FoundDoc>> {
+        self.0.find_documents(&as_fts_query(query), narrow.project, narrow.since, limit)
     }
 }
 
@@ -70,6 +70,20 @@ impl Hits {
     }
 }
 
+/// The newest events, with no word to match: `find` asked only for a
+/// project, a kind or a day.
+///
+/// Documents stay out. A document is not an event of a day but a text kept
+/// up to date, and with no word there is nothing to say why one would be
+/// an answer; `rigger doc list` lists them.
+pub fn latest(db: &Db, narrow: &Narrow, limit: u32) -> Result<Hits> {
+    Ok(Hits {
+        events: db.latest_events(narrow, limit)?,
+        documents: Vec::new(),
+        read_as: None,
+    })
+}
+
 /// Asks a provider both questions.
 ///
 /// Documents are asked for only when no kind was named: `--kind pitfall`
@@ -80,12 +94,12 @@ impl Hits {
 /// asked again as one exact phrase, and the answer says so. The person was
 /// looking for something they had seen written; an error about the query
 /// language is an answer to a question they did not ask.
-pub fn look(provider: &dyn Provider, query: &str, project: Option<&str>, kind: Option<&str>, limit: u32) -> Result<Hits> {
+pub fn look(provider: &dyn Provider, query: &str, narrow: &Narrow, limit: u32) -> Result<Hits> {
     let ask = |query: &str| -> Result<Hits> {
-        let events = provider.events(query, project, kind, limit)?;
-        let documents = match kind {
-            Some(_) => Vec::new(),
-            None => provider.documents(query, project, limit)?,
+        let events = provider.events(query, narrow, limit)?;
+        let documents = match narrow.kinds.is_empty() {
+            false => Vec::new(),
+            true => provider.documents(query, narrow, limit)?,
         };
         Ok(Hits {
             events,
@@ -203,26 +217,33 @@ fn is_bareword(word: &str) -> bool {
 /// One event, as both commands print it.
 ///
 /// Fixed columns rather than prose: these are read by scanning down the
-/// project and kind, not by reading sentences.
+/// project and kind, not by reading sentences. The id stands in front of
+/// the text it reads whole, as it does in the packet.
 pub fn render_event(event: &Found, show_project: bool) -> String {
     let mut out = String::new();
     if show_project {
         out.push_str(&format!("{:<12} ", truncate(&event.project, 12)));
     }
-    out.push_str(&format!("{}  {:<9} ", event.date, event.kind));
+    out.push_str(&format!("{}  {:<9} [{}] ", event.date, event.kind, event.id));
     out.push_str(&one_line(&event.body));
     out.push('\n');
     out
+}
+
+/// Said once under a list of events: a line that names a text is only as
+/// good as the way to read it.
+pub fn read_whole() -> &'static str {
+    "(Any [id] above reads whole with `rigger event <id>`.)"
 }
 
 /// The first line of an event, cut to fit a terminal.
 ///
 /// A decision in this record runs to fifteen hundred characters. A list of
 /// them at full length is not a list, so the search shows the line that
-/// identifies each one and leaves reading it to `why` or to the packet.
+/// identifies each one and leaves reading it to `rigger event`.
 fn one_line(body: &str) -> String {
     let first = body.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
-    truncate(first, 96)
+    truncate(first, 90)
 }
 
 fn truncate(text: &str, limit: usize) -> String {
@@ -234,18 +255,32 @@ fn truncate(text: &str, limit: usize) -> String {
 }
 
 /// What `find` prints when nothing matched, which is a result, not an error.
-pub fn nothing_found(query: &str, project: Option<&str>, kind: Option<&str>) -> String {
-    let mut out = format!("Nothing matches {query:?}");
-    match (project, kind) {
-        (Some(p), Some(k)) => out.push_str(&format!(" in {p}, among {k} events")),
-        (Some(p), None) => out.push_str(&format!(" in {p}")),
-        (None, Some(k)) => out.push_str(&format!(" among {k} events")),
-        (None, None) => {}
+pub fn nothing_found(query: Option<&str>, narrow: &Narrow) -> String {
+    let mut out = match query {
+        Some(query) => format!("Nothing matches {query:?}"),
+        None => "Nothing is recorded".to_string(),
+    };
+    let mut place = Vec::new();
+    if let Some(p) = narrow.project {
+        place.push(format!("in {p}"));
     }
+    if !narrow.kinds.is_empty() {
+        place.push(format!("among {} events", narrow.kinds.join(" or ")));
+    }
+    if let Some(day) = narrow.since {
+        place.push(format!("since {day}"));
+    }
+    if !place.is_empty() {
+        out.push(' ');
+        out.push_str(&place.join(", "));
+    }
+    out.push('.');
     // A bare word is already searched as a prefix, so "try a prefix" would
     // be advice the command has taken already; what is left is a shorter
-    // stem, or the syntax.
-    out.push_str(".\nA bare word is searched as a prefix: try a shorter one, or FTS5 syntax - \"exact phrase\", `one OR two`.");
+    // stem, or the syntax. With no word there is no query to change.
+    if query.is_some() {
+        out.push_str("\nA bare word is searched as a prefix: try a shorter one, or FTS5 syntax - \"exact phrase\", `one OR two`.");
+    }
     out
 }
 
@@ -277,6 +312,7 @@ mod tests {
 
     fn event(kind: &str, body: &str) -> Found {
         Found {
+            id: 4321,
             project: "sample".into(),
             kind: kind.into(),
             date: "2026-09-04".into(),
@@ -358,12 +394,37 @@ mod tests {
     }
 
     #[test]
+    fn an_event_carries_the_id_that_reads_it_whole() {
+        let line = render_event(&event("finding", "The thing that was learnt."), true);
+        assert!(line.contains("[4321] The thing that was learnt."), "{line}");
+        assert!(read_whole().contains("`rigger event <id>`"));
+    }
+
+    #[test]
     fn nothing_found_says_where_it_looked() {
-        let msg = nothing_found("budget", Some("kasl"), Some("decision"));
+        let kinds = vec!["decision".to_string()];
+        let narrow = Narrow {
+            project: Some("kasl"),
+            kinds: &kinds,
+            since: None,
+        };
+        let msg = nothing_found(Some("budget"), &narrow);
         assert!(msg.contains("kasl") && msg.contains("decision"), "{msg}");
         // And how to search further, since a bare word already searches
         // as a prefix - repeating that advice would be useless.
         assert!(msg.contains("prefix"), "{msg}");
         assert!(msg.contains("syntax"), "{msg}");
+    }
+
+    #[test]
+    fn nothing_recorded_names_every_narrowing_and_no_query_advice() {
+        let kinds = vec!["finding".to_string(), "pitfall".to_string()];
+        let narrow = Narrow {
+            project: Some("sample"),
+            kinds: &kinds,
+            since: Some("2026-11-06"),
+        };
+        let msg = nothing_found(None, &narrow);
+        assert_eq!(msg, "Nothing is recorded in sample, among finding or pitfall events, since 2026-11-06.");
     }
 }

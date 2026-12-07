@@ -4,32 +4,34 @@ description: Search the record across every project at once.
 ---
 
 ```
-rigger find <QUERY> [--project <NAME>] [--kind <KIND>] [--limit <N>] [--json]
+rigger find [QUERY] [--project <NAME>] [--kind <KIND>]... [--since <DAY>] [--limit <N>] [--json]
 ```
 
 Searches every event of every project - decisions, findings, pitfalls, and the changes read out of commit messages - and every [document](/rigger/reference/doc/): the visions, the rituals, the research notes. It exists because a record that has been accumulating for a year is past the point where anyone remembers where a thing was settled, and re-deciding something already argued through is the expensive kind of forgetting.
 
 ```console
 $ rigger find budget
-sample       2026-09-04  decision  The budget is a gate, not a suggestion.
-sample       2026-09-04  pitfall   A wide window hides what the budget dropped.
+sample       2026-09-04  decision  [3] The budget is a gate, not a suggestion.
+sample       2026-09-04  pitfall   [5] A wide window hides what the budget dropped.
+(Any [id] above reads whole with `rigger event <id>`.)
 ```
 
-Each line shows the text around the match, not the start of the event. A decision in a real record runs to fifteen hundred characters and states its subject in a heading, so the first line often does not contain the word searched for - and a result you cannot see the reason for reads as a wrong result.
+Each line carries the id that [`event`](/rigger/reference/event/) reads it whole by, and shows the text around the match, not the start of the event. A decision in a real record runs to fifteen hundred characters and states its subject in a heading, so the first line often does not contain the word searched for - and a result you cannot see the reason for reads as a wrong result.
 
 ## JSON
 
-Under `--json` it prints the events and the documents that matched. `documents` is empty when `--kind` is given.
+Under `--json` it prints the events and the documents that matched. `documents` is empty when `--kind` is given, and when there is no word.
 
 <!-- json: find -->
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `events` | array | Matching events, best match first. |
+| `events` | array | Matching events, best match first; with no word, the newest first. |
 | `events[]` | object | One event. |
+| `events[].id` | integer | Its id, which `rigger event` reads it whole by. |
 | `events[].project` | string | The project it belongs to. |
 | `events[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
 | `events[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
-| `events[].body` | string | The text around the match. |
+| `events[].body` | string | The text around the match; with no word, the whole text. |
 | `events[].from_git` | boolean | Whether it was read from a commit message. |
 | `events[].commit_hash` | string or null | The commit it came from; null for what a person wrote. |
 | `documents` | array | Matching documents. |
@@ -50,7 +52,8 @@ Syntax FTS5 cannot parse is not an error either: the query is asked again as one
 
 ```console
 $ rigger find v0.27.0
-sample       2026-10-07  finding   Released v0.27.0 with the contract
+sample       2026-10-07  finding   [9] Released v0.27.0 with the contract
+(Any [id] above reads whole with `rigger event <id>`.)
 $ rigger find "contract AND"
 (read as the phrase "contract AND": FTS5 could not parse the query as it was written)
 Nothing matches "contract AND".
@@ -66,12 +69,35 @@ Both are searched, though - "when did we fix that?" is as real a question as "wh
 
 ```console
 $ rigger find budget --project sample --kind decision
-2026-09-04  decision  The budget is a gate, not a suggestion.
+2026-09-04  decision  [3] The budget is a gate, not a suggestion.
+(Any [id] above reads whole with `rigger event <id>`.)
 ```
 
-The project column disappears when the search is for one project. `--kind` takes any kind an event can have: `decision`, `finding`, `pitfall`, `change`, `question`, `wish`.
+The project column disappears when the search is for one project. `--kind` takes any kind an event can have - `decision`, `finding`, `pitfall`, `change`, `question`, `wish` - and may be given more than once: `--kind finding --kind pitfall` is either.
 
-A project name that does not exist is refused rather than answered with nothing - an empty result would send you looking for the wrong thing.
+`--since` keeps what was recorded on that day or after it. It takes a day, `2026-11-06`, or a span back from today - `30d`, `4w`, a bare `30` - or `today`. A span is what a ritual can write once and mean every month; a day is what you copy out of a release note. A document is kept when it last changed on or after the day.
+
+A project name that does not exist is refused rather than answered with nothing - an empty result would send you looking for the wrong thing. So is a day that is not one.
+
+## Without a word
+
+With no query, `find` lists the newest events first, narrowed the same way. The question it answers names no word - what has this project found this month?
+
+```console
+$ rigger find --project sample --kind finding --kind pitfall --since 2026-09-01
+2026-10-07  finding   [9] Released v0.27.0 with the contract
+2026-09-04  pitfall   [5] A wide window hides what the budget dropped.
+(Any [id] above reads whole with `rigger event <id>`.)
+```
+
+Each line is the first line of the event, since there is no match to show the text around. Documents stay out: a document is a text kept up to date rather than something that happened on a day, and with no word nothing says why one would be an answer - [`doc list`](/rigger/reference/doc/) lists them. A query of blanks is no query.
+
+Until v0.53.0 the query was required, and this question went to `sqlite3`, past the record.
+
+```console
+$ rigger find --project sample --kind blocker
+Nothing is recorded in sample, among blocker events.
+```
 
 ## How a query is read
 
@@ -101,11 +127,12 @@ A search answers over two kinds of thing, and says which is which. Documents com
 
 ```console
 $ rigger find "the record is the truth"
-sample       2026-09-04  decision  The record is the database, and a hub is a view of it.
+sample       2026-09-04  decision  [1] The record is the database, and a hub is a view of it.
 
 Documents
 sample       2026-09-15  rituals   …the record is the truth for everything a hub shows…
              rigger doc show sample rituals
+(Any [id] above reads whole with `rigger event <id>`.)
 ```
 
 A decision and a vision are different kinds of answer, and one that has to be opened with a second command should say so rather than look like another line of the list above it. A title match outranks a body match of equal relevance: someone searching for `vision` means the document called that, not the sentence in the middle of a research note that uses the word.
@@ -120,6 +147,7 @@ So the search is written against a provider rather than against SQLite, and the 
 
 ## Related
 
+- [`event`](/rigger/reference/event/) - one of the lines, whole.
 - [`why`](/rigger/reference/why/) - the events behind one version, rather than one word.
 - [`context`](/rigger/reference/context/) - the recent events, without searching.
 - [`note`](/rigger/reference/note/) - how the searchable events get there.

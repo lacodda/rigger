@@ -377,7 +377,13 @@ fn run(cli: Cli) -> Result<()> {
         Command::Sync { project } => sync_projects(project.as_deref(), json),
         Command::Inbox { project } => inbox(project.as_deref(), json),
         Command::Digest { project, since, md } => digest(project.as_deref(), &since, md.as_deref(), json),
-        Command::Find { query, project, kind, limit } => find(&query, project.as_deref(), kind.as_deref(), limit, json),
+        Command::Find {
+            query,
+            project,
+            kind,
+            since,
+            limit,
+        } => find(query.as_deref(), project.as_deref(), &kind, since.as_deref(), limit, json),
         Command::Why {
             project,
             version,

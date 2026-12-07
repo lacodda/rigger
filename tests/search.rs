@@ -378,3 +378,127 @@ fn what_is_copied_out_of_the_record_can_be_looked_for() {
     let hits: serde_json::Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     assert!(hits.get("read_as").is_none(), "{hits}");
 }
+
+/// The record read without a word: the newest events first, narrowed by
+/// project, by kinds and by a day. "What did this project find this month?"
+/// names no word, and with one required the question went to sqlite3.
+#[test]
+fn find_without_a_word_lists_the_newest_first() {
+    let data = tempfile::tempdir().unwrap();
+    two_releases_one_day(data.path());
+    let other = data.path().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    rigger(data.path()).args(["project", "add"]).arg(&other).assert().success();
+    for (project, kind, text) in [
+        ("proj", "finding", "A finding of this month."),
+        ("proj", "decision", "A decision of this month."),
+        ("proj", "pitfall", "A pitfall of this month."),
+        ("other", "finding", "A finding of another project."),
+    ] {
+        rigger(data.path()).args(["note", project, text, "--kind", kind]).assert().success();
+    }
+    rigger(data.path())
+        .args([
+            "doc",
+            "add",
+            "proj",
+            "Vision",
+            "--kind",
+            "vision",
+            "--body",
+            "A finding of this month, written down.",
+        ])
+        .assert()
+        .success();
+
+    // Everything, newest first: what was written now above the commits of
+    // March, and the later commit above the earlier one.
+    let all = output(data.path(), &["find"]);
+    let at = |text: &str| all.find(text).unwrap_or_else(|| panic!("{text} is missing:\n{all}"));
+    assert!(at("A finding of another project.") < at("A pitfall of this month."), "{all}");
+    assert!(at("A pitfall of this month.") < at("the second thing"), "{all}");
+    assert!(at("the second thing") < at("the first thing"), "{all}");
+    // No word, so no document is an answer.
+    assert!(!all.contains("Documents"), "{all}");
+    assert!(all.contains("(Any [id] above reads whole with `rigger event <id>`.)"), "{all}");
+
+    // Several kinds at once, in one project: the question the ritual asks.
+    let mine = output(data.path(), &["find", "--project", "proj", "--kind", "finding", "--kind", "pitfall"]);
+    assert!(mine.contains("A finding of this month.") && mine.contains("A pitfall of this month."), "{mine}");
+    assert!(
+        !mine.contains("A decision") && !mine.contains("another project") && !mine.contains("second thing"),
+        "{mine}"
+    );
+
+    // A day, or a span back from today: the commits of March fall before both.
+    for since in ["30d", "2026-03-02"] {
+        let recent = output(data.path(), &["find", "--project", "proj", "--since", since]);
+        assert!(recent.contains("A decision of this month."), "--since {since}: {recent}");
+        assert!(
+            !recent.contains("the first thing") && !recent.contains("the second thing"),
+            "--since {since}: {recent}"
+        );
+    }
+    let whole_day = output(data.path(), &["find", "--project", "proj", "--kind", "change", "--since", "2026-03-01"]);
+    assert!(whole_day.contains("the first thing") && whole_day.contains("the second thing"), "{whole_day}");
+    // And a word narrowed by a day leaves out what matched before it.
+    let worded = output(data.path(), &["find", "thing", "--since", "2026-03-02"]);
+    assert!(worded.contains("Nothing matches \"thing\" since 2026-03-02."), "{worded}");
+
+    // A word of blanks is no word, rather than a query FTS5 cannot parse.
+    let blank = output(data.path(), &["find", "  ", "--project", "other"]);
+    assert!(blank.contains("A finding of another project."), "{blank}");
+
+    // Each line carries the id that reads it whole.
+    let out = rigger(data.path()).args(["--json", "find", "--project", "other"]).assert().success();
+    let hits: serde_json::Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
+    let id = hits["events"][0]["id"].as_i64().unwrap();
+    assert_eq!(hits["documents"], serde_json::json!([]), "{hits}");
+    assert!(output(data.path(), &["find", "--project", "other"]).contains(&format!("[{id}] A finding of another project.")));
+    assert!(output(data.path(), &["event", &id.to_string()]).contains("A finding of another project."));
+
+    let none = output(data.path(), &["find", "--project", "other", "--kind", "pitfall"]);
+    assert_eq!(none.trim(), "Nothing is recorded in other, among pitfall events.");
+}
+
+#[test]
+fn a_day_to_read_from_that_is_not_one_is_refused() {
+    let data = tempfile::tempdir().unwrap();
+    two_releases_one_day(data.path());
+    for wrong in ["last month", "+3d", "2026-02-30"] {
+        rigger(data.path())
+            .args(["find", "--since", wrong])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("is not a day to read from"));
+    }
+}
+
+/// A change read out of git names its commit, so that the diff is one
+/// command away - the case of a neighbour's breaking change the queue says
+/// to take up, read by the id the queue printed.
+#[test]
+fn a_change_read_from_git_names_its_commit() {
+    let data = tempfile::tempdir().unwrap();
+    let root = two_releases_one_day(data.path());
+    let head = Command::new("git").args(["rev-parse", "HEAD"]).current_dir(&root).output().unwrap();
+    let hash = String::from_utf8(head.stdout).unwrap().trim().to_string();
+
+    let out = rigger(data.path())
+        .args(["--json", "find", "--kind", "change", "--limit", "1"])
+        .assert()
+        .success();
+    let hits: serde_json::Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
+    let event = &hits["events"][0];
+    assert_eq!(event["commit_hash"], hash.as_str(), "{hits}");
+    let id = event["id"].as_i64().unwrap().to_string();
+
+    rigger(data.path())
+        .args(["event", &id])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(format!("from the commit {}\n", &hash[..7])).and(predicate::str::contains("the second thing")));
+    let out = rigger(data.path()).args(["event", &id, "--json"]).assert().success();
+    let read: serde_json::Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
+    assert_eq!(read["event"]["commit_hash"], hash.as_str(), "{read}");
+}

@@ -16,9 +16,10 @@ $ rigger why sample v0.3.0
 v0.3.0 — shipped 2026-09-04
 the work after v0.2.0 (2026-09-04)
 
-2026-09-04  decision  The budget is a gate, not a suggestion.
-2026-09-04  pitfall   A wide window hides what the budget dropped.
-2026-09-04  change    feat: rank what a person wrote above a commit
+2026-09-04  decision  [3] The budget is a gate, not a suggestion.
+2026-09-04  pitfall   [5] A wide window hides what the budget dropped.
+2026-09-04  change    [6] feat: rank what a person wrote above a commit
+(Any [id] above reads whole with `rigger event <id>`.)
 ```
 
 No event carries a version of its own, and none needs to: a release is bounded by the release before it, so the record can answer this for versions that shipped long before the question was asked.
@@ -42,7 +43,8 @@ $ rigger why sample v0.4.0
 v0.4.0 · Search — being built
 the work after v0.3.0 (2026-09-04)
 
-2026-09-04  decision  A bare word is searched as a prefix.
+2026-09-04  decision  [7] A bare word is searched as a prefix.
+(Any [id] above reads whole with `rigger event <id>`.)
 ```
 
 That is the work in progress, which is exactly what a session picking up the stage wants to see.
@@ -75,6 +77,7 @@ Under `--json` a version prints its window: the project, the version, the versio
 | `after.shipped_ts` | string | The moment it was tagged, RFC 3339 UTC. |
 | `events` | array | The events recorded in the window. |
 | `events[]` | object | One event. |
+| `events[].id` | integer | Its id, which `rigger event` reads it whole by. |
 | `events[].project` | string | The project it belongs to. |
 | `events[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
 | `events[].date` | string | The day it was recorded, `YYYY-MM-DD`. |

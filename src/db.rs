@@ -390,12 +390,49 @@ pub struct TaskWritten {
 /// An event as a search returns it.
 #[derive(Debug, Clone, Serialize)]
 pub struct Found {
+    /// The id `rigger event` reads it whole by.
+    pub id: i64,
     pub project: String,
     pub kind: String,
     pub date: String,
     pub body: String,
     pub from_git: bool,
     pub commit_hash: Option<String>,
+}
+
+/// What narrows a reading of the events, with a word or without one.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Narrow<'a> {
+    /// Only this project's events.
+    pub project: Option<&'a str>,
+    /// Only events of these kinds; every kind when empty.
+    pub kinds: &'a [String],
+    /// Only events recorded on this day or after it, `YYYY-MM-DD`.
+    pub since: Option<&'a str>,
+}
+
+impl Narrow<'_> {
+    /// Appends the conditions, each with `AND` and an anonymous `?`, and
+    /// their values in the same order.
+    fn push_where(&self, sql: &mut String, params: &mut Vec<Box<dyn rusqlite::ToSql>>) {
+        if let Some(project) = self.project {
+            sql.push_str(" AND p.name = ?");
+            params.push(Box::new(project.to_string()));
+        }
+        if !self.kinds.is_empty() {
+            let marks = vec!["?"; self.kinds.len()].join(", ");
+            sql.push_str(&format!(" AND e.kind IN ({marks})"));
+            for kind in self.kinds {
+                params.push(Box::new(kind.clone()));
+            }
+        }
+        // Compared as text: a bare day sorts before every moment of itself
+        // in RFC 3339, so `>=` takes the whole day in.
+        if let Some(since) = self.since {
+            sql.push_str(" AND e.created_at >= ?");
+            params.push(Box::new(since.to_string()));
+        }
+    }
 }
 
 /// A document a search matched.
@@ -2324,54 +2361,66 @@ impl Db {
     /// fix that?" is as real a question as "where did we decide that?" - and
     /// the answer to the second must not arrive under three commits that
     /// happen to share a word.
-    pub fn find_events(&self, query: &str, project: Option<&str>, kind: Option<&str>, limit: u32) -> Result<Vec<Found>> {
+    pub fn find_events(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<Found>> {
         // `snippet` returns the text around the match rather than the start
         // of the body. A decision here runs to fifteen hundred characters and
         // states its subject in a heading, so the first line often does not
         // contain the word that was searched for - and a result you cannot
         // see the reason for reads as a wrong result.
         let mut sql = String::from(
-            "SELECT p.name, e.kind, e.created_at,
+            "SELECT e.id, p.name, e.kind, e.created_at,
                     snippet(events_fts, 0, '', '', '…', 12), e.author, e.commit_hash
              FROM events_fts f
              JOIN events e ON e.id = f.rowid
              JOIN projects p ON p.id = e.project_id
-             WHERE events_fts MATCH ?1",
+             WHERE events_fts MATCH ?",
         );
-        if project.is_some() {
-            sql.push_str(" AND p.name = ?2");
-        }
-        if kind.is_some() {
-            sql.push_str(if project.is_some() { " AND e.kind = ?3" } else { " AND e.kind = ?2" });
-        }
+        let mut params: Vec<Box<dyn rusqlite::ToSql>> = vec![Box::new(query.to_string())];
+        narrow.push_where(&mut sql, &mut params);
         // A hand-written event outranks a commit line of equal relevance:
         // the commit can be read again in git, the reasoning cannot.
-        sql.push_str(" ORDER BY (e.author = 'git'), rank, e.created_at DESC LIMIT ?LIMIT");
-
-        let limit_pos = 2 + usize::from(project.is_some()) + usize::from(kind.is_some());
-        let sql = sql.replace("?LIMIT", &format!("?{limit_pos}"));
-
-        let mut params: Vec<Box<dyn rusqlite::ToSql>> = vec![Box::new(query.to_string())];
-        if let Some(project) = project {
-            params.push(Box::new(project.to_string()));
-        }
-        if let Some(kind) = kind {
-            params.push(Box::new(kind.to_string()));
-        }
+        sql.push_str(" ORDER BY (e.author = 'git'), rank, e.created_at DESC LIMIT ?");
         params.push(Box::new(limit));
+        self.found(&sql, &params)
+    }
 
-        let mut stmt = self.conn.prepare(&sql)?;
+    /// The newest events, newest first: the record read without a word.
+    ///
+    /// "What has this project found this month?" names no word, and a
+    /// search that insists on one sent that question to sqlite3, past the
+    /// record. The whole body is returned rather than a snippet - there is
+    /// no match to show the text around.
+    pub fn latest_events(&self, narrow: &Narrow, limit: u32) -> Result<Vec<Found>> {
+        let mut sql = String::from(
+            "SELECT e.id, p.name, e.kind, e.created_at, e.body, e.author, e.commit_hash
+             FROM events e
+             JOIN projects p ON p.id = e.project_id
+             WHERE 1 = 1",
+        );
+        let mut params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+        narrow.push_where(&mut sql, &mut params);
+        // The id breaks a tie of one second: a gate run and the change it
+        // passed are often recorded in the same one.
+        sql.push_str(" ORDER BY e.created_at DESC, e.id DESC LIMIT ?");
+        params.push(Box::new(limit));
+        self.found(&sql, &params)
+    }
+
+    /// Runs a query whose columns are a `Found`'s, in its order.
+    fn found(&self, sql: &str, params: &[Box<dyn rusqlite::ToSql>]) -> Result<Vec<Found>> {
+        let mut stmt = self.conn.prepare(sql)?;
         let refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
         let rows = stmt.query_map(refs.as_slice(), |r| {
-            let date: String = r.get(2)?;
-            let author: String = r.get(4)?;
+            let date: String = r.get(3)?;
+            let author: String = r.get(5)?;
             Ok(Found {
-                project: r.get(0)?,
-                kind: r.get(1)?,
+                id: r.get(0)?,
+                project: r.get(1)?,
+                kind: r.get(2)?,
                 date: date.split('T').next().unwrap_or(&date).to_string(),
-                body: r.get(3)?,
+                body: r.get(4)?,
                 from_git: author == "git",
-                commit_hash: r.get(5)?,
+                commit_hash: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -2414,7 +2463,7 @@ impl Db {
     /// is what happened between the release before it and itself.
     pub fn events_between(&self, project_id: i64, after: Option<&str>, until: Option<&str>) -> Result<Vec<Found>> {
         let mut sql = String::from(
-            "SELECT p.name, e.kind, e.created_at, e.body, e.author, e.commit_hash
+            "SELECT e.id, p.name, e.kind, e.created_at, e.body, e.author, e.commit_hash
              FROM events e JOIN projects p ON p.id = e.project_id
              WHERE e.project_id = ?1 AND e.kind NOT IN ('next', 'withdrawn')",
         );
@@ -2447,21 +2496,7 @@ impl Db {
         if let Some(until) = until {
             params.push(Box::new(until.to_string()));
         }
-        let mut stmt = self.conn.prepare(&sql)?;
-        let refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-        let rows = stmt.query_map(refs.as_slice(), |r| {
-            let date: String = r.get(2)?;
-            let author: String = r.get(4)?;
-            Ok(Found {
-                project: r.get(0)?,
-                kind: r.get(1)?,
-                date: date.split('T').next().unwrap_or(&date).to_string(),
-                body: r.get(3)?,
-                from_git: author == "git",
-                commit_hash: r.get(5)?,
-            })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.found(&sql, &params)
     }
 
     /// Every question waiting for an answer, across the projects in the
@@ -3004,36 +3039,44 @@ impl Db {
     /// match outranks a body match of equal relevance: someone searching
     /// for `vision` means the document called that, not the sentence in
     /// the middle of a research note that uses the word.
-    pub fn find_documents(&self, query: &str, project: Option<&str>, limit: u32) -> Result<Vec<FoundDoc>> {
+    ///
+    /// `--since` reaches a document by the day it last changed: a text
+    /// rewritten this month is news this month, whenever it was begun.
+    pub fn find_documents(&self, query: &str, project: Option<&str>, since: Option<&str>, limit: u32) -> Result<Vec<FoundDoc>> {
         let mut sql = String::from(
             "SELECT p.name, d.kind, d.slug, d.title, d.updated_at,
                     snippet(documents_fts, 1, '', '', '…', 12)
              FROM documents_fts f
              JOIN documents d ON d.id = f.rowid
              JOIN projects p ON p.id = d.project_id
-             WHERE documents_fts MATCH ?1",
+             WHERE documents_fts MATCH ?",
         );
-        if project.is_some() {
-            sql.push_str(" AND p.name = ?2");
+        let mut params: Vec<Box<dyn rusqlite::ToSql>> = vec![Box::new(query.to_string())];
+        if let Some(project) = project {
+            sql.push_str(" AND p.name = ?");
+            params.push(Box::new(project.to_string()));
         }
-        sql.push_str(" ORDER BY bm25(documents_fts, 2.0, 1.0) LIMIT ");
-        sql.push_str(&limit.to_string());
+        if let Some(since) = since {
+            sql.push_str(" AND d.updated_at >= ?");
+            params.push(Box::new(since.to_string()));
+        }
+        sql.push_str(" ORDER BY bm25(documents_fts, 2.0, 1.0) LIMIT ?");
+        params.push(Box::new(limit));
 
         let mut stmt = self.conn.prepare(&sql)?;
-        let map = |row: &rusqlite::Row| {
-            Ok(FoundDoc {
-                project: row.get(0)?,
-                kind: row.get(1)?,
-                slug: row.get(2)?,
-                title: row.get(3)?,
-                updated_at: row.get(4)?,
-                snippet: row.get(5)?,
-            })
-        };
-        let rows = match project {
-            Some(p) => stmt.query_map(params![query, p], map)?.collect::<rusqlite::Result<Vec<_>>>()?,
-            None => stmt.query_map(params![query], map)?.collect::<rusqlite::Result<Vec<_>>>()?,
-        };
+        let refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+        let rows = stmt
+            .query_map(refs.as_slice(), |row| {
+                Ok(FoundDoc {
+                    project: row.get(0)?,
+                    kind: row.get(1)?,
+                    slug: row.get(2)?,
+                    title: row.get(3)?,
+                    updated_at: row.get(4)?,
+                    snippet: row.get(5)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }
 
@@ -5295,6 +5338,26 @@ pub fn parse_day(text: &str, today: &str) -> Result<String> {
     Ok(day.to_string())
 }
 
+/// Reads the day a reading of the record starts from: `2026-11-06`, or a
+/// span back from today - `30d`, `4w`, a bare `30` - or `today`.
+///
+/// A span is what a ritual can write once and mean every month ("the
+/// project's findings of the last thirty days"); a day is what a person
+/// copies out of a release note.
+pub fn parse_since(text: &str, today: &str) -> Result<String> {
+    let base: jiff::civil::Date = today.parse().with_context(|| format!("{today:?} is not a day"))?;
+    let word = text.trim().to_ascii_lowercase();
+    let wrong = || anyhow::anyhow!("{text:?} is not a day to read from; write it as 2026-11-06, 30d, 4w or today");
+    let day = match word.as_str() {
+        "today" => base,
+        _ if word.starts_with(|c: char| c.is_ascii_digit()) && !word.contains('-') => {
+            base.checked_sub(jiff::Span::new().days(days_in_span(&word, text).map_err(|_| wrong())?))?
+        }
+        _ => word.parse().map_err(|_| wrong())?,
+    };
+    Ok(day.to_string())
+}
+
 /// The days in a span such as `+3d`, `3d`, `3` or `2w`.
 fn days_in_span(word: &str, text: &str) -> Result<i64> {
     let bare = word.trim_start_matches('+');
@@ -5326,7 +5389,7 @@ fn weekday(word: &str) -> Option<jiff::civil::Weekday> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Db, Kind, is_past, parse_day, slugify, stamp, stamp_of, version_order, woke_on};
+    use super::{Db, Kind, is_past, parse_day, parse_since, slugify, stamp, stamp_of, version_order, woke_on};
 
     /// Back on the day the sleep ends and the day after, across a month and
     /// a year; not before, not later, and not without a day.
@@ -5434,6 +5497,23 @@ mod tests {
         assert_eq!(parse_day("+1w", today).unwrap(), "2026-09-29");
         assert!(parse_day("3x", today).is_err());
         assert!(parse_day("2026-02-30", today).is_err());
+    }
+
+    #[test]
+    fn a_reading_starts_from_a_day_or_a_span_back() {
+        let today = "2026-12-06";
+        assert_eq!(parse_since("2026-11-06", today).unwrap(), "2026-11-06");
+        assert_eq!(parse_since("today", today).unwrap(), "2026-12-06");
+        // A span counts back, where a question's due day counts forward.
+        assert_eq!(parse_since("30d", today).unwrap(), "2026-11-06");
+        assert_eq!(parse_since("4w", today).unwrap(), "2026-11-08");
+        assert_eq!(parse_since("30", today).unwrap(), "2026-11-06");
+        assert_eq!(parse_since("0d", today).unwrap(), "2026-12-06");
+        // Forward words have no meaning for a reading of what happened.
+        for wrong in ["tomorrow", "+3d", "friday", "3x", "2026-02-30", "last month", ""] {
+            let err = parse_since(wrong, today).unwrap_err().to_string();
+            assert!(err.contains("30d"), "{wrong:?}: {err}");
+        }
     }
 
     #[test]
