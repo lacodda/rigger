@@ -16,7 +16,7 @@ Most of what a plan needs is usually here already. Sort before inventing.
 
 Then, when `rigger tail <project>` says `grow`, add versions until there are several good ones past the floor. Look in this order, and stop when the ideas stop being good:
 
-1. What the project's own use has shown: what was slow, awkward, or done by hand twice.
+1. What the project's own use has shown: what was slow, awkward, or done by hand twice. Its findings and pitfalls of the last month say it, newest first: `rigger find --project <project> --kind finding --kind pitfall --since 30d`; `rigger event <id>` reads one whole.
 2. What its Vision promises and it does not do yet.
 3. What neighbours keep working around.
 4. What comparable products do that its users would miss.

@@ -29,7 +29,7 @@ When the request names no project - "what is next", "get on with the line" - `ri
 - A task of the stage is closed with `close_task`, not by editing the plan: a hub is written from the record by `rigger export`, and an edit there is overwritten.
 - `rigger gate <project>` before a commit; it exits non-zero when the gate is red.
 - `rigger show <project>` - the project's screen: what it is, where it stands, what it has written down.
-- `rigger find "<query>"` - where something was decided, across every project at once.
+- `rigger find "<query>"` - where something was decided, across every project at once; with no word, the newest events, narrowed by `--project`, `--kind` and `--since`. `rigger event <id>` reads any [id] whole - from the packet, the queue or a search.
 
 ## End
 
