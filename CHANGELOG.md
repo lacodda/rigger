@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.53.0] - 2026-12-07
+
+### Breaking Changes
+
+- **Read an event by its id alone**
+`rigger event <PROJECT> <ID>` is refused; write
+`rigger event <ID>`.
+
+### Build
+- Take furca-core 0.19, and Rust 1.95 with it
+
+### Documentation
+- Measure the 0.52.1 refactoring, before and after
+- Name the command that reads a project's month
+
+### Features
+- Read an event by its id alone
+- Read the newest events without a word, by kinds and a day
+
 ## [0.52.1] - 2026-12-02
 
 A refactoring release: nothing a user or an assistant sees has changed. The
