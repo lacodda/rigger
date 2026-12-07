@@ -785,6 +785,10 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("find", &["find", "spreadsheet"]);
     r.json("find", &["find", "footer AND"]);
     r.json("find", &["find", "reader", "--project", "alpha", "--kind", "change"]);
+    r.json(
+        "find",
+        &["find", "--project", "alpha", "--kind", "decision", "--kind", "change", "--since", "3650d"],
+    );
     r.json("why", &["why", "alpha", "v0.3.0"]);
     r.json("why", &["why", "--principles"]);
     r.json("why", &["why", "--principle", "one truth per thing"]);

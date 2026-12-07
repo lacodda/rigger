@@ -3,21 +3,37 @@
 use anyhow::{Context, Result, bail};
 
 use crate::commands::{open_project, plural, print_json};
-use crate::db::Db;
+use crate::db::{self, Db, Narrow};
 use crate::paths;
 use crate::search;
 
-/// Searches every project's events at once.
-pub(crate) fn find(query: &str, project: Option<&str>, kind: Option<&str>, limit: u32, json: bool) -> Result<()> {
+/// Searches every project's events at once; with no word, lists the newest.
+pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String], since: Option<&str>, limit: u32, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     // A project that does not exist is a typo, not an empty result: saying
     // "nothing found" would send someone looking for the wrong thing.
     if let Some(name) = project {
         open_project(&db, name)?;
     }
-    use search::Provider as _;
-    let provider = search::Fts(&db);
-    let hits = search::look(&provider, query, project, kind, limit).with_context(|| format!("{query:?} is not a search {} understands", provider.name()))?;
+    // Read before the record is asked, so that a day that is not one is
+    // refused rather than answered with everything.
+    let since = since.map(|s| db::parse_since(s, &db::today())).transpose()?;
+    let narrow = Narrow {
+        project,
+        kinds,
+        since: since.as_deref(),
+    };
+    // A word of blanks is no word: FTS5 cannot parse an empty query, and
+    // what was asked is the newest events.
+    let query = query.map(str::trim).filter(|q| !q.is_empty());
+    let hits = match query {
+        Some(query) => {
+            use search::Provider as _;
+            let provider = search::Fts(&db);
+            search::look(&provider, query, &narrow, limit).with_context(|| format!("{query:?} is not a search {} understands", provider.name()))?
+        }
+        None => search::latest(&db, &narrow, limit)?,
+    };
 
     if json {
         println!("{}", serde_json::to_string_pretty(&hits)?);
@@ -27,7 +43,7 @@ pub(crate) fn find(query: &str, project: Option<&str>, kind: Option<&str>, limit
         println!("(read as the phrase {phrase}: FTS5 could not parse the query as it was written)");
     }
     if hits.is_empty() {
-        println!("{}", search::nothing_found(query, project, kind));
+        println!("{}", search::nothing_found(query, &narrow));
         return Ok(());
     }
     // The project column is dead weight when the search was for one project.
@@ -51,6 +67,9 @@ pub(crate) fn find(query: &str, project: Option<&str>, kind: Option<&str>, limit
     }
     if hits.events.len() as u32 == limit {
         println!("({limit} shown; --limit for more)");
+    }
+    if !hits.events.is_empty() {
+        println!("{}", search::read_whole());
     }
 
     Ok(())
@@ -109,6 +128,7 @@ pub(crate) fn why(project: Option<&str>, version: Option<&str>, principle: Optio
     for event in &why.events {
         print!("{}", search::render_event(event, false));
     }
+    println!("{}", search::read_whole());
     Ok(())
 }
 

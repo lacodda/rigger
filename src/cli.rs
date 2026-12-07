@@ -174,14 +174,17 @@ pub(crate) enum Command {
     },
     /// Search the record: where was this decided, when was that fixed
     Find {
-        /// What to look for; FTS5 syntax, so `budget AND packet` works
-        query: String,
+        /// What to look for; FTS5 syntax, so `budget AND packet` works. Without it, the newest events
+        query: Option<String>,
         /// Only this project
         #[arg(long)]
         project: Option<String>,
-        /// Only this kind of event
+        /// Only this kind of event; may be given more than once
         #[arg(long, value_name = "KIND")]
-        kind: Option<String>,
+        kind: Vec<String>,
+        /// Only what was recorded on this day or after: 2026-11-06, or back from today - 30d, 4w
+        #[arg(long)]
+        since: Option<String>,
         /// How many results to show
         #[arg(long, default_value_t = 20)]
         limit: u32,

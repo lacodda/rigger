@@ -572,9 +572,10 @@ fn wishes_footer(omitted: usize) -> String {
     format!("({omitted} more {word} left out by the budget; `--explain` names them)\n")
 }
 
-/// The line that says how to read whole what the packet only names.
+/// The line that says how to read whole what the packet only names - the
+/// same line `find` and `why` print under theirs.
 fn read_whole() -> String {
-    "\n(Any [id] above reads whole with `rigger event <id>`.)\n".to_string()
+    format!("\n{}\n", crate::search::read_whole())
 }
 
 /// A commit as a person copies it: the first seven characters, which is
