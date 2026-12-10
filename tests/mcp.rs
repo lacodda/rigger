@@ -414,6 +414,38 @@ fn an_assistant_reads_and_writes_the_handwritten_texts() {
     assert_eq!(emptied["result"]["isError"], true, "{emptied}");
 }
 
+/// The prose of the plan has the same door: listed by address, read, and
+/// corrected there. An address that finds nothing is a mistake and not the
+/// name of a document to make.
+#[test]
+fn an_assistant_corrects_the_prose_of_the_plan() {
+    let data = tempfile::tempdir().unwrap();
+    project(data.path());
+    let mut server = Server::start(data.path());
+    server.request(1, "initialize", json!({ "protocolVersion": "2025-06-18" }));
+
+    let listing = server.call(2, "doc_show", json!({ "project": "proj" }));
+    assert!(listing.contains("План.md (prose"), "{listing}");
+    assert!(listing.contains("План.md#Ждёт решения владельца (prose"), "{listing}");
+
+    let body = "# План разработки\n\nOne theme per version.";
+    let wrote = server.call(3, "doc_write", json!({ "project": "proj", "slug": "План.md", "body": body }));
+    assert!(wrote.starts_with("Wrote План.md (prose"), "{wrote}");
+    let read = server.call(4, "doc_show", json!({ "project": "proj", "slug": "План.md" }));
+    assert_eq!(read, body);
+    let again = server.call(5, "doc_write", json!({ "project": "proj", "slug": "План.md", "body": body }));
+    assert!(again.contains("already said that"), "{again}");
+
+    let lost = server.request(
+        6,
+        "tools/call",
+        json!({ "name": "doc_write", "arguments": { "project": "proj", "slug": "План.md#Карта", "body": "## Карта\n\nText." } }),
+    );
+    assert_eq!(lost["result"]["isError"], true, "{lost}");
+    let listing = server.call(7, "doc_show", json!({ "project": "proj" }));
+    assert!(!listing.contains("Карта"), "a wrong address made a document: {listing}");
+}
+
 /// A question with a day, and a release as the engine made it: the two
 /// facts this door gained in v0.23.0, each read back through the packet
 /// and the version it closed.

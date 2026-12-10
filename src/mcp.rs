@@ -28,6 +28,7 @@ use crate::context;
 use crate::db::{Db, Project};
 use crate::hold;
 use crate::paths;
+use crate::prose;
 
 /// The protocol version this server speaks. A client that asks for another
 /// one is answered with this: the specification says the server names the
@@ -642,22 +643,26 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "doc_show",
-            "Read a handwritten text of the project: its vision, its rituals, a research note. \
+            "Read a handwritten text of the project: its vision, its rituals, a research note - \
+             or a piece of the prose in the files its hub is written from, such as the opening of \
+             the plan (`План.md`) or a section of it (`План.md#<heading>`). \
              Without a `slug`, lists what there is.",
             json!({
                 "project": project_arg(),
-                "slug": { "type": "string", "description": "Which document; omit to list them" },
+                "slug": { "type": "string", "description": "Which text; omit to list them. The start of a heading is enough" },
             }),
             &["project"],
         ),
         tool(
             "doc_write",
             "Write a handwritten text into the record: a research note you were asked to make, \
-             or a correction to the vision. Replaces the whole body of the document, so read it \
-             with `doc_show` first and send back the whole of it.",
+             or a correction to the vision, or to the prose of a plan or a README. Replaces the \
+             whole text at that address, so read it with `doc_show` first and send back the whole \
+             of it; a piece of prose opens with its heading, and a heading added below starts a \
+             piece of its own.",
             json!({
                 "project": project_arg(),
-                "slug": { "type": "string", "description": "Which document; a new one is made if there is none" },
+                "slug": { "type": "string", "description": "Which text, as `doc_show` lists it; a new document is made if there is none" },
                 "kind": { "type": "string", "description": "vision, decisions, research, rituals or other; only for a new one" },
                 "title": { "type": "string", "description": "What it is called; only needed for a new one" },
                 "body": { "type": "string", "description": "The whole text of the document, in markdown" },
@@ -887,15 +892,26 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             let project = project(db)?;
             let Some(slug) = args.get("slug").and_then(Value::as_str) else {
                 let docs = db.documents(project.id, None)?;
-                if docs.is_empty() {
+                let pieces = prose::pieces(db, &project)?;
+                if docs.is_empty() && pieces.is_empty() {
                     return Ok(format!("{} has no documents yet.", project.name));
                 }
                 let mut out = String::new();
                 for d in &docs {
                     out.push_str(&format!("{} ({}) - {}\n", d.slug, d.kind, d.title));
                 }
+                for p in &pieces {
+                    out.push_str(&format!("{} ({}, {} bytes)\n", p.address, prose::KIND, p.text.len()));
+                }
                 return Ok(out);
             };
+            if prose::is_address(&project, slug) && db.document(project.id, slug)?.is_none() {
+                let piece = prose::find(db, &project, slug)?;
+                return Ok(match piece.is_written() {
+                    true => piece.text,
+                    false => format!("{} has no prose in {} yet; `doc_write` there writes its opening", project.name, piece.file),
+                });
+            }
             let Some(doc) = db.document(project.id, slug)? else {
                 let known = db.documents(project.id, None)?;
                 let names = known.iter().map(|d| d.slug.as_str()).collect::<Vec<_>>().join(", ");
@@ -915,6 +931,24 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 bail!("the body is empty; a document is removed with `rigger doc remove`, not by emptying it");
             }
             let existing = db.document(project.id, slug)?;
+            // The prose of the hub's own files, which no document is made
+            // for: an address that finds nothing there is a mistake.
+            if existing.is_none() && prose::is_address(&project, slug) {
+                let piece = prose::find(db, &project, slug)?;
+                if !piece.is_written() {
+                    project.ensure_working()?;
+                }
+                let written = prose::write(db, &project, &piece, body)?;
+                if !written.changed {
+                    return Ok(format!("{} already said that", piece.address));
+                }
+                let wrote: Vec<String> = written
+                    .pieces
+                    .iter()
+                    .map(|p| format!("{} ({}, {} bytes)", p.address, prose::KIND, p.text.len()))
+                    .collect();
+                return Ok(format!("Wrote {}", wrote.join(", ")));
+            }
             // A retired project's texts can be corrected, but it takes no
             // new ones.
             if existing.is_none() {

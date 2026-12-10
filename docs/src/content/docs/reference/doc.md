@@ -1,6 +1,6 @@
 ---
 title: doc
-description: The handwritten texts of a project, kept in the record.
+description: The handwritten texts of a project, kept in the record - and the prose of the files written out of it.
 ---
 
 ```
@@ -32,6 +32,8 @@ $ rigger doc add rigger "Another" --kind vision
 error: rigger already has a vision: 'vision-of-rigger'; edit it with `rigger doc edit rigger vision-of-rigger`
 ```
 
+A list also holds texts of one more kind, `prose`: the words in [the hub's own files](#the-prose-of-the-hubs-own-files). None is added with `doc add`, because such a text is a place in a file and not a document.
+
 ## Listing and reading
 
 ```console
@@ -40,6 +42,14 @@ $ rigger doc list rigger
   vision-of-rigger                 vision     today        Vision of rigger
   2026-09-04-the-tool-for-projects research   today        2026-09-04 - The tool for projects
   rituals                          rituals    today        Rituals
+
+6 pieces of prose in the hub's own files:
+     1.4 KB  План.md
+  118 bytes  План.md#Ждёт решения владельца
+     2.0 KB  План.md#Мажорная карта
+   81 bytes  Изменения.md
+     1.1 KB  README.md
+     4.2 KB  README.md#Состояние
 ```
 
 A document is addressed by its **slug**, which is made from the title and then stays put: renaming a document does not move it. `--kind` narrows the list, and `--json` gives the same rows without the bodies, since the vision of a mature project is longer than the screen.
@@ -97,6 +107,51 @@ Leaving the editor without writing anything makes no document. On `edit`, emptyi
 
 `--title` on its own renames a document without opening an editor. A rewrite keeps the day the document was started; only its `updated_at` moves.
 
+## The prose of the hub's own files
+
+Four files of a hub - the plan, the changelog, the diary and the README - are [written out of the record](/rigger/reference/export/), and say at the top that edits to them are overwritten. Between their versions and sittings stands prose: a preamble, a map of the majors, the headings that group versions into blocks, the sections of a README. The record holds it, and since v0.54.0 `doc` reads and writes it.
+
+A piece is addressed by the file and the heading it stands under, the way a note links to a heading:
+
+```console
+$ rigger doc show sample План.md
+# План разработки
+
+One theme per version; what is closed moves to the changelog.
+$ rigger doc show sample "План.md#Мажорная карта"
+## Мажорная карта
+
+- **1.0** - the record is the one place the work is written down.
+```
+
+- `План.md` alone is the opening of the file: everything above its second heading.
+- `План.md#<heading>` is the section of that name. The start of the heading is enough while only one begins that way, in any case; a wrong or an ambiguous one is answered with the addresses there are.
+- A second section of the same name in one file is `План.md#<heading>~2`.
+
+The text is the piece as the file has it, the heading included, and goes back the same way:
+
+```console
+$ rigger doc edit sample "План.md#Мажорная карта"
+Wrote План.md#Мажорная карта (prose, 2048 bytes)
+`rigger export sample` writes it into the hub
+```
+
+A heading written into the text starts a piece of its own. That is how a section is added - below the one it was written into - and how one is renamed. The versions keep the blocks they stood in. `doc remove` takes a piece out; the versions under it come to stand under the piece above. A project that never had a hub gets its first words by `doc edit <project> План.md`.
+
+Two sections hold a list besides the prose, and the list is the record's own:
+
+- **The open questions**, under `Ждёт решения владельца` in the plan. They are asked with [`note --kind question`](/rigger/reference/note/) and answered with [`resolve`](/rigger/reference/resolve/), so the text has one line in their place, `<!-- the open questions stand here; … -->`. Keep it where the list goes; the words above and below it are yours.
+- **The state lines**, under `Состояние` in the README. They are text with no id to address them by, so they are edited here, one line each: `- **2026-12-10** — what happened`. [`note --kind state`](/rigger/reference/note/) adds the newest.
+
+An edit is kept only if the file it makes reads back as what was written. The record writes the file, reads it the way an [import](/rigger/reference/import/) would, and refuses a text the file could not hold - with nothing changed:
+
+```console
+$ rigger doc edit sample "План.md#Бэклог" --body "### Бэклог"
+error: written like this, the text would read as part of v0.3.0: below an entry, a heading of no more `#` than the entry's own begins prose
+```
+
+So after an `export`, an import finds nothing to take in. A heading that opens with a version, or a dated one in the diary, is refused the same way: the first is made with [`version add`](/rigger/reference/version/), the second by [`session end`](/rigger/reference/session/).
+
 ## The files that are not texts
 
 A hub keeps more than prose: voice samples beside the note that compares them, the raw scrape a seed list was cut from, the scripts an import was run with, the queries a benchmark was measured on. [`import`](/rigger/reference/import/#the-files-that-are-not-texts) keeps each of them in the record, byte for byte, at the path it lay at - since v0.33.0, so that deleting a hub loses nothing. `doc files` lists them:
@@ -124,60 +179,60 @@ The text is edited through a file in a directory of that rigger process's own, u
 
 ## JSON
 
-`doc list --json` prints an array with one row per document, without the bodies.
+`doc list --json` prints an array with one row per text, without the bodies: the documents, then the prose of the hub's own files. `--kind` narrows it to one kind, `prose` among them.
 
 <!-- json: doc list -->
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `[]` | object | One document. |
-| `[].slug` | string | What addresses the document. |
-| `[].kind` | string | `vision`, `decisions`, `rituals`, `research` or `other`. |
-| `[].title` | string | The title. |
+| `[]` | object | One text. |
+| `[].slug` | string | What addresses it. |
+| `[].kind` | string | `vision`, `decisions`, `rituals`, `research` or `other` for a document, `prose` for a piece of the hub's own files. |
+| `[].title` | string | The title; a piece of prose is called by its heading. |
 | `[].bytes` | integer | The size of the body in bytes. |
-| `[].updated_at` | string | The moment the document was last written, in RFC 3339 UTC. |
+| `[].updated_at` | string or null | The moment the document was last written, in RFC 3339 UTC; null for prose, whose day the record does not keep. |
 | `[].file` | string or null | The hub file it was read from and is written back to, relative to the hub; `null` for a text that never came from a hub. |
 
-`doc show --json` prints the whole row.
+`doc show --json` prints the whole row. A piece of prose comes in the same shape, with null for what it does not have.
 
 <!-- json: doc show -->
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `id` | integer | The document's id in the record. |
+| `id` | integer or null | The document's id in the record; null for prose. |
 | `project_id` | integer | The id of the project it belongs to. |
-| `kind` | string | `vision`, `decisions`, `rituals`, `research` or `other`. |
-| `slug` | string | What addresses the document: made from the title once, and then unchanged. |
+| `kind` | string | `vision`, `decisions`, `rituals`, `research`, `other` or `prose`. |
+| `slug` | string | What addresses the text: for a document, made from the title once and then unchanged; for prose, its file and heading. |
 | `title` | string | The title. |
 | `body` | string | The whole text. |
-| `created_at` | string | The moment the document was started, in RFC 3339 UTC. |
-| `updated_at` | string | The moment it was last written, in RFC 3339 UTC. |
+| `created_at` | string or null | The moment the document was started, in RFC 3339 UTC; null for prose. |
+| `updated_at` | string or null | The moment it was last written, in RFC 3339 UTC; null for prose. |
 | `source_file` | string or null | The hub file the text was read from, when it came from one; null for a document written here. |
 
-`doc add` and `doc edit` print the document they wrote.
+`doc add` and `doc edit` print the document they wrote. For a piece of prose whose new text holds several headings it is the first of the pieces; `doc list` names the rest.
 
 <!-- json: doc add, doc edit -->
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `document` | object | The document as written; its fields are those of `doc show`. |
 | `changed` | boolean | Whether the record changed; false when the text was the same as before. |
-| `document.id` | integer | The document's id in the record. |
+| `document.id` | integer or null | The document's id in the record; null for prose. |
 | `document.project_id` | integer | The id of the project it belongs to. |
-| `document.kind` | string | `vision`, `decisions`, `rituals`, `research` or `other`. |
-| `document.slug` | string | What addresses the document: made from the title once, and then unchanged. |
+| `document.kind` | string | `vision`, `decisions`, `rituals`, `research`, `other` or `prose`. |
+| `document.slug` | string | What addresses the text: for a document, made from the title once and then unchanged; for prose, its file and heading. |
 | `document.title` | string | The title. |
 | `document.body` | string | The whole text. |
-| `document.created_at` | string | The moment the document was started, in RFC 3339 UTC. |
-| `document.updated_at` | string | The moment it was last written, in RFC 3339 UTC. |
+| `document.created_at` | string or null | The moment the document was started, in RFC 3339 UTC; null for prose. |
+| `document.updated_at` | string or null | The moment it was last written, in RFC 3339 UTC; null for prose. |
 | `document.source_file` | string or null | The hub file the text was read from, when it came from one; null for a document written here. |
 
-`doc remove` says what it removed: a document by its kind and address, a kept file by its path.
+`doc remove` says what it removed: a document or a piece of prose by its kind and address, a kept file by its path.
 
 <!-- json: doc remove -->
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `removed` | object | What was removed. |
 | `removed.project` | string | The name of the project it belonged to. |
-| `removed.kind` | string | The kind the document had; absent for a file. |
-| `removed.slug` | string | The address the document had; absent for a file. |
+| `removed.kind` | string | The kind the text had; absent for a file. |
+| `removed.slug` | string | The address the text had; absent for a file. |
 | `removed.file` | string | The path the kept file had in the hub; absent for a document. |
 
 `doc files --json` lists the files the record keeps for the project's hub, without their bytes.

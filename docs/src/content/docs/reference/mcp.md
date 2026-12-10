@@ -73,8 +73,8 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `wish` | Something to sort into the plan later; `from` makes it a neighbour's order, and `waits` says that neighbour's stage cannot go on without it |
 | `resolve` | Answers a question, sorts a wish or clears a blocker, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share |
 | `close_task` | Marks a task of the current stage done |
-| `doc_show` | Reads a handwritten text - the vision, the rituals, a research note; lists them without a slug |
-| `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision |
+| `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug |
+| `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision, to the plan's preamble, to a README section |
 | `set_task_status` | Gives a task a [status](/rigger/reference/task/): new, active, waiting-handoff, frozen, done or dropped |
 | `snooze_task` | Puts a task [to sleep](/rigger/reference/task/#putting-work-down) until a day (`until`: `2026-10-05`, `monday`, `3d`, `2w`), or wakes it when `until` is left out |
 | `task_find` | Finds the [card](/rigger/reference/task/) a line of text means, and says whether to take it, ask, or make a new one |
@@ -85,7 +85,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `link` | Ties two projects together: a pair, a consumer or a donor |
 | `links` | What a project is tied to, and what its neighbours have asked it for |
 
-`doc_write` replaces the whole body of a document, so read it with `doc_show` first and send back the whole of it. What it is not told, it keeps: a rewrite without `kind` or `title` leaves both as they were, so a correction to the vision cannot silently retitle it or turn it into a research note. An empty body is refused - a document is removed with `rigger doc remove`, not by emptying it.
+`doc_write` replaces the whole body of a document, so read it with `doc_show` first and send back the whole of it. What it is not told, it keeps: a rewrite without `kind` or `title` leaves both as they were, so a correction to the vision cannot silently retitle it or turn it into a research note. An empty body is refused - a document is removed with `rigger doc remove`, not by emptying it. An address in one of the hub's own files that finds nothing is refused with the addresses there are, and never made into a new document.
 
 This is what lets an assistant write a research note or fix a vision into the record rather than into a file somebody has to remember to import. See [`doc`](/rigger/reference/doc/).
 

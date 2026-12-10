@@ -716,7 +716,7 @@ fn looks_like_a_date(text: &str) -> bool {
 /// Nineteen of the twenty hubs of this line write it as `- **date** — what
 /// happened`; the twentieth writes prose under that heading, and prose is
 /// not a line, so it yields none and the file stays handwritten.
-fn parse_state(text: &str) -> Vec<StateLine> {
+pub(crate) fn parse_state(text: &str) -> Vec<StateLine> {
     let mut out: Vec<StateLine> = Vec::new();
     let mut inside = false;
     let mut blank = 0usize;
@@ -873,7 +873,7 @@ fn stage_title(text: &str, version: &str) -> Option<String> {
     (!title.is_empty()).then(|| title.to_string())
 }
 
-fn parse_stages(text: &str) -> Vec<Stage> {
+pub(crate) fn parse_stages(text: &str) -> Vec<Stage> {
     let mut stages: Vec<Stage> = Vec::new();
     let mut level = 0usize;
     let mut notes = String::new();
@@ -982,7 +982,7 @@ fn settle(stages: &mut [Stage], notes: &mut String) {
 }
 
 /// The diary, newest entry first: `## 2026-09-05 · Title` and its prose.
-fn parse_diary(text: &str) -> Vec<DiaryEntry> {
+pub(crate) fn parse_diary(text: &str) -> Vec<DiaryEntry> {
     let mut entries: Vec<DiaryEntry> = Vec::new();
     let mut body = String::new();
     for line in text.lines() {
@@ -1053,7 +1053,7 @@ fn settle_entry(entry: &mut DiaryEntry, body: &str) {
 ///
 /// Kept by position so the export can put each run back where it was rather
 /// than piling it all at the top.
-fn parse_prose(text: &str, file: &str) -> Vec<Prose> {
+pub(crate) fn parse_prose(text: &str, file: &str) -> Vec<Prose> {
     prose_and_positions(text, file).0
 }
 
@@ -1064,6 +1064,34 @@ fn parse_prose(text: &str, file: &str) -> Vec<Prose> {
 /// function with two outputs rather than two functions with one rule.
 fn prose_positions(text: &str) -> Vec<usize> {
     prose_and_positions(text, "").1
+}
+
+/// Whether a heading starts an entry - a stage, a sitting - rather than a
+/// run of prose.
+///
+/// Only if something else will capture it: a version heading becomes a
+/// stage, and a dated one in the diary becomes an entry. A dated heading
+/// that is *not* a version - `## Этап 0 · Зафиксировать продукт — закрыт
+/// 2026-09-02` in a changelog - is captured by nobody, so treating it as an
+/// entry dropped the whole section.
+fn opens_an_entry(depth: usize, head: &str, file: &str) -> bool {
+    leading_version(head).is_some() || (file.contains("Дневник") && depth <= 2 && trailing_date(head).is_some())
+}
+
+/// The first heading of a text that a reading of `file` would take for a
+/// stage or a sitting: what keeps the text from being prose.
+pub fn entry_heading<'a>(text: &'a str, file: &str) -> Option<&'a str> {
+    let mut fence = Fence::default();
+    text.lines().find(|line| {
+        let fenced = fence.inside(line);
+        !fenced && heading(line).is_some_and(|(depth, head)| opens_an_entry(depth, head, file))
+    })
+}
+
+/// The text of a heading line without its marks: `## Блок «Ядро»` says
+/// `Блок «Ядро»`.
+pub fn heading_text(line: &str) -> &str {
+    line.trim_start_matches('#').trim()
 }
 
 fn prose_and_positions(text: &str, file: &str) -> (Vec<Prose>, Vec<usize>) {
@@ -1109,15 +1137,7 @@ fn prose_and_positions(text: &str, file: &str) -> (Vec<Prose>, Vec<usize>) {
         // Inside a fence a  is a shell comment, not a heading.
         let fenced = fence.inside(line);
         if let Some((depth, head)) = heading(line).filter(|_| !fenced) {
-            // A heading starts an entry only if something else will capture
-            // it: a version heading becomes a stage, and a dated one in the
-            // diary becomes an entry. A dated heading that is *not* a
-            // version - `## Этап 0 · Зафиксировать продукт — закрыт
-            // 2026-09-02` in a changelog - is captured by nobody, so
-            // treating it as an entry dropped the whole section.
-            let is_diary = file.contains("Дневник");
-            let starts_entry = leading_version(head).is_some() || (is_diary && depth <= 2 && trailing_date(head).is_some());
-            if starts_entry {
+            if opens_an_entry(depth, head, file) {
                 if !inside_entry {
                     flush(heading_now.take(), &mut body, &mut runs, file);
                 }
@@ -1264,27 +1284,32 @@ fn parse_questions(text: &str) -> Vec<String> {
         if !inside {
             continue;
         }
-        let trimmed = line.trim();
-        // The checkbox forms first: `- [ ] ` is a bullet with a box, and
-        // stripping only the bullet left the box standing in front of the
-        // question, so an export wrote it twice.
-        let item = ["- [ ] ", "- [x] ", "- [X] ", "- ", "* "]
-            .iter()
-            .find_map(|lead| trimmed.strip_prefix(lead))
-            .or_else(|| {
-                trimmed
-                    .split_once(". ")
-                    .filter(|(n, _)| n.bytes().all(|b| b.is_ascii_digit()))
-                    .map(|(_, rest)| rest)
-            });
-        if let Some(item) = item {
-            let item = item.trim();
-            if !item.is_empty() && !is_placeholder(item) {
-                questions.push(item.to_string());
-            }
+        if let Some(item) = list_item(line)
+            && !item.is_empty()
+            && !is_placeholder(item)
+        {
+            questions.push(item.to_string());
         }
     }
     questions
+}
+
+/// What a list line says, without its marker: a bullet, a box or a number.
+fn list_item(line: &str) -> Option<&str> {
+    let trimmed = line.trim();
+    // The checkbox forms first: `- [ ] ` is a bullet with a box, and
+    // stripping only the bullet left the box standing in front of the
+    // question, so an export wrote it twice.
+    ["- [ ] ", "- [x] ", "- [X] ", "- ", "* "]
+        .iter()
+        .find_map(|lead| trimmed.strip_prefix(lead))
+        .or_else(|| {
+            trimmed
+                .split_once(". ")
+                .filter(|(n, _)| n.bytes().all(|b| b.is_ascii_digit()))
+                .map(|(_, rest)| rest)
+        })
+        .map(str::trim)
 }
 
 /// Whether a line under a heading is the template's way of saying "nothing

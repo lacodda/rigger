@@ -680,6 +680,11 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("doc edit", &["doc", "edit", "alpha", "vision", "--title", "Vision of alpha"]);
     r.json("doc edit", &["doc", "edit", "alpha", "vision", "--title", "Vision of alpha"]);
     r.json("doc remove", &["doc", "remove", "alpha", "scratch"]);
+    // And a piece of the prose in the hub's own files, in the same shape.
+    r.json("doc show", &["doc", "show", "alpha", "План.md"]);
+    let opening = "# План\n\nOne theme per version.\n\n## Потом\n\nLater.";
+    r.json("doc edit", &["doc", "edit", "alpha", "План.md", "--body", opening]);
+    r.json("doc remove", &["doc", "remove", "alpha", "План.md#Потом"]);
     r.json("doc files", &["doc", "files", "alpha"]);
     r.json("doc remove", &["doc", "remove", "alpha", "Исследования/bench/scratch.bin"]);
     r.json("doc template", &["doc", "template", "vision"]);
