@@ -26,7 +26,7 @@ $ rigger resolve sample 4
 Sorted [4]: Show how many days the project has gone without a commit.
 ```
 
-A question takes one, and the answer becomes a decision - which is what an answer to a question about a project is:
+A question takes one - `-` reads it from standard input (v0.54.0) - and the answer becomes a decision - which is what an answer to a question about a project is:
 
 ```console
 $ rigger resolve sample 1 "CSV first, ODS later."

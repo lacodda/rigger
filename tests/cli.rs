@@ -553,6 +553,64 @@ fn a_long_queue_leaves_room_for_what_was_decided() {
 
 /// One event whole, by the id alone - whichever project's it is, since ids
 /// are counted across the whole record and the record knows whose it is.
+/// A dash is standard input wherever an event's text is taken. It used to be
+/// recorded as the text: several paragraphs sent down a pipe left a decision
+/// saying `-`, and a record takes nothing back.
+#[test]
+fn a_dash_reads_the_text_of_an_event_from_standard_input() {
+    let data = tempfile::tempdir().unwrap();
+    rigger(data.path()).arg("init").assert().success();
+    let root = data.path().join("proj");
+    repo(&root);
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    rigger(data.path()).args(["task", "new", "A card", "--id", "ACME-1"]).assert().success();
+
+    let text = "First paragraph.
+
+Second paragraph.";
+    let piped = |args: &[&str]| -> serde_json::Value {
+        let out = rigger(data.path())
+            .args(args)
+            .arg("--json")
+            .write_stdin(format!(
+                "{text}
+"
+            ))
+            .assert()
+            .success();
+        serde_json::from_slice(&out.get_output().stdout).unwrap()
+    };
+    assert_eq!(piped(&["note", "proj", "-", "--kind", "decision"])["event"]["body"], text);
+    assert_eq!(piped(&["task", "note", "ACME-1", "-"])["event"]["body"], text);
+    let wish = piped(&["wish", "proj", "-"]);
+    assert_eq!(wish["event"]["body"], text);
+
+    rigger(data.path())
+        .args(["note", "proj", "Which one?", "--kind", "question"])
+        .assert()
+        .success();
+    let inbox = rigger(data.path()).args(["inbox", "--json"]).assert().success();
+    let inbox: serde_json::Value = serde_json::from_slice(&inbox.get_output().stdout).unwrap();
+    let id = inbox["waiting"][0]["id"].to_string();
+    piped(&["resolve", "proj", &id, "-"]);
+    rigger(data.path())
+        .args(["find", "Second paragraph", "--kind", "decision", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Which one?"));
+
+    // Nothing down the pipe is nothing to record.
+    rigger(data.path())
+        .args(["note", "proj", "-"])
+        .write_stdin(
+            "
+",
+        )
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("the text is empty"));
+}
+
 #[test]
 fn an_event_is_read_whole_by_its_id() {
     let data = tempfile::tempdir().unwrap();

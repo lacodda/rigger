@@ -20,6 +20,13 @@ $ rigger note sample "Ship the importer next." --kind next
 Set the next step for sample; the next session starts from it
 ```
 
+A text of several paragraphs comes through a pipe: `-` in its place reads standard input, here and in `wish`, `task note` and [`resolve`](/rigger/reference/resolve/) (v0.54.0). An empty text is refused.
+
+```console
+$ rigger note sample --kind decision - < why.md
+Recorded a decision for sample
+```
+
 ## Kinds
 
 | Kind | What it is for |
