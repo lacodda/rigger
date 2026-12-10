@@ -371,6 +371,34 @@ fn a_state_line_is_corrected_where_it_stands() {
     assert!(refused.contains("one line"), "{refused}");
 }
 
+/// A README whose list was never taken in keeps it when the first state line
+/// is recorded: the block is written from the record from then on.
+#[test]
+fn the_first_state_line_does_not_wipe_the_ones_in_the_prose() {
+    let (data, hub) = setup();
+    let record = rusqlite::Connection::open(data.path().join("profiles/line/rigger.db")).unwrap();
+    record.execute("DELETE FROM state_lines", []).unwrap();
+    output(data.path(), &["note", "sample", "--kind", "state", "четвёртое"]);
+    output(data.path(), &["export", "sample"]);
+    let readme = read(&hub, "README.md");
+    let places: Vec<usize> = ["четвёртое", "третье", "второе", "первое", "## Запуск"]
+        .iter()
+        .map(|words| readme.find(words).unwrap_or_else(|| panic!("{words} is gone: {readme}")))
+        .collect();
+    assert!(places.is_sorted(), "{readme}");
+
+    // A block written in paragraphs is not a list, and stays as prose under
+    // the lines.
+    record.execute("DELETE FROM state_lines", []).unwrap();
+    record
+        .execute("UPDATE hub_prose SET body = 'Всё спокойно.' WHERE heading = '## Состояние'", [])
+        .unwrap();
+    output(data.path(), &["note", "sample", "--kind", "state", "пятое"]);
+    output(data.path(), &["export", "sample"]);
+    let readme = read(&hub, "README.md");
+    assert!(readme.contains("пятое\n\nВсё спокойно.\n\n## Запуск"), "{readme}");
+}
+
 /// What the file could not hold is refused before it is kept: the record and
 /// the hub stay as they were.
 #[test]
