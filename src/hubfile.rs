@@ -132,15 +132,26 @@ pub fn planned(db: &Db, project: &db::Project, documents: bool, dir: Option<&Pat
 /// pass while the export wrote something else.
 pub fn generate(db: &Db, project: &db::Project, name: &str) -> Result<String> {
     let prose = db.hub_prose(project.id, name)?;
+    let lists = lists(db, project, name)?;
     Ok(match name {
-        n if n == export::GENERATED[0] => {
-            let questions: Vec<String> = db.open_events(project.id, "question")?.into_iter().map(|(_, text)| text).collect();
-            export::plan(&prose, &db.stages(project.id, false)?, &questions)
-        }
+        n if n == export::GENERATED[0] => export::plan(&prose, &db.stages(project.id, false)?, &lists.questions),
         n if n == export::GENERATED[1] => export::changes(&prose, &db.stages(project.id, true)?),
-        n if n == export::GENERATED[3] => export::readme(&prose, &db.state_lines(project.id)?),
+        n if n == export::GENERATED[3] => export::readme(&prose, &lists.state),
         _ => export::diary(&prose, &db.diary_entries(project.id)?),
     })
+}
+
+/// The lists the record writes into one generated file: the questions into
+/// the plan, the state lines into the README, nothing into the others.
+pub fn lists(db: &Db, project: &db::Project, name: &str) -> Result<export::Lists> {
+    let mut out = export::Lists::default();
+    if name == export::GENERATED[0] {
+        out.questions = db.open_events(project.id, "question")?.into_iter().map(|(_, text)| text).collect();
+    }
+    if name == export::GENERATED[3] {
+        out.state = db.state_lines(project.id)?;
+    }
+    Ok(out)
 }
 
 /// A document as its file holds it: the body and one newline.

@@ -39,6 +39,7 @@ mod owner;
 mod paint;
 mod paths;
 mod profile;
+mod prose;
 mod queue;
 mod refactor;
 mod releasefile;

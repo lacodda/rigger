@@ -501,19 +501,19 @@ pub(crate) enum LinkCommand {
 
 #[derive(Subcommand)]
 pub(crate) enum DocCommand {
-    /// List the documents of a project
+    /// List the documents of a project, and the prose of its hub's own files
     List {
         /// Project name
         project: String,
-        /// Only this kind: vision, decisions, research, rituals, other
+        /// Only this kind: vision, decisions, research, rituals, other, prose
         #[arg(long)]
         kind: Option<String>,
     },
-    /// Print a document
+    /// Print a document, or a piece of the prose in the hub's own files
     Show {
         /// Project name
         project: String,
-        /// The document's address, as `list` prints it
+        /// The text's address, as `list` prints it; the start of a heading is enough
         slug: String,
     },
     /// Write a new document, in $EDITOR unless a body is given
@@ -532,11 +532,11 @@ pub(crate) enum DocCommand {
         #[arg(long)]
         body: Option<String>,
     },
-    /// Edit a document in $EDITOR
+    /// Edit a document, or a piece of the prose in the hub's own files, in $EDITOR
     Edit {
         /// Project name
         project: String,
-        /// The document's address, as `list` prints it
+        /// The text's address, as `list` prints it; the start of a heading is enough
         slug: String,
         /// A new title for it
         #[arg(long)]
@@ -545,11 +545,11 @@ pub(crate) enum DocCommand {
         #[arg(long)]
         body: Option<String>,
     },
-    /// Remove a document, or a kept file, from the record
+    /// Remove a document, a piece of prose or a kept file from the record
     Remove {
         /// Project name
         project: String,
-        /// The document's address, as `list` prints it, or a file's path, as `files` prints it
+        /// The text's address, as `list` prints it, or a file's path, as `files` prints it
         slug: String,
     },
     /// List the files the record keeps for a project's hub that are not texts

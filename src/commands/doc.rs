@@ -8,6 +8,7 @@ use crate::db::Db;
 use crate::doc;
 use crate::paths;
 use crate::profile;
+use crate::prose;
 
 /// A body given on the command line, or read from standard input when it
 /// is `-`: a document is prose, and prose arrives from a pipe as often as
@@ -49,43 +50,80 @@ fn body_for(project: &str, slug: &str, body: Option<&str>, seed: &str) -> Result
 }
 
 pub(crate) fn doc_list(project: &str, kind: Option<&str>, json: bool) -> Result<()> {
-    if let Some(kind) = kind {
-        doc::check_kind(kind)?;
+    // A piece of prose is not a kind of document - none can be added with
+    // it - but it is a kind of text, and a listing is of texts.
+    let prose_alone = kind == Some(prose::KIND);
+    if let Some(kind) = kind.filter(|_| !prose_alone)
+        && let Err(e) = doc::check_kind(kind)
+    {
+        bail!("{e}, and {} in a list", prose::KIND);
     }
     let db = Db::open(&paths::db_path()?)?;
     let project = open_project(&db, project)?;
-    let docs = db.documents(project.id, kind)?;
+    let docs = match prose_alone {
+        true => Vec::new(),
+        false => db.documents(project.id, kind)?,
+    };
+    let pieces = match kind {
+        Some(_) if !prose_alone => Vec::new(),
+        _ => prose::pieces(&db, &project)?,
+    };
     if json {
         // Without the bodies: a listing is for finding a document, and the
         // vision of a mature project is longer than the rest of the screen.
-        println!(
-            "{}",
-            serde_json::to_string_pretty(
-                &docs
-                    .iter()
-                    .map(|d| serde_json::json!({
-                        "slug": d.slug,
-                        "kind": d.kind,
-                        "title": d.title,
-                        "updated_at": d.updated_at,
-                        "bytes": d.body.len(),
-                        "file": d.source_file,
-                    }))
-                    .collect::<Vec<_>>()
-            )?
-        );
-        return Ok(());
+        let mut rows: Vec<serde_json::Value> = docs
+            .iter()
+            .map(|d| {
+                serde_json::json!({
+                    "slug": d.slug,
+                    "kind": d.kind,
+                    "title": d.title,
+                    "updated_at": d.updated_at,
+                    "bytes": d.body.len(),
+                    "file": d.source_file,
+                })
+            })
+            .collect();
+        rows.extend(pieces.iter().map(|p| {
+            serde_json::json!({
+                "slug": p.address,
+                "kind": prose::KIND,
+                "title": p.title,
+                "updated_at": null,
+                "bytes": p.text.len(),
+                "file": p.file,
+            })
+        }));
+        return print_json(&rows);
     }
-    if docs.is_empty() {
+    if docs.is_empty() && !prose_alone {
         println!("{} has no documents yet.", project.name);
         println!("Write one with: rigger doc add {} \"Vision\" --kind vision", project.name);
-        return Ok(());
     }
+    if !docs.is_empty() {
+        list_documents(&docs);
+    }
+    if prose_alone && pieces.is_empty() {
+        println!("{} has no prose in the files its hub is written from.", project.name);
+    }
+    if !pieces.is_empty() {
+        if !prose_alone {
+            println!();
+        }
+        println!("{} in the hub's own files:", plural(pieces.len(), "piece of prose", "pieces of prose"));
+        for p in &pieces {
+            println!("  {:>9}  {}", size_of(p.text.len() as u64), p.address);
+        }
+    }
+    Ok(())
+}
+
+fn list_documents(docs: &[db::Document]) {
     println!("{}:", plural(docs.len(), "document", "documents"));
     // The addresses set the column, so one long slug pushes the rest along
     // rather than stepping out of a fixed width and bending the whole table.
     let width = docs.iter().map(|d| d.slug.chars().count()).max().unwrap_or(0).max(12);
-    for d in &docs {
+    for d in docs {
         let when = days_since_utc(&d.updated_at)
             .map(|days| match days {
                 0 => "today".to_string(),
@@ -95,12 +133,27 @@ pub(crate) fn doc_list(project: &str, kind: Option<&str>, json: bool) -> Result<
             .unwrap_or_else(|| "unknown".to_string());
         println!("  {:<width$} {:<10} {:<12} {}", d.slug, d.kind, when, first_line(&d.title));
     }
-    Ok(())
 }
 
 pub(crate) fn doc_show(project: &str, slug: &str, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = open_project(&db, project)?;
+    if let Some(piece) = open_piece(&db, &project, slug)? {
+        if !piece.is_written() {
+            bail!(
+                "{} has no prose in {} yet; `rigger doc edit {} {}` writes its opening",
+                project.name,
+                piece.file,
+                project.name,
+                piece.file
+            );
+        }
+        if json {
+            return print_json(&piece.as_document(project.id));
+        }
+        println!("{}", piece.text);
+        return Ok(());
+    }
     let doc = open_document(&db, &project, slug)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&doc)?);
@@ -141,6 +194,12 @@ pub(crate) fn doc_add(project: &str, title: &str, kind: &str, slug: Option<&str>
             _ => next_slug(&db, project.id, kind)?,
         },
     };
+    if prose::is_address(&project, &slug) {
+        bail!(
+            "'{slug}' is where the prose of the hub's own file is addressed; `rigger doc edit {} \"{slug}\"` writes there",
+            project.name
+        );
+    }
     if db.document(project.id, &slug)?.is_some() {
         bail!(
             "{} already has a document at '{slug}'; give another with --slug, or edit that one",
@@ -172,6 +231,12 @@ pub(crate) fn doc_add(project: &str, title: &str, kind: &str, slug: Option<&str>
 pub(crate) fn doc_edit(project: &str, slug: &str, title: Option<&str>, body: Option<&str>, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = open_project(&db, project)?;
+    if let Some(piece) = open_piece(&db, &project, slug)? {
+        if title.is_some() {
+            bail!("a piece of prose is called by its heading, and the heading is in its text: edit it there");
+        }
+        return edit_piece(&db, &project, &piece, body, json);
+    }
     let doc = open_document(&db, &project, slug)?;
 
     // A title change alone must not open an editor: it was asked for on the
@@ -203,6 +268,28 @@ pub(crate) fn doc_edit(project: &str, slug: &str, title: Option<&str>, body: Opt
     Ok(())
 }
 
+/// Edits a piece of the prose in a hub's own files.
+fn edit_piece(db: &Db, project: &db::Project, piece: &prose::Piece, body: Option<&str>, json: bool) -> Result<()> {
+    if !piece.is_written() {
+        project.ensure_working()?;
+    }
+    let text = body_for(&project.name, &piece.scratch_name(), body, &piece.text)?;
+    let written = prose::write(db, project, piece, &text)?;
+    let first = written.pieces.first().unwrap_or(piece);
+    if json {
+        return print_json(&serde_json::json!({ "document": first.as_document(project.id), "changed": written.changed }));
+    }
+    if !written.changed {
+        println!("{} is unchanged.", piece.address);
+        return Ok(());
+    }
+    for p in &written.pieces {
+        println!("Wrote {} ({}, {})", p.address, prose::KIND, plural(p.text.len(), "byte", "bytes"));
+    }
+    println!("`rigger export {}` writes it into the hub", project.name);
+    Ok(())
+}
+
 pub(crate) fn doc_remove(project: &str, slug: &str, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = open_project(&db, project)?;
@@ -217,6 +304,14 @@ pub(crate) fn doc_remove(project: &str, slug: &str, json: bool) -> Result<()> {
             "Removed the file {slug} from {}; while the hub still has it, the next import takes it in again",
             project.name
         );
+        return Ok(());
+    }
+    if let Some(piece) = open_piece(&db, &project, slug)? {
+        prose::remove(&db, &project, &piece)?;
+        if json {
+            return print_json(&serde_json::json!({ "removed": { "project": project.name, "slug": piece.address, "kind": prose::KIND } }));
+        }
+        println!("Removed {} ({}) from {}", piece.address, prose::KIND, project.name);
         return Ok(());
     }
     let doc = open_document(&db, &project, slug)?;
@@ -383,6 +478,15 @@ pub(crate) fn rules(project: Option<&str>, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// The piece of prose an address names, unless a document answers to it: a
+/// document always wins its name.
+fn open_piece(db: &Db, project: &db::Project, slug: &str) -> Result<Option<prose::Piece>> {
+    if !prose::is_address(project, slug) || db.document(project.id, slug)?.is_some() {
+        return Ok(None);
+    }
+    prose::find(db, project, slug).map(Some)
+}
+
 /// A document by its address, with the list of what there is when it is
 /// not one: a wrong address is nearly always a typo for a right one.
 fn open_document(db: &Db, project: &db::Project, slug: &str) -> Result<db::Document> {
@@ -390,11 +494,19 @@ fn open_document(db: &Db, project: &db::Project, slug: &str) -> Result<db::Docum
         return Ok(doc);
     }
     let known = db.documents(project.id, None)?;
+    let prose = match prose::pieces(db, project)?.is_empty() {
+        true => String::new(),
+        false => format!(
+            "; `rigger doc list {} --kind {}` lists the prose of its hub's own files",
+            project.name,
+            prose::KIND
+        ),
+    };
     if known.is_empty() {
-        bail!("{} has no document at '{slug}', and none at all yet", project.name);
+        bail!("{} has no document at '{slug}', and none at all yet{prose}", project.name);
     }
     bail!(
-        "{} has no document at '{slug}'; it has {}",
+        "{} has no document at '{slug}'; it has {}{prose}",
         project.name,
         known.iter().map(|d| d.slug.as_str()).collect::<Vec<_>>().join(", ")
     );

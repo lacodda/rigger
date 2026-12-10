@@ -163,6 +163,8 @@ $ rigger export sample --hub C:\dev\notes\sample
 sample wrote 1 of 4 files.
 ```
 
+The words between the versions of those files - the plan's preamble, the headings that group its versions, the sections of the README - are edited in the record too: `rigger doc list sample` names each piece, and [`doc edit`](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) writes it.
+
 The handwritten texts - vision, rituals, research, and every other note the hub kept - stay yours: `--docs` writes them back out, `import` takes an edit to them in, and [`doctor --hubs`](/rigger/reference/doctor/) says when somebody has written in a file since the record did, apart from a file that is only behind it. From then on the end of each [session](/rigger/reference/session/#the-hub-kept-up) writes the hub again wherever nobody touched it, so the markdown stays a view of the record without anybody running `export`. The wishes file is read once; a wish left in it afterwards is named by `doctor`, and a new wish goes through [`wish`](/rigger/reference/note/).
 
 ## When the hub is no longer read

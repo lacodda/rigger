@@ -1569,6 +1569,21 @@ impl Db {
         Ok(if before.is_empty() { Change::Added } else { Change::Updated })
     }
 
+    /// Moves the stages of one hub file along with its prose: every stage
+    /// that stood after `from` runs or more now stands after `by` more.
+    ///
+    /// A stage says how many runs of prose stand before it, so a run added
+    /// or taken out above it changes that count, and without this the stage
+    /// would slip into the block beside its own. A stage the file never
+    /// held has no count and takes its neighbour's.
+    pub fn shift_stages(&self, project_id: i64, shipped: bool, from: usize, by: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE versions SET after_prose = after_prose + ?4 WHERE project_id = ?1 AND (status = 'shipped') = ?2 AND after_prose >= ?3",
+            params![project_id, shipped, from as i64, by],
+        )?;
+        Ok(())
+    }
+
     /// The state lines a project's README carries, in the order it had them.
     pub fn set_state_lines(&self, project_id: i64, lines: &[crate::hub::StateLine]) -> Result<Change> {
         let before = self.state_lines(project_id)?;
@@ -4918,6 +4933,19 @@ impl Db {
         self.conn.execute_batch("SAVEPOINT rehearsal")?;
         let out = f(self);
         self.conn.execute_batch("ROLLBACK TO rehearsal; RELEASE rehearsal")?;
+        out
+    }
+
+    /// Runs `f` and keeps what it wrote only if it succeeded: a write that
+    /// is checked by looking at what it made has to be able to take itself
+    /// back.
+    pub fn all_or_nothing<T>(&self, f: impl FnOnce(&Db) -> Result<T>) -> Result<T> {
+        self.conn.execute_batch("SAVEPOINT attempt")?;
+        let out = f(self);
+        self.conn.execute_batch(match out.is_ok() {
+            true => "RELEASE attempt",
+            false => "ROLLBACK TO attempt; RELEASE attempt",
+        })?;
         out
     }
 
