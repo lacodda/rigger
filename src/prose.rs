@@ -20,9 +20,9 @@
 //! a place, and the versions of its file have places among the pieces; so an
 //! edit replaces one piece with whatever pieces its text holds, and the
 //! versions below move with it. What the edit made is then read back the way
-//! an import reads a hub, before it is kept: a text the file could not hold
-//! - one that would be swallowed by the version above it, or push a version
-//! into another block - is refused, not written and found out later.
+//! an import reads a hub, before it is kept: a text the file could not hold,
+//! because the version above would swallow it or a version would land in
+//! another block, is refused, not written and found out later.
 
 use anyhow::{Context, Result, bail};
 

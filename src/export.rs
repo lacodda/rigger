@@ -340,8 +340,8 @@ pub fn lists_state(body: &str) -> bool {
 /// but its items stands between them.
 fn state_span(lines: &[&str]) -> Option<(usize, usize)> {
     let item = |l: &&str| l.trim().starts_with("- ");
-    let first = lines.iter().position(|l| item(l))?;
-    let last = lines.iter().rposition(|l| item(l))?;
+    let first = lines.iter().position(item)?;
+    let last = lines.iter().rposition(item)?;
     lines[first..=last].iter().all(|l| l.trim().is_empty() || item(l)).then_some((first, last))
 }
 
