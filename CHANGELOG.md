@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.54.0] - 2026-12-10
+
+### Bug Fixes
+- Take an answered question out of the plan
+- Keep the README's state lines when the first is recorded
+- Read an event's text from standard input given a dash
+
+### Build
+- Take furca-core 0.20
+
+### Features
+- Read and write the prose of the hub's own files
+
+### Testing
+- Tell a repeated heading from the first by its address
+
 ## [0.53.0] - 2026-12-07
 
 ### Breaking Changes
