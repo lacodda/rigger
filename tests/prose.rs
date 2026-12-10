@@ -294,6 +294,66 @@ fn a_section_is_added_and_taken_out_without_moving_a_version() {
     );
 }
 
+/// Two sections of one name are two addresses, and an edit lands on the one
+/// it was sent to.
+#[test]
+fn a_repeated_heading_is_told_from_the_first() {
+    let (data, hub) = setup();
+    let body = "## Запуск
+
+Первый.
+
+## Запуск
+
+Второй.";
+    output(data.path(), &["doc", "edit", "sample", "README.md#Запуск", "--body", body]);
+    let list = output(data.path(), &["doc", "list", "sample", "--kind", "prose"]);
+    assert!(list.contains("README.md#Запуск~2"), "{list}");
+    let second = output(data.path(), &["doc", "show", "sample", "README.md#Запуск~2"]);
+    assert_eq!(
+        second.trim_end(),
+        "## Запуск
+
+Второй."
+    );
+    output(
+        data.path(),
+        &[
+            "doc",
+            "edit",
+            "sample",
+            "README.md#Запуск~2",
+            "--body",
+            "## Запуск
+
+Второй, исправленный.",
+        ],
+    );
+    nothing_to_take_in(data.path(), &hub);
+    let readme = read(&hub, "README.md");
+    assert!(
+        readme.ends_with(
+            "## Запуск
+
+Первый.
+
+## Запуск
+
+Второй, исправленный.
+"
+        ),
+        "{readme}"
+    );
+    output(data.path(), &["doc", "remove", "sample", "README.md#Запуск~2"]);
+    let first = output(data.path(), &["doc", "show", "sample", "README.md#Запуск"]);
+    assert_eq!(
+        first.trim_end(),
+        "## Запуск
+
+Первый."
+    );
+}
+
 /// The questions stand in the plan and are not its prose: a mark keeps their
 /// place, and only the words around them are edited.
 #[test]
