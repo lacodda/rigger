@@ -1312,6 +1312,12 @@ fn list_item(line: &str) -> Option<&str> {
         .map(str::trim)
 }
 
+/// Whether a list line is the hub's way of saying that nothing waits,
+/// rather than one of the things that did.
+pub fn says_nothing_waits(line: &str) -> bool {
+    list_item(line).is_some_and(is_placeholder)
+}
+
 /// Whether a line under a heading is the template's way of saying "nothing
 /// here" rather than something waiting on the owner.
 ///

@@ -463,19 +463,22 @@ fn list_style(body: &str) -> ListStyle<'_> {
 /// captured beside the list still carries it, so an export can put back
 /// the words the hub chose rather than one phrase for everybody. A hub
 /// that wrote nothing there gets the placeholder every other hub uses.
+///
+/// So does one whose captured list holds questions and no such line: they
+/// were waiting when the file was read and have been answered since. The
+/// first of them used to be taken for the placeholder, and two plans of
+/// this line went on showing the owner a question settled months before.
 fn empty_marker(body: &str) -> String {
-    body.lines()
-        .find(|l| item_marker(l).is_some())
-        .map(|l| l.trim().to_string())
-        .unwrap_or_else(|| match body.trim().is_empty() {
-            // Nothing at all under the heading: the hub has not said how it
-            // writes an empty queue, so it gets the common placeholder.
-            true => EMPTY_QUEUE.to_string(),
-            // Prose, and no list: turnout writes `_Пусто._` this way, and
-            // `after` already holds it - adding a placeholder would print
-            // the same fact twice.
-            false => String::new(),
-        })
+    if let Some(line) = body.lines().find(|l| crate::hub::says_nothing_waits(l)) {
+        return line.trim().to_string();
+    }
+    // Prose, and no list: turnout writes `_Пусто._` this way, and `after`
+    // already holds it - adding a placeholder would print the same fact
+    // twice.
+    match !body.trim().is_empty() && !body.lines().any(|l| item_marker(l).is_some()) {
+        true => String::new(),
+        false => EMPTY_QUEUE.to_string(),
+    }
 }
 
 /// The prose that stood before the list and the prose that stood after it.
