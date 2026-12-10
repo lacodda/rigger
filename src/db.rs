@@ -1491,7 +1491,28 @@ impl Db {
     /// Written under the sitting that is open, as an event is: the line is
     /// what that sitting says about where the work stands, and its diary
     /// reads it from there.
+    ///
+    /// A README whose list has never been taken in - its lines stand in the
+    /// prose of the block and nowhere else - has it taken in first. The
+    /// block is written from the record as soon as the record holds one
+    /// line of it, so the first line recorded used to stand in the place of
+    /// every line before it.
     pub fn add_state_line(&self, project_id: i64, stamp: &str, body: &str) -> Result<()> {
+        if self.state_lines(project_id)?.is_empty()
+            && let Some(block) = self
+                .hub_prose(project_id, "README.md")?
+                .iter()
+                .find(|run| crate::export::holds_state(run) && crate::export::lists_state(&run.body))
+        {
+            let text = format!(
+                "{}
+
+{}",
+                block.heading.as_deref().unwrap_or_default(),
+                block.body
+            );
+            self.set_state_lines(project_id, &crate::hub::parse_state(&text))?;
+        }
         let session = self.open_session(project_id)?.map(|s| s.id);
         let gap: i64 = self
             .conn
