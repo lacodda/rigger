@@ -335,6 +335,21 @@ fn the_questions_keep_their_place_and_are_not_edited_as_text() {
     assert!(output(data.path(), &["export", "sample", "--check"]).contains("already what the record says"));
 }
 
+/// A question answered leaves the plan. The prose taken in beside the list
+/// still holds the list as it stood, and its first line used to be written
+/// in the place of an empty queue.
+#[test]
+fn an_answered_question_does_not_stay_in_the_plan() {
+    let (data, hub) = setup();
+    let inbox = json(data.path(), &["inbox"]);
+    let id = inbox["waiting"].as_array().unwrap()[0]["id"].as_i64().unwrap().to_string();
+    output(data.path(), &["resolve", "sample", &id, "Гекс."]);
+    output(data.path(), &["export", "sample"]);
+    let plan = read(&hub, "План.md");
+    assert!(!plan.contains("Какой знак выбрать?"), "{plan}");
+    assert!(plan.contains("- (пусто)\n\n*Закрыто раньше: имя.*"), "{plan}");
+}
+
 /// The state lines are text with no other pen: a line is corrected where it
 /// stands.
 #[test]
