@@ -115,7 +115,7 @@ pub(crate) enum Command {
     Note {
         /// Project name
         project: String,
-        /// What happened; a release may leave it out and be described by its flags
+        /// What happened, or `-` to read it from standard input; a release may leave it out and be described by its flags
         text: Option<String>,
         /// Kind of event
         #[arg(long, value_name = "KIND", default_value = "finding")]
@@ -298,7 +298,7 @@ pub(crate) enum Command {
         project: String,
         /// Id of the question or wish, as the packet lists it
         id: i64,
-        /// The answer; a question answered this way becomes a decision
+        /// The answer, or `-` to read it from standard input; a question answered this way becomes a decision
         answer: Option<String>,
         /// A neighbour's order is built, not only sorted into the plan: the neighbour moves up once it has waited its share
         #[arg(long, conflicts_with = "answer")]
@@ -308,7 +308,7 @@ pub(crate) enum Command {
     Wish {
         /// Project name
         project: String,
-        /// What you want
+        /// What you want, or `-` to read it from standard input
         text: String,
         /// The neighbour asking for it, when a wish comes from one
         #[arg(long = "from", value_name = "PROJECT")]
@@ -719,7 +719,7 @@ pub(crate) enum TaskCommand {
     Note {
         /// Card key, alias or id
         task: String,
-        /// What happened
+        /// What happened, or `-` to read it from standard input
         text: String,
         /// Kind of event
         #[arg(long, value_name = "KIND", default_value = "finding")]

@@ -22,6 +22,20 @@ pub(crate) fn body_argument(body: &str) -> Result<String> {
     Ok(text)
 }
 
+/// What an event says, given on the command line or - as `-` - read from
+/// standard input, the way every other text is.
+///
+/// A dash taken for the text itself was recorded as one: a decision of
+/// several paragraphs sent down a pipe left a decision saying `-`.
+pub(crate) fn event_text(text: &str) -> Result<String> {
+    let text = body_argument(text)?;
+    let text = text.trim();
+    if text.is_empty() {
+        bail!("there is nothing to record: the text is empty");
+    }
+    Ok(text.to_string())
+}
+
 /// Opens `seed` in the editor and gives back what was saved.
 ///
 /// The scratch file is removed afterwards whatever happened: it holds the

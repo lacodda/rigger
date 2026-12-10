@@ -61,7 +61,7 @@ use crate::cli::{
     Cli, Command, DocCommand, IdeasCommand, LinkCommand, NoteKind, ProfileCommand, ProjectCommand, QueueCommand, RefactorCommand, SessionCommand, TailCommand,
     TaskCommand, TrayCommand, VersionCommand, command_line, full_command_line,
 };
-use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_list, doc_remove, doc_show, doc_template, rules};
+use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line};
 use crate::commands::find::{find, why};
@@ -291,7 +291,7 @@ fn run(cli: Cli) -> Result<()> {
             TaskCommand::Rename { task, key } => task_rename(&task, &key, json),
             TaskCommand::Alias { task, alias } => task_alias(&task, &alias, json),
             TaskCommand::Summary { task, text } => task_summary(&task, &text, json),
-            TaskCommand::Note { task, text, kind } => note_on_card(&task, kind.as_str(), &text, json),
+            TaskCommand::Note { task, text, kind } => note_on_card(&task, kind.as_str(), &event_text(&text)?, json),
             TaskCommand::Status { task, status } => task_status(&task, &status, json),
             TaskCommand::Snooze { task, until } => task_snooze(&task, Some(&until), json),
             TaskCommand::Unsnooze { task } => task_snooze(&task, None, json),
@@ -371,7 +371,7 @@ fn run(cli: Cli) -> Result<()> {
                 }
                 _ => {
                     let text = text.with_context(|| format!("say what the {} is", kind.as_str()))?;
-                    note(&project, kind.as_str(), &text, principle.as_deref(), None, due.as_deref(), json)
+                    note(&project, kind.as_str(), &event_text(&text)?, principle.as_deref(), None, due.as_deref(), json)
                 }
             }
         }
@@ -475,13 +475,16 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Mcp => mcp::serve(),
         Command::Event { id } => show_event(id, json),
-        Command::Resolve { project, id, answer, built } => resolve(&project, id, answer.as_deref(), built, json),
+        Command::Resolve { project, id, answer, built } => {
+            let answer = answer.as_deref().map(event_text).transpose()?;
+            resolve(&project, id, answer.as_deref(), built, json)
+        }
         Command::Wish {
             project,
             text,
             from_project,
             waits,
-        } => wish(&project, &text, from_project.as_deref(), waits, json),
+        } => wish(&project, &event_text(&text)?, from_project.as_deref(), waits, json),
         Command::Link { command } => match command {
             LinkCommand::Add {
                 from,
