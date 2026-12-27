@@ -16,3 +16,11 @@ rigger does not build a code index. Code knowledge comes from nooma used as a li
 - One index for the line instead of two; nooma's roadmap moves "repository index by commit hash" ahead of vault search.
 - rigger's 0.x releases have no code-reading dependency beyond git; the packet stays small.
 - If nooma's index arrives later than rigger 1.0, rigger ships without it - the dependency is optional, not blocking.
+
+## Update, 2026-12-27 (v0.55.0)
+
+The section exists, and nooma is asked through its command line rather than linked as a library: `nooma repo summary --json --no-refresh` for the packet, `nooma repo index` when a sitting ends.
+
+- Its JSON is a contract its own tests hold, as ours is. A library would tie the two release for release, and put a parser for every language nooma reads into rigger's binary, for a section a machine without nooma does not have.
+- The packet takes only what the index already holds. The first reading of a large repository takes half a minute, and no session should begin with that.
+- The packet names the modules the latest changes touched, a line each, within a share of the budget that never crowds out the record.

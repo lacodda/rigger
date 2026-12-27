@@ -34,11 +34,11 @@
 //! how a card learns its ticket was closed; `--snoozed` keeps the sleeping
 //! ones, which are still the person's.
 
-use std::io::Read;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::neighbour::{self, Ran};
 
 /// The environment variable naming the kasl to run.
 ///
@@ -64,11 +64,7 @@ pub enum Told {
 }
 
 fn program() -> Option<std::ffi::OsString> {
-    match std::env::var_os(KASL_ENV) {
-        Some(named) if !named.is_empty() => Some(named),
-        _ if crate::paths::scratch() => None,
-        _ => Some("kasl".into()),
-    }
+    neighbour::program("kasl", KASL_ENV)
 }
 
 /// Opens an interval in kasl for the work a session is about.
@@ -89,70 +85,11 @@ pub fn stop() -> Told {
     }
 }
 
-/// What running kasl came to.
-enum Ran {
-    /// It succeeded, and this is what it printed.
-    Said(String),
-    Absent,
-    /// It failed, with the first line it said about it.
-    Refused(String),
-}
-
-/// Runs kasl and waits for it, within its patience.
-///
-/// Both of its streams are read while it runs, each on a thread of its own:
-/// an inbox of two hundred issues is more than a pipe holds, and a kasl
-/// blocked on writing to a pipe nobody reads would look exactly like a kasl
-/// that does not answer.
 fn run(args: &[&str]) -> Ran {
-    let Some(program) = program() else {
-        return Ran::Absent;
-    };
-    let child = Command::new(&program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-    let mut child = match child {
-        Ok(child) => child,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ran::Absent,
-        Err(e) => return Ran::Refused(e.to_string()),
-    };
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
-    let began = Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if began.elapsed() < PATIENCE => std::thread::sleep(Duration::from_millis(25)),
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Ran::Refused(format!("kasl did not answer within {} seconds", PATIENCE.as_secs()));
-            }
-            Err(e) => return Ran::Refused(e.to_string()),
-        }
-    };
-    let said = stdout.join().unwrap_or_default();
-    if status.success() {
-        return Ran::Said(said);
+    match program() {
+        Some(program) => neighbour::run(&program, args, PATIENCE),
+        None => Ran::Absent,
     }
-    let complaint = stderr.join().unwrap_or_default();
-    let first = complaint.lines().find(|l| !l.trim().is_empty()).unwrap_or("kasl said no").trim();
-    // kasl's own `error:` would stand beside rigger's: "error: ... error: ...".
-    let first = first.strip_prefix("error:").map(str::trim).unwrap_or(first);
-    Ran::Refused(first.to_string())
-}
-
-fn drain<R: Read + Send + 'static>(stream: Option<R>) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        if let Some(mut stream) = stream {
-            let _ = stream.read_to_end(&mut bytes);
-        }
-        String::from_utf8_lossy(&bytes).into_owned()
-    })
 }
 
 /// What a session is about, in the words kasl will show in its report.

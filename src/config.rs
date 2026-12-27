@@ -24,8 +24,9 @@ pub const TAIL_SORT_DAYS: &str = "tail.sort_days";
 pub const IDEAS_EVERY_DAYS: &str = "ideas.every_days";
 pub const REFACTOR_MIN_VERSIONS: &str = "refactor.min_versions";
 pub const REFACTOR_PER_WEEK: &str = "refactor.per_week";
+pub const CONTEXT_CODE: &str = "context.code";
 
-pub const SETTINGS: [Setting; 6] = [
+pub const SETTINGS: [Setting; 7] = [
     Setting {
         key: TAIL_FLOOR,
         default: 3,
@@ -55,6 +56,11 @@ pub const SETTINGS: [Setting; 6] = [
         key: REFACTOR_PER_WEEK,
         default: 1,
         about: "How many refactorings the whole line takes on in a week",
+    },
+    Setting {
+        key: CONTEXT_CODE,
+        default: 500,
+        about: "How many tokens of a packet may name the modules of the code, where nooma has read it",
     },
 ];
 

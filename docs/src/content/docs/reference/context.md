@@ -34,6 +34,11 @@ Gate: cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && ca
 
 (Any [id] above reads whole with `rigger event <id>`.)
 
+## The code
+- src/read.rs - Reads a sheet, cell by cell.
+- src/report.rs - The report: what it holds, and in what order.
+(9 more modules; `nooma repo summary --under <path>` describes them)
+
 ## Next step
 Ship the importer next.
 ```
@@ -69,6 +74,10 @@ The questions and the wishes may take what the events do not need, and never les
 
 The first line that does not fit ends the queue, so what is left out is always the end of that order. Each list is still printed in the order it was recorded. Questions left out are counted with a pointer to [`inbox`](/rigger/reference/inbox/), which lists every one; wishes left out are named by `--explain`.
 
+### The code's share
+
+At most 500 tokens, and never over a quarter of what is left when the queue has been paid for: the code can be read where it is, and a decision cannot be read anywhere but here. `rigger config context.code` changes the number, for the record or for one project, and `0` leaves the code out.
+
 ## Work put down
 
 A task [asleep](/rigger/reference/task/#putting-work-down) until a day is left out of the stage and counted in its place, and a stage whose every open task is frozen or asleep is passed over for the next planned version and named:
@@ -100,8 +109,9 @@ questions          7 tokens
 wishes            12 tokens
 events            21 tokens
 documents          9 tokens
+code              44 tokens
 next step          6 tokens
-total            108 tokens of 3000
+total            152 tokens of 3000
 
 ## Left out
 2026-09-12  wish        24t  [9] Export the report as PDF — the queue's share of the budget is spent
@@ -124,6 +134,14 @@ One line per [document](/rigger/reference/doc/) - its kind, its title, when it l
 ```
 
 The documents themselves are not in the packet: a vision runs to thousands of characters and would eat it whole. But a session that does not know a vision exists cannot ask for it, and the commonest way to contradict one is not to have heard of it.
+
+## The code
+
+What the modules under work are, a line each (v0.55.0), so that a session does not open file after file to find out where a thing lives. rigger has no index of the code; [nooma](https://github.com/lacodda/nooma), the line's offline search, has one, and says of each module what its own opening comment says. Where nooma is not installed, or has not read the repository, the packet is simply without this section.
+
+- **Which modules:** those the latest twenty recorded changes touched most, then the rest by path, as many as [the share](#the-codes-share) holds; they are listed by path. A module with no opening comment has nothing to say and is left out, and so are tests. The rest are counted.
+- **How fresh:** the packet asks only for what the index already holds, so a session never waits for a repository to be read. The index is brought up to date when a [sitting](/rigger/reference/session/) ends. Where the repository has moved on since, the section says which commit it speaks of: `(as of 3f2a9c1, the last nooma read)`.
+- **Which nooma:** the one on the `PATH`, or the one `RIGGER_NOOMA` names.
 
 ## `--json`
 
@@ -219,6 +237,14 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `documents[].slug` | string | The name `rigger doc show` takes. |
 | `documents[].title` | string | The document's title. |
 | `documents[].updated_at` | string | When it was last written, an RFC 3339 UTC moment. |
+| `code` | object or null | What the [modules under work](#the-code) are; `null` where nooma is not installed or has not read the repository. |
+| `code.commit` | string | The commit nooma read the repository at. |
+| `code.behind` | boolean | The repository has moved on since that commit. |
+| `code.modules` | array | The modules named, in the order of their paths. |
+| `code.modules[]` | object | One module. |
+| `code.modules[].path` | string | Its file, from the root of the repository. |
+| `code.modules[].head` | string | The first sentence of the comment it opens with. |
+| `code.omitted` | integer | How many more say what they are and did not fit. |
 | `next_step` | string or null | The line the last session left behind. |
 | `events_omitted` | integer | How many recent events the budget left out. |
 | `events_beyond_window` | integer | How many events are older than the window the packet looks at. |

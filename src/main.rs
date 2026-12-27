@@ -35,6 +35,8 @@ mod line;
 mod link;
 mod mcp;
 mod migrations;
+mod neighbour;
+mod nooma;
 mod open;
 mod owner;
 mod paint;

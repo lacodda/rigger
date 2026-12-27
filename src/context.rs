@@ -18,6 +18,7 @@ use serde::Serialize;
 
 use crate::blocker::Blocker;
 use crate::commands::plural;
+use crate::config;
 use crate::db::{Db, DocLine, EventWritten, Project, Task};
 
 /// Tokens are approximated from characters. A tokeniser would be exact for
@@ -40,6 +41,26 @@ const HEAD_CHARS: usize = 120;
 /// A line says how much more there is only when the rest is worth going
 /// for: a dangling clause of a few words is not.
 const POINTER_AT: usize = 40;
+
+/// What the packet says of the code.
+#[derive(Debug, Serialize)]
+pub struct Code {
+    /// The commit nooma read it at.
+    pub commit: String,
+    /// The repository has moved on since, so a line may be a step behind.
+    pub behind: bool,
+    /// The modules named, in the order of their paths.
+    pub modules: Vec<Module>,
+    /// How many more say what they are, and did not fit.
+    pub omitted: usize,
+}
+
+/// One module, by the comment its file opens with.
+#[derive(Debug, Serialize)]
+pub struct Module {
+    pub path: String,
+    pub head: String,
+}
 
 #[derive(Debug, Serialize)]
 pub struct Packet {
@@ -66,6 +87,9 @@ pub struct Packet {
     /// for it, and the commonest way to contradict one is not to have
     /// heard of it. So the packet names them and says how to open one.
     pub documents: Vec<DocLine>,
+    /// What the modules under work are, where nooma has read the code; nothing
+    /// where it has not, or is not installed.
+    pub code: Option<Code>,
     pub next_step: Option<String>,
     /// How many recent events the budget left out.
     pub events_omitted: usize,
@@ -353,6 +377,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
         wishes_omitted: 0,
         events: Vec::new(),
         documents: db.document_lines(project.id)?,
+        code: None,
         next_step,
         events_omitted: 0,
         events_beyond_window: 0,
@@ -407,6 +432,13 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     let wanted: usize = recent.iter().map(|(_, _, cost)| cost).sum();
     let share = (left / 2).max(left.saturating_sub(wanted));
     spent += fill_queue(&mut packet, queue, share);
+
+    // What the modules are, within a share of its own and never over a quarter
+    // of what is left: the code can be read, and a decision cannot be read
+    // anywhere but here.
+    let share = config::value(db, Some(project), config::CONTEXT_CODE)?.max(0) as usize;
+    packet.code = code(db, project, share.min(budget.saturating_sub(spent) / 4));
+    spent += estimate_tokens(&render_code(&packet));
 
     // Changes read from commits get a share of what is left; everything
     // written by a person competes for the rest.
@@ -534,6 +566,53 @@ fn fill_queue(packet: &mut Packet, queue: Vec<crate::db::Queued>, share: usize) 
         }
     }
     share - left
+}
+
+/// The modules under work, as many as the share holds: chosen by the work on
+/// them, listed by their paths, which is how a tree is read.
+fn code(db: &Db, project: &Project, share: usize) -> Option<Code> {
+    let fixed = estimate_tokens(&format!("\n{CODE}\n{}{}", code_footer(9999), behind_line(&"0".repeat(40))));
+    let mut left = share.checked_sub(fixed)?;
+    let summary = crate::nooma::modules(db, project)?;
+    let mut modules = Vec::new();
+    let mut omitted = 0;
+    for module in summary.modules {
+        let module = Module {
+            head: module_head(module.header.as_deref().unwrap_or_default()),
+            path: module.path,
+        };
+        let cost = estimate_tokens(&render_module(&module));
+        // The first that does not fit ends it, as it ends the queue.
+        if omitted > 0 || cost > left {
+            omitted += 1;
+            continue;
+        }
+        left -= cost;
+        modules.push(module);
+    }
+    if modules.is_empty() {
+        return None;
+    }
+    modules.sort_by(|a, b| a.path.cmp(&b.path));
+    let head = crate::git::open(&project.path).ok().and_then(|repo| repo.head().ok()?.commit);
+    Some(Code {
+        behind: head.is_some_and(|head| head != summary.commit),
+        commit: summary.commit,
+        modules,
+        omitted,
+    })
+}
+
+/// What a module says it is, in one line: the first sentence of its comment,
+/// whose lines are wrapped where the file's were.
+fn module_head(header: &str) -> String {
+    let first: Vec<&str> = header
+        .lines()
+        .map(str::trim)
+        .skip_while(|l| l.is_empty())
+        .take_while(|l| !l.is_empty())
+        .collect();
+    headline(&first.join(" "))
 }
 
 /// A gate run in a few words. The command it ran is in the packet's head already,
@@ -726,6 +805,10 @@ pub fn costs(packet: &Packet) -> Vec<Cost> {
         Cost {
             section: "documents",
             tokens: estimate_tokens(&render_documents(packet)),
+        },
+        Cost {
+            section: "code",
+            tokens: estimate_tokens(&render_code(packet)),
         },
         Cost {
             section: "next step",
@@ -985,6 +1068,7 @@ pub fn render(packet: &Packet) -> String {
         out.push_str(&read_whole());
     }
     out.push_str(&render_documents(packet));
+    out.push_str(&render_code(packet));
     if let Some(next) = &packet.next_step {
         out.push_str(&format!("\n## Next step\n{next}\n"));
     }
@@ -1003,6 +1087,39 @@ fn render_documents(packet: &Packet) -> String {
             "- {} · {} · {day} — `rigger doc show {} {}`\n",
             doc.kind, doc.title, packet.project, doc.slug
         ));
+    }
+    out
+}
+
+const CODE: &str = "## The code";
+
+fn code_footer(omitted: usize) -> String {
+    let word = if omitted == 1 { "module" } else { "modules" };
+    format!("({omitted} more {word}; `nooma repo summary --under <path>` describes them)\n")
+}
+
+fn behind_line(commit: &str) -> String {
+    format!("(as of {}, the last nooma read)\n", short_hash(commit))
+}
+
+fn render_module(module: &Module) -> String {
+    format!("- {} - {}\n", module.path, module.head)
+}
+
+/// The code section: what the modules under work are.
+fn render_code(packet: &Packet) -> String {
+    let Some(code) = &packet.code else {
+        return String::new();
+    };
+    let mut out = format!("\n{CODE}\n");
+    for module in &code.modules {
+        out.push_str(&render_module(module));
+    }
+    if code.omitted > 0 {
+        out.push_str(&code_footer(code.omitted));
+    }
+    if code.behind {
+        out.push_str(&behind_line(&code.commit));
     }
     out
 }

@@ -452,9 +452,26 @@ fn fill(r: &mut Record, data: &Path) {
         "if \"%1 %2\"==\"release view\" goto view\nif \"%1 %2\"==\"release list\" goto list\nif \"%1 %2\"==\"run list\" goto runs\nexit /b 1\n:view\necho release not found 1>&2\nexit /b 1\n:list\necho [{\"tagName\":\"v0.0.9\"}]\nexit /b 0\n:runs\necho []\nexit /b 0",
         "case \"$1 $2\" in\n\"release view\") echo 'release not found' >&2; exit 1 ;;\n\"release list\") echo '[{\"tagName\":\"v0.0.9\"}]'; exit 0 ;;\n\"run list\") echo '[]'; exit 0 ;;\nesac\nexit 1",
     );
+    // What nooma says of alpha's code, whatever it is asked.
+    let summary = bin.join("summary.json");
+    std::fs::write(
+        &summary,
+        r#"{"commit":"0000000000000000000000000000000000000001","dirty":false,"modules":[
+  {"path":"src/read.rs","language":"rust","header":"Reads a sheet, cell by cell.","text":"","entries":[],"public":1},
+  {"path":"src/main.rs","language":"rust","header":null,"text":"","entries":[],"public":0}
+]}"#,
+    )
+    .unwrap();
+    let nooma = program(
+        &bin,
+        "nooma",
+        &format!("type \"{}\"", summary.display()),
+        &format!("cat '{}'", summary.display()),
+    );
     let editor = program(&bin, "editor", "exit /b 0", "exit 0");
     let assistant = program(&bin, "assistant", "exit /b 0", "exit 0");
     r.with("RIGGER_KASL", &kasl);
+    r.with("RIGGER_NOOMA", &nooma);
     r.with("RIGGER_GH", &gh);
     r.with("RIGGER_EDITOR", editor.as_os_str());
     r.with("RIGGER_ASSISTANT", &assistant);

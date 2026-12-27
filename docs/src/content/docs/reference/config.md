@@ -19,11 +19,12 @@ tail.sort_days   30  How many days a project's wishes and orders may wait before
 ideas.every_days 30  How many days between the questionnaires that ask about big ideas
 refactor.min_versions 10  How many versions a project ships before it is considered for a refactoring
 refactor.per_week 1  How many refactorings the whole line takes on in a week
+context.code     500  How many tokens of a packet may name the modules of the code, where nooma has read it
 
 $ rigger config tail.floor 5 --project widget
 ```
 
-A project's own value comes first, then the record's, then the default. `--clear` takes a value away, back to what stood before it. Values are whole numbers and none is below 0; `tail.sort_days 0` turns sorting by the calendar off. A change counts from the next look at the queue.
+A project's own value comes first, then the record's, then the default. `--clear` takes a value away, back to what stood before it. Values are whole numbers and none is below 0; `tail.sort_days 0` turns sorting by the calendar off, and `context.code 0` leaves the [code](/rigger/reference/context/#the-code) out of the packet. A change counts from the next look at the queue.
 
 ## JSON
 

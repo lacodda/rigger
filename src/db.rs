@@ -4592,6 +4592,16 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The commits of the latest changes read from git, newest first.
+    pub fn latest_commits(&self, project_id: i64, limit: u32) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT commit_hash FROM events WHERE project_id = ?1 AND commit_hash IS NOT NULL
+             ORDER BY created_at DESC, id DESC LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![project_id, limit], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The session currently open on a project, if there is one.
     pub fn open_session(&self, project_id: i64) -> Result<Option<Session>> {
         Ok(self

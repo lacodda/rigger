@@ -317,6 +317,10 @@ A second sitting on the same day does not take another: today's copy is insuranc
 
 A copy that cannot be written is reported on stderr but does not fail the close: the session has already ended, and an error there would invite a second `end` on a record that has none open.
 
+## The code, read again
+
+A sitting that ends is when the code has just changed and nobody is waiting, so that is when [nooma](https://github.com/lacodda/nooma), where it is installed, brings its index of the repository up to date (v0.55.0). The next [packet](/rigger/reference/context/#the-code) then says what the modules are without reading anything. It runs after everything is printed: a moment as a rule, up to half a minute the first time in a large repository, and never more than two. Nothing is said of it, and without nooma nothing happens. `RIGGER_NOOMA` names another nooma to run, and is the only way a record kept under `RIGGER_DATA_DIR` reaches one at all.
+
 ## What a project does when a sitting ends
 
 Some projects end a session by doing something: publishing what was written, running a linter over it, pushing a stand. [`project set --on-session-end`](/rigger/reference/project/) states it once, and `session end` runs it after the sitting is written down, records the outcome as a change, and says how it went:

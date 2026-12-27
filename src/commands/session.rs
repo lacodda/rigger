@@ -14,6 +14,7 @@ use crate::hold;
 use crate::hub;
 use crate::hubfile;
 use crate::kasl;
+use crate::nooma;
 use crate::paths;
 use crate::session;
 use crate::sync;
@@ -156,6 +157,26 @@ pub(crate) fn session_end(
     paused: bool,
     json: bool,
 ) -> Result<()> {
+    if let Some(project) = close_sitting(project, heading, diary, entry, remind, paused, json)? {
+        // The code has just changed and nobody is waiting for it: the next
+        // packet reads the index as it stands. After everything is said,
+        // because a large repository read for the first time takes a while.
+        nooma::refresh(&project);
+    }
+    Ok(())
+}
+
+/// Closes the sitting and reports it: whose it was, or nothing when none was
+/// closed.
+fn close_sitting(
+    project: Option<&str>,
+    heading: Option<&str>,
+    diary: Option<&Path>,
+    entry: Option<&Path>,
+    remind: bool,
+    paused: bool,
+    json: bool,
+) -> Result<Option<db::Project>> {
     let db = Db::open(&paths::db_path()?)?;
     // A hook has no name to pass, so a failure to find one is not a failure
     // worth reporting: it fires in every directory, most of which are not
@@ -163,7 +184,7 @@ pub(crate) fn session_end(
     // every unrelated session into an error message.
     let project = match (project_here(&db, project), remind) {
         (Ok(project), _) => project,
-        (Err(_), true) => return Ok(()),
+        (Err(_), true) => return Ok(None),
         (Err(e), false) => return Err(e),
     };
 
@@ -171,15 +192,15 @@ pub(crate) fn session_end(
         // A hook fires whether or not a session was opened, so having none
         // is ordinary and not a failure.
         if remind {
-            return Ok(());
+            return Ok(None);
         }
         if json {
             println!("{}", serde_json::to_string_pretty(&serde_json::json!({ "session": serde_json::Value::Null }))?);
-            return Ok(());
+            return Ok(None);
         }
         println!("No session is open on {}.", project.name);
         println!("Open one with: rigger session start {}", project.name);
-        return Ok(());
+        return Ok(None);
     };
 
     // A hook fires at the end of every turn, and not every turn ends the
@@ -188,7 +209,7 @@ pub(crate) fn session_end(
     // exits, and `go` closes it then. Either way the hook leaves it open, and
     // says nothing: there is nothing yet to say.
     if remind && (paused || hold::presence(db.path(), open.id) == hold::Presence::Live) {
-        return Ok(());
+        return Ok(None);
     }
 
     let at = db::now();
@@ -313,20 +334,20 @@ pub(crate) fn session_end(
                 "kasl": kasl,
             }))?
         );
-        return Ok(());
+        return Ok(Some(project));
     }
 
     // A hook speaks only when there is something to say. A reminder that
     // fires on every stop is a reminder nobody reads.
     if remind {
         if missing.is_empty() {
-            return Ok(());
+            return Ok(Some(project));
         }
         println!("Session on {} closed - {}:", project.name, plural(summary.recorded(), "event", "events"));
         for item in &missing {
             println!("  {item}");
         }
-        return Ok(());
+        return Ok(Some(project));
     }
 
     println!("Session on {} closed, open since {}.", project.name, open.started_at);
@@ -389,7 +410,7 @@ Write it into a diary with: rigger session end {} --diary <file>",
         ),
         None => {}
     }
-    Ok(())
+    Ok(Some(project))
 }
 
 /// What a session holds up to a moment: the summary `end` writes and
