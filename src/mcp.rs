@@ -17,6 +17,7 @@
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -120,16 +121,25 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// - A sitting already held when first seen belongs to whoever holds it - a
 ///   `go`, or another assistant in the same tree - and is never taken, even
 ///   after its holder lets go: that holder closes it.
-/// - A sitting is taken only once it has been seen free twice. `go` opens a
-///   sitting before it locks it, and an assistant already running in the
-///   tree must not take it in between.
-/// - A sitting that closes is let go of at once, so a new one can be held.
+/// - A sitting is taken only once it has been seen free twice: another
+///   assistant's server may be about to take it.
+/// - A sitting that closes is let go of at once. The next one is held only if
+///   this server's own client has asked something since it opened: a
+///   conversation that ended its sitting and stands idle is not at work in the
+///   sitting somebody opened after it, and held that one until its window was
+///   closed.
 struct Attendant {
     project: Project,
     held: Option<(i64, hold::Hold)>,
     seen: Option<i64>,
     foreign: Option<i64>,
+    /// A sitting this one held has closed.
+    ended_one: bool,
 }
+
+/// When the client last asked the server for anything of the record, in Unix
+/// seconds. One server has one client, so the process is the right place for it.
+static ASKED: AtomicI64 = AtomicI64::new(0);
 
 impl Attendant {
     fn new(project: Project) -> Attendant {
@@ -138,6 +148,7 @@ impl Attendant {
             held: None,
             seen: None,
             foreign: None,
+            ended_one: false,
         }
     }
 
@@ -147,8 +158,9 @@ impl Attendant {
     }
 
     /// Looks at the project's sitting once: lets go of one that has closed,
-    /// and takes one nobody holds.
-    fn look(&mut self, db: &Db) {
+    /// and takes one nobody holds. `asked` is when the client last asked for
+    /// anything, in Unix seconds.
+    fn look(&mut self, db: &Db, asked: i64) {
         // A record that cannot be read now is read on the next look: holding
         // on to what is held is the safe answer meanwhile.
         let Ok(open) = db.open_session(self.project.id) else {
@@ -156,6 +168,7 @@ impl Attendant {
         };
         if self.holding().is_some_and(|id| open.as_ref().map(|s| s.id) != Some(id)) {
             self.held = None;
+            self.ended_one = true;
         }
         let Some(open) = open else {
             self.seen = None;
@@ -166,7 +179,8 @@ impl Attendant {
         }
         match hold::presence(db.path(), open.id) {
             hold::Presence::Live => self.foreign = Some(open.id),
-            _ if self.seen == Some(open.id) => match hold::take(db.path(), open.id) {
+            _ if self.ended_one && !asked_since(asked, &open.started_at) => {}
+            _ if self.seen == Some(open.id) => match hold::take(db.path(), open.id, hold::Holder::Conversation) {
                 Ok(held) => self.held = Some((open.id, held)),
                 // Taken by someone else between the look and the lock.
                 Err(_) => self.foreign = Some(open.id),
@@ -183,6 +197,11 @@ impl Attendant {
         let open = db.open_session(self.project.id).ok().flatten();
         open.filter(|s| s.id == id).map(|s| s.id)
     }
+}
+
+/// Whether the client asked for anything since a moment of the record.
+fn asked_since(asked: i64, moment: &str) -> bool {
+    moment.parse::<jiff::Timestamp>().is_ok_and(|at| asked >= at.as_second())
 }
 
 /// The attendant at work beside the server, looking every `LOOK_EVERY`.
@@ -234,7 +253,7 @@ fn look_until_stopped(path: &Path, attendant: &Mutex<Attendant>, stopped: &mpsc:
     };
     loop {
         if let Ok(mut attendant) = attendant.lock() {
-            attendant.look(&db);
+            attendant.look(&db, ASKED.load(Ordering::Relaxed));
         }
         match stopped.recv_timeout(LOOK_EVERY) {
             Err(RecvTimeoutError::Timeout) => continue,
@@ -677,6 +696,7 @@ fn tools() -> Vec<Value> {
 }
 
 fn call_tool(db: &Db, params: &Value) -> Result<Value, Failure> {
+    ASKED.store(jiff::Timestamp::now().as_second(), Ordering::Relaxed);
     let name = params.get("name").and_then(Value::as_str).ok_or_else(|| Failure {
         code: INVALID_PARAMS,
         message: "a tool call needs a `name`".into(),
@@ -1555,25 +1575,31 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (db, project) = sitting_record(dir.path());
         let mut attendant = Attendant::new(project.clone());
-        attendant.look(&db);
+        attendant.look(&db, 0);
         assert_eq!(attendant.holding(), None, "nothing is open");
 
         let (sitting, _) = db.start_session(project.id, "2026-11-22T10:00:00Z").unwrap();
-        attendant.look(&db);
+        attendant.look(&db, 0);
         assert_eq!(attendant.holding(), None, "a sitting seen free once may be a `go` about to lock it");
         assert_eq!(hold::presence(db.path(), sitting.id), hold::Presence::Unknown);
-        attendant.look(&db);
+        attendant.look(&db, 0);
         assert_eq!(attendant.holding(), Some(sitting.id));
         assert_eq!(hold::presence(db.path(), sitting.id), hold::Presence::Live);
 
         db.end_session(sitting.id, "2026-11-22T11:00:00Z").unwrap();
-        attendant.look(&db);
+        attendant.look(&db, 0);
         assert_eq!(attendant.holding(), None, "a closed sitting is let go of");
         assert_eq!(hold::presence(db.path(), sitting.id), hold::Presence::Unknown);
 
+        // One opened after that is this conversation's only if it is still
+        // being talked to: idle, it stood in the way of whoever opened it.
         let (next, _) = db.start_session(project.id, "2026-11-22T12:00:00Z").unwrap();
-        attendant.look(&db);
-        attendant.look(&db);
+        let before = "2026-11-22T11:59:00Z".parse::<jiff::Timestamp>().unwrap().as_second();
+        attendant.look(&db, before);
+        attendant.look(&db, before);
+        assert_eq!(attendant.holding(), None, "an idle conversation took the sitting opened after its own");
+        attendant.look(&db, before + 120);
+        attendant.look(&db, before + 120);
         assert_eq!(attendant.holding(), Some(next.id));
         // Leaving names the sitting still open, so the holder closes it.
         assert_eq!(attendant.leave(&db), Some(next.id));
@@ -1589,15 +1615,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (db, project) = sitting_record(dir.path());
         let (sitting, _) = db.start_session(project.id, "2026-11-22T10:00:00Z").unwrap();
-        let theirs = hold::take(db.path(), sitting.id).unwrap();
+        let theirs = hold::take(db.path(), sitting.id, hold::Holder::Go).unwrap();
 
         let mut attendant = Attendant::new(project);
-        attendant.look(&db);
-        attendant.look(&db);
+        attendant.look(&db, 0);
+        attendant.look(&db, 0);
         assert_eq!(attendant.holding(), None);
         drop(theirs);
-        attendant.look(&db);
-        attendant.look(&db);
+        attendant.look(&db, 0);
+        attendant.look(&db, 0);
         assert_eq!(attendant.holding(), None, "a sitting first seen held was taken once its holder let go");
         assert_eq!(attendant.leave(&db), None, "nothing held, nothing to close");
     }
@@ -1618,8 +1644,8 @@ mod tests {
         assert_eq!(hold::presence(db.path(), sitting.id), hold::Presence::Gone);
 
         let mut attendant = Attendant::new(project);
-        attendant.look(&db);
-        attendant.look(&db);
+        attendant.look(&db, 0);
+        attendant.look(&db, 0);
         assert_eq!(attendant.holding(), Some(sitting.id));
         assert_eq!(hold::presence(db.path(), sitting.id), hold::Presence::Live);
 

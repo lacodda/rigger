@@ -48,12 +48,12 @@ Work on gadget  v1.0.0 · Public release
 
 ## Who is at a sitting
 
-`go` opens the sitting before it starts the assistant, and holds it while the assistant runs: it takes a lock on a file named after the sitting, in a `sittings` directory beside the database. The lock is the operating system's, and the operating system lets go of it when the process ends, however it ends - closed, crashed or killed. So the record can tell three sittings apart:
+`go` opens the sitting before it starts the assistant, held from the first moment anyone can see it, and holds it while the assistant runs: it takes a lock on a file named after the sitting, in a `sittings` directory beside the database. The lock is the operating system's, and the operating system lets go of it when the process ends, however it ends - closed, crashed or killed. So the record can tell three sittings apart:
 
 | The sitting | The queue says | `go` |
 | --- | --- | --- |
 | held by a `go` that is running | a sitting at work since … | starts nothing there, even named; `--force` goes past it |
-| held by an assistant's [`rigger mcp`](/rigger/reference/mcp/#the-sitting-it-holds) that is running | a sitting at work since … | the same: an assistant is at work in that tree |
+| held by the [`rigger mcp`](/rigger/reference/mcp/#the-sitting-it-holds) of a conversation still open | a sitting at work since … | the same, and says to close that conversation if it is done |
 | held by a `go` or a server that has gone | a sitting left open since … by an assistant that has gone | takes it over: the assistant is told how it was left, and the sitting closes when this one stops |
 | opened by `session start`, held by nothing | a sitting open since … | starts nothing there unless named; named, it joins and leaves it open for whoever opened it |
 
@@ -138,7 +138,8 @@ Under `--json` it starts nothing and opens no sitting, and prints what it would 
 | `busy` | object or null | The project whose open sitting stops it, when one does. |
 | `busy.project` | string | That project. |
 | `busy.since` | string | When the sitting began. |
-| `busy.live` | boolean | `true` when an assistant a running `go` started is at work in it; `false` when nothing held it, so the record cannot say. |
+| `busy.live` | boolean | `true` when something holds it now; `false` when nothing held it, so the record cannot say. |
+| `busy.holder` | string or null | What holds it: `go`, or `conversation` for an assistant open in the project's directory; `null` when nothing does. |
 | `nothing` | string or null | Why there is nothing to start, when there is nothing. |
 
 ## Exit status

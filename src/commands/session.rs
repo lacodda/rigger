@@ -92,29 +92,31 @@ fn red_gate_reminder(db: &Db, project: &db::Project, session: i64) -> Result<Opt
     )))
 }
 
-/// Opens a sitting. Everything recorded until `end` belongs to it.
-/// Opens a sitting, or joins the one open, and tells kasl of a new one.
-pub(crate) fn open_sitting(db: &Db, project: &db::Project) -> Result<(db::Session, db::Change, Option<kasl::Told>)> {
-    let (session, change) = db.start_session(project.id, &db::now())?;
-    // Told only when the sitting is new: joining one already open is not a
-    // second interval, and telling kasl twice would split the time it
-    // measures into two pieces of the same work.
-    let kasl = match change {
-        db::Change::Unchanged => None,
-        _ => {
-            let stage = db.current_stage(project.id)?;
-            let name = kasl::task_name(&project.name, stage.as_ref().map(|s| (s.version.as_str(), s.title.as_deref())));
-            Some(kasl::start(&name))
-        }
-    };
-    Ok((session, change, kasl))
+/// Tells kasl of a sitting just opened.
+///
+/// Told only when the sitting is new: joining one already open is not a
+/// second interval, and telling kasl twice would split the time it
+/// measures into two pieces of the same work.
+///
+/// It can take kasl seconds to answer, so this comes after everything that
+/// must be true of the sitting from its first moment.
+pub(crate) fn tell_kasl(db: &Db, project: &db::Project, change: db::Change) -> Result<Option<kasl::Told>> {
+    if change == db::Change::Unchanged {
+        return Ok(None);
+    }
+    let stage = db.current_stage(project.id)?;
+    let name = kasl::task_name(&project.name, stage.as_ref().map(|s| (s.version.as_str(), s.title.as_deref())));
+    Ok(Some(kasl::start(&name)))
 }
 
+/// Opens a sitting, or joins the one open. Everything recorded until `end`
+/// belongs to it.
 pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = project_here(&db, project)?;
     project.ensure_working()?;
-    let (session, change, kasl) = open_sitting(&db, &project)?;
+    let (session, change) = db.start_session(project.id, &db::now())?;
+    let kasl = tell_kasl(&db, &project, change)?;
 
     if json {
         println!(

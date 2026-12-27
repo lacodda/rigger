@@ -282,6 +282,84 @@ fn an_open_sitting_stops_go_and_naming_the_project_joins_it() {
     assert!(cwd.to_lowercase().ends_with("first"), "{cwd}");
 }
 
+/// A conversation left open in the project's directory takes a sitting it sees
+/// free, and `go` used to open its own seconds before it held it: kasl was told
+/// in between. The conversation won, the assistant never started, and the next
+/// `go` was told the project is at work. Held from its first moment, the
+/// sitting is never seen free.
+#[test]
+fn a_conversation_left_open_does_not_take_the_sitting_go_opens() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    let root = project(data.path(), "first");
+    let mut left_open = std::process::Command::new(assert_cmd::cargo::cargo_bin("rigger"))
+        .arg("mcp")
+        .current_dir(&root)
+        .env("RIGGER_DATA_DIR", data.path())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+
+    // A kasl that takes longer over its answer than the server waits.
+    let slow = if cfg!(windows) {
+        data.path().join("kasl.cmd")
+    } else {
+        data.path().join("kasl")
+    };
+    let body = if cfg!(windows) {
+        "@ping -n 5 127.0.0.1 >nul\r\n"
+    } else {
+        "#!/bin/sh\nsleep 4\n"
+    };
+    std::fs::write(&slow, body).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let (bin, log) = stand_in(data.path(), &[], 0);
+    let ran = go(data.path(), &bin, &[]).env("RIGGER_KASL", &slow).assert();
+
+    drop(left_open.stdin.take());
+    left_open.wait().unwrap();
+    ran.success();
+    assert!(log.exists(), "the assistant was not started");
+}
+
+/// A conversation holds its sitting until it is closed, long after its work is
+/// done, so whoever is stopped by one is told to close it.
+#[test]
+fn what_stops_go_is_named_when_it_is_an_open_conversation() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    let root = project(data.path(), "first");
+    let mut at_work = std::process::Command::new(assert_cmd::cargo::cargo_bin("rigger"))
+        .arg("mcp")
+        .current_dir(&root)
+        .env("RIGGER_DATA_DIR", data.path())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    rigger(data.path()).args(["session", "start", "first"]).assert().success();
+    let busy = || json(rigger(data.path()).args(["go", "--json"]))["busy"].clone();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while busy()["live"] != true {
+        assert!(std::time::Instant::now() < until, "the conversation never held its sitting");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    assert_eq!(busy()["holder"], "conversation");
+    let (bin, log) = stand_in(data.path(), &[], 0);
+    let failed = go(data.path(), &bin, &["first"]).assert().failure();
+    let said = String::from_utf8(failed.get_output().stderr.clone()).unwrap();
+    assert!(said.contains("Close that conversation if it is done"), "{said}");
+    assert!(!log.exists());
+    drop(at_work.stdin.take());
+    at_work.wait().unwrap();
+}
+
 /// A sitting whose `go` has gone - its terminal closed, the machine slept and
 /// woke without it - is work left unfinished, not someone at work: the next
 /// `go` takes it over, says how it was left, and closes it when it is done.

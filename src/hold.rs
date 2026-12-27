@@ -51,6 +51,27 @@ impl Presence {
     }
 }
 
+/// What holds a sitting, for the one told it cannot be taken: the two are let
+/// go of in different ways.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Holder {
+    /// A `rigger go`, until the assistant it started exits.
+    Go,
+    /// The server of a conversation open in the project's directory, until
+    /// that conversation is closed - finished with its work or not.
+    Conversation,
+}
+
+impl Holder {
+    fn as_str(self) -> &'static str {
+        match self {
+            Holder::Go => "go",
+            Holder::Conversation => "conversation",
+        }
+    }
+}
+
 /// A sitting held for as long as this lives.
 #[derive(Debug)]
 pub struct Hold {
@@ -63,10 +84,15 @@ impl Drop for Hold {
         // Removed before it is unlocked, so nothing can find the file free
         // and call the sitting's holder gone in the moment between: a file
         // that is not there says only "nothing holds it", which is true.
+        let _ = std::fs::remove_file(self.path.with_extension(WHO));
         let _ = std::fs::remove_file(&self.path);
         let _ = self.file.unlock();
     }
 }
+
+/// The extension of the note beside the lock that says who holds it. Not in the
+/// lock's own file: on Windows a locked file cannot be read.
+const WHO: &str = "who";
 
 /// The file a sitting is held by: beside the database it is recorded in, so
 /// that two profiles - two records - never share one.
@@ -75,7 +101,7 @@ fn path(db: &Path, session: i64) -> PathBuf {
 }
 
 /// Holds a sitting until the returned value is dropped.
-pub fn take(db: &Path, session: i64) -> Result<Hold> {
+pub fn take(db: &Path, session: i64, who: Holder) -> Result<Hold> {
     let path = path(db, session);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("cannot make {}", dir.display()))?;
@@ -90,7 +116,12 @@ pub fn take(db: &Path, session: i64) -> Result<Hold> {
     // so a busy lock is tried again for a moment before it counts as held.
     for _ in 0..20 {
         match file.try_lock() {
-            Ok(()) => return Ok(Hold { file, path }),
+            Ok(()) => {
+                // Only a message reads it, so a note that cannot be written
+                // costs that message a word and the hold nothing.
+                let _ = std::fs::write(path.with_extension(WHO), who.as_str());
+                return Ok(Hold { file, path });
+            }
             Err(TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(50)),
             Err(TryLockError::Error(e)) => return Err(e).with_context(|| format!("cannot lock {}", path.display())),
         }
@@ -118,10 +149,20 @@ pub fn presence(db: &Path, session: i64) -> Presence {
     }
 }
 
+/// What holds a sitting someone is at; nothing for one nobody is.
+pub fn holder(db: &Path, session: i64) -> Option<Holder> {
+    if presence(db, session) != Presence::Live {
+        return None;
+    }
+    let said = std::fs::read_to_string(path(db, session).with_extension(WHO)).ok()?;
+    [Holder::Go, Holder::Conversation].into_iter().find(|who| who.as_str() == said.trim())
+}
+
 /// Forgets the file of a sitting that has closed, unless something still
 /// holds it: that holder removes its own file when it lets go.
 pub fn clear(db: &Path, session: i64) {
     if presence(db, session) == Presence::Gone {
+        let _ = std::fs::remove_file(path(db, session).with_extension(WHO));
         let _ = std::fs::remove_file(path(db, session));
     }
 }
@@ -139,14 +180,18 @@ mod tests {
         let db = dir.path().join("rigger.db");
         assert_eq!(presence(&db, 7), Presence::Unknown, "a sitting nothing ever held");
 
-        let hold = take(&db, 7).unwrap();
+        let hold = take(&db, 7, Holder::Conversation).unwrap();
         assert_eq!(presence(&db, 7), Presence::Live);
-        assert!(take(&db, 7).is_err(), "a held sitting was taken a second time");
+        assert_eq!(holder(&db, 7), Some(Holder::Conversation));
+        assert!(take(&db, 7, Holder::Go).is_err(), "a held sitting was taken a second time");
+        assert_eq!(holder(&db, 7), Some(Holder::Conversation), "the one refused signed for it");
         // Another sitting is not this one.
         assert_eq!(presence(&db, 8), Presence::Unknown);
 
         drop(hold);
         assert_eq!(presence(&db, 7), Presence::Unknown, "letting go cleans up after itself");
+        assert_eq!(holder(&db, 7), None);
+        assert_eq!(std::fs::read_dir(dir.path().join("sittings")).unwrap().count(), 0);
     }
 
     /// A holder that ended without letting go - the case a lock exists for -
@@ -162,7 +207,7 @@ mod tests {
         assert_eq!(presence(&db, 3), Presence::Gone);
 
         // Taken over, it is live again; closed, its file is forgotten.
-        let again = take(&db, 3).unwrap();
+        let again = take(&db, 3, Holder::Go).unwrap();
         assert_eq!(presence(&db, 3), Presence::Live);
         clear(&db, 3);
         assert_eq!(presence(&db, 3), Presence::Live, "a live holder's file was cleared from under it");

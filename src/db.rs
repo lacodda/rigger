@@ -4571,6 +4571,20 @@ impl Db {
         ))
     }
 
+    /// Opens a session already held: `hold` runs before anyone else can see it.
+    ///
+    /// An assistant's server in the same directory looks for a sitting nobody
+    /// holds and takes it. One opened first and held a moment later lost that
+    /// race whenever the moment grew. Here there is no moment, and a hold that
+    /// is refused leaves no session behind.
+    pub fn start_session_held<T>(&self, project_id: i64, at: &str, hold: impl FnOnce(&Session) -> Result<T>) -> Result<(Session, Change, T)> {
+        let opening = self.conn.unchecked_transaction()?;
+        let (session, change) = self.start_session(project_id, at)?;
+        let held = hold(&session)?;
+        opening.commit()?;
+        Ok((session, change, held))
+    }
+
     /// Closes the open session.
     pub fn end_session(&self, session_id: i64, at: &str) -> Result<()> {
         self.conn

@@ -17,6 +17,7 @@
 use serde::Serialize;
 
 use crate::db::Kind;
+use crate::hold::Holder;
 use crate::queue::{Candidate, Queue, Reason, Unfinished};
 
 /// What `go` will start.
@@ -249,9 +250,15 @@ pub fn after(target: &Target, shipped: Option<&str>, queue: &Queue) -> String {
 }
 
 /// What the screen says when the next project has a sitting someone may be
-/// at: `live` when an assistant `go` started is at work in it now.
-pub fn busy(project: &str, since: &str, live: bool) -> String {
+/// at: `live` when something holds it now. A conversation holds its sitting
+/// until it is closed, long after it has done what it was asked, so the way
+/// past that one is to close it.
+pub fn busy(project: &str, since: &str, live: bool, holder: Option<Holder>) -> String {
     match live {
+        true if holder == Some(Holder::Conversation) => format!(
+            "{project} is at work: a conversation open in its directory has held its sitting since {since}, and a second assistant in that tree \
+             would write over it. Close that conversation if it is done, or go past it with `rigger go --force`."
+        ),
         true => format!(
             "{project} is at work: an assistant has held its sitting since {since}, and a second one in that tree would write over it. \
              Let it finish, or go past it with `rigger go --force`."
@@ -374,7 +381,7 @@ mod tests {
             Choice::Busy { project, since, live } => {
                 assert_eq!(project, "busy");
                 assert!(!live);
-                assert!(busy(&project, &since, live).contains("rigger go --force"));
+                assert!(busy(&project, &since, live, None).contains("rigger go --force"));
             }
             other => panic!("{other:?}"),
         }
@@ -398,7 +405,7 @@ mod tests {
                 Choice::Busy { project, since, live } => {
                     assert_eq!(project, "working");
                     assert!(live, "{named:?}");
-                    let said = busy(&project, &since, live);
+                    let said = busy(&project, &since, live, Some(Holder::Go));
                     assert!(said.contains("is at work"), "{said}");
                 }
                 other => panic!("{named:?}: {other:?}"),

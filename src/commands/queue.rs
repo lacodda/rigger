@@ -4,7 +4,7 @@ use anyhow::{Result, bail};
 use std::path::Path;
 
 use crate::cli::short_command_line;
-use crate::commands::session::{open_sitting, session_end};
+use crate::commands::session::{session_end, tell_kasl};
 use crate::commands::{days_since_utc, open_project, plural, print_json, working_project};
 use crate::config;
 use crate::context;
@@ -68,7 +68,9 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
             }),
             "passed_over": start.filter(|_| force && named.is_none()).map(|t| go::passed_over(&chosen, t)).unwrap_or_default(),
             "busy": match &choice {
-                go::Choice::Busy { project, since, live } => Some(serde_json::json!({ "project": project, "since": since, "live": live })),
+                go::Choice::Busy { project, since, live } => {
+                    Some(serde_json::json!({ "project": project, "since": since, "live": live, "holder": holder_of(&db, project)? }))
+                }
                 _ => None,
             },
             "nothing": match &choice {
@@ -80,7 +82,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
 
     let target = match choice {
         go::Choice::Start(target) => target,
-        go::Choice::Busy { project, since, live } => bail!("{}", go::busy(&project, &since, live)),
+        go::Choice::Busy { project, since, live } => bail!("{}", go::busy(&project, &since, live, holder_of(&db, &project)?)),
         go::Choice::Nothing(said) => {
             println!("{said}");
             return Ok(());
@@ -116,7 +118,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     let open = db.open_session(project.id)?;
     let presence = open.as_ref().map(|s| hold::presence(db.path(), s.id));
     if let (Some(open), Some(hold::Presence::Live)) = (&open, presence) {
-        bail!("{}", go::busy(&project.name, &open.started_at, true));
+        bail!("{}", go::busy(&project.name, &open.started_at, true, holder_of(&db, &project.name)?));
     }
     // The sitting is opened here rather than left to the assistant, and held
     // while the assistant runs, so that a second `go` in another terminal sees
@@ -124,11 +126,23 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     // gone is taken over: the work in it is this turn's to finish. One nothing
     // ever held belongs to whoever opened it, and is theirs to close.
     let joined = presence == Some(hold::Presence::Unknown);
-    let (session, _, _) = open_sitting(&db, &project)?;
-    let held = match joined {
-        true => None,
-        false => Some(hold::take(db.path(), session.id)?),
+    let (change, held) = match joined {
+        true => (db.start_session(project.id, &db::now())?.1, None),
+        false => {
+            // Held from its first moment: a conversation left open in this
+            // directory takes a sitting it sees free, and would take this one.
+            let opened = db.start_session_held(project.id, &db::now(), |s| hold::take(db.path(), s.id, hold::Holder::Go));
+            match (opened, db.open_session(project.id)?) {
+                (Ok((_, change, held)), _) => (change, Some(held)),
+                // Somebody was quicker, and is at work in it.
+                (Err(_), Some(open)) if hold::presence(db.path(), open.id) == hold::Presence::Live => {
+                    bail!("{}", go::busy(&project.name, &open.started_at, true, hold::holder(db.path(), open.id)))
+                }
+                (Err(e), _) => return Err(e),
+            }
+        }
     };
+    tell_kasl(&db, &project, change)?;
     let code = open::run(dir, &message);
     // Let go before closing: the close of a held sitting is left to its
     // holder, and this is the holder.
@@ -148,6 +162,12 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
         std::process::exit(code);
     }
     Ok(())
+}
+
+/// What holds a project's open sitting, when something does.
+fn holder_of(db: &Db, project: &str) -> Result<Option<hold::Holder>> {
+    let project = open_project(db, project)?;
+    Ok(db.open_session(project.id)?.and_then(|s| hold::holder(db.path(), s.id)))
 }
 
 /// What comes next, across the line.
