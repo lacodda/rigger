@@ -356,6 +356,14 @@ pub struct DigestFacts {
     pub waiting: u32,
 }
 
+/// What `resolve` closed: the event as it was, and the project it is of.
+#[derive(Debug, Clone)]
+pub struct Resolved {
+    pub project: String,
+    pub kind: String,
+    pub body: String,
+}
+
 /// An event as a write reports it: the row, with its project, its card and
 /// the neighbour that asked named rather than numbered.
 #[derive(Debug, Clone, Serialize)]
@@ -2360,18 +2368,17 @@ impl Db {
     /// packet's "waiting for the owner" list, and an answer becomes a
     /// decision in its own right - which is what an answer to a question
     /// about a project actually is.
-    pub fn resolve_event(&self, project_id: i64, id: i64, answer: Option<&str>, built: bool) -> Result<(String, String)> {
-        let found: Option<(String, String)> = self
-            .conn
-            .query_row(
-                "SELECT kind, body FROM events WHERE id = ?1 AND project_id = ?2",
-                params![id, project_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let Some((kind, body)) = found else {
-            bail!("no open question or wish [{id}] in this project; the packet lists the ids");
-        };
+    ///
+    /// Its id is the whole address. A project beside it could only repeat what
+    /// the record knows or contradict it.
+    pub fn resolve_event(&self, id: i64, answer: Option<&str>, built: bool) -> Result<Resolved> {
+        let project = self.project_of_event(id)?;
+        // A retired project's wishes and questions can still be put away - that
+        // is tidying what it holds - but an answer is a new decision.
+        if answer.is_some() {
+            project.ensure_working()?;
+        }
+        let (kind, body) = self.kind_and_body(id)?;
         // A neighbour's order usually goes through the plan: sorted when it
         // finds a stage, built when that stage is done. Sorting is not the end of
         // it, or an order that waited its turn in a plan could never move up who
@@ -2399,9 +2406,31 @@ impl Db {
 
         if let Some(answer) = answer {
             let text = format!("{body}\n\n{answer}");
-            self.record_event(project_id, "decision", &text, &now(), "owner")?;
+            self.record_event(project.id, "decision", &text, &now(), "owner")?;
         }
-        Ok((kind, body))
+        Ok(Resolved {
+            project: project.name,
+            kind,
+            body,
+        })
+    }
+
+    /// The project an event was recorded against.
+    pub fn project_of_event(&self, id: i64) -> Result<Project> {
+        self.conn
+            .query_row(
+                &format!("SELECT {PROJECT_COLUMNS} FROM projects WHERE id = (SELECT project_id FROM events WHERE id = ?1)"),
+                [id],
+                row_to_project,
+            )
+            .optional()?
+            .with_context(|| format!("no event [{id}] in the record; the packet and `rigger inbox` list the ids"))
+    }
+
+    fn kind_and_body(&self, id: i64) -> Result<(String, String)> {
+        Ok(self
+            .conn
+            .query_row("SELECT kind, body FROM events WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?)
     }
 
     /// Events matching a query, best first.
@@ -4306,27 +4335,17 @@ impl Db {
     /// The owner's answer to a big idea: taken, it joins the wishes to be given a
     /// place in the plan; declined, it stays in the record and leaves the list.
     /// A note goes with it as a decision, as an answer to a question does.
-    pub fn answer_idea(&self, project_id: i64, id: i64, take: bool, note: Option<&str>) -> Result<String> {
-        let found: Option<(String, String)> = self
-            .conn
-            .query_row(
-                "SELECT kind, body FROM events WHERE id = ?1 AND project_id = ?2",
-                params![id, project_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let Some((kind, body)) = found else {
-            bail!("no idea [{id}] in this project; `rigger ideas` lists them");
-        };
+    pub fn answer_idea(&self, project: &Project, id: i64, take: bool, note: Option<&str>) -> Result<String> {
+        let (kind, body) = self.kind_and_body(id)?;
         if kind != "idea" {
-            bail!("[{id}] is a {kind}, not an idea");
+            bail!("[{id}] is a {kind}, not an idea; `rigger ideas` lists them");
         }
         let (to, verdict) = if take { ("wish", "Taken") } else { ("declined", "Declined") };
         self.conn
             .execute("UPDATE events SET kind = ?1, resolved_at = ?2 WHERE id = ?3", params![to, now(), id])?;
         if let Some(note) = note {
             let text = format!("{body}\n\n{verdict}: {note}");
-            self.record_event(project_id, "decision", &text, &now(), "owner")?;
+            self.record_event(project.id, "decision", &text, &now(), "owner")?;
         }
         Ok(body)
     }

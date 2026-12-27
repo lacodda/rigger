@@ -334,7 +334,6 @@ fn a_blocker_takes_a_project_out_of_the_way_and_is_lifted() {
     );
     let said = stdout(go(data.path(), &bin, &[]).assert().success());
     assert!(said.contains("first is blocked: The signing key has expired."), "{said}");
-    assert!(said.contains("rigger resolve first"), "{said}");
     assert!(said.contains("Next: second v0.2.0"), "{said}");
 
     // No force needed, though first holds an untracked file.
@@ -342,6 +341,7 @@ fn a_blocker_takes_a_project_out_of_the_way_and_is_lifted() {
     assert_eq!(found["order"][0]["project"], "second", "{found:#}");
     assert_eq!(found["left_out"][0]["why"], "blocked");
     let id = found["left_out"][0]["blocker"]["id"].as_i64().unwrap().to_string();
+    assert!(said.contains(&format!("rigger resolve {id}`")), "{said}");
 
     // A session on it hears of it first.
     let packet = stdout(rigger(data.path()).args(["context", "first"]).assert().success());
@@ -349,7 +349,7 @@ fn a_blocker_takes_a_project_out_of_the_way_and_is_lifted() {
     assert!(packet.contains("## Blocked"), "{packet}");
 
     // Cleared, it is back - and still unfinished, so it comes first.
-    let cleared = stdout(rigger(data.path()).args(["resolve", "first", &id]).assert().success());
+    let cleared = stdout(rigger(data.path()).args(["resolve", &id]).assert().success());
     assert!(cleared.contains(&format!("Cleared [{id}]")), "{cleared}");
     let found = json(rigger(data.path()).args(["queue", "--json"]));
     assert_eq!(found["order"][0]["project"], "first", "{found:#}");

@@ -526,7 +526,7 @@ fn a_blocker_recorded_over_mcp_takes_the_project_out_of_the_pick() {
     assert!(packet.contains("The signing key has expired"), "{packet}");
     let id: i64 = said.split('[').nth(1).unwrap().split(']').next().unwrap().parse().unwrap();
 
-    server.call(6, "resolve", json!({ "project": "alpha", "id": id }));
+    server.call(6, "resolve", json!({ "id": id }));
     let said = server.call(7, "queue", json!({}));
     assert!(said.starts_with("Next: alpha"), "{said}");
 

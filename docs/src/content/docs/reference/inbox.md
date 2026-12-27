@@ -24,7 +24,7 @@ Asked by several projects - one answer settles each group:
   Place in the queue — alpha, beta, gamma
   Sign the binaries? — alpha, beta, gamma
 
-Answer one with: rigger resolve <project> <id> "<answer>"
+Answer one with: rigger resolve <id> "<answer>"
 ```
 
 Grouped by project, because answering is done a project at a time, and oldest first within one - what has waited longest is what is most overdue.
@@ -118,7 +118,7 @@ Under `--json` it prints the groups of the screen.
 [`rigger resolve`](/rigger/reference/resolve/) takes a question off the queue, and the answer becomes a decision in the record:
 
 ```console
-$ rigger resolve alpha 1 "Weight 3, reviewed each cycle."
+$ rigger resolve 1 "Weight 3, reviewed each cycle."
 Answered [1]: **Place in the queue:** no weight assigned yet.
   the answer is recorded as a decision
 ```

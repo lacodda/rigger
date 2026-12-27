@@ -605,12 +605,11 @@ fn tools() -> Vec<Value> {
             "resolve",
             "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
             json!({
-                "project": project_arg(),
-                "id": { "type": "integer", "description": "Id of the question or wish, as the packet lists it" },
+                "id": { "type": "integer", "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of" },
                 "answer": text_arg("What the owner decided; recorded as a decision. Omit for a wish."),
                 "built": { "type": "boolean", "description": "A neighbour's order is built, not only sorted into the plan: the neighbour moves up once this is released and it has waited its share" },
             }),
-            &["project", "id"],
+            &["id"],
         ),
         tool(
             "set_task_status",
@@ -853,18 +852,12 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             Ok(first.to_string() + &crate::commands::card::render_card(db, &card, budget)?)
         }
         "resolve" => {
-            let project = project(db)?;
             let Some(id) = args.get("id").and_then(Value::as_i64) else {
                 bail!("this tool needs an `id`; the packet lists them");
             };
             let answer = args.get("answer").and_then(Value::as_str).map(str::trim).filter(|a| !a.is_empty());
-            // Putting a retired project's wish away is tidying; an answer
-            // is a new decision, which it no longer takes.
-            if answer.is_some() {
-                project.ensure_working()?;
-            }
             let built = args.get("built").and_then(Value::as_bool).unwrap_or(false);
-            let (kind, body) = db.resolve_event(project.id, id, answer, built)?;
+            let crate::db::Resolved { kind, body, .. } = db.resolve_event(id, answer, built)?;
             let first_line = body.lines().next().unwrap_or(&body);
             Ok(match (kind.as_str(), answer) {
                 ("question", Some(_)) => format!("Answered [{id}]: {first_line}\nThe answer is recorded as a decision."),

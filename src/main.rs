@@ -432,8 +432,8 @@ fn run(cli: Cli) -> Result<()> {
         Command::Ideas { command } => match command {
             None => show_ideas(json),
             Some(IdeasCommand::Add { project, text }) => idea_add(&project, &text, json),
-            Some(IdeasCommand::Take { project, id, note }) => idea_answer(&project, id, true, note.as_deref(), json),
-            Some(IdeasCommand::Drop { project, id, note }) => idea_answer(&project, id, false, note.as_deref(), json),
+            Some(IdeasCommand::Take { id, note }) => idea_answer(id, true, note.as_deref(), json),
+            Some(IdeasCommand::Drop { id, note }) => idea_answer(id, false, note.as_deref(), json),
             Some(IdeasCommand::Asked) => ideas_asked(json),
         },
         Command::Config { key, value, project, clear } => config_command(key.as_deref(), value, project.as_deref(), clear, json),
@@ -475,9 +475,9 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Mcp => mcp::serve(),
         Command::Event { id } => show_event(id, json),
-        Command::Resolve { project, id, answer, built } => {
+        Command::Resolve { id, answer, built } => {
             let answer = answer.as_deref().map(event_text).transpose()?;
-            resolve(&project, id, answer.as_deref(), built, json)
+            resolve(id, answer.as_deref(), built, json)
         }
         Command::Wish {
             project,

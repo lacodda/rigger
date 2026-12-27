@@ -204,6 +204,6 @@ fn a_wish_taken_in_is_neither_left_nor_taken_twice() {
     let packet = String::from_utf8(rigger(data.path()).args(["context", "sample", "--json"]).output().unwrap().stdout).unwrap();
     let json: serde_json::Value = serde_json::from_str(&packet).unwrap();
     let id = json["wishes"][0]["id"].as_i64().unwrap_or_else(|| panic!("no wish id: {json}"));
-    rigger(data.path()).args(["resolve", "sample", &id.to_string()]).assert().success();
+    rigger(data.path()).args(["resolve", &id.to_string()]).assert().success();
     assert!(wishes(data.path(), &hub, text).is_empty(), "a sorted wish came back as new");
 }

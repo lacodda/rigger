@@ -403,7 +403,7 @@ fn an_answered_question_does_not_stay_in_the_plan() {
     let (data, hub) = setup();
     let inbox = json(data.path(), &["inbox"]);
     let id = inbox["waiting"].as_array().unwrap()[0]["id"].as_i64().unwrap().to_string();
-    output(data.path(), &["resolve", "sample", &id, "Гекс."]);
+    output(data.path(), &["resolve", &id, "Гекс."]);
     output(data.path(), &["export", "sample"]);
     let plan = read(&hub, "План.md");
     assert!(!plan.contains("Какой знак выбрать?"), "{plan}");

@@ -194,7 +194,7 @@ fn answering_a_question_takes_it_off_the_queue() {
         .parse()
         .unwrap();
 
-    rigger(data.path()).args(["resolve", "alpha", &id.to_string(), "Friday."]).assert().success();
+    rigger(data.path()).args(["resolve", &id.to_string(), "Friday."]).assert().success();
     rigger(data.path())
         .arg("inbox")
         .assert()

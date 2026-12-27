@@ -569,7 +569,7 @@ fn a_wish_from_a_neighbour_names_who_is_waiting() {
         .map(|l| l.trim_start_matches("- ["))
         .unwrap()
         .to_string();
-    rigger(data.path()).args(["resolve", "beta", &id]).assert().success();
+    rigger(data.path()).args(["resolve", &id]).assert().success();
     assert!(!output(data.path(), &["inbox"]).contains("Neighbours are asking"));
     assert!(!output(data.path(), &["show", "beta"]).contains("Neighbours are asking"));
 }

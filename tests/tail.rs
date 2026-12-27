@@ -238,23 +238,23 @@ fn big_ideas_are_asked_about_together() {
     assert_eq!(json(data.path(), &["ideas"])["due"], false);
     assert!(!text(data.path(), &["queue"]).contains("big idea"));
 
-    let said = text(data.path(), &["ideas", "take", "alpha", &take, "--note", "Yes, after the next major"]);
+    let said = text(data.path(), &["ideas", "take", &take, "--note", "Yes, after the next major"]);
     assert!(said.contains(&format!("Taken [{take}]")), "{said}");
     let packet = json(data.path(), &["context", "alpha"]);
     assert_eq!(packet["wishes"][0]["head"], "A companion program for the phone", "it is a wish now: {packet:#}");
     assert!(text(data.path(), &["find", "after the next major"]).contains("decision"));
 
-    assert!(text(data.path(), &["ideas", "drop", "alpha", &drop]).contains(&format!("Declined [{drop}]")));
+    assert!(text(data.path(), &["ideas", "drop", &drop]).contains(&format!("Declined [{drop}]")));
     assert!(text(data.path(), &["ideas"]).contains("No big ideas wait"));
     assert!(!text(data.path(), &["context", "alpha"]).contains("another language"));
 
     // Only an idea is answered this way.
     rigger(data.path())
-        .args(["ideas", "take", "alpha", &drop])
+        .args(["ideas", "take", &drop])
         .assert()
         .failure()
         .stderr(predicates::str::contains("not an idea"));
-    rigger(data.path()).args(["ideas", "take", "alpha", "99999"]).assert().failure();
+    rigger(data.path()).args(["ideas", "take", "99999"]).assert().failure();
 }
 
 #[test]

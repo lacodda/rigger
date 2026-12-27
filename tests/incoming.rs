@@ -316,10 +316,7 @@ fn a_ticket_profiles_inbox_names_the_tickets_taken_in_kasl_without_a_card() {
     assert!(inbox_json(with_kasl(data.path(), &kasl))["taken_without_card"].is_array());
     let json: serde_json::Value = serde_json::from_str(&output(with_kasl(data.path(), &kasl), &["inbox", "--project", "alpha", "--json"])).unwrap();
     assert!(json["taken_without_card"].is_null(), "{json}");
-    rigger(data.path())
-        .args(["resolve", "alpha", &question_id(&json), "the first"])
-        .assert()
-        .success();
+    rigger(data.path()).args(["resolve", &question_id(&json), "the first"]).assert().success();
 
     // Its card made, it is not waiting any more.
     rigger(data.path()).args(["task", "new", "rtf", "--id", "ACME-2"]).assert().success();

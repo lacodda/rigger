@@ -78,9 +78,9 @@ $ rigger inbox
 
 sample       [  2] 2026-10-07  Which file formats come first?
 
-Answer one with: rigger resolve <project> <id> "<answer>"
+Answer one with: rigger resolve <id> "<answer>"
 
-$ rigger resolve sample 2 "CSV and XLSX; ODS later"
+$ rigger resolve 2 "CSV and XLSX; ODS later"
 Answered [2]: Which file formats come first?
   the answer is recorded as a decision
 

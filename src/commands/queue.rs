@@ -231,7 +231,7 @@ pub(crate) fn queue_back(project: &str, json: bool) -> Result<()> {
     let settled = queue::settled_by(&db, &project)?;
     let open = db.moves(project.id, settled.as_deref())?;
     for moved in &open {
-        db.resolve_event(project.id, moved.id, None, false)?;
+        db.resolve_event(moved.id, None, false)?;
     }
     if json {
         return show_queue(true);
@@ -384,7 +384,9 @@ pub(crate) fn show_ideas(json: bool) -> Result<()> {
         println!("  {} [{}] {}  {}", idea.project, idea.id, idea.date, context::headline(&idea.body));
     }
     if due {
-        println!("\nTime to ask: have your assistant put them in one questionnaire, then `rigger ideas take` or `drop` each, and `rigger ideas asked`.");
+        println!(
+            "\nTime to ask: have your assistant put them in one questionnaire, then `rigger ideas take <id>` or `drop <id>` each, and `rigger ideas asked`."
+        );
     }
     Ok(())
 }
@@ -400,10 +402,11 @@ pub(crate) fn idea_add(project: &str, text: &str, json: bool) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn idea_answer(project: &str, id: i64, take: bool, note: Option<&str>, json: bool) -> Result<()> {
+pub(crate) fn idea_answer(id: i64, take: bool, note: Option<&str>, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
-    let project = working_project(&db, project)?;
-    let body = db.answer_idea(project.id, id, take, note)?;
+    let project = db.project_of_event(id)?;
+    project.ensure_working()?;
+    let body = db.answer_idea(&project, id, take, note)?;
     if json {
         return show_ideas(true);
     }

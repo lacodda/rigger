@@ -282,12 +282,12 @@ fn a_wish_can_be_sorted_and_a_question_answered() {
         .unwrap();
 
     rigger(data.path())
-        .args(["resolve", "proj", &wish_id.to_string()])
+        .args(["resolve", &wish_id.to_string()])
         .assert()
         .success()
         .stdout(predicate::str::contains("Sorted"));
     rigger(data.path())
-        .args(["resolve", "proj", &question_id.to_string(), "Tier B, reviewed each cycle."])
+        .args(["resolve", &question_id.to_string(), "Tier B, reviewed each cycle."])
         .assert()
         .success()
         .stdout(predicate::str::contains("Answered").and(predicate::str::contains("recorded as a decision")));
@@ -299,6 +299,44 @@ fn a_wish_can_be_sorted_and_a_question_answered() {
     // ...and the answer stays in the record as what it is.
     assert!(packet.contains("Tier B, reviewed each cycle."), "{packet}");
     assert!(packet.contains("decision"), "{packet}");
+}
+
+/// An id is one count across the record: it finds its project by itself, and a
+/// project named beside it could only repeat that or contradict it.
+#[test]
+fn an_answer_goes_to_the_project_whose_question_it_is() {
+    let data = tempfile::tempdir().unwrap();
+    rigger(data.path()).arg("init").assert().success();
+    for name in ["first", "second"] {
+        let root = data.path().join(name);
+        std::fs::create_dir_all(&root).unwrap();
+        rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+        rigger(data.path())
+            .args(["note", name, "Which registry goes first?", "--kind", "question"])
+            .assert()
+            .success();
+    }
+    rigger(data.path()).args(["resolve", "2", "npm, then the rest."]).assert().success();
+    assert!(recorded(data.path(), "second").contains("npm, then the rest."));
+    let first = recorded(data.path(), "first");
+    assert!(!first.contains("npm, then the rest."), "{first}");
+    assert!(first.contains("Waiting for the owner"), "{first}");
+
+    // The form before v0.55.0, for each command that took it: refused, with
+    // the form there is.
+    rigger(data.path())
+        .args(["resolve", "first", "1"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("name no project"));
+    for word in ["take", "drop"] {
+        let usage = format!("ideas {word} [OPTIONS] <ID>");
+        rigger(data.path())
+            .args(["ideas", word, "first", "1"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(usage));
+    }
 }
 
 #[test]
@@ -315,13 +353,13 @@ fn only_a_question_a_wish_or_a_blocker_can_be_resolved() {
 
     // Resolving a decision would quietly rewrite the record's history.
     rigger(data.path())
-        .args(["resolve", "proj", "1"])
+        .args(["resolve", "1"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("not a question, a wish or a blocker"));
     rigger(data.path())
-        .args(["resolve", "proj", "999"])
+        .args(["resolve", "999"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("no open question or wish"));
+        .stderr(predicate::str::contains("no event [999] in the record"));
 }

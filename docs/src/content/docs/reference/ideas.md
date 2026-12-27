@@ -6,8 +6,8 @@ description: Big ideas waiting for your answer, asked about together rather than
 ```
 rigger ideas
 rigger ideas add <PROJECT> <TEXT>
-rigger ideas take <PROJECT> <ID> [--note <TEXT>]
-rigger ideas drop <PROJECT> <ID> [--note <TEXT>]
+rigger ideas take <ID> [--note <TEXT>]
+rigger ideas drop <ID> [--note <TEXT>]
 rigger ideas asked
 ```
 
@@ -19,7 +19,7 @@ $ rigger ideas
   widget [41] 2026-11-02  A companion program for the phone
   gadget [57] 2026-11-05  Sync through a relay instead of files
 
-Time to ask: have your assistant put them in one questionnaire, then `rigger ideas take` or `drop` each, and `rigger ideas asked`.
+Time to ask: have your assistant put them in one questionnaire, then `rigger ideas take <id>` or `drop <id>` each, and `rigger ideas asked`.
 ```
 
 They are kept apart from the [inbox](/rigger/reference/inbox/). A question there is something a stage is held up by, or will be; an idea holds nothing up, and a list with both in it serves neither. They are asked about together instead, across every project, once every `ideas.every_days` days: thinking about one product's future goes better beside the others', and a single questionnaire gets answered where a long list of separate questions does not.
@@ -32,7 +32,7 @@ When there are ideas and it has been `ideas.every_days` days, [`rigger queue`](/
 
 ## Answering
 
-`take` makes the idea a wish of its project, so the next [sort](/rigger/reference/tail/) gives it a place in the plan. `drop` puts it away: it stays in the record, findable, and leaves the list. A `--note` goes with either as a decision, as an answer to a question does.
+`take` makes the idea a wish of its project, so the next [sort](/rigger/reference/tail/) gives it a place in the plan. `drop` puts it away: it stays in the record, findable, and leaves the list. A `--note` goes with either as a decision, as an answer to a question does. The id says which project the idea is of.
 
 Over MCP, `raise_idea` raises one. Answering is yours.
 

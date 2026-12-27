@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 
 use crate::commands::task::find_card;
-use crate::commands::{open_project, print_event_json, print_json, working_project};
+use crate::commands::{print_event_json, print_json, working_project};
 use crate::context;
 use crate::db;
 use crate::db::Db;
@@ -147,18 +147,12 @@ pub(crate) fn wish(project: &str, text: &str, from: Option<&str>, waits: bool, j
     Ok(())
 }
 
-pub(crate) fn resolve(project: &str, id: i64, answer: Option<&str>, built: bool, json: bool) -> Result<()> {
+pub(crate) fn resolve(id: i64, answer: Option<&str>, built: bool, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
-    let project = open_project(&db, project)?;
-    // A retired project's wishes and questions can still be put away - that
-    // is tidying what it holds - but an answer is a new decision.
-    if answer.is_some() {
-        project.ensure_working()?;
-    }
-    let (kind, body) = db.resolve_event(project.id, id, answer, built)?;
+    let db::Resolved { project, kind, body } = db.resolve_event(id, answer, built)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project.name, "was": kind, "body": body, "answer": answer }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": answer }
         }));
     }
     let first_line = body.lines().next().unwrap_or(&body);

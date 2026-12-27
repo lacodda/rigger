@@ -9,6 +9,14 @@ use crate::link;
 use crate::profile;
 use crate::tray;
 
+/// Reads the id of an event. An id is one count across the record, so nothing
+/// but the id is asked for: a project named beside it, as was the form before
+/// v0.55.0, is refused with the form there is.
+fn event_id(word: &str) -> Result<i64, String> {
+    word.parse()
+        .map_err(|_| "an id is a number, as the packet lists it in brackets, and says which project it is of by itself: name no project".to_string())
+}
+
 #[derive(Parser)]
 #[command(name = "rigger", version, about, long_about = None)]
 pub(crate) struct Cli {
@@ -290,13 +298,13 @@ pub(crate) enum Command {
     /// Read one recorded event whole: a wish, a question, a decision the packet shortened
     Event {
         /// Id of the event, as the packet, the queue or a search lists it in brackets
+        #[arg(value_parser = event_id)]
         id: i64,
     },
     /// Answer a question or sort a wish, so it leaves the packet
     Resolve {
-        /// Project name
-        project: String,
-        /// Id of the question or wish, as the packet lists it
+        /// Id of the question, wish or blocker, as the packet lists it
+        #[arg(value_parser = event_id)]
         id: i64,
         /// The answer, or `-` to read it from standard input; a question answered this way becomes a decision
         answer: Option<String>,
@@ -1030,9 +1038,8 @@ pub(crate) enum IdeasCommand {
     },
     /// Take an idea: it joins the wishes, to be given a place in the plan
     Take {
-        /// Project name
-        project: String,
         /// Id of the idea, as `rigger ideas` lists it
+        #[arg(value_parser = event_id)]
         id: i64,
         /// Anything to go with the answer; recorded as a decision
         #[arg(long)]
@@ -1040,9 +1047,8 @@ pub(crate) enum IdeasCommand {
     },
     /// Decline an idea: it stays in the record and leaves the list
     Drop {
-        /// Project name
-        project: String,
         /// Id of the idea, as `rigger ideas` lists it
+        #[arg(value_parser = event_id)]
         id: i64,
         /// Why not; recorded as a decision
         #[arg(long)]

@@ -602,10 +602,10 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("wish", &["wish", "alpha", "A second wish to sort"]);
     let wish_id = wish["event"]["id"].as_i64().unwrap_or_default().to_string();
     r.json("event", &["event", &wish_id]);
-    r.json("resolve", &["resolve", "alpha", &wish_id]);
+    r.json("resolve", &["resolve", &wish_id]);
     let question = r.json("note", &["note", "beta", "Is the reader public?", "--kind", "question"]);
     let question_id = question["event"]["id"].as_i64().unwrap_or_default().to_string();
-    r.json("resolve", &["resolve", "beta", &question_id, "Yes, from the start"]);
+    r.json("resolve", &["resolve", &question_id, "Yes, from the start"]);
     r.json("note", &["note", "beta", "Which colour?", "--kind", "question", "--due", "2026-01-01"]);
 
     r.json("link add", &["link", "add", "alpha@v0.3.0", "beta@v0.1.0", "--note", "the shared reader"]);
@@ -993,16 +993,16 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("session start", &["session", "start", "gamma"]);
     r.json("go", &["go"]);
     r.json("session end", &["session", "end", "gamma"]);
-    for (project, note) in ["alpha", "beta"].iter().zip(&blocked) {
+    for note in &blocked {
         let id = note["event"]["id"].as_i64().unwrap().to_string();
-        r.json("resolve", &["resolve", project, &id]);
+        r.json("resolve", &["resolve", &id]);
     }
     // A neighbour's stage waiting, and what it was waiting for built.
     let waited = r.json("wish", &["wish", "beta", "A reader block", "--from", "alpha", "--waits"]);
     r.json("context", &["context", "beta"]);
     r.json("queue", &["queue"]);
     let id = waited["event"]["id"].as_i64().unwrap().to_string();
-    r.json("resolve", &["resolve", "beta", &id, "--built"]);
+    r.json("resolve", &["resolve", &id, "--built"]);
     r.json("link uses", &["link", "uses"]);
     r.json("link uses", &["link", "uses", "beta"]);
     // A plan's tail, the numbers that steer it, and big ideas.
@@ -1020,8 +1020,8 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("ideas add", &["ideas", "add", "alpha", "Another language"]);
     let ideas = r.json("ideas", &["ideas"]);
     let idea = |n: usize| ideas["ideas"][n]["id"].as_i64().unwrap().to_string();
-    r.json("ideas take", &["ideas", "take", "alpha", &idea(0)]);
-    r.json("ideas drop", &["ideas", "drop", "alpha", &idea(1), "--note", "Not this year"]);
+    r.json("ideas take", &["ideas", "take", &idea(0)]);
+    r.json("ideas drop", &["ideas", "drop", &idea(1), "--note", "Not this year"]);
     r.json("ideas asked", &["ideas", "asked"]);
     // The queue played forward.
     r.json("queue", &["queue", "--ahead", "12"]);

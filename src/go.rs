@@ -220,7 +220,7 @@ pub fn after(target: &Target, shipped: Option<&str>, queue: &Queue) -> String {
         ));
     } else if let Some(blocked) = queue.left_out.iter().find(|l| l.project == project).and_then(|l| l.blocker.as_ref()) {
         out.push_str(&format!(
-            "{project} is blocked: {}. The queue goes on without it; `rigger resolve {project} {}` puts it back.\n",
+            "{project} is blocked: {}. The queue goes on without it; `rigger resolve {}` puts it back.\n",
             blocked.head, blocked.id
         ));
     } else if shipped.is_none() {
@@ -507,7 +507,7 @@ mod tests {
         );
         let said = after(&target, None, &pick);
         assert!(said.contains("stuck is blocked: No signing key."), "{said}");
-        assert!(said.contains("rigger resolve stuck 9"), "{said}");
+        assert!(said.contains("rigger resolve 9"), "{said}");
         assert!(said.contains("Next: next v0.2.0"), "{said}");
     }
 

@@ -469,12 +469,12 @@ fn an_order_built_moves_up_who_asked() {
     };
 
     let sorted = order("A slider");
-    rigger(data.path()).args(["resolve", "library", &sorted]).assert().success();
+    rigger(data.path()).args(["resolve", &sorted]).assert().success();
     assert_eq!(entry(&queue(data.path()), "app")["reason"], "turn");
 
     let built = order("A date picker");
     commit(&library, "b.txt", "feat: a date picker");
-    assert!(text(data.path(), &["resolve", "library", &built, "--built"]).contains(&format!("Built [{built}]")));
+    assert!(text(data.path(), &["resolve", &built, "--built"]).contains(&format!("Built [{built}]")));
     let found = queue(data.path());
     assert_eq!(entry(&found, "app")["reason"], "turn", "built and not released: {found:#}");
 
@@ -495,7 +495,7 @@ fn an_order_built_moves_up_who_asked() {
         .success();
     let said: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     let id = said["event"]["id"].as_i64().unwrap().to_string();
-    rigger(data.path()).args(["resolve", "library", &id, "--built"]).assert().success();
+    rigger(data.path()).args(["resolve", &id, "--built"]).assert().success();
     let found = queue(data.path());
     assert_eq!(
         entry(&found, "other")["moved"][0]["head"],
@@ -512,7 +512,7 @@ fn an_order_built_moves_up_who_asked() {
     let question: Value = serde_json::from_slice(&question.get_output().stdout).unwrap();
     let id = question["event"]["id"].as_i64().unwrap().to_string();
     rigger(data.path())
-        .args(["resolve", "library", &id, "--built"])
+        .args(["resolve", &id, "--built"])
         .assert()
         .failure()
         .stderr(predicates::str::contains("only a wish is built"));
@@ -534,18 +534,18 @@ fn an_order_sorted_into_the_plan_is_built_when_its_stage_is_done() {
     let said: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     let id = said["event"]["id"].as_i64().unwrap().to_string();
 
-    assert!(text(data.path(), &["resolve", "library", &id]).contains(&format!("Sorted [{id}]")));
+    assert!(text(data.path(), &["resolve", &id]).contains(&format!("Sorted [{id}]")));
     assert_eq!(entry(&queue(data.path()), "app")["reason"], "turn");
 
     // Sorted once is sorted: only the word that it was built changes it again.
     rigger(data.path())
-        .args(["resolve", "library", &id])
+        .args(["resolve", &id])
         .assert()
         .failure()
         .stderr(predicates::str::contains("only those are resolved"));
 
     commit(&library, "b.txt", "feat: a date picker");
-    assert!(text(data.path(), &["resolve", "library", &id, "--built"]).contains(&format!("Built [{id}]")));
+    assert!(text(data.path(), &["resolve", &id, "--built"]).contains(&format!("Built [{id}]")));
     git(&library, &["tag", "v0.2.0"]);
     tick();
     let found = queue(data.path());
@@ -554,7 +554,7 @@ fn an_order_sorted_into_the_plan_is_built_when_its_stage_is_done() {
 
     // Built once is built.
     rigger(data.path())
-        .args(["resolve", "library", &id, "--built"])
+        .args(["resolve", &id, "--built"])
         .assert()
         .failure()
         .stderr(predicates::str::contains("only those are resolved"));
@@ -590,7 +590,7 @@ fn a_stage_waiting_moves_up_what_it_waits_on() {
     let packet = text(data.path(), &["context", "library"]);
     assert!(packet.contains("(app asks, and its stage waits on this) A reader block"), "{packet}");
 
-    rigger(data.path()).args(["resolve", "library", &id, "--built"]).assert().success();
+    rigger(data.path()).args(["resolve", &id, "--built"]).assert().success();
     assert_eq!(queue(data.path())["order"][0]["project"], "app");
 
     // `--waits` says whose stage: it means nothing without one.

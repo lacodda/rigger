@@ -128,7 +128,7 @@ Asked by several projects - one answer settles each group:"
     print_tickets_line(ticket_line.as_deref());
     println!(
         "
-Answer one with: rigger resolve <project> <id> \"<answer>\""
+Answer one with: rigger resolve <id> \"<answer>\""
     );
     Ok(())
 }
@@ -258,7 +258,7 @@ fn print_asked(asked: &[db::AskedOf], one_project: bool) {
         println!("{name:<12} [{:>3}] {}  {} — {}", wish.id, wish.date, owner::subject(first), wish.asked_by);
     }
     println!();
-    println!("Sort one with: rigger resolve <project> <id>");
+    println!("Sort one with: rigger resolve <id>");
 }
 
 /// What moved lately, per project.

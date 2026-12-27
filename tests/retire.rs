@@ -179,7 +179,7 @@ fn a_retired_project_takes_nothing_new_and_says_which_one() {
     // Putting away what it holds is tidying, not new history.
     let json: Value = serde_json::from_str(&output(data.path(), &["context", "attic", "--json"])).unwrap();
     let id = json["wishes"][0]["id"].as_i64().expect("its wish is still in its packet");
-    rigger(data.path()).args(["resolve", "attic", &id.to_string()]).assert().success();
+    rigger(data.path()).args(["resolve", &id.to_string()]).assert().success();
 }
 
 /// Every writer the commands do not guard - an import, a second front
