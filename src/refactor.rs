@@ -8,7 +8,9 @@
 //! twenty versions a month comes round sooner than one that ships two.
 //!
 //! It takes the project's own turn, not an extra one, and moves nothing in the
-//! queue: when the project next comes up, that turn is the refactoring.
+//! queue: when the project next comes up, that turn is the refactoring. It comes
+//! between two versions: a refactoring ends in a patch of the last release, and
+//! a tag set over a version half built would ship that half.
 
 use anyhow::{Context, Result};
 use serde::Serialize;
@@ -31,6 +33,9 @@ pub struct Standing {
     pub min_versions: i64,
     /// When it was last done.
     pub last: Option<String>,
+    /// The version it is in the middle of, some of its tasks closed: the
+    /// refactoring waits for its release.
+    pub midway: Option<String>,
 }
 
 /// Where the line stands.
@@ -88,6 +93,7 @@ pub fn rota(db: &Db) -> Result<Rota> {
             versions: db.versions_shipped_since(project.id, last.as_deref())?,
             min_versions: config::value(db, Some(&project), config::REFACTOR_MIN_VERSIONS)?,
             last,
+            midway: db.current_stage(project.id)?.filter(|stage| stage.closed > 0).map(|stage| stage.version),
             project: project.name,
         });
     }
@@ -96,7 +102,7 @@ pub fn rota(db: &Db) -> Result<Rota> {
     let room = (this_week_done.len() as i64) < per_week;
     let next = standings
         .iter()
-        .find(|s| room && s.versions as i64 >= s.min_versions)
+        .find(|s| room && s.versions as i64 >= s.min_versions && s.midway.is_none())
         .map(|s| s.project.clone());
     Ok(Rota {
         next,
@@ -144,10 +150,15 @@ impl Rota {
             for standing in &self.standings {
                 let last = standing.last.as_deref().map(|at| at.split('T').next().unwrap_or(at).to_string());
                 out.push_str(&format!(
-                    "  {:<name$}  {}{}\n",
+                    "  {:<name$}  {}{}{}\n",
                     standing.project,
                     plural(standing.versions, "version", "versions"),
                     last.map(|day| format!(" since {day}")).unwrap_or_else(|| " and none yet".to_string()),
+                    // Said only where it is what the refactoring waits for.
+                    match &standing.midway {
+                        Some(version) if standing.versions as i64 >= standing.min_versions => format!(", after {version} is out"),
+                        _ => String::new(),
+                    },
                 ));
             }
         }

@@ -16,6 +16,7 @@
 
 use serde::Serialize;
 
+use crate::commands::plural;
 use crate::db::Kind;
 use crate::hold::Holder;
 use crate::queue::{Candidate, Queue, Reason, Unfinished};
@@ -25,8 +26,8 @@ use crate::queue::{Candidate, Queue, Reason, Unfinished};
 pub struct Target {
     pub project: String,
     pub kind: Kind,
-    /// The stage to take to a release; `None` for a project named outright
-    /// that has none planned.
+    /// The stage it is on; `None` for a project named outright that has none
+    /// planned.
     pub version: Option<String>,
     pub title: Option<String>,
     /// Why it comes now; `None` for a project named outright that the rule
@@ -39,6 +40,9 @@ pub struct Target {
     /// What asks for it puts it before its turn; see `Candidate::early`.
     #[serde(skip)]
     pub early: bool,
+    /// How many tasks of the stage are still to be done.
+    #[serde(skip)]
+    pub open: usize,
     /// What stopped its tag, by id: to be looked at again before anything else.
     #[serde(skip)]
     pub blockers: Vec<i64>,
@@ -58,6 +62,7 @@ impl Target {
             unfinished: c.unfinished.clone(),
             moved: !c.moved.is_empty(),
             early: c.early,
+            open: c.open,
             blockers: c.blockers.iter().map(|b| b.id).collect(),
             why: Some(crate::queue::why(c)),
         }
@@ -67,7 +72,7 @@ impl Target {
 /// What the pick means for a command about to start something.
 #[derive(Debug, Clone)]
 pub enum Choice {
-    Start(Target),
+    Start(Box<Target>),
     /// The project has a sitting open that someone may be at: one a running
     /// `go` holds (`live`), or one nothing ever held, which the record cannot
     /// tell from an abandoned one. A second assistant in a working tree
@@ -113,10 +118,10 @@ pub fn choose(queue: &Queue, named: Option<&str>, force: bool) -> Choice {
                     live: true,
                 };
             }
-            return Choice::Start(Target::of(found));
+            return Choice::Start(Box::new(Target::of(found)));
         }
         let left = queue.left_out.iter().find(|l| l.project == name);
-        return Choice::Start(Target {
+        return Choice::Start(Box::new(Target {
             project: name.to_string(),
             kind: Kind::Repo,
             version: None,
@@ -125,12 +130,13 @@ pub fn choose(queue: &Queue, named: Option<&str>, force: bool) -> Choice {
             unfinished: None,
             moved: false,
             early: false,
+            open: 0,
             blockers: left.iter().filter_map(|l| l.blocker.as_ref()).map(|b| b.id).collect(),
             why: left.map(|l| match &l.blocker {
                 Some(blocker) => crate::queue::blocked(blocker),
                 None => "left out of the order".to_string(),
             }),
-        });
+        }));
     }
 
     let first = match force {
@@ -151,7 +157,7 @@ pub fn choose(queue: &Queue, named: Option<&str>, force: bool) -> Choice {
             live,
         };
     }
-    Choice::Start(Target::of(first))
+    Choice::Start(Box::new(Target::of(first)))
 }
 
 /// The projects `--force` walks past to reach `target`.
@@ -175,13 +181,24 @@ pub fn passed_over(queue: &Queue, target: &Target) -> Vec<String> {
 /// hold whatever their authors typed, and this passes through `cmd`.
 pub fn first_message(target: &Target, tail: Option<&str>) -> String {
     let project = &target.project;
+    let assembled = target.unfinished.as_ref().and_then(|u| u.assembled.as_ref());
     let order = match (&target.version, target.kind) {
         // A folder has no tags: what a turn there comes to is for its rules to say.
         (_, Kind::Folder) => format!("Work on {project}: one turn, one finished piece of work, as its rules say, without stopping to ask."),
+        (Some(version), _) if assembled.is_some() => format!(
+            "Work on {project}: every task of {version} is closed, so this turn makes its release - go through what was built once more, then one tag, without stopping to ask."
+        ),
+        (Some(version), _) if target.open > 0 => format!(
+            "Work on {project}: one theme of {version} - a task of it, or the few that belong together - closed and pushed with its checks green, without stopping to ask. \
+             If that closes the last task of {version}, this turn makes the release too."
+        ),
+        // Nothing to take it by.
         (Some(version), _) => format!("Work on {project}: take {version} to a release - one sitting, one tag, without stopping to ask."),
-        (None, _) => format!("Work on {project}: no stage is planned, so plan one and take it to a release - one sitting, one tag."),
+        (None, _) => {
+            format!("Work on {project}: no stage is planned, so plan one and close its first theme - a task of it, or the few that belong together.")
+        }
     };
-    let unfinished = match target.unfinished.as_ref().map(Unfinished::parts) {
+    let unfinished = match target.unfinished.as_ref().map(Unfinished::left_over) {
         Some(parts) if !parts.is_empty() => format!(" It was left unfinished ({}): finish that first.", parts.join(", ")),
         _ => String::new(),
     };
@@ -219,14 +236,17 @@ pub fn before(target: &Target, program: &str, dir: &str) -> String {
     format!("Work on {}{stage}\n{why}Starting {program} in {dir}\n", target.project)
 }
 
-/// What the screen says after it stopped: how the turn went, and what comes
-/// next. Starting that is another `go`: the owner sees each turn end.
-pub fn after(target: &Target, shipped: Option<&str>, queue: &Queue) -> String {
+/// What the screen says after it stopped: how the turn went - what it shipped,
+/// how many tasks it closed - and what comes next. Starting that is another
+/// `go`: the owner sees each turn end.
+pub fn after(target: &Target, shipped: Option<&str>, closed: usize, queue: &Queue) -> String {
     let project = target.project.as_str();
     let mut out = String::from("\n");
     let order = || queue.order.iter();
     if let Some(version) = shipped {
         out.push_str(&format!("{project} {version} went out.\n"));
+    } else if closed > 0 {
+        out.push_str(&format!("{project} closed {}.\n", plural(closed, "task", "tasks")));
     }
     if let Some(left) = order().find(|c| c.project == project && c.unfinished.is_some()) {
         out.push_str(&format!(
@@ -238,8 +258,10 @@ pub fn after(target: &Target, shipped: Option<&str>, queue: &Queue) -> String {
             "{project} is blocked: {}. The queue goes on without it; `rigger resolve {}` puts it back.\n",
             blocked.head, blocked.id
         ));
-    } else if shipped.is_none() {
-        out.push_str(&format!("{project} has no new tag, and nothing left over: it is still its turn.\n"));
+    } else if shipped.is_none() && closed == 0 {
+        out.push_str(&format!(
+            "{project} closed no task, made no release and left nothing over: it is still its turn.\n"
+        ));
     }
     match order().next() {
         Some(next) if next.project == project => {}
@@ -294,6 +316,7 @@ mod tests {
             since: None,
             turn_at: None,
             early: false,
+            open: 3,
             share: 0,
         }
     }
@@ -328,7 +351,7 @@ mod tests {
 
     fn started(choice: Choice) -> Target {
         match choice {
-            Choice::Start(target) => target,
+            Choice::Start(target) => *target,
             other => panic!("expected a start, got {other:?}"),
         }
     }
@@ -494,7 +517,7 @@ mod tests {
         let target = started(choose(&pick_of(vec![candidate("left", Some(dirty()))], vec![]), None, false));
         let message = first_message(&target, None);
         assert!(!message.contains(['\n', '\r', '"', '%']), "{message}");
-        assert!(message.starts_with("Work on left: take v0.2.0 to a release"), "{message}");
+        assert!(message.starts_with("Work on left: one theme of v0.2.0"), "{message}");
         assert!(
             message.contains("It was left unfinished (2 changed files not committed): finish that first."),
             "{message}"
@@ -505,11 +528,54 @@ mod tests {
         assert!(!message.contains("Second"), "{message}");
     }
 
+    /// A turn is one theme, and the one that closes a version's last task makes
+    /// its release: the message says which of the two this one is.
+    #[test]
+    fn the_first_message_says_what_one_turn_comes_to() {
+        let said = |c: Candidate| first_message(&Target::of(&c), None);
+        let midway = said(candidate("widget", None));
+        assert!(midway.contains("one theme of v0.2.0"), "{midway}");
+        assert!(
+            midway.contains("If that closes the last task of v0.2.0, this turn makes the release too."),
+            "{midway}"
+        );
+
+        let assembled = Unfinished {
+            assembled: Some("v0.2.0".into()),
+            ..Unfinished::default()
+        };
+        let mut whole = candidate("widget", Some(assembled.clone()));
+        whole.open = 0;
+        let message = said(whole);
+        assert!(message.contains("every task of v0.2.0 is closed, so this turn makes its release"), "{message}");
+        assert!(!message.contains("left unfinished"), "said twice: {message}");
+        // What else it holds is still said.
+        let mut dirty_too = candidate("widget", Some(Unfinished { changed: 2, ..assembled }));
+        dirty_too.open = 0;
+        let message = said(dirty_too);
+        assert!(message.contains("It was left unfinished (2 changed files not committed): finish"), "{message}");
+
+        let mut bare = candidate("widget", None);
+        bare.open = 0;
+        assert!(said(bare).contains("take v0.2.0 to a release - one sitting, one tag"));
+        let mut unplanned = candidate("widget", None);
+        unplanned.version = "unplanned".into();
+        assert!(said(unplanned).contains("no stage is planned, so plan one"));
+    }
+
+    #[test]
+    fn after_a_turn_that_closed_a_task_the_line_moves_on() {
+        let target = started(choose(&pick_of(vec![candidate("done", None)], vec![]), None, false));
+        let pick = pick_of(vec![candidate("next", None), candidate("done", None)], vec![]);
+        let said = after(&target, None, 2, &pick);
+        assert_eq!(said, "\ndone closed 2 tasks.\nNext: next v0.2.0 - `rigger go`\n");
+    }
+
     #[test]
     fn after_a_release_the_screen_names_what_comes_next() {
         let target = started(choose(&pick_of(vec![candidate("done", None)], vec![]), None, false));
         let pick = pick_of(vec![candidate("next", None), candidate("done", None)], vec![]);
-        let said = after(&target, Some("v0.2.0"), &pick);
+        let said = after(&target, Some("v0.2.0"), 1, &pick);
         assert!(said.contains("done v0.2.0 went out."), "{said}");
         assert!(said.contains("Next: next v0.2.0 - `rigger go`"), "{said}");
     }
@@ -518,7 +584,7 @@ mod tests {
     fn after_a_turn_left_unfinished_the_screen_says_it_comes_back() {
         let target = started(choose(&pick_of(vec![candidate("left", Some(dirty()))], vec![]), None, false));
         let pick = pick_of(vec![candidate("left", Some(dirty())), candidate("next", None)], vec![]);
-        let said = after(&target, None, &pick);
+        let said = after(&target, None, 0, &pick);
         assert!(said.contains("left is not finished: 2 changed files not committed."), "{said}");
         assert!(said.contains("rigger go --force"), "{said}");
         // It is still what comes next, so nothing else is announced as next.
@@ -536,7 +602,7 @@ mod tests {
                 blocker: Some(blocker(9)),
             }],
         );
-        let said = after(&target, None, &pick);
+        let said = after(&target, None, 0, &pick);
         assert!(said.contains("stuck is blocked: No signing key."), "{said}");
         assert!(said.contains("rigger resolve 9"), "{said}");
         assert!(said.contains("Next: next v0.2.0"), "{said}");
@@ -560,7 +626,10 @@ mod tests {
     fn a_turn_that_changed_nothing_says_so() {
         let target = started(choose(&pick_of(vec![candidate("idle", None)], vec![]), None, false));
         let pick = pick_of(vec![candidate("next", None), candidate("idle", None)], vec![]);
-        let said = after(&target, None, &pick);
-        assert!(said.contains("idle has no new tag, and nothing left over: it is still its turn."), "{said}");
+        let said = after(&target, None, 0, &pick);
+        assert!(
+            said.contains("idle closed no task, made no release and left nothing over: it is still its turn."),
+            "{said}"
+        );
     }
 }

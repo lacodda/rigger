@@ -16,7 +16,7 @@ $ rigger refactor
 Next to refactor: widget, on its next turn
 
   widget  34 versions and none yet
-  gadget  12 versions since 2026-08-14
+  gadget  12 versions since 2026-08-14, after v1.4.0 is out
   sample  6 versions and none yet
 ```
 
@@ -24,7 +24,7 @@ Next to refactor: widget, on its next turn
 
 The project with the most versions shipped since its last refactoring, once it has at least `refactor.min_versions` of them, while the line has done fewer than `refactor.per_week` this week. Versions rather than days, because what makes code harder to work on is the work done to it: a project that ships twenty a month comes round sooner than one that ships two.
 
-It takes the project's own turn, not an extra one, and moves nothing in the [queue](/rigger/reference/queue/): when the project next comes up, [`rigger go`](/rigger/reference/go/) says this turn is a refactoring instead of the stage. A folder has no code to refactor, and a project at weight 0 or blocked is passed over.
+It takes the project's own turn, not an extra one, and moves nothing in the [queue](/rigger/reference/queue/): when the project next comes up, [`rigger go`](/rigger/reference/go/) says this turn is a refactoring instead of the stage. It comes between two versions (v0.55.0): it ends in a patch of the last release, and a tag set over a version half built would ship that half. So a project with some of its current version's tasks closed waits for that release, and the next in line goes first. A folder has no code to refactor, and a project at weight 0 or blocked is passed over.
 
 ## The ritual
 
@@ -68,6 +68,7 @@ Says a project was refactored, or looked at and did not need it, with what was m
 | `standings[].versions` | integer | Versions shipped since its last refactoring, or ever. |
 | `standings[].min_versions` | integer | How many it takes to be considered. |
 | `standings[].last` | string or null | When it was last done. |
+| `standings[].midway` | string or null | The version it is in the middle of, some of its tasks closed: a refactoring waits for its release. |
 
 <!-- json: refactor ritual -->
 | Field | Type | Meaning |

@@ -62,6 +62,36 @@ fn init(data: &Path) {
     rigger(data).arg("init").assert().success();
 }
 
+/// A refactoring ends in a patch of the last release, so it comes between two
+/// versions: a project in the middle of one waits for its release, and the next
+/// in line goes first.
+#[test]
+fn a_project_in_the_middle_of_a_version_waits_for_its_release() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    let long = project(data.path(), "long", 12);
+    rigger(data.path())
+        .args(["version", "add", "long", "v9.0.0", "--task", "another"])
+        .assert()
+        .success();
+    assert_eq!(json(data.path(), &["refactor"])["next"], "long");
+
+    let stage = json(data.path(), &["version", "show", "long", "v9.0.0"]);
+    let task = stage["tasks"][0]["id"].to_string();
+    rigger(data.path()).args(["task", "status", &task, "done"]).assert().success();
+    let found = json(data.path(), &["refactor"]);
+    assert!(found["next"].is_null(), "{found:#}");
+    assert_eq!(found["standings"][0]["midway"], "v9.0.0", "{found:#}");
+    assert!(text(data.path(), &["refactor"]).contains("after v9.0.0 is out"));
+
+    project(data.path(), "shorter", 11);
+    assert_eq!(json(data.path(), &["refactor"])["next"], "shorter");
+
+    git(&long, &["tag", "v9.0.0"]);
+    rigger(data.path()).args(["sync", "long"]).assert().success();
+    assert_eq!(json(data.path(), &["refactor"])["next"], "long");
+}
+
 /// Below the minimum nobody is due; at it the one who has gone longest is, and
 /// its first message says so instead of the stage.
 #[test]

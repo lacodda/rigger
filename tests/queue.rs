@@ -2,7 +2,8 @@
 //!
 //! What is under test is the rule and the facts it stands on, not the wording:
 //! that git is read before choosing, so a commit nobody synced still counts;
-//! that only a release settles what is unfinished; that a weight moves the order
+//! that only a closed task or a release settles what is unfinished; that a
+//! version assembled holds the line until its tag; that a weight moves the order
 //! at once; that what the rule leaves out is named with its reason; and that the
 //! MCP tool and the command agree.
 
@@ -100,7 +101,8 @@ fn init(data: &Path) {
 
 /// A change nobody synced still counts, because the queue reads git itself; and
 /// it holds the line up however it was made - from a neighbour's sitting, or by
-/// a sitting that knew and chose not to tag. Only a release settles it.
+/// a sitting that knew and chose not to tag. With no task closed over it, only
+/// a release settles it.
 #[test]
 fn a_commit_nobody_synced_puts_its_project_first_until_it_is_released() {
     let data = tempfile::tempdir().unwrap();
@@ -227,10 +229,96 @@ fn what_has_not_reached_the_remote_is_unfinished() {
     assert!(unfinished().is_null(), "the record's word was asked about again: {}", unfinished());
 }
 
-/// A turn is a release, whoever made it and however long ago: the order counts
-/// releases, not days, and one made by hand moves it like any other.
+/// The tasks of a version, by id.
+fn tasks(data: &Path, name: &str, version: &str) -> Vec<String> {
+    let shown: Value = serde_json::from_str(&text(data, &["version", "show", name, version, "--json"])).unwrap();
+    shown["tasks"].as_array().unwrap().iter().map(|t| t["id"].to_string()).collect()
+}
+
+/// A turn is one theme. A closed task covers what was committed for it, so a
+/// version in the middle of its tasks holds nobody up, and its project goes to
+/// the back of the line; a change after it is work begun again; and a version
+/// with every task closed holds the line until its tag is made.
 #[test]
-fn the_order_goes_by_releases_since_each_projects_last() {
+fn a_closed_task_is_a_turn_and_an_assembled_version_waits_for_its_tag() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    let busy = project_released(data.path(), "busy", &["v0.2.0 · Second", "v0.3.0 · Third"], "2026-08-01T12:00:00Z");
+    project_released(data.path(), "other", &["v0.2.0 · Second"], "2026-08-02T12:00:00Z");
+    rigger(data.path())
+        .args(["version", "add", "busy", "v0.2.0", "--task", "one more"])
+        .assert()
+        .success();
+    let tasks = tasks(data.path(), "busy", "v0.2.0");
+    assert_eq!(tasks.len(), 2);
+
+    commit(&busy, "b.txt", "feat: half of it", Some("2026-08-20T12:00:00Z"));
+    assert_eq!(queue(data.path())["order"][0]["reason"], "unfinished");
+
+    // The task closed, the commits after the tag are covered, and it was a turn.
+    rigger(data.path()).args(["task", "status", &tasks[0], "done"]).assert().success();
+    let found = queue(data.path());
+    assert_eq!(order(&found), vec!["other", "busy"], "{found:#}");
+    assert_eq!(found["order"][0]["waited"], 1, "{found:#}");
+    assert_eq!(found["order"][1]["reason"], "turn", "{found:#}");
+    assert_eq!(found["order"][1]["waited"], 0, "{found:#}");
+    assert_eq!(found["order"][1]["version"], "v0.2.0", "{found:#}");
+
+    // A fix after it, outside any sitting, is work nothing says is done.
+    commit(&busy, "c.txt", "fix: a corner of it", Some("2027-08-21T12:00:00Z"));
+    let said = text(data.path(), &["queue"]);
+    assert!(said.contains("Next: busy  v0.2.0"), "{said}");
+    assert!(said.contains("not finished: 1 change since the last closed task"), "{said}");
+
+    // Every task closed and no tag: the release is what is left of it, and it
+    // covers the fix as well.
+    rigger(data.path()).args(["task", "status", &tasks[1], "done"]).assert().success();
+    rigger(data.path()).args(["sync", "busy"]).assert().success();
+    let found = queue(data.path());
+    assert_eq!(found["order"][0]["project"], "busy", "{found:#}");
+    assert_eq!(found["order"][0]["unfinished"]["assembled"], "v0.2.0", "{found:#}");
+    let said = text(data.path(), &["queue"]);
+    assert!(said.contains("every task of v0.2.0 is closed and it has no tag"), "{said}");
+    git(&busy, &["tag", "v0.2.0"], None);
+    let found = queue(data.path());
+    assert_eq!(order(&found), vec!["other", "busy"], "{found:#}");
+    assert_eq!(found["order"][1]["version"], "v0.3.0", "{found:#}");
+}
+
+/// What was committed after a task was closed and before the sitting ended
+/// belongs to that task; and a sitting is one turn, however many it closed.
+#[test]
+fn a_sitting_that_closed_a_task_is_one_turn_and_covers_its_commits() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    let busy = project_released(data.path(), "busy", &["v0.2.0 · Second"], "2026-08-01T12:00:00Z");
+    project_released(data.path(), "other", &["v0.2.0 · Second"], "2026-08-02T12:00:00Z");
+    rigger(data.path())
+        .args(["version", "add", "busy", "v0.2.0", "--task", "two", "--task", "three"])
+        .assert()
+        .success();
+    let tasks = tasks(data.path(), "busy", "v0.2.0");
+
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(1100));
+    rigger(data.path()).args(["session", "start", "busy"]).assert().success();
+    rigger(data.path()).args(["task", "status", &tasks[0], "done"]).assert().success();
+    pause();
+    rigger(data.path()).args(["task", "status", &tasks[1], "done"]).assert().success();
+    pause();
+    commit(&busy, "b.txt", "feat: both of them", None);
+    pause();
+    rigger(data.path()).args(["session", "end", "busy"]).assert().success();
+
+    let found = queue(data.path());
+    assert_eq!(order(&found), vec!["other", "busy"], "{found:#}");
+    assert!(found["order"][1]["unfinished"].is_null(), "{found:#}");
+    assert_eq!(found["order"][0]["waited"], 1, "one sitting, one turn: {found:#}");
+}
+
+/// A turn is a release too, whoever made it and however long ago: the order
+/// counts turns, not days, and one made by hand moves it like any other.
+#[test]
+fn the_order_goes_by_turns_since_each_projects_last() {
     let data = tempfile::tempdir().unwrap();
     init(data.path());
     project_released(data.path(), "old", &["v0.2.0 · Second"], "2026-08-01T12:00:00Z");
@@ -241,9 +329,9 @@ fn the_order_goes_by_releases_since_each_projects_last() {
     assert_eq!(order(&found), vec!["old", "middle", "new"], "{found:#}");
     assert_eq!(found["order"][0]["waited"], 2);
     assert_eq!(found["order"][2]["waited"], 0);
-    assert!(text(data.path(), &["queue"]).contains("its turn: 2 releases since its last, at weight 2"));
+    assert!(text(data.path(), &["queue"]).contains("its turn: 2 turns since its last, at weight 2"));
 
-    // A sitting is not a turn.
+    // A sitting that closed nothing is not a turn.
     sitting(data.path(), "old");
     assert_eq!(order(&queue(data.path())), vec!["old", "middle", "new"]);
 

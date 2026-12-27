@@ -100,12 +100,12 @@ With a line of products, one command is the whole routine: it works out which pr
 ```console
 $ rigger go
 Work on widget  v0.2.0 · Plugins
-  not finished: 1 change since the last release
+  not finished: 1 change since the last closed task
 Starting claude in C:\dev\widget
 
 ...the session...
 
-widget v0.2.0 went out.
+widget closed 1 task.
 Next: gadget v1.0.0 - `rigger go`
 ```
 
@@ -116,14 +116,14 @@ The whole first week, command by command: [Your first week](https://lacodda.gith
 - **Projects, versions, tasks, sessions.** A version is a stage that ends in a tag; a task is work inside it - or, at work, a ticket across several repositories and branches. A project needs no repository: a folder of texts is worked on like any product, and git is never asked about it. A project taken out of the work is retired: it leaves every screen that looks ahead, and its history stays readable.
 - **Facts from git.** A tag means the version shipped, on that date; the plan cannot claim more than git confirms, and `doctor` names where they part.
 - **An MCP server as the assistant's only pen**, and a context packet held to a token budget.
-- **`rigger go`** - which project to work on now, the one reason it comes first, and your assistant started on it; nothing new starts while a tag is not out.
+- **`rigger go`** - which project to work on now, the one reason it comes first, and your assistant started on it for one theme; nothing new starts while the last one is not over, or a finished version has no tag.
 - **Your inbox and a queue with weights** - `rigger queue` puts every project in the order it gets a turn, `rigger priority` sets how often one comes round - derived from the same record rather than kept by hand.
 - **`--json` on every command**, each field held by a test to its reference page.
 - **Hubs as an export.** Markdown notes are written from the record and kept that way: the end of each sitting writes again what nobody touched, and `doctor --hubs` names what somebody did. A hand-kept hub [moves into the record](https://lacodda.github.io/rigger/guides/from-a-hub/) in one command, every note in it.
 
 ## Status
 
-In daily use across a line of eighteen products and a library of texts, ahead of 1.0: one command takes the next project to a release, and every field of `--json` is held by a test. What landed in each release: [CHANGELOG](https://github.com/lacodda/rigger/blob/main/CHANGELOG.md).
+In daily use across a line of eighteen products and a library of texts, ahead of 1.0: one command takes the next project through its next theme, and every field of `--json` is held by a test. What landed in each release: [CHANGELOG](https://github.com/lacodda/rigger/blob/main/CHANGELOG.md).
 
 ## Install
 

@@ -143,6 +143,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
         }
     };
     tell_kasl(&db, &project, change)?;
+    let began = db::now();
     let code = open::run(dir, &message);
     // Let go before closing: the close of a held sitting is left to its
     // holder, and this is the holder.
@@ -157,7 +158,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     let after = queue::now(&db)?;
     let shipped_now = db.latest_delivery(project.id)?.map(|d| d.version);
     let shipped = shipped_now.as_deref().filter(|_| shipped_now != shipped_before);
-    print!("{}", go::after(&target, shipped, &after));
+    print!("{}", go::after(&target, shipped, db.tasks_closed_since(project.id, &began)?, &after));
     if code != 0 {
         std::process::exit(code);
     }

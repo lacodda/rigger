@@ -317,16 +317,13 @@ fn two_projects_that_break_each_other_wait_their_share() {
     assert_eq!(entry(&found, "one")["moved"][0]["head"], "two broke what it uses: feat: rename another");
     let said = text(data.path(), &["queue"]);
     assert!(
-        said.contains("one  v0.3.0  waited 1 of 2 releases before moving up: two broke what it uses: feat: rename another"),
+        said.contains("one  v0.3.0  waited 1 of 2 turns before moving up: two broke what it uses: feat: rename another"),
         "{said}"
     );
     let said = text(data.path(), &["queue", "back", "one"]);
-    assert!(
-        said.contains("one was not moved up: it is in its turn already - waited 1 of 2 releases"),
-        "{said}"
-    );
+    assert!(said.contains("one was not moved up: it is in its turn already - waited 1 of 2 turns"), "{said}");
 
-    // One release later it has.
+    // One turn later it has.
     release(&three, "feat: something else", "v0.2.0");
     let found = queue(data.path());
     assert_eq!(order(&found)[0], "one", "{found:#}");

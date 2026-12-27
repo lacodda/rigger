@@ -20,7 +20,7 @@ Next: widget  v0.2.0 · Plugins
 
 Then
   sample  v0.2.0  no turn yet at weight 2
-  gadget  v1.0.0  waited 3 releases at weight 1
+  gadget  v1.0.0  waited 3 turns at weight 1
 
 Left out
   archive  weight 0 - worked on when asked
@@ -31,23 +31,32 @@ Pairs out of step
 
 [`rigger go`](/rigger/reference/go/) takes the same answer and starts your assistant on it.
 
+## A turn
+
+A turn is one theme: a task of the current version, or the few that belong together, closed and pushed (v0.55.0; until then a turn was a release). The project then goes to the back of the line, whether or not its version is out, and nothing has to be forced past it. The turn that closes the version's last task makes the release as well.
+
+- What was committed for a closed task is covered by it, up to the end of the sitting it was closed in.
+- A sitting is one turn, however many tasks it closed and whatever it released: a long one does not make everyone else's wait look long.
+- A release is a turn on its own when no task was closed for it - a version planned without tasks, a tag made by hand.
+- A folder makes no releases: every sitting in it is a turn.
+
 ## The rule
 
 An order of reasons. The first reason that holds for a project is its reason, and a project with a stronger reason comes before every project with a weaker one:
 
 | Reason | Holds when | Within it, first |
 | --- | --- | --- |
-| `unfinished` | a turn begun and not over: work not committed or not pushed, an operation git left halfway, a feature or a fix since the last release, a release that did not get out, a sitting left open | the one waiting longest |
-| `moved` | something asked for it to come first, and it has not had its turn since: the owner's word or a neighbour's stage waiting on it at once, what a neighbour did once it has [waited its share](#its-share) | the one moved longest ago |
+| `unfinished` | a turn begun and not over: work not committed or not pushed, an operation git left halfway, a feature or a fix that no closed task and no release covers, a version with every task closed and no tag, a release that did not get out, a sitting left open | the one waiting longest |
+| `moved` | something asked for it to come first, and it has not shipped since: the owner's word or a neighbour's stage waiting on it at once, what a neighbour did once it has [waited its share](#its-share) | the one moved longest ago |
 | `turn` | nothing presses | the highest `(waited + 1) * weight` |
 
-For a `turn`, `waited` is how many releases the line has made since this project's last one, and `weight` is what [`priority`](/rigger/reference/priority/) says. A folder's turn is the end of its last sitting.
+For a `turn`, `waited` is how many [turns](#a-turn) the line has had since this project's last one, and `weight` is what [`priority`](/rigger/reference/priority/) says.
 
-The count is in releases, not days, so nothing here is tied to a date: a fortnight off changes nothing about whose turn it is. And the formula gives each project exactly its weight's share of the turns, spaced evenly - weight 3 comes round three times as often as weight 1. A release made by hand counts as its turn.
+The count is in turns, not days, so nothing here is tied to a date: a fortnight off changes nothing about whose turn it is. And the formula gives each project exactly its weight's share of the turns, spaced evenly - weight 3 comes round three times as often as weight 1. A release made by hand counts as a turn.
 
-The order is worked out from the record each time and never stored. There is no list to fall out of step: change a weight and the order has changed, ship a version and that was its turn.
+The order is worked out from the record each time and never stored. There is no list to fall out of step: change a weight and the order has changed, close a task and that was its turn.
 
-**`unfinished` is what stops the line.** While a tag is not out, the next project does not start: [`go`](/rigger/reference/go/) comes back to this one, and only `--force` walks past it. It reads what is true of the repository, not what any sitting knew: a feature left untagged on purpose is still a feature nobody has. A commit that is neither a feature nor a fix - docs, a chore - waits for the next tag without holding anything up, and a stash is not counted. A release is asked after only when nothing speaks for it: one the release engine or GitHub reported is taken at its word, and a tag nothing has reported is looked for on the remote. A sitting left open says whether anyone is [at it](/rigger/reference/go/#who-is-at-a-sitting): `a sitting at work since …` while the assistant `go` started runs, `… by an assistant that has gone` once it does not.
+**`unfinished` is what stops the line.** While a turn is not over, the next project does not start: [`go`](/rigger/reference/go/) comes back to this one, and only `--force` walks past it. It reads what is true of the repository and the record, not what any sitting knew: a feature no task was closed over is work begun, and a version with every task closed is a release somebody still has to make. A version in the middle of its tasks is neither, and holds nobody up. A commit that is neither a feature nor a fix - docs, a chore - waits for the next tag without holding anything up, and a stash is not counted. A release is asked after only when nothing speaks for it: one the release engine or GitHub reported is taken at its word, and a tag nothing has reported is looked for on the remote. A sitting left open says whether anyone is [at it](/rigger/reference/go/#who-is-at-a-sitting): `a sitting at work since …` while the assistant `go` started runs, `… by an assistant that has gone` once it does not.
 
 **A blocker is the way past something out of reach.** A project waiting on the outside world would otherwise stop every other. [`rigger note --kind blocker`](/rigger/reference/note/) takes it out of the queue with that as its reason, until [`resolve`](/rigger/reference/resolve/) clears it or a later release settles it.
 
@@ -136,8 +145,9 @@ Every field is named here, and the test suite fails when the JSON prints one thi
 | `order[].unfinished.untracked` | integer | Files git does not know and does not ignore. |
 | `order[].unfinished.unpushed` | integer | Commits on no remote; none is counted in a repository with no remote. |
 | `order[].unfinished.operation` | string or null | An operation git left halfway: `merge`, `rebase`, `cherry-pick`, `revert`, `bisect` or `am`. |
-| `order[].unfinished.untagged` | array | The subjects of the features and fixes since the last release, oldest first. |
+| `order[].unfinished.untagged` | array | The subjects of the features and fixes since the last release and the last closed task, whichever came later; oldest first. |
 | `order[].unfinished.untagged[]` | string | One change's subject line. |
+| `order[].unfinished.assembled` | string or null | The version whose every task is closed and that has no tag; `null` when the current one is not that far. |
 | `order[].unfinished.undelivered` | string or null | How the last release fell short of getting out, in a few words. |
 | `order[].unfinished.sitting` | string or null | When the sitting left open began. |
 | `order[].unfinished.sitting_live` | boolean or null | Whether anyone is at that sitting: `true` while the [`go`](/rigger/reference/go/#who-is-at-a-sitting) or the assistant's `rigger mcp` that holds it runs, `false` once it has gone, `null` when nothing held it or no sitting is open. |
@@ -146,8 +156,8 @@ Every field is named here, and the test suite fails when the JSON prints one thi
 | `order[].moved[].id` | integer | The event's id: [`resolve`](/rigger/reference/resolve/) closes the owner's word or a neighbour's order by it. |
 | `order[].moved[].head` | string | The line it is known by: the reason given, or what the neighbour did. |
 | `order[].moved[].since` | string | The day it was recorded, as `YYYY-MM-DD`; empty for a neighbour's order its stage waits on. |
-| `order[].waited` | integer | Releases the line has made since this project's last one. |
-| `order[].last_turn` | string or null | The day of its last sitting, as `YYYY-MM-DD`; `null` if it never had one. |
+| `order[].waited` | integer | [Turns](#a-turn) the line has had since this project's last one. |
+| `order[].last_turn` | string or null | The day of its last [turn](#a-turn), as `YYYY-MM-DD`; `null` if it never had one. |
 | `order[].waiting` | integer | Its questions waiting on the owner. |
 | `order[].refactor` | boolean | Its next turn is a [refactoring](/rigger/reference/refactor/) instead of a stage. |
 | `order[].blockers` | array | What stopped its tag and is due [another look](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag), oldest first: its turn begins there. |
@@ -197,14 +207,14 @@ The same rule played forward, 40 turns unless you say: who comes when, and on wh
 ```console
 $ rigger queue --ahead 6
 1  widget  v0.3.0       Plugins  (unfinished)
-2  gadget  v1.2.0       Search
+2  gadget  v1.2.0       Search   (ships)
 3  sample  refactoring           (refactor)
-4  widget  v0.4.0       Themes
+4  widget  v0.3.0       Plugins  (ships)
 5  gadget  v1.3.0       Export   (grow)
-6  widget  v0.5.0       Sharing
+6  widget  v0.4.0       Themes
 ```
 
-Each turn is assumed to end in a release, and nothing else to change. So it is a forecast and says no more than that: a release out of turn, a changed weight or a neighbour's breaking change redraws it, which is the point of working it out rather than keeping it. The notes say what a turn is besides a stage: `unfinished` and `moved` go first, once, and a project in its turn with something a neighbour did comes `moved` at the turn it has [waited its share](#its-share); `refactor` takes the turn instead of a stage; `grow` is where the [plan](/rigger/reference/tail/) would be short enough that the turn starts by growing it. A plan that has run out shows `unplanned`.
+Each turn is assumed to close one task of the stage, the last of them to make its release - `ships` - and nothing else to change; a stage with no tasks written is one turn. So it is a forecast and says no more than that: a turn that closed three, a changed weight or a neighbour's breaking change redraws it, which is the point of working it out rather than keeping it. The notes say what a turn is besides a stage: `unfinished` and `moved` go first, once, and a project in its turn with something a neighbour did comes `moved` at the turn it has [waited its share](#its-share); `refactor` takes the turn instead of a stage; `grow` is where the [plan](/rigger/reference/tail/) would be short enough that the turn starts by growing it. A plan that has run out shows `unplanned`.
 
 <!-- json: queue -->
 | Field | Type | Meaning |
@@ -216,6 +226,7 @@ Each turn is assumed to end in a release, and nothing else to change. So it is a
 | `ahead[].version` | string | The stage it would be on by then; `refactoring`, or `unplanned` when the plan has run out. |
 | `ahead[].title` | string or null | That stage's title. |
 | `ahead[].note` | string or null | `unfinished`, `moved`, `refactor`, `grow`, or `null`. |
+| `ahead[].ships` | boolean | It closes the last of its stage, so it makes the release. |
 
 ## Moved up
 
@@ -232,7 +243,7 @@ An ordinary release of a library moves nobody: its users take it up in their own
 
 ### Its share
 
-A project has waited its share once `(waited + 1) * weight` reaches the weight of the whole order - the sum of the weights of every project in it, leaving out what is left out. That is the point at which the formula's own turn comes round: at weight 2 in an order weighing 37, after 18 releases. Until then, what its neighbours did is named on its line - `waited 2 of 18 releases before moving up: widget broke what it uses: feat: rename a field [31]` - and the project stays in its turn; from then, it comes before every project in its turn, however long those have waited.
+A project has waited its share once `(waited + 1) * weight` reaches the weight of the whole order - the sum of the weights of every project in it, leaving out what is left out. That is the point at which the formula's own turn comes round: at weight 2 in an order weighing 37, after 18 turns. Until then, what its neighbours did is named on its line - `waited 2 of 18 turns before moving up: widget broke what it uses: feat: rename a field [31]` - and the project stays in its turn; from then, it comes before every project in its turn, however long those have waited.
 
 Without the share, a break would buy a turn. A stage breaks something whenever it has to, so two projects that draw on each other would move each other up after every release and hand the line back and forth while everything else waited. With it, they come round as their weights say and take up what broke in that turn. The owner's word and a stage that cannot go on are not shares of anything, so they do not wait for one.
 

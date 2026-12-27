@@ -167,7 +167,7 @@ fn go_starts_the_assistant_on_what_comes_next() {
 
     let (cwd, args) = given(&log);
     assert!(cwd.to_lowercase().ends_with("first"), "ran in {cwd}");
-    assert!(args.contains("Work on first: take v0.2.0 to a release"), "{args}");
+    assert!(args.contains("Work on first: one theme of v0.2.0"), "{args}");
     assert!(args.contains("rigger context first"), "{args}");
     assert!(args.contains("rigger rules first"), "{args}");
 
@@ -185,12 +185,15 @@ fn go_starts_the_assistant_on_what_comes_next() {
     assert_eq!(second_go["busy"]["live"], true, "{second_go:#}");
     assert!(second_go["project"].is_null(), "{second_go:#}");
 
-    // And when it has gone, nobody is. Only a release ends a turn, so it is
-    // still this project's.
+    // And when it has gone, nobody is. A closed task or a release ends a turn,
+    // and there was neither, so it is still this project's.
     let after = json(rigger(data.path()).args(["queue", "--json"]));
     assert!(after["order"][0]["unfinished"].is_null(), "{after:#}");
     assert_eq!(after["order"][0]["project"], "first", "{after:#}");
-    assert!(said.contains("first has no new tag, and nothing left over: it is still its turn."), "{said}");
+    assert!(
+        said.contains("first closed no task, made no release and left nothing over: it is still its turn."),
+        "{said}"
+    );
     assert!(!said.contains("Next:"), "{said}");
 }
 
@@ -216,6 +219,55 @@ fn a_release_is_said_and_the_next_project_named() {
     assert!(said.contains("first v0.2.0 went out."), "{said}");
     assert!(said.contains("Next: second v0.2.0"), "{said}");
     assert!(!said.contains("not finished"), "{said}");
+}
+
+/// A turn is one theme. The assistant closes a task of the version and commits
+/// it, and the line moves on with no tag made and no `--force`; the turn after
+/// the version's last task is its release.
+#[test]
+fn a_task_closed_ends_the_turn_and_the_last_one_brings_the_release() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    project(data.path(), "first");
+    project(data.path(), "second");
+    rigger(data.path())
+        .args(["version", "add", "first", "v0.2.0", "--task", "one more"])
+        .assert()
+        .success();
+    let stage = json(rigger(data.path()).args(["version", "show", "first", "v0.2.0", "--json"]));
+    let tasks: Vec<i64> = stage["tasks"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    assert_eq!(tasks.len(), 2, "{stage:#}");
+    let close = |task: i64, what: &str| {
+        [
+            rigger_line(&format!("task status {task} done")),
+            format!("git commit --quiet --allow-empty -m \"feat: {what}\""),
+        ]
+    };
+
+    let (bin, _) = stand_in(data.path(), &close(tasks[0], "half of it"), 0);
+    let said = stdout(go(data.path(), &bin, &[]).assert().success());
+    assert!(said.contains("first closed 1 task."), "{said}");
+    assert!(said.contains("Next: second v0.2.0 - `rigger go`"), "{said}");
+    let found = json(rigger(data.path()).args(["queue", "--json"]));
+    assert_eq!(found["order"][1]["project"], "first", "{found:#}");
+    assert_eq!(found["order"][1]["reason"], "turn", "{found:#}");
+
+    // The last of them closed and no tag: its release is still to be made, so
+    // it comes back, and that is what the next message asks for.
+    let (bin, log) = stand_in(data.path(), &close(tasks[1], "the other half"), 0);
+    std::fs::remove_file(&log).unwrap();
+    let said = stdout(go(data.path(), &bin, &["first"]).assert().success());
+    assert!(
+        said.contains("first is not finished: every task of v0.2.0 is closed and it has no tag."),
+        "{said}"
+    );
+    let (bin, log) = stand_in(data.path(), &["git tag v0.2.0".to_string()], 0);
+    std::fs::remove_file(&log).unwrap();
+    let said = stdout(go(data.path(), &bin, &[]).assert().success());
+    let (_, args) = given(&log);
+    assert!(args.contains("every task of v0.2.0 is closed, so this turn makes its release"), "{args}");
+    assert!(said.contains("first v0.2.0 went out."), "{said}");
+    assert!(said.contains("Next: second v0.2.0"), "{said}");
 }
 
 /// The owner's rule. A turn left unfinished stops the line: the next `go`
@@ -478,7 +530,7 @@ fn the_assistants_exit_status_becomes_ours_after_the_report() {
     project(data.path(), "first");
     let (bin, _) = stand_in(data.path(), &[], 3);
     let said = stdout(go(data.path(), &bin, &[]).assert().code(3));
-    assert!(said.contains("first has no new tag"), "{said}");
+    assert!(said.contains("first closed no task, made no release"), "{said}");
 }
 
 #[test]

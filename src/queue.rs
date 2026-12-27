@@ -7,22 +7,28 @@
 //! of step: change a weight and the order has changed, ship a version by hand
 //! and that was its turn.
 //!
+//! A turn is one theme: a task of the current version, or the few that belong
+//! together, closed and pushed. The turn that closes the version's last task
+//! makes its release as well. A sitting is one turn at most, however much it
+//! closed; a folder makes no releases, and there every sitting is one.
+//!
 //! The rule is an order of reasons, and a project's first reason that holds is
 //! its reason:
 //!
 //! 1. `unfinished` - a turn begun and not over: work uncommitted or unpushed, a
-//!    feature or a fix since the last release, a release that did not get out,
-//!    a sitting left open. The line does not move on past it.
+//!    feature or a fix no closed task and no release covers, a version with
+//!    every task closed and no tag, a release that did not get out, a sitting
+//!    left open. The line does not move on past it.
 //! 2. `moved` - something asked for it to come first, and it has not shipped
 //!    since. The owner's word, and a neighbour's stage that cannot go on
 //!    without it, move it at once. What a neighbour did that it has to take
 //!    up, a release of what it builds against that broke it or an order of
 //!    its own that was built, moves it once it has waited its share, below.
 //! 3. `turn` - nothing presses, so it goes by waiting and weight: the highest
-//!    `(waited + 1) * weight` is next, where `waited` is how many releases the
-//!    line has made since this project's last one.
+//!    `(waited + 1) * weight` is next, where `waited` is how many turns the
+//!    line has had since this project's last one.
 //!
-//! Counting releases rather than days is what keeps the queue free of dates: a
+//! Counting turns rather than days is what keeps the queue free of dates: a
 //! week off changes nothing about whose turn it is. And that formula gives each
 //! project exactly its weight's share of the turns, spaced evenly; without the
 //! `+ 1` the lightest projects get more than their share.
@@ -78,10 +84,16 @@ pub struct Unfinished {
     pub unpushed: usize,
     /// An operation git started and has not finished: `merge`, `rebase`.
     pub operation: Option<String>,
-    /// The subjects of the features and fixes since the last release. Docs
-    /// and chores are not here: they wait for the next tag without holding
-    /// the line up, and are never recorded as changes at all.
+    /// The subjects of the features and fixes since the last release and the
+    /// last closed task, whichever came later: work begun that nothing says is
+    /// done. Docs and chores are not here: they wait for the next tag without
+    /// holding the line up, and are never recorded as changes at all.
     pub untagged: Vec<String>,
+    /// Whether it is a closed task they come after rather than a release.
+    #[serde(skip)]
+    pub since_task: bool,
+    /// The version whose every task is closed and that has no tag.
+    pub assembled: Option<String>,
     /// How the last release fell short of getting out, in a few words.
     pub undelivered: Option<String>,
     /// When the sitting left open began.
@@ -101,6 +113,17 @@ impl Unfinished {
     /// Counts rather than subjects: this reaches an assistant's command
     /// line, and a commit message may hold whatever its author typed.
     pub fn parts(&self) -> Vec<String> {
+        let mut out = self.left_over();
+        if let Some(version) = &self.assembled {
+            out.push(format!("every task of {version} is closed and it has no tag"));
+        }
+        out
+    }
+
+    /// The parts somebody left halfway. A version with every task closed and
+    /// no tag is not one of them: nothing in it is left to finish, and its
+    /// release is the turn itself.
+    pub fn left_over(&self) -> Vec<String> {
         let mut out = Vec::new();
         if self.changed > 0 {
             out.push(format!("{} not committed", plural(self.changed, "changed file", "changed files")));
@@ -115,7 +138,8 @@ impl Unfinished {
             out.push(format!("{} not pushed", plural(self.unpushed, "commit", "commits")));
         }
         if !self.untagged.is_empty() {
-            out.push(format!("{} since the last release", plural(self.untagged.len(), "change", "changes")));
+            let since = if self.since_task { "closed task" } else { "release" };
+            out.push(format!("{} since the last {since}", plural(self.untagged.len(), "change", "changes")));
         }
         if let Some(undelivered) = &self.undelivered {
             out.push(undelivered.clone());
@@ -148,8 +172,11 @@ pub struct Standing {
     pub kind: Kind,
     pub weight: u32,
     pub stage: Option<Stage>,
-    /// Changes since its last release, oldest first: moment and subject.
+    /// Changes since its last release and its last closed task, whichever came
+    /// later, oldest first: moment and subject.
     pub untagged: Vec<(String, String)>,
+    /// It is a closed task they come after.
+    pub since_task: bool,
     /// What git says the repository holds that has gone nowhere yet.
     pub held: crate::git::Held,
     /// How its last release fell short of getting out.
@@ -158,10 +185,9 @@ pub struct Standing {
     pub sitting: Option<String>,
     /// Whether anyone is at it; see `Unfinished::sitting_live`.
     pub sitting_live: Option<bool>,
-    /// When it last had a turn: its last release, or for a folder, which makes
-    /// none, the end of its last sitting.
+    /// When it last had a turn; see `Db::turns`.
     pub last_turn: Option<String>,
-    /// How many releases the line has made since then.
+    /// How many turns the line has had since then.
     pub waited: usize,
     /// Its next turn is a refactoring.
     pub refactor: bool,
@@ -188,6 +214,10 @@ pub struct Stage {
     pub title: Option<String>,
     /// Every open task of it is frozen or asleep: nobody is building it.
     pub put_down: bool,
+    /// Every task of it is closed: only its release is left.
+    pub assembled: bool,
+    /// Its tasks still to be done.
+    pub open: usize,
 }
 
 /// One project in the order, with what put it there.
@@ -209,7 +239,7 @@ pub struct Candidate {
     /// build. What a neighbour did moves it only once it has waited its share,
     /// so a project in its turn can have something here.
     pub moved: Vec<Note>,
-    /// How many releases the line has made since its last turn.
+    /// How many turns the line has had since its last one.
     pub waited: usize,
     /// The day of its last turn.
     pub last_turn: Option<String>,
@@ -230,7 +260,10 @@ pub struct Candidate {
     /// Being unfinished does not hide it.
     #[serde(skip)]
     pub(crate) early: bool,
-    /// How many releases it waits, at its weight, before what a neighbour did
+    /// How many tasks of the current stage are still to be done.
+    #[serde(skip)]
+    pub(crate) open: usize,
+    /// How many turns it waits, at its weight, before what a neighbour did
     /// moves it: its share of the order.
     #[serde(skip)]
     pub(crate) share: usize,
@@ -328,9 +361,11 @@ fn held_by(project: &crate::db::Project, latest: Option<&crate::db::Delivered>) 
     (held, undelivered)
 }
 
-/// When a project last had a turn: its last release, or for a folder, which
-/// makes none, the end of its last sitting.
-pub fn last_turn(db: &Db, project: &crate::db::Project) -> Result<Option<String>> {
+/// When what a project's neighbours did was last taken up: at its last release,
+/// or for a folder, which makes none, at the end of its last sitting. A release
+/// and not a turn: which of a version's themes took it up nothing says, and a
+/// break forgotten after the first of them would reach nobody.
+fn took_up(db: &Db, project: &crate::db::Project) -> Result<Option<String>> {
     Ok(match project.kind {
         Kind::Folder => db.last_ended_session(project.id)?.and_then(|s| s.ended_at),
         _ => db.last_release_moment(project.id)?,
@@ -713,7 +748,7 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
     let mut out = Vec::new();
     let projects = db.projects()?;
     let mut held = read_held(db, &projects)?;
-    let releases = db.release_moments()?;
+    let turns = db.turns()?;
     let uses = uses(db)?;
     let rota = crate::refactor::rota(db)?;
     let mut touched = Touched::default();
@@ -722,29 +757,35 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
         if !project.kind.has_a_place() {
             continue;
         }
-        let last_turn = last_turn(db, project)?;
-        let pulled = pulls(db, project, last_turn.as_deref(), &projects, &uses, &mut touched)?;
+        let last_turn = turns.iter().filter(|(of, _)| *of == project.id).map(|(_, at)| at).max().cloned();
+        let pulled = pulls(db, project, took_up(db, project)?.as_deref(), &projects, &uses, &mut touched)?;
         let stage = db.current_stage(project.id)?.map(|stage| {
             let open: Vec<&crate::db::Task> = stage.tasks.iter().chain(&stage.asleep).collect();
             Stage {
                 put_down: !open.is_empty() && open.iter().all(|t| t.is_put_down()),
+                // A folder's version ends when its rules say so, not in a tag.
+                assembled: project.kind != Kind::Folder && stage.is_assembled(),
+                open: open.iter().filter(|t| !t.is_put_down()).count(),
                 version: stage.version,
                 title: stage.title,
             }
         });
 
         let released = db.last_release_moment(project.id)?;
+        let closed = db.last_task_moment(project.id)?;
+        let since_task = closed > released;
         let open = db.open_session(project.id)?;
         let waited = last_turn
             .as_deref()
-            .map_or(releases.len(), |at| releases.iter().filter(|moment| moment.as_str() > at).count());
+            .map_or(turns.len(), |at| turns.iter().filter(|(_, moment)| moment.as_str() > at).count());
         let (held, undelivered) = held.remove(&project.id).unwrap_or_default();
 
         out.push(Standing {
             kind: project.kind,
             weight: project.weight,
             stage,
-            untagged: db.changes_after(project.id, released.as_deref())?,
+            untagged: db.changes_after(project.id, if since_task { &closed } else { &released }.as_deref())?,
+            since_task,
             held,
             undelivered,
             sitting_live: open.as_ref().and_then(|s| crate::hold::presence(db.path(), s.id).live()),
@@ -812,7 +853,7 @@ fn in_the_order(s: &Standing) -> Result<(), Aside> {
     Ok(())
 }
 
-/// How many releases a project waits, at its weight, before what a neighbour
+/// How many turns a project waits, at its weight, before what a neighbour
 /// did moves it: the least `waited` at which `(waited + 1) * weight` reaches
 /// the weight of the whole order. A project at weight 0 never gets there.
 pub fn share(weight: u32, total: usize) -> usize {
@@ -832,6 +873,8 @@ fn candidate(s: &Standing, total: usize) -> Result<Candidate, Aside> {
         unpushed: s.held.unpushed,
         operation: s.held.operation.clone(),
         untagged: s.untagged.iter().map(|(_, subject)| subject.clone()).collect(),
+        since_task: s.since_task && !s.untagged.is_empty(),
+        assembled: s.stage.as_ref().filter(|stage| stage.assembled).map(|stage| stage.version.clone()),
         undelivered: s.undelivered.clone(),
         sitting: s.sitting.clone(),
         sitting_live: s.sitting_live,
@@ -877,6 +920,7 @@ fn candidate(s: &Standing, total: usize) -> Result<Candidate, Aside> {
         since,
         turn_at: s.last_turn.clone(),
         early,
+        open: s.stage.as_ref().map_or(0, |stage| stage.open),
         share,
     })
 }
@@ -924,26 +968,32 @@ pub struct Turn {
     /// What this turn is besides a stage: `unfinished`, `moved`, `refactor`, or
     /// `grow` where the plan is short enough that the turn would start by growing it.
     pub note: Option<&'static str>,
+    /// It closes the last of its stage, so it makes the release.
+    pub ships: bool,
 }
 
 /// What a project has ahead of it, for playing the queue forward.
 #[derive(Debug, Clone, Default)]
 pub struct Ahead {
-    /// Its planned stages, in order.
-    pub stages: Vec<(String, Option<String>)>,
+    /// Its planned stages, in order: number, title, and how many tasks are
+    /// still to be done in it.
+    pub stages: Vec<(String, Option<String>, usize)>,
     /// With this many stages left or fewer, a turn starts by growing the plan.
     pub floor: i64,
 }
 
-/// Plays the queue forward: the same rule, assuming each turn ends in a release
-/// and nothing else changes. It is a forecast and says only that: a release out
-/// of turn, a changed weight or a neighbour's breaking change redraws it, which
-/// is the point of working it out rather than keeping it.
+/// Plays the queue forward: the same rule, assuming each turn closes one task,
+/// the last of a stage makes its release, and nothing else changes. It is a
+/// forecast and says only that: a turn that closed three, a changed weight or a
+/// neighbour's breaking change redraws it, which is the point of working it out
+/// rather than keeping it.
 pub fn ahead(queue: &Queue, plans: &HashMap<String, Ahead>, refactor: Option<&str>, turns: usize) -> Vec<Turn> {
     struct Walk<'a> {
         candidate: &'a Candidate,
-        stages: std::collections::VecDeque<(String, Option<String>)>,
+        stages: std::collections::VecDeque<(String, Option<String>, usize)>,
         floor: i64,
+        /// The plan was grown on this stage already.
+        grown: bool,
         waited: usize,
         /// Which simulated turn it last had: none yet is the longest ago.
         played: usize,
@@ -960,11 +1010,12 @@ pub fn ahead(queue: &Queue, plans: &HashMap<String, Ahead>, refactor: Option<&st
             let plan = plans.get(&candidate.project).cloned().unwrap_or_default();
             // The stage it is on, not the lowest number planned: a version left
             // behind with nothing open in it is not what comes next.
-            let from = plan.stages.iter().position(|(version, _)| *version == candidate.version).unwrap_or(0);
+            let from = plan.stages.iter().position(|(version, ..)| *version == candidate.version).unwrap_or(0);
             Walk {
                 candidate,
                 stages: plan.stages.into_iter().skip(from).collect(),
                 floor: plan.floor,
+                grown: false,
                 waited: candidate.waited,
                 played: 0,
                 pressing: match candidate.reason {
@@ -1028,21 +1079,37 @@ pub fn ahead(queue: &Queue, plans: &HashMap<String, Ahead>, refactor: Option<&st
         let walk = &mut walks[next];
         walk.waited = 0;
         walk.played = turn;
-        // Its release settles what its neighbours did, however it got the turn.
-        walk.lifted = false;
 
         let pressing = walk.pressing.take().or(moved.then_some("moved"));
         let refactoring = std::mem::take(&mut walk.refactor);
         let folder = walk.candidate.kind == Kind::Folder;
-        // A refactoring ships no stage, and a folder's turn takes none off a plan.
-        let short = !folder && walk.stages.len() as i64 <= walk.floor;
+        // A refactoring ships no stage, and a folder's turn takes none off a
+        // plan. A plan is grown once to a release, not on every turn before it.
+        let short = !folder && !refactoring && walk.stages.len() as i64 <= walk.floor && (walk.stages.is_empty() || !std::mem::replace(&mut walk.grown, true));
+        let mut ships = false;
         let (version, title) = if refactoring {
             ("refactoring".to_string(), None)
         } else if folder {
             ("unplanned".to_string(), None)
         } else {
-            walk.stages.pop_front().unwrap_or_else(|| ("unplanned".to_string(), None))
+            match walk.stages.front_mut() {
+                // One task a turn, and one turn for a stage with none written.
+                Some((version, title, open)) => {
+                    let now = (version.clone(), title.clone());
+                    *open = open.saturating_sub(1);
+                    ships = *open == 0;
+                    now
+                }
+                None => ("unplanned".to_string(), None),
+            }
         };
+        if ships {
+            walk.stages.pop_front();
+            walk.grown = false;
+        }
+        // Its release settles what its neighbours did, however it got the turn;
+        // a theme on the way there does not.
+        walk.lifted &= !folder && !refactoring && !ships && !walk.stages.is_empty();
         let note = pressing
             .or(if refactoring { Some("refactor") } else { None })
             .or(if short { Some("grow") } else { None });
@@ -1052,6 +1119,7 @@ pub fn ahead(queue: &Queue, plans: &HashMap<String, Ahead>, refactor: Option<&st
             version,
             title,
             note,
+            ships,
         });
     }
     out
@@ -1065,7 +1133,8 @@ pub fn render_ahead(turns: &[Turn]) -> String {
     let mut out = String::new();
     for turn in turns {
         let title = turn.title.as_deref().map(|t| format!("  {t}")).unwrap_or_default();
-        let note = turn.note.map(|n| format!("  ({n})")).unwrap_or_default();
+        let said: Vec<&str> = turn.note.into_iter().chain(turn.ships.then_some("ships")).collect();
+        let note = if said.is_empty() { String::new() } else { format!("  ({})", said.join(", ")) };
         out.push_str(&format!(
             "{:>number$}  {:<name$}  {:<version$}{title}{note}\n",
             turn.turn, turn.project, turn.version
@@ -1104,7 +1173,7 @@ fn reason(c: &Candidate) -> String {
         Reason::Moved => moved_up(&c.moved),
         Reason::Turn => {
             let turn = match &c.last_turn {
-                Some(_) => format!("its turn: {} since its last, at weight {}", plural(c.waited, "release", "releases"), c.weight),
+                Some(_) => format!("its turn: {} since its last, at weight {}", plural(c.waited, "turn", "turns"), c.weight),
                 None => format!("its turn: it has had none yet, at weight {}", c.weight),
             };
             match c.moved.is_empty() {
@@ -1139,7 +1208,7 @@ pub fn moves_once_due(c: &Candidate) -> String {
     format!(
         "waited {} of {} before moving up: {}",
         c.waited,
-        plural(c.share, "release", "releases"),
+        plural(c.share, "turn", "turns"),
         heads(&c.moved)
     )
 }
@@ -1171,7 +1240,7 @@ fn short_reason(c: &Candidate) -> String {
         // The weight beside the wait, or an order by `(waited + 1) * weight`
         // reads as no order at all.
         Reason::Turn => match &c.last_turn {
-            Some(_) => format!("waited {} at weight {}", plural(c.waited, "release", "releases"), c.weight),
+            Some(_) => format!("waited {} at weight {}", plural(c.waited, "turn", "turns"), c.weight),
             None => format!("no turn yet at weight {}", c.weight),
         },
     }
@@ -1282,8 +1351,11 @@ mod tests {
                 version: "v0.2.0".to_string(),
                 title: Some("Second".to_string()),
                 put_down: false,
+                assembled: false,
+                open: 1,
             }),
             untagged: Vec::new(),
+            since_task: false,
             held: Default::default(),
             undelivered: None,
             sitting: None,
@@ -1487,7 +1559,7 @@ mod tests {
     #[test]
     fn a_higher_weight_comes_first_and_waiting_catches_it_up() {
         assert_eq!(order_of(&[on_stage("light", 1, 3), on_stage("heavy", 3, 3)]), vec!["heavy", "light"]);
-        // Six releases at weight 1 outweigh one at weight 3.
+        // Six turns at weight 1 outweigh one at weight 3.
         assert_eq!(order_of(&[on_stage("light", 1, 6), on_stage("heavy", 3, 1)]), vec!["light", "heavy"]);
         // Level: the heavier one, then the older turn, then the name.
         assert_eq!(order_of(&[on_stage("light", 1, 5), on_stage("heavy", 3, 1)]), vec!["heavy", "light"]);
@@ -1513,13 +1585,23 @@ mod tests {
     #[test]
     fn whatever_has_not_gone_out_leaves_a_project_unfinished() {
         type Case = (&'static str, fn(&mut Standing));
-        let cases: [Case; 9] = [
+        let cases: [Case; 11] = [
             ("1 changed file not committed", |s| s.held.changed = 1),
             ("2 untracked files", |s| s.held.untracked = 2),
             ("a merge left halfway", |s| s.held.operation = Some("merge".into())),
             ("3 commits not pushed", |s| s.held.unpushed = 3),
             ("1 change since the last release", |s| {
                 s.untagged = vec![("2026-10-27T09:00:00Z".into(), "fix: a thing".into())]
+            }),
+            ("2 changes since the last closed task", |s| {
+                s.untagged = vec![
+                    ("2026-10-27T09:00:00Z".into(), "fix: a thing".into()),
+                    ("2026-10-27T09:10:00Z".into(), "fix: a thing".into()),
+                ];
+                s.since_task = true;
+            }),
+            ("every task of v0.2.0 is closed and it has no tag", |s| {
+                s.stage.as_mut().unwrap().assembled = true;
             }),
             ("v0.1.0: released, publish failed", |s| {
                 s.undelivered = Some("v0.1.0: released, publish failed".into())
@@ -1542,8 +1624,11 @@ mod tests {
             assert_eq!(queue.order[0].reason, Reason::Unfinished, "{said}");
             assert_eq!(why(&queue.order[0]), format!("not finished: {said}"));
         }
-        // With nothing held, nothing is said.
-        let queue = choose(&[on_stage("alpha", 2, 0)]);
+        // With nothing held, nothing is said - a version in the middle of its
+        // tasks is not held.
+        let mut midway = on_stage("alpha", 2, 0);
+        midway.since_task = true;
+        let queue = choose(&[midway]);
         assert_eq!(queue.order[0].reason, Reason::Turn);
         assert_eq!(queue.order[0].unfinished, None);
     }
@@ -1657,7 +1742,7 @@ mod tests {
     /// waiting on it do not wait for a share.
     #[test]
     fn a_neighbours_need_moves_a_project_once_it_has_waited_its_share() {
-        // The whole order weighs 5, so at weight 2 the share is 2 releases.
+        // The whole order weighs 5, so at weight 2 the share is 2 turns.
         let broke = note(4, "lib broke what it uses: feat!: a part", "2026-11-03");
         let mut pulled = on_stage("pulled", 2, 1);
         pulled.pulled = vec![broke.clone()];
@@ -1669,7 +1754,7 @@ mod tests {
         assert_eq!(queue.order[2].moved, vec![broke.clone()], "what will move it is named all the same");
         let said = render(&queue);
         assert!(
-            said.contains("pulled  v0.2.0  waited 1 of 2 releases before moving up: lib broke what it uses: feat!: a part [4]"),
+            said.contains("pulled  v0.2.0  waited 1 of 2 turns before moving up: lib broke what it uses: feat!: a part [4]"),
             "{said}"
         );
         // What is left out of the order is not part of what the share is of.
@@ -1679,7 +1764,7 @@ mod tests {
         with_blocked.push(blocked);
         assert_eq!(choose(&with_blocked).order[2].share, 2);
 
-        // One more release, and it has: ahead of everyone in their turn.
+        // One more turn, and it has: ahead of everyone in their turn.
         pulled.waited = 2;
         let queue = choose(&line(pulled.clone()));
         assert_eq!(queue.order[0].project, "pulled");
@@ -1783,14 +1868,14 @@ mod tests {
         let standings: Vec<Standing> = (0..9).map(|n| on_stage(&format!("p{n}"), 1, 20 - n)).collect();
         let said = render(&choose(&standings));
         assert!(
-            said.starts_with("Next: p0  v0.2.0 · Second\n  its turn: 20 releases since its last, at weight 1\n"),
+            said.starts_with("Next: p0  v0.2.0 · Second\n  its turn: 20 turns since its last, at weight 1\n"),
             "{said}"
         );
         let named: HashSet<&str> = said.split_whitespace().collect();
         for n in 0..9 {
             assert!(named.contains(format!("p{n}").as_str()), "{said}");
         }
-        assert!(said.contains("waited 12 releases at weight 1"), "{said}");
+        assert!(said.contains("waited 12 turns at weight 1"), "{said}");
     }
 
     /// The forecast is the same rule, so it comes out in the weights' shares, each
@@ -1799,7 +1884,7 @@ mod tests {
     fn the_forecast_plays_the_rule_forward() {
         let queue = choose(&[on_stage("heavy", 3, 0), on_stage("light", 1, 0)]);
         let plan = |versions: &[&str]| Ahead {
-            stages: versions.iter().map(|v| (v.to_string(), None)).collect(),
+            stages: versions.iter().map(|v| (v.to_string(), None, 0)).collect(),
             floor: 0,
         };
         let plans = HashMap::from([
@@ -1823,6 +1908,50 @@ mod tests {
         );
         assert_eq!(turns[0].turn, 1);
         assert_eq!(turns[7].turn, 8);
+        assert!(turns.iter().all(|t| t.ships), "a stage with no tasks written is one turn: {turns:?}");
+    }
+
+    /// A stage takes as many turns as it has tasks to close, and only the last
+    /// of them ships. The plan is grown once on the way there, and a neighbour's
+    /// break stays to be taken up until the release.
+    #[test]
+    fn the_forecast_gives_a_stage_a_turn_for_each_of_its_tasks() {
+        let mut pulled = on_stage("alpha", 1, 0);
+        pulled.pulled = vec![note(4, "lib broke what it uses", "2026-11-03")];
+        let queue = choose(&[pulled, on_stage("beta", 1, 1)]);
+        let plans = HashMap::from([
+            (
+                "alpha".to_string(),
+                Ahead {
+                    stages: vec![("v0.2.0".into(), None, 2), ("v0.3.0".into(), None, 1)],
+                    floor: 2,
+                },
+            ),
+            (
+                "beta".to_string(),
+                Ahead {
+                    stages: vec![("v0.2.0".into(), None, 9)],
+                    floor: 0,
+                },
+            ),
+        ]);
+        let turns = ahead(&queue, &plans, None, 6);
+        let alpha: Vec<(&str, Option<&str>, bool)> = turns
+            .iter()
+            .filter(|t| t.project == "alpha")
+            .map(|t| (t.version.as_str(), t.note, t.ships))
+            .collect();
+        assert_eq!(
+            alpha,
+            vec![
+                ("v0.2.0", Some("moved"), false),
+                ("v0.2.0", Some("moved"), true),
+                ("v0.3.0", Some("grow"), true)
+            ],
+            "{turns:?}"
+        );
+        assert!(turns.iter().filter(|t| t.project == "beta").all(|t| !t.ships), "{turns:?}");
+        assert!(render_ahead(&turns).contains("(moved, ships)"), "{}", render_ahead(&turns));
     }
 
     /// The forecast plays the share too: what a neighbour did moves its project
@@ -1834,7 +1963,7 @@ mod tests {
         pulled.pulled = vec![note(4, "lib broke what it uses", "2026-11-03")];
         let queue = choose(&[pulled, on_stage("heavy", 2, 30), on_stage("light", 1, 30)]);
         let plan = Ahead {
-            stages: ["v1", "v2", "v3", "v4"].iter().map(|v| (v.to_string(), None)).collect(),
+            stages: ["v1", "v2", "v3", "v4"].iter().map(|v| (v.to_string(), None, 0)).collect(),
             floor: 0,
         };
         let plans: HashMap<String, Ahead> = ["pulled", "heavy", "light"].iter().map(|p| (p.to_string(), plan.clone())).collect();
@@ -1855,7 +1984,7 @@ mod tests {
         let plain = on_stage("plain", 1, 9);
         let queue = choose(&[plain, moved, left]);
         let plan = |versions: &[&str], floor: i64| Ahead {
-            stages: versions.iter().map(|v| (v.to_string(), None)).collect(),
+            stages: versions.iter().map(|v| (v.to_string(), None, 0)).collect(),
             floor,
         };
         let plans = HashMap::from([
@@ -1880,7 +2009,7 @@ mod tests {
     fn the_forecast_starts_from_the_stage_it_is_on() {
         let queue = choose(&[on_stage("alpha", 1, 0)]);
         let plan = Ahead {
-            stages: ["v0.1.5", "v0.2.0", "v0.3.0"].iter().map(|v| (v.to_string(), None)).collect(),
+            stages: ["v0.1.5", "v0.2.0", "v0.3.0"].iter().map(|v| (v.to_string(), None, 0)).collect(),
             floor: 0,
         };
         let plans = HashMap::from([("alpha".to_string(), plan)]);

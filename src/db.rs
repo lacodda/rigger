@@ -280,6 +280,17 @@ pub struct CurrentStage {
     /// Earlier versions passed over because every task still open in them
     /// is frozen or asleep, lowest first.
     pub set_aside: Vec<SetAside>,
+    /// How many of its tasks are done: with some, and none open, it is
+    /// assembled and waits for its tag.
+    pub closed: usize,
+}
+
+impl CurrentStage {
+    /// Every task of it is closed: what is left of it is its release. A version
+    /// planned without tasks says nothing about how far it has got.
+    pub fn is_assembled(&self) -> bool {
+        self.closed > 0 && self.tasks.is_empty() && self.asleep.is_empty()
+    }
 }
 
 /// A version whose open work was all put down on purpose: it is not the
@@ -2764,7 +2775,7 @@ impl Db {
             .conn
             .prepare("SELECT id, title, status, snoozed_until FROM tasks WHERE version_id = ?1 AND status NOT IN ('done', 'dropped') ORDER BY id")?;
         let mut set_aside = Vec::new();
-        let mut first = None;
+        let mut first: Option<(i64, String, Option<String>, Vec<Task>)> = None;
         for (id, name, title) in planned {
             let open = stmt.query_map([id], |r| row_to_task(r, &today))?.collect::<rusqlite::Result<Vec<Task>>>()?;
             // A version whose every open task was put down on purpose is not
@@ -2779,7 +2790,7 @@ impl Db {
                     frozen: open.iter().filter(|t| t.status == "frozen").count() as u32,
                     asleep: open.iter().filter(|t| t.status != "frozen").count() as u32,
                 });
-                first.get_or_insert((name, title, open));
+                first.get_or_insert((id, name, title, open));
                 continue;
             }
             let (asleep, tasks) = open.into_iter().partition(|t| t.snoozed_until.is_some());
@@ -2789,21 +2800,34 @@ impl Db {
                 tasks,
                 asleep,
                 set_aside,
+                closed: self.done_tasks(id)?,
             }));
         }
         // Everything planned was put down. There is no other stage to be
         // on, so the first of them stays current, and says why it is quiet.
-        Ok(first.map(|(version, title, open)| {
-            set_aside.remove(0);
-            let (asleep, tasks) = open.into_iter().partition(|t| t.snoozed_until.is_some());
-            CurrentStage {
-                version,
-                title,
-                tasks,
-                asleep,
-                set_aside,
-            }
+        let Some((id, version, title, open)) = first else {
+            return Ok(None);
+        };
+        set_aside.remove(0);
+        let (asleep, tasks) = open.into_iter().partition(|t| t.snoozed_until.is_some());
+        Ok(Some(CurrentStage {
+            version,
+            title,
+            tasks,
+            asleep,
+            set_aside,
+            closed: self.done_tasks(id)?,
         }))
+    }
+
+    /// How many tasks of a version are done.
+    fn done_tasks(&self, version_id: i64) -> Result<usize> {
+        let count: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM tasks WHERE version_id = ?1 AND status = 'done'", [version_id], |r| {
+                r.get(0)
+            })?;
+        Ok(count as usize)
     }
 
     /// Puts a task to sleep until a day, or wakes it with `None`. Returns
@@ -4145,15 +4169,57 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The moments the line's working projects released at, in no order: how
-    /// the queue counts how long a project has waited.
-    pub fn release_moments(&self) -> Result<Vec<String>> {
+    /// Every turn the line's working projects have had, in no order: whose it
+    /// was, and when it ended. How the queue counts how long a project has
+    /// waited.
+    ///
+    /// A turn closes a task of a version or makes a release; a folder, which
+    /// makes none, has a sitting for a turn. What was done in one sitting is one
+    /// turn and ends with it, however many tasks it closed: a long sitting must
+    /// not make everyone else's wait look long.
+    pub fn turns(&self) -> Result<Vec<(i64, String)>> {
         let mut stmt = self.conn.prepare(
-            "SELECT COALESCE(v.shipped_ts, v.shipped_at) FROM versions v JOIN projects p ON p.id = v.project_id
-              WHERE p.retired_at IS NULL AND v.shipped_at IS NOT NULL",
+            "WITH done AS (
+                 SELECT project_id, closed_at AS at FROM tasks
+                  WHERE status = 'done' AND version_id IS NOT NULL AND closed_at IS NOT NULL
+                 UNION
+                 SELECT project_id, COALESCE(shipped_ts, shipped_at) FROM versions WHERE shipped_at IS NOT NULL
+             )
+             SELECT d.project_id, COALESCE((SELECT MAX(s.ended_at) FROM sessions s
+                                             WHERE s.project_id = d.project_id AND s.started_at <= d.at AND s.ended_at >= d.at), d.at)
+               FROM done d JOIN projects p ON p.id = d.project_id
+              WHERE p.retired_at IS NULL AND p.kind <> 'folder'
+             UNION
+             SELECT s.project_id, s.ended_at FROM sessions s JOIN projects p ON p.id = s.project_id
+              WHERE p.retired_at IS NULL AND p.kind = 'folder' AND s.ended_at IS NOT NULL",
         )?;
-        let rows = stmt.query_map([], |r| r.get(0))?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Up to when a project's changes belong to a closed task: the end of the
+    /// last sitting a task of a version was closed in, or the moment it was
+    /// closed where no sitting holds it. What is committed after the task was
+    /// closed and before the sitting ended is still its work.
+    pub fn last_task_moment(&self, project_id: i64) -> Result<Option<String>> {
+        Ok(self.conn.query_row(
+            "SELECT MAX(COALESCE((SELECT MAX(s.ended_at) FROM sessions s
+                                   WHERE s.project_id = t.project_id AND s.started_at <= t.closed_at AND s.ended_at >= t.closed_at), t.closed_at))
+               FROM tasks t
+              WHERE t.project_id = ?1 AND t.status = 'done' AND t.version_id IS NOT NULL",
+            [project_id],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// How many tasks of its versions a project has closed since a moment.
+    pub fn tasks_closed_since(&self, project_id: i64, at: &str) -> Result<usize> {
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM tasks WHERE project_id = ?1 AND status = 'done' AND version_id IS NOT NULL AND closed_at >= ?2",
+            params![project_id, at],
+            |r| r.get(0),
+        )?;
+        Ok(count as usize)
     }
 
     /// What asked for this project to come first, oldest first. Its next turn
@@ -4262,13 +4328,16 @@ impl Db {
         Ok(())
     }
 
-    /// The versions planned and not shipped, in order: number and title.
-    pub fn planned_versions(&self, project_id: i64) -> Result<Vec<(String, Option<String>)>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT name, title FROM versions WHERE project_id = ?1 AND status = 'planned'")?;
-        let rows = stmt.query_map([project_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
-        let mut all: Vec<(String, Option<String>)> = rows.collect::<rusqlite::Result<_>>()?;
+    /// The versions planned and not shipped, in order: number, title, and how
+    /// many tasks are still to be done in it - not the ones put down on purpose.
+    pub fn planned_versions(&self, project_id: i64) -> Result<Vec<(String, Option<String>, usize)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT name, title,
+                    (SELECT COUNT(*) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped', 'frozen'))
+               FROM versions v WHERE project_id = ?1 AND status = 'planned'",
+        )?;
+        let rows = stmt.query_map([project_id], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get::<_, i64>(2)? as usize)))?;
+        let mut all: Vec<(String, Option<String>, usize)> = rows.collect::<rusqlite::Result<_>>()?;
         all.sort_by_key(|a| version_order(&a.0));
         Ok(all)
     }
