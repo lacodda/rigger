@@ -21,6 +21,7 @@ weight     2
 gate       cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 Last shipped v0.2.0 on 2026-09-10, 2 commits since
+Checks: main is green, asked on 2026-09-12
 3 versions planned, 4 tasks open
 1 waiting on you, 2 wishes unsorted
 
@@ -67,6 +68,21 @@ The screen as data: the same facts, without the text form's sentences.
 | `delivery` | string or null | How far the newest version got past its tag: `tag-only`, `no-assets`, `released`, `publish-running`, `publish-failed` or `published`. |
 | `owed` | array | What the newest version's `release.toml` promises for after the publish and nobody has [said was done](/rigger/reference/note/#installed-deployed). |
 | `owed[]` | string | `install` or `deploy`. |
+| `checks` | object or null | How the [checks of its main branch](/rigger/reference/sync/#the-checks-of-the-main-branch) stood when GitHub was last asked; `null` when it never was. |
+| `checks.standing` | string | `unchecked`, `running`, `green` or `red`. |
+| `checks.branch` | string | The main branch, as GitHub names it. |
+| `checks.commit` | string | The hash of its newest commit. |
+| `checks.subject` | string | That commit's subject. |
+| `checks.done` | integer | How many of its checks have ended. |
+| `checks.total` | integer | How many there are. |
+| `checks.failed` | array | The checks that did not pass. |
+| `checks.failed[]` | object | One of them. |
+| `checks.failed[].workflow` | string or null | The workflow it is a job of; `null` for a status another service set. |
+| `checks.failed[].job` | string | Its name. |
+| `checks.failed[].how` | string | `failed`, `cancelled` or `timed-out`. |
+| `checks.failed[].url` | string or null | Where to read about it. |
+| `checks.red_since` | string or null | Since when the branch has been red, in RFC 3339 UTC. It stays while the checks of a newer commit run. |
+| `checks.read_at` | string | When GitHub was asked, in RFC 3339 UTC. |
 | `early` | object or null | The newest [early build](/rigger/reference/sync/#early-builds) of a version not out yet; `null` when there is none. |
 | `early.version` | string | Its tag, as `v2.0.0-alpha.1`. |
 | `early.shipped_at` | string | The day it went out, `YYYY-MM-DD`. |

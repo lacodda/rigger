@@ -3,6 +3,7 @@
 use anyhow::{Context, Result, bail};
 use std::path::Path;
 
+use crate::checks;
 use crate::commands::doc::body_argument;
 use crate::commands::profile::{BACKUP_STALE_DAYS, KEEP_BACKUPS};
 use crate::commands::{days_since_utc, first_line, plural, project_here};
@@ -119,6 +120,8 @@ pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
     project.ensure_working()?;
     let (session, change) = db.start_session(project.id, &db::now())?;
     let kasl = tell_kasl(&db, &project, change)?;
+    // The packet read next says whether the main branch is red.
+    checks::look(&db, std::slice::from_ref(&project), jiff::SignedDuration::from_mins(10))?;
 
     if json {
         println!(

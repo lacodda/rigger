@@ -410,11 +410,27 @@ fn fill(r: &mut Record, data: &Path) {
     )
     .unwrap();
     let kasl = program(&bin, "kasl", &format!("type \"{}\"", inbox.display()), &format!("cat '{}'", inbox.display()));
+    // GitHub's answer about the main branch of alpha, the only project there.
+    let checks = bin.join("checks.json");
+    std::fs::write(
+        &checks,
+        r#"{"data":{"r0":{"defaultBranchRef":{"name":"main","target":{"oid":"0000000000000000000000000000000000000001","messageHeadline":"feat: read the first file","statusCheckRollup":{"contexts":{"nodes":[
+  {"name":"linux","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-09-20T09:00:00Z","completedAt":"2026-09-20T09:05:00Z","detailsUrl":"https://example.com/linux","checkSuite":{"workflowRun":{"workflow":{"name":"CI"}}}},
+  {"context":"preview","state":"ERROR","createdAt":"2026-09-20T09:00:00Z","targetUrl":null}
+]}}}}}}}"#,
+    )
+    .unwrap();
     let gh = program(
         &bin,
         "gh",
-        "if \"%1 %2\"==\"release view\" goto view\nif \"%1 %2\"==\"release list\" goto list\nif \"%1 %2\"==\"run list\" goto runs\nexit /b 1\n:view\necho release not found 1>&2\nexit /b 1\n:list\necho [{\"tagName\":\"v0.0.9\"}]\nexit /b 0\n:runs\necho []\nexit /b 0",
-        "case \"$1 $2\" in\n\"release view\") echo 'release not found' >&2; exit 1 ;;\n\"release list\") echo '[{\"tagName\":\"v0.0.9\"}]'; exit 0 ;;\n\"run list\") echo '[]'; exit 0 ;;\nesac\nexit 1",
+        &format!(
+            "if \"%1 %2\"==\"api graphql\" goto checks\nif \"%1 %2\"==\"release view\" goto view\nif \"%1 %2\"==\"release list\" goto list\nif \"%1 %2\"==\"run list\" goto runs\nexit /b 1\n:checks\ntype \"{}\"\nexit /b 0\n:view\necho release not found 1>&2\nexit /b 1\n:list\necho [{{\"tagName\":\"v0.0.9\"}}]\nexit /b 0\n:runs\necho []\nexit /b 0",
+            checks.display()
+        ),
+        &format!(
+            "case \"$1 $2\" in\n\"api graphql\") cat '{}'; exit 0 ;;\n\"release view\") echo 'release not found' >&2; exit 1 ;;\n\"release list\") echo '[{{\"tagName\":\"v0.0.9\"}}]'; exit 0 ;;\n\"run list\") echo '[]'; exit 0 ;;\nesac\nexit 1",
+            checks.display()
+        ),
     );
     // What nooma says of alpha's code, whatever it is asked.
     let summary = bin.join("summary.json");

@@ -980,4 +980,32 @@ pub const MIGRATIONS: &[&str] = &[
     "
     CREATE INDEX sessions_by_time ON sessions (project_id, started_at, ended_at);
     ",
+    // v48: how the checks of a project's main branch stand, as GitHub last said.
+    //
+    // A red check was seen by whoever opened the page of the repository, and a
+    // session began by adding to a branch that did not build. What it stands
+    // at follows from the rows and is not kept: something failed, or not every
+    // check is done, or they all passed.
+    "
+    CREATE TABLE checks (
+        project_id  INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+        branch      TEXT NOT NULL,
+        commit_hash TEXT NOT NULL,
+        subject     TEXT NOT NULL,
+        done        INTEGER NOT NULL,
+        total       INTEGER NOT NULL,
+        red_since   TEXT,
+        read_at     TEXT NOT NULL,
+        CHECK (done BETWEEN 0 AND total)
+    );
+    CREATE TABLE failed_checks (
+        project_id INTEGER NOT NULL REFERENCES checks(project_id) ON DELETE CASCADE,
+        position   INTEGER NOT NULL,
+        workflow   TEXT,
+        job        TEXT NOT NULL,
+        how        TEXT NOT NULL CHECK (how IN ('failed', 'cancelled', 'timed-out')),
+        url        TEXT,
+        PRIMARY KEY (project_id, position)
+    );
+    ",
 ];

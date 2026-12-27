@@ -96,6 +96,8 @@ pub struct Unfinished {
     pub assembled: Option<String>,
     /// How the last release fell short of getting out, in a few words.
     pub undelivered: Option<String>,
+    /// How its main branch is red, in a few words.
+    pub red: Option<String>,
     /// When the sitting left open began.
     pub sitting: Option<String>,
     /// Whether anyone is at that sitting: `true` while the `go` that opened
@@ -141,9 +143,7 @@ impl Unfinished {
             let since = if self.since_task { "closed task" } else { "release" };
             out.push(format!("{} since the last {since}", plural(self.untagged.len(), "change", "changes")));
         }
-        if let Some(undelivered) = &self.undelivered {
-            out.push(undelivered.clone());
-        }
+        out.extend(self.undelivered.iter().chain(&self.red).cloned());
         if let Some(sitting) = &self.sitting {
             let day = day_of(sitting);
             out.push(match self.sitting_live {
@@ -181,6 +181,8 @@ pub struct Standing {
     pub held: crate::git::Held,
     /// How its last release fell short of getting out.
     pub undelivered: Option<String>,
+    /// How the checks of its main branch stand, when they say it is red.
+    pub red: Option<crate::checks::Checks>,
     /// When the sitting left open began.
     pub sitting: Option<String>,
     /// Whether anyone is at it; see `Unfinished::sitting_live`.
@@ -393,10 +395,20 @@ pub fn read_git(db: &Db) -> Result<Vec<String>> {
     Ok(unread)
 }
 
-/// What a repository holds that has gone nowhere, and how its last release
-/// fell short of getting out. Nothing, for one that does not read: `read_git`
-/// has said so already, and what cannot be read cannot hold the line up.
-fn held_by(project: &crate::db::Project, latest: Option<&crate::db::Delivered>) -> (crate::git::Held, Option<String>) {
+/// What keeps a project's turn from being over that the record alone does not
+/// say.
+#[derive(Default)]
+struct Outside {
+    /// What its repository holds that has gone nowhere.
+    held: crate::git::Held,
+    /// How its last release fell short of getting out.
+    undelivered: Option<String>,
+    red: Option<crate::checks::Checks>,
+}
+
+/// Reads one repository. Nothing, for one that does not read: `read_git` has
+/// said so already, and what cannot be read cannot hold the line up.
+fn outside(project: &crate::db::Project, latest: Option<&crate::db::Delivered>, red: Option<&crate::checks::Checks>) -> Outside {
     if !project.kind.reads_git() {
         return Default::default();
     }
@@ -411,7 +423,14 @@ fn held_by(project: &crate::db::Project, latest: Option<&crate::db::Delivered>) 
         // cheaply is: did the tag leave this machine at all?
         None => (crate::git::tag_on_remote(&repo, &latest.version) == Some(false)).then(|| format!("{}: the tag is not on the remote", latest.version)),
     });
-    (held, undelivered)
+    // Red is said of a commit: of one that something was pushed after, nobody
+    // knows yet.
+    let red = red.filter(|checks| crate::git::pushed(&repo, &checks.branch).is_none_or(|commit| commit == checks.commit));
+    Outside {
+        held,
+        undelivered,
+        red: red.cloned(),
+    }
 }
 
 /// When what a project's neighbours did was last taken up: at its last release,
@@ -762,16 +781,22 @@ fn pulls(db: &Db, project: &crate::db::Project, last_turn: Option<&str>, all: &[
 /// What every repository holds, read side by side. Walking a working tree is
 /// nearly all waiting on the disk, and the only slow part of this that a
 /// person is sitting in front of, so nothing is gained by taking turns.
-fn read_held(db: &Db, projects: &[crate::db::Project]) -> Result<HashMap<i64, (crate::git::Held, Option<String>)>> {
+fn read_outside(db: &Db, projects: &[crate::db::Project]) -> Result<HashMap<i64, Outside>> {
     // The record first: its connection stays on this thread.
     let asked = projects
         .iter()
-        .map(|project| Ok((project, db.latest_delivery(project.id)?)))
+        .map(|project| {
+            Ok((
+                project,
+                db.latest_delivery(project.id)?,
+                db.checks(project.id)?.filter(|checks| checks.is_red()),
+            ))
+        })
         .collect::<Result<Vec<_>>>()?;
     Ok(std::thread::scope(|scope| {
         let readers: Vec<_> = asked
             .iter()
-            .map(|(project, latest)| scope.spawn(move || (project.id, held_by(project, latest.as_ref()))))
+            .map(|(project, latest, red)| scope.spawn(move || (project.id, outside(project, latest.as_ref(), red.as_ref()))))
             .collect();
         readers
             .into_iter()
@@ -800,7 +825,7 @@ pub fn blockers(db: &Db, project_id: i64) -> Result<Vec<Blocker>> {
 pub fn gather(db: &Db) -> Result<Vec<Standing>> {
     let mut out = Vec::new();
     let projects = db.projects()?;
-    let mut held = read_held(db, &projects)?;
+    let mut outside = read_outside(db, &projects)?;
     let turns = db.turns()?;
     let uses = uses(db)?;
     let rota = crate::refactor::rota(db)?;
@@ -832,7 +857,7 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
         let waited = last_turn
             .as_deref()
             .map_or(turns.len(), |at| turns.iter().filter(|(_, moment)| moment.as_str() > at).count());
-        let (held, undelivered) = held.remove(&project.id).unwrap_or_default();
+        let Outside { held, undelivered, red } = outside.remove(&project.id).unwrap_or_default();
 
         out.push(Standing {
             kind: project.kind,
@@ -842,6 +867,7 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
             since_task,
             held,
             undelivered,
+            red,
             sitting_live: open.as_ref().and_then(|s| crate::hold::presence(db.path(), s.id).live()),
             sitting: open.map(|s| s.started_at),
             blockers: blockers(db, project.id)?,
@@ -934,6 +960,7 @@ fn candidate(s: &Standing, total: usize) -> Result<Candidate, Aside> {
         since_task: s.since_task && !s.untagged.is_empty(),
         assembled: s.stage.as_ref().filter(|stage| stage.assembled).map(|stage| stage.version.clone()),
         undelivered: s.undelivered.clone(),
+        red: s.red.as_ref().map(|checks| checks.line()),
         sitting: s.sitting.clone(),
         sitting_live: s.sitting_live,
     };
@@ -949,7 +976,8 @@ fn candidate(s: &Standing, total: usize) -> Result<Candidate, Aside> {
     let early = !s.moves.is_empty() || (!aside && (!s.awaited.is_empty() || (!s.pulled.is_empty() && s.waited >= share)));
 
     let (reason, since) = if is_unfinished {
-        let since = s.untagged.first().map(|(at, _)| at.clone()).or_else(|| s.last_turn.clone());
+        let red_since = s.red.as_ref().and_then(|checks| checks.red_since.clone());
+        let since = s.untagged.first().map(|(at, _)| at.clone()).or(red_since).or_else(|| s.last_turn.clone());
         (Reason::Unfinished, since)
     } else if early {
         // The owner's word, a stage waiting, then what a neighbour did: the
@@ -1435,6 +1463,7 @@ mod tests {
             since_task: false,
             held: Default::default(),
             undelivered: None,
+            red: None,
             sitting: None,
             sitting_live: None,
             last_turn: Some("2026-10-26T10:00:00Z".to_string()),

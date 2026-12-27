@@ -16,6 +16,7 @@ mod asks;
 mod card;
 mod card_activity;
 mod changes;
+mod checks;
 mod cli;
 mod code;
 mod connect;

@@ -98,6 +98,17 @@ pub fn tag_on_remote(repo: &Repository, version: &str) -> Option<bool> {
     Some(found.is_some())
 }
 
+/// The commit a branch is at on the remote, as of the last fetch or push from
+/// here; `None` when nothing here says.
+pub fn pushed(repo: &Repository, branch: &str) -> Option<String> {
+    let refs = repo.refs().ok()?;
+    let of_a_remote = |name: &str| name.split_once('/').is_some_and(|(_, rest)| rest == branch);
+    refs.remote_branches
+        .into_iter()
+        .find(|tracked| of_a_remote(&tracked.name))
+        .map(|tracked| tracked.target)
+}
+
 /// Whether a remote's address leaves this machine: a URL with a scheme other
 /// than `file`, or the `host:path` form ssh takes. A drive letter is one
 /// character before its colon, so `C:/repos/x` is a path.

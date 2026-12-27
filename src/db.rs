@@ -16,6 +16,7 @@ use crate::migrations::MIGRATIONS;
 use crate::owner::Said;
 
 mod asks;
+mod checks;
 mod later;
 mod leftovers;
 mod milestone;
