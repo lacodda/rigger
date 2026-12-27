@@ -37,8 +37,15 @@
       "result": {
         "tools": [
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false,
+              "readOnlyHint": true
+            },
             "description": "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "budget": {
                   "description": "Token budget for the packet; the default is 3000",
@@ -57,8 +64,15 @@
             "name": "context"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "What comes next across the whole line: every project in the order it gets a turn, with its stage and the reason it comes where it does. Reads git first. Use it when the owner asks to get on with the line without naming a project - then read the first project's `context` and take its stage to a release.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {},
               "required": [],
               "type": "object"
@@ -66,8 +80,15 @@
             "name": "queue"
           },
           {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Change how often a project comes round when the owner says so: `up`, `down`, or a weight. 3 comes round three times as often as 1; 0 leaves the queue.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "change": {
                   "description": "`up`, `down`, or a whole number",
@@ -87,8 +108,15 @@
             "name": "set_priority"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Raise a big idea for the owner: a new surface, a companion program, a change to the data model or to what the product is. It waits for the next questionnaire across the line, not in the inbox. Small ideas go straight into the plan instead; `rigger tail ritual` says which is which.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -108,8 +136,15 @@
             "name": "raise_idea"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Say a project was refactored, or looked at and did not need it, as `rigger refactor ritual` asks. That starts the count to its next one, and takes this week's slot.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -129,8 +164,15 @@
             "name": "refactor_done"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Say the plan has been gone through at the start of a turn, as `rigger tail ritual` asks, so this turn does not ask again.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -150,8 +192,15 @@
             "name": "tail_done"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Put a project first in the queue until its next release, when the owner says it cannot wait for its turn.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -170,8 +219,15 @@
             "name": "move_first"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false,
+              "readOnlyHint": true
+            },
             "description": "Read one recorded event whole by the [id] the packet or the queue printed: a wish before building it, a question before acting near it, a decision the packet shortened to its first sentence, a neighbour's change the queue says to take up. The id alone names it; what is printed says whose it is.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "id": {
                   "description": "Id of the event, as the packet or the queue lists it in brackets",
@@ -186,8 +242,15 @@
             "name": "event"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false,
+              "readOnlyHint": true
+            },
             "description": "The stage being built and its open tasks, each with the id `close_task` takes.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -202,8 +265,15 @@
             "name": "plan"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Record a decision and the reason behind it. Reasons outlive the decision, so write why, not only what. Name the `principle` when the decision is one more instance of something this line already believes - `why_principle` then reads the whole thread.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "principle": {
                   "description": "The principle this stands on, in the words the record already uses; `principles` lists them",
@@ -230,8 +300,15 @@
             "name": "record_decision"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Record something learnt about the code or the domain that the next session would otherwise learn again.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -254,8 +331,15 @@
             "name": "record_finding"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Record a trap worth remembering: what looked right, what actually happened.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -278,8 +362,15 @@
             "name": "record_pitfall"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Record what stops this project's tag and is out of your reach: a missing key or access, a pipeline red for reasons outside the project, someone else's broken service. Not for what is hard, long or unclear. The project leaves the queue with this as its reason, so the line goes on, until `resolve` clears it or a later release settles it. One that waits for a service comes back to the queue in a few days to be looked at again; one that waits for the owner stands in their inbox.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -308,8 +399,15 @@
             "name": "record_blocker"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Record something that changed in the product.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -332,8 +430,15 @@
             "name": "record_change"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false,
+              "readOnlyHint": true
+            },
             "description": "Find the card a line of text means - by ticket id, by title, by case number - and say whether to take it, ask, or make a new one. Give the task exactly as it was handed over.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "query": {
                   "description": "The task as it was handed over: id, title, numbers, any of them",
@@ -348,8 +453,15 @@
             "name": "task_find"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false,
+              "readOnlyHint": true
+            },
             "description": "Where a task stands: what it is, where it is worked, and everything written against it - decisions, findings, pitfalls, the plan of edits, changes, the next step. A session on a card starts here.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "budget": {
                   "description": "Token budget for the packet; the default is 3000",
@@ -368,8 +480,15 @@
             "name": "task_context"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "A step of the plan of edits for a card: what will be changed, where, in what order. Give `task`.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -392,8 +511,15 @@
             "name": "record_plan"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Put one line at the top of the hub's state block: where the project stands after this sitting, the way a README's «Состояние» tells it. Only when the state shifted - a release, a block closed, a plan reground.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -413,8 +539,15 @@
             "name": "record_state"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Leave the next session one line to start from. The newest one wins; it is not a list. With `task`, the line belongs to the card.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -437,8 +570,15 @@
             "name": "set_next_step"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Give `due` when the answer is needed by a day - a release waiting on it, say - so the inbox and the Monday brief can show it overdue.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "due": {
                   "description": "The day the answer is needed by: <day>, tomorrow, +3d, friday",
@@ -462,8 +602,15 @@
             "name": "ask_owner"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Record a release as the release engine made it: the tag, whether a release with its archives went out, which registries it reached, and whether it was installed for the owner or deployed. The version closes on this word rather than on a guess from the tag, and `sync` does not overwrite what is recorded here.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "deployed": {
                   "description": "Whether it was deployed",
@@ -506,8 +653,15 @@
             "name": "record_shipped"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Record something to sort into the plan later. Give `from` when one project is asking another for something: the order then shows on the neighbour's packet and in the owner's inbox as theirs.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "from": {
                   "description": "The project asking, when a neighbour is placing the order",
@@ -535,8 +689,15 @@
             "name": "wish"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false,
+              "readOnlyHint": true
+            },
             "description": "The principles the record stands on, with how often each has been invoked. Read this before naming one, so a decision joins a thread rather than starting a synonym of it.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {},
               "required": [],
               "type": "object"
@@ -544,8 +705,15 @@
             "name": "principles"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false,
+              "readOnlyHint": true
+            },
             "description": "Every decision across the line that stands on one principle, oldest first: how the line came to believe it, and what it has cost.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "principle": {
                   "description": "The name, as `principles` spells it",
@@ -560,8 +728,15 @@
             "name": "why_principle"
           },
           {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Tie two projects together so the record can see the line as a graph. `pair` is two halves of one capability and neither ships alone; `consumer` is this project drawing on the other; `donor` is the other drawing on this one. Anchor a version on a side by writing it as `kasl@v1.13.0`. Only pairs are checked for drift - `queue` says when one half shipped without the other. A consumer's tie can say what it reads of the other - its commit scopes, and paths written with a `/` - so that a breaking release moves it only when it reaches one of them, and can say its reading is still to come, so that none moves it yet; a reading a version of the consumer brings is anchored there instead and waits for it. Said of a tie already recorded, `reads` and `waits` replace what it said. A tie the record already holds bare or with other versions is named in the answer: both are kept, and the one not meant is for the owner to remove.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "from": {
                   "description": "Project on this side, or `project@version`",
@@ -600,8 +775,15 @@
             "name": "link"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false,
+              "readOnlyHint": true
+            },
             "description": "What a project is tied to, read from its side: its pairs, what it draws on, what draws on it, and the orders its neighbours have placed.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -616,8 +798,15 @@
             "name": "links"
           },
           {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "answer": {
                   "description": "What the owner decided; recorded as a decision. Omit for a wish.",
@@ -644,8 +833,15 @@
             "name": "resolve"
           },
           {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Give a task of the current stage a status: new, active, waiting-handoff, frozen, done or dropped. Ids come from `plan`. `active` is the one being worked on; `waiting-handoff` is handed to someone else; `frozen` is set aside on purpose; `dropped` strikes it, such as a copy that stands in another stage too.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -670,8 +866,15 @@
             "name": "set_task_status"
           },
           {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Put a task out of sight until a day: it leaves the packet and the stage until then, and a stage whose every open task is frozen or asleep stops being the current one. Omit `until` to wake it now. Ids come from `plan`, which lists sleeping tasks too.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -695,8 +898,15 @@
             "name": "snooze_task"
           },
           {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Mark a task of the current stage done. Ids come from `plan`.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -716,8 +926,15 @@
             "name": "close_task"
           },
           {
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false,
+              "readOnlyHint": true
+            },
             "description": "Read a handwritten text of the project: its vision, its rituals, a research note - or a piece of the prose in the files its hub is written from, such as the opening of the plan (`План.md`) or a section of it (`План.md#<heading>`). Without a `slug`, lists what there is.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -736,8 +953,15 @@
             "name": "doc_show"
           },
           {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Write a handwritten text into the record: a research note you were asked to make, or a correction to the vision, or to the prose of a plan or a README. Replaces the whole text at that address, so read it with `doc_show` first and send back the whole of it; a piece of prose opens with its heading, and a heading added below starts a piece of its own.",
             "inputSchema": {
+              "additionalProperties": false,
               "properties": {
                 "body": {
                   "description": "The whole text of the document, in markdown",
@@ -1365,7 +1589,7 @@
       "result": {
         "content": [
           {
-            "text": "no event [9000] in the record; the packet and `rigger inbox` list the ids",
+            "text": "`resolve` takes `answer`, `built`, `id`, `still`; it does not know `project`",
             "type": "text"
           }
         ],
@@ -1386,7 +1610,7 @@
       "result": {
         "content": [
           {
-            "text": "this tool needs an `id`; the packet lists them in brackets",
+            "text": "`event` needs `id`: Id of the event, as the packet or the queue lists it in brackets",
             "type": "text"
           }
         ],
@@ -1404,7 +1628,7 @@
       "result": {
         "content": [
           {
-            "text": "no card named '1'; `task_find` looks one up",
+            "text": "`task` is a whole number; got \"1\"",
             "type": "text"
           }
         ],
@@ -1745,7 +1969,7 @@
       "result": {
         "content": [
           {
-            "text": "say whom it waits for: `waits_for` is `owner` when only the owner can put it right, `service` for a pipeline or a service outside",
+            "text": "`waits_for` is one of owner, service; got \"weather\"",
             "type": "text"
           }
         ],

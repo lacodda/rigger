@@ -6,16 +6,12 @@
 //! instead of a session's findings living only in its own transcript until
 //! someone edits markdown afterwards.
 //!
-//! The transport is the one MCP defines for a local server: JSON-RPC 2.0,
-//! one message per line, requests on stdin and responses on stdout. Nothing
-//! else may be written to stdout - a stray `println!` is a protocol error to
-//! the client - so every diagnostic goes to stderr.
-//!
-//! The protocol is spoken directly rather than through an SDK: the stdio
-//! half of MCP is a handful of methods, and a synchronous loop over lines
-//! matches a binary whose database access is synchronous anyway.
+//! The protocol is `lacodda-mcp`'s, the crate the products of the line share
+//! (docs/adr/0013-one-mcp-server-for-the-line.md): it holds a call to the
+//! schema of its tool, answers a failure in the conversation, and keeps
+//! stdout for itself. What is here is rigger's own: the tools, the packet as
+//! a prompt and as a resource, and the sitting the server holds.
 
-use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -23,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Result, bail};
+use lacodda_mcp::{PROTOCOL_VERSIONS, ProtocolError, Server, Tool};
 use serde_json::{Map, Value, json};
 
 use crate::context;
@@ -30,15 +27,6 @@ use crate::db::{Db, Project};
 use crate::hold;
 use crate::paths;
 use crate::prose;
-
-/// The protocol version this server speaks. A client that asks for another
-/// one is answered with this: the specification says the server names the
-/// version it supports, and the client decides whether it can live with it.
-const PROTOCOL_VERSION: &str = "2025-06-18";
-
-/// JSON-RPC error codes used here, from the specification.
-const METHOD_NOT_FOUND: i64 = -32601;
-const INVALID_PARAMS: i64 = -32602;
 
 /// Serves the record on stdin/stdout until the client closes the stream.
 ///
@@ -51,45 +39,11 @@ const INVALID_PARAMS: i64 = -32602;
 pub fn serve() -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let watch = Watch::start(&db);
-    let served = answer(&db);
+    let served = server().serve(&mut &db);
     if let Some(watch) = watch {
         watch.leave(&db);
     }
-    served
-}
-
-/// Answers requests until the client closes the stream.
-fn answer(db: &Db) -> Result<()> {
-    let stdin = std::io::stdin();
-    let mut stdout = std::io::stdout();
-    let mut line = String::new();
-
-    loop {
-        line.clear();
-        if stdin.lock().read_line(&mut line)? == 0 {
-            return Ok(());
-        }
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let request: Value = match serde_json::from_str(line) {
-            Ok(value) => value,
-            Err(err) => {
-                // A line that is not JSON has no id to answer against, so
-                // there is nobody to answer; saying so on stderr is all a
-                // server can do without corrupting the stream.
-                eprintln!("rigger mcp: ignoring a line that is not JSON: {err}");
-                continue;
-            }
-        };
-        let Some(response) = handle(db, &request) else {
-            // A notification: the specification forbids a response.
-            continue;
-        };
-        writeln!(stdout, "{response}")?;
-        stdout.flush()?;
-    }
+    Ok(served?)
 }
 
 /// How often the server looks at its project's sitting.
@@ -292,7 +246,8 @@ fn close(project: &str) {
 /// that would make a broken install look healthy.
 pub fn self_check(db: &Db) -> Result<Check> {
     let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
-    let Some(response) = handle(db, &request) else {
+    let server = server();
+    let Some(response) = server.session().answer(&mut &*db, &request) else {
         bail!("the server returned nothing to a request that requires an answer");
     };
     if let Some(error) = response.get("error") {
@@ -305,7 +260,7 @@ pub fn self_check(db: &Db) -> Result<Check> {
         .map(Vec::len)
         .unwrap_or_default();
     Ok(Check {
-        protocol: PROTOCOL_VERSION,
+        protocol: PROTOCOL_VERSIONS[0],
         version: env!("CARGO_PKG_VERSION"),
         tools,
         prompts: prompts().len(),
@@ -321,82 +276,39 @@ pub struct Check {
     pub prompts: usize,
 }
 
-/// Answers one message, or `None` when it is a notification.
-fn handle(db: &Db, request: &Value) -> Option<Value> {
-    let id = request.get("id").cloned();
-    let method = request.get("method").and_then(Value::as_str).unwrap_or_default();
-    let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
-
-    // Notifications carry no id and expect nothing back.
-    id.as_ref()?;
-    let id = id.unwrap_or(Value::Null);
-
-    let result = match method {
-        "initialize" => Ok(initialize()),
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
-        "tools/call" => call_tool(db, &params),
-        "prompts/list" => Ok(json!({ "prompts": prompts() })),
-        "prompts/get" => get_prompt(db, &params),
-        "resources/list" => resources(db),
-        "resources/read" => read_resource(db, &params),
-        other => Err(Failure {
-            code: METHOD_NOT_FOUND,
-            message: format!("rigger does not serve `{other}`"),
-        }),
-    };
-
-    Some(match result {
-        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-        Err(failure) => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "error": { "code": failure.code, "message": failure.message },
-        }),
-    })
-}
-
-/// A protocol-level failure: the request itself was wrong. A tool that runs
-/// and fails is not one of these - it answers with its own text, so that the
-/// assistant reads what went wrong instead of the client swallowing it.
-struct Failure {
-    code: i64,
-    message: String,
-}
-
-fn initialize() -> Value {
-    json!({
-        "protocolVersion": PROTOCOL_VERSION,
-        "capabilities": {
-            "tools": {},
-            "prompts": {},
-            "resources": {},
-        },
-        "serverInfo": {
-            "name": "rigger",
-            "version": env!("CARGO_PKG_VERSION"),
-        },
-        "instructions": "The record of this project: what is done, what is next, what waits for the owner. \
+/// The record as a server: what it says of itself, its tools, and the packet
+/// as a prompt and as a resource.
+fn server<'a>() -> Server<&'a Db> {
+    Server::<&Db>::new("rigger", env!("CARGO_PKG_VERSION"))
+        .instructions(
+            "The record of this project: what is done, what is next, what waits for the owner. \
     When the owner names no project, `queue` says which one comes next and why. \
     Start a session with the `context` tool, or the `start session` prompt; it names each question, wish and \
     event in one line, and `event` reads one whole by its id. Record what you decide, find or \
     break with `record_decision`, `record_finding`, `record_pitfall` and `record_change` as it happens, not \
     at the end. Leave the next session one line with `set_next_step`. Anything only the owner can settle goes \
     to `ask_owner`; anything for the plan later goes to `wish`.",
-    })
+        )
+        .hint("a coding assistant starts this, not a person: `claude mcp add --scope user rigger -- rigger mcp`; Ctrl+C ends it")
+        .prompts(|_, _| Ok(json!({ "prompts": prompts() })), |db, params| get_prompt(db, params))
+        .on_call(|_| ASKED.store(jiff::Timestamp::now().as_second(), Ordering::Relaxed))
+        .resources(|db, _| resources(db), |db, params| read_resource(db, params))
+        .tools(tools(), |db, call| run_tool(db, call.name(), call.arguments()))
 }
 
-/// One entry of the tool list, with the shape of its arguments.
-fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
-    json!({
-        "name": name,
-        "description": description,
-        "inputSchema": {
-            "type": "object",
-            "properties": properties,
-            "required": required,
-        },
-    })
+/// A tool that only reads the record.
+fn reads(name: &str, description: &str, properties: Value, required: &[&str]) -> Tool {
+    Tool::reads(name, description).takes(properties, required)
+}
+
+/// A tool that writes to the record and takes nothing out of it.
+fn adds(name: &str, description: &str, properties: Value, required: &[&str]) -> Tool {
+    Tool::adds(name, description).takes(properties, required)
+}
+
+/// A tool that puts something in place of what the record says.
+fn changes(name: &str, description: &str, properties: Value, required: &[&str]) -> Tool {
+    Tool::changes(name, description).takes(properties, required)
 }
 
 /// The argument every tool takes: which project it speaks about.
@@ -414,9 +326,9 @@ fn task_arg() -> Value {
 
 /// The tools, in the order a session uses them: read the record, then write
 /// to it.
-fn tools() -> Vec<Value> {
+fn tools() -> Vec<Tool> {
     let record = |kind: &str, what: &str| {
-        tool(
+        adds(
             &format!("record_{kind}"),
             what,
             json!({ "project": project_arg(), "task": task_arg(), "text": text_arg("What happened, in full sentences") }),
@@ -424,7 +336,7 @@ fn tools() -> Vec<Value> {
         )
     };
     vec![
-        tool(
+        reads(
             "context",
             "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
             json!({
@@ -433,13 +345,13 @@ fn tools() -> Vec<Value> {
             }),
             &["project"],
         ),
-        tool(
+        adds(
             "queue",
             "What comes next across the whole line: every project in the order it gets a turn, with its stage and the reason it comes where it does. Reads git first. Use it when the owner asks to get on with the line without naming a project - then read the first project's `context` and take its stage to a release.",
             json!({}),
             &[],
         ),
-        tool(
+        changes(
             "set_priority",
             "Change how often a project comes round when the owner says so: `up`, `down`, or a weight. 3 comes round three times as often as 1; 0 leaves the queue.",
             json!({
@@ -448,7 +360,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "change"],
         ),
-        tool(
+        adds(
             "raise_idea",
             "Raise a big idea for the owner: a new surface, a companion program, a change to the data model or to what the product is. It waits for the next questionnaire across the line, not in the inbox. Small ideas go straight into the plan instead; `rigger tail ritual` says which is which.",
             json!({
@@ -457,7 +369,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "text"],
         ),
-        tool(
+        adds(
             "refactor_done",
             "Say a project was refactored, or looked at and did not need it, as `rigger refactor ritual` asks. That starts the count to its next one, and takes this week's slot.",
             json!({
@@ -466,7 +378,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "text"],
         ),
-        tool(
+        adds(
             "tail_done",
             "Say the plan has been gone through at the start of a turn, as `rigger tail ritual` asks, so this turn does not ask again.",
             json!({
@@ -475,7 +387,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "text"],
         ),
-        tool(
+        adds(
             "move_first",
             "Put a project first in the queue until its next release, when the owner says it cannot wait for its turn.",
             json!({
@@ -484,7 +396,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project"],
         ),
-        tool(
+        reads(
             "event",
             "Read one recorded event whole by the [id] the packet or the queue printed: a wish before building it, a question before acting near it, a decision the packet shortened to its first sentence, a neighbour's change the queue says to take up. The id alone names it; what is printed says whose it is.",
             json!({
@@ -492,13 +404,13 @@ fn tools() -> Vec<Value> {
             }),
             &["id"],
         ),
-        tool(
+        reads(
             "plan",
             "The stage being built and its open tasks, each with the id `close_task` takes.",
             json!({ "project": project_arg() }),
             &["project"],
         ),
-        tool(
+        adds(
             "record_decision",
             "Record a decision and the reason behind it. Reasons outlive the decision, so write why, not only what. Name the `principle` when the decision is one more instance of something this line already believes - `why_principle` then reads the whole thread.",
             json!({
@@ -514,7 +426,7 @@ fn tools() -> Vec<Value> {
             "Record something learnt about the code or the domain that the next session would otherwise learn again.",
         ),
         record("pitfall", "Record a trap worth remembering: what looked right, what actually happened."),
-        tool(
+        adds(
             "record_blocker",
             "Record what stops this project's tag and is out of your reach: a missing key or access, a pipeline red for reasons outside the project, someone else's broken service. Not for what is hard, long or unclear. The project leaves the queue with this as its reason, so the line goes on, until `resolve` clears it or a later release settles it. One that waits for a service comes back to the queue in a few days to be looked at again; one that waits for the owner stands in their inbox.",
             json!({
@@ -525,13 +437,13 @@ fn tools() -> Vec<Value> {
             &["project", "text", "waits_for"],
         ),
         record("change", "Record something that changed in the product."),
-        tool(
+        reads(
             "task_find",
             "Find the card a line of text means - by ticket id, by title, by case number - and say whether to take it, ask, or make a new one. Give the task exactly as it was handed over.",
             json!({ "query": text_arg("The task as it was handed over: id, title, numbers, any of them") }),
             &["query"],
         ),
-        tool(
+        reads(
             "task_context",
             "Where a task stands: what it is, where it is worked, and everything written against it - decisions, findings, pitfalls, the plan of edits, changes, the next step. A session on a card starts here.",
             json!({
@@ -540,25 +452,25 @@ fn tools() -> Vec<Value> {
             }),
             &["task"],
         ),
-        tool(
+        adds(
             "record_plan",
             "A step of the plan of edits for a card: what will be changed, where, in what order. Give `task`.",
             json!({ "project": project_arg(), "task": task_arg(), "text": text_arg("The step, in full sentences") }),
             &["text"],
         ),
-        tool(
+        adds(
             "record_state",
             "Put one line at the top of the hub's state block: where the project stands after this sitting, the way a README's «Состояние» tells it. Only when the state shifted - a release, a block closed, a plan reground.",
             json!({ "project": project_arg(), "text": text_arg("One sentence, bold headline first, for the README's state block") }),
             &["project", "text"],
         ),
-        tool(
+        adds(
             "set_next_step",
             "Leave the next session one line to start from. The newest one wins; it is not a list. With `task`, the line belongs to the card.",
             json!({ "project": project_arg(), "task": task_arg(), "text": text_arg("The one line the next session starts from") }),
             &["text"],
         ),
-        tool(
+        adds(
             "ask_owner",
             "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Give `due` when the answer is needed by a day - a release waiting on it, say - so the inbox and the Monday brief can show it overdue.",
             json!({
@@ -568,7 +480,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "text"],
         ),
-        tool(
+        adds(
             "record_shipped",
             "Record a release as the release engine made it: the tag, whether a release with its archives went out, which registries it reached, and whether it was installed for the owner or deployed. The version closes on this word rather than on a guess from the tag, and `sync` does not overwrite what is recorded here.",
             json!({
@@ -582,7 +494,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "tag"],
         ),
-        tool(
+        adds(
             "wish",
             "Record something to sort into the plan later. Give `from` when one project is asking another for something: the order then shows on the neighbour's packet and in the owner's inbox as theirs.",
             json!({
@@ -593,19 +505,19 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "text"],
         ),
-        tool(
+        reads(
             "principles",
             "The principles the record stands on, with how often each has been invoked. Read this before naming one, so a decision joins a thread rather than starting a synonym of it.",
             json!({}),
             &[],
         ),
-        tool(
+        reads(
             "why_principle",
             "Every decision across the line that stands on one principle, oldest first: how the line came to believe it, and what it has cost.",
             json!({ "principle": { "type": "string", "description": "The name, as `principles` spells it" } }),
             &["principle"],
         ),
-        tool(
+        changes(
             "link",
             "Tie two projects together so the record can see the line as a graph. `pair` is two halves of one capability and neither ships alone; `consumer` is this project drawing on the other; `donor` is the other drawing on this one. Anchor a version on a side by writing it as `kasl@v1.13.0`. Only pairs are checked for drift - `queue` says when one half shipped without the other. A consumer's tie can say what it reads of the other - its commit scopes, and paths written with a `/` - so that a breaking release moves it only when it reaches one of them, and can say its reading is still to come, so that none moves it yet; a reading a version of the consumer brings is anchored there instead and waits for it. Said of a tie already recorded, `reads` and `waits` replace what it said. A tie the record already holds bare or with other versions is named in the answer: both are kept, and the one not meant is for the owner to remove.",
             json!({
@@ -618,13 +530,13 @@ fn tools() -> Vec<Value> {
             }),
             &["from", "to"],
         ),
-        tool(
+        reads(
             "links",
             "What a project is tied to, read from its side: its pairs, what it draws on, what draws on it, and the orders its neighbours have placed.",
             json!({ "project": project_arg() }),
             &["project"],
         ),
-        tool(
+        changes(
             "resolve",
             "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
             json!({
@@ -635,7 +547,7 @@ fn tools() -> Vec<Value> {
             }),
             &["id"],
         ),
-        tool(
+        changes(
             "set_task_status",
             "Give a task of the current stage a status: new, active, waiting-handoff, frozen, done or dropped. Ids come from `plan`. `active` is the one being worked on; `waiting-handoff` is handed to someone else; `frozen` is set aside on purpose; `dropped` strikes it, such as a copy that stands in another stage too.",
             json!({
@@ -645,7 +557,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "task", "status"],
         ),
-        tool(
+        changes(
             "snooze_task",
             "Put a task out of sight until a day: it leaves the packet and the stage until then, and a stage whose every open task is frozen or asleep stops being the current one. Omit `until` to wake it now. Ids come from `plan`, which lists sleeping tasks too.",
             json!({
@@ -655,7 +567,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "task"],
         ),
-        tool(
+        changes(
             "close_task",
             "Mark a task of the current stage done. Ids come from `plan`.",
             json!({
@@ -664,7 +576,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project", "task"],
         ),
-        tool(
+        reads(
             "doc_show",
             "Read a handwritten text of the project: its vision, its rituals, a research note - \
              or a piece of the prose in the files its hub is written from, such as the opening of \
@@ -676,7 +588,7 @@ fn tools() -> Vec<Value> {
             }),
             &["project"],
         ),
-        tool(
+        changes(
             "doc_write",
             "Write a handwritten text into the record: a research note you were asked to make, \
              or a correction to the vision, or to the prose of a plan or a README. Replaces the \
@@ -693,28 +605,6 @@ fn tools() -> Vec<Value> {
             &["project", "slug", "body"],
         ),
     ]
-}
-
-fn call_tool(db: &Db, params: &Value) -> Result<Value, Failure> {
-    ASKED.store(jiff::Timestamp::now().as_second(), Ordering::Relaxed);
-    let name = params.get("name").and_then(Value::as_str).ok_or_else(|| Failure {
-        code: INVALID_PARAMS,
-        message: "a tool call needs a `name`".into(),
-    })?;
-    let empty = Map::new();
-    let args = params.get("arguments").and_then(Value::as_object).unwrap_or(&empty);
-
-    // Anything the tool itself can go wrong with is reported as a failed
-    // tool result rather than as a protocol error: the assistant is the one
-    // who can act on "no project named that", and a JSON-RPC error is
-    // reported to the client instead of to the model.
-    Ok(match run_tool(db, name, args) {
-        Ok(text) => json!({ "content": [{ "type": "text", "text": text }] }),
-        Err(err) => json!({
-            "content": [{ "type": "text", "text": format!("{err:#}") }],
-            "isError": true,
-        }),
-    })
 }
 
 fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
@@ -1100,19 +990,11 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 bail!("a link joins two projects; {} is one", from.name);
             }
             let note = args.get("note").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty());
-            let typed: Vec<String> = match args.get("reads") {
-                None | Some(Value::Null) => Vec::new(),
-                Some(Value::Array(items)) => items
-                    .iter()
-                    .map(|item| {
-                        item.as_str()
-                            .map(str::to_string)
-                            .ok_or_else(|| anyhow::anyhow!("`reads` is a list of areas, each a string"))
-                    })
-                    .collect::<Result<_>>()?,
-                Some(Value::String(text)) => text.split(',').map(str::to_string).collect(),
-                Some(_) => bail!("`reads` is a list of areas: commit scopes and paths"),
-            };
+            let typed: Vec<String> = args
+                .get("reads")
+                .and_then(Value::as_array)
+                .map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default();
             let areas = crate::commands::link::link_areas(&typed)?;
             let waits = args.get("waits").and_then(Value::as_bool).unwrap_or(false);
             let said = !areas.is_empty() || waits;
@@ -1332,26 +1214,17 @@ fn prompts() -> Vec<Value> {
     })]
 }
 
-fn get_prompt(db: &Db, params: &Value) -> Result<Value, Failure> {
+fn get_prompt(db: &Db, params: &Value) -> Result<Value, ProtocolError> {
     let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
     if name != "start session" {
-        return Err(Failure {
-            code: INVALID_PARAMS,
-            message: format!("rigger serves no prompt named `{name}`"),
-        });
+        return Err(ProtocolError::invalid_params(format!("rigger serves no prompt named `{name}`")));
     }
     let project = params
         .get("arguments")
         .and_then(|a| a.get("project"))
         .and_then(Value::as_str)
-        .ok_or_else(|| Failure {
-            code: INVALID_PARAMS,
-            message: "the prompt needs a `project` argument".into(),
-        })?;
-    let packet = packet_for(db, project).map_err(|err| Failure {
-        code: INVALID_PARAMS,
-        message: format!("{err:#}"),
-    })?;
+        .ok_or_else(|| ProtocolError::invalid_params("the prompt needs a `project` argument"))?;
+    let packet = packet_for(db, project).map_err(|err| ProtocolError::invalid_params(format!("{err:#}")))?;
 
     Ok(json!({
         "description": format!("Where {project} stands, from rigger"),
@@ -1364,11 +1237,8 @@ fn get_prompt(db: &Db, params: &Value) -> Result<Value, Failure> {
 
 /// Every project as a resource, so a client can browse the record rather
 /// than having to know a project's name to ask for it.
-fn resources(db: &Db) -> Result<Value, Failure> {
-    let projects = db.projects().map_err(|err| Failure {
-        code: INVALID_PARAMS,
-        message: format!("{err:#}"),
-    })?;
+fn resources(db: &Db) -> Result<Value, ProtocolError> {
+    let projects = db.projects().map_err(|err| ProtocolError::internal(format!("{err:#}")))?;
     let resources: Vec<Value> = projects
         .iter()
         .map(|p| {
@@ -1383,16 +1253,11 @@ fn resources(db: &Db) -> Result<Value, Failure> {
     Ok(json!({ "resources": resources }))
 }
 
-fn read_resource(db: &Db, params: &Value) -> Result<Value, Failure> {
+fn read_resource(db: &Db, params: &Value) -> Result<Value, ProtocolError> {
     let uri = params.get("uri").and_then(Value::as_str).unwrap_or_default();
-    let project = parse_uri(uri).ok_or_else(|| Failure {
-        code: INVALID_PARAMS,
-        message: format!("`{uri}` is not a rigger resource; they are `rigger://<project>/context`"),
-    })?;
-    let packet = packet_for(db, project).map_err(|err| Failure {
-        code: INVALID_PARAMS,
-        message: format!("{err:#}"),
-    })?;
+    let project =
+        parse_uri(uri).ok_or_else(|| ProtocolError::invalid_params(format!("`{uri}` is not a rigger resource; they are `rigger://<project>/context`")))?;
+    let packet = packet_for(db, project).map_err(|err| ProtocolError::invalid_params(format!("{err:#}")))?;
     Ok(json!({
         "contents": [{ "uri": uri, "mimeType": "text/markdown", "text": packet }],
     }))
@@ -1416,16 +1281,9 @@ fn packet_for(db: &Db, name: &str) -> Result<String> {
 mod tests {
     use super::*;
 
-    fn tool_named(name: &str) -> Value {
-        tools()
-            .into_iter()
-            .find(|t| t["name"] == name)
-            .unwrap_or_else(|| panic!("no tool named {name}"))
-    }
-
     #[test]
     fn the_stage_lists_every_tool_the_plan_promised() {
-        let names: Vec<String> = tools().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        let names: Vec<String> = tools().iter().map(|tool| tool.name().to_string()).collect();
         for promised in [
             "context",
             "queue",
@@ -1462,70 +1320,30 @@ mod tests {
         }
     }
 
+    /// A tool whose schema is wrong is called wrong, and the model has no way
+    /// to find out why: the schema is the only documentation it gets.
     #[test]
     fn every_tool_declares_the_shape_of_its_arguments() {
-        // A tool whose schema is wrong is called wrong, and the model has no
-        // way to find out why: the schema is the only documentation it gets.
-        for tool in tools() {
-            let schema = &tool["inputSchema"];
-            assert_eq!(schema["type"], "object", "{}", tool["name"]);
-            let required = schema["required"].as_array().expect("required");
-            for name in required {
-                let name = name.as_str().unwrap();
-                assert!(
-                    schema["properties"].get(name).is_some(),
-                    "{} requires `{name}` without describing it",
-                    tool["name"]
-                );
-            }
-            assert!(
-                tool["description"].as_str().is_some_and(|d| d.len() > 30),
-                "{} needs a description a model can act on",
-                tool["name"]
-            );
-        }
+        assert_eq!(server().faults(), Vec::<String>::new());
     }
 
     #[test]
     fn close_task_takes_an_id_because_a_title_is_not_a_name() {
-        let schema = &tool_named("close_task")["inputSchema"];
-        assert_eq!(schema["properties"]["task"]["type"], "integer");
+        let close = tools().into_iter().find(|tool| tool.name() == "close_task").unwrap();
+        let mut args = json!({ "project": "sample", "task": "draw a chart" }).as_object().unwrap().clone();
+        assert_eq!(close.check(&mut args).unwrap_err(), "`task` is a whole number; got \"draw a chart\"");
     }
 
+    /// What decides whether the sitting is taken is that the client is at
+    /// work, and one whose call was refused is.
     #[test]
-    fn a_notification_is_not_answered() {
-        // The specification forbids a response to a message without an id;
-        // answering one breaks clients that count messages.
-        let db_free = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+    fn a_call_that_is_refused_is_still_the_client_asking() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::create(&dir.path().join("rigger.db")).unwrap();
-        assert!(handle(&db, &db_free).is_none());
-    }
-
-    #[test]
-    fn an_unknown_method_is_a_protocol_error_not_a_crash() {
-        let dir = tempfile::tempdir().unwrap();
-        let db = Db::create(&dir.path().join("rigger.db")).unwrap();
-        let response = handle(&db, &json!({ "jsonrpc": "2.0", "id": 1, "method": "resources/subscribe" })).unwrap();
-        assert_eq!(response["error"]["code"], METHOD_NOT_FOUND);
-        assert!(response["result"].is_null());
-    }
-
-    #[test]
-    fn a_tool_that_fails_answers_the_model_rather_than_the_client() {
-        // isError keeps the reason in the conversation: a JSON-RPC error is
-        // reported to the client, and the model never learns why.
-        let dir = tempfile::tempdir().unwrap();
-        let db = Db::create(&dir.path().join("rigger.db")).unwrap();
-        let call = json!({
-            "jsonrpc": "2.0", "id": 7, "method": "tools/call",
-            "params": { "name": "record_finding", "arguments": { "project": "nowhere", "text": "x" } },
-        });
-        let response = handle(&db, &call).unwrap();
-        assert!(response["error"].is_null(), "{response}");
-        assert_eq!(response["result"]["isError"], true);
-        let text = response["result"]["content"][0]["text"].as_str().unwrap();
-        assert!(text.contains("no project named 'nowhere'"), "{text}");
+        let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "context", "arguments": { "projct": "x" } } });
+        let answer = server().session().answer(&mut &db, &call).unwrap();
+        assert_eq!(answer["result"]["isError"], true, "{answer}");
+        assert!(asked_since(ASKED.load(Ordering::Relaxed), "2026-11-22T10:00:00Z"));
     }
 
     #[test]
@@ -1546,15 +1364,6 @@ mod tests {
         assert_eq!(parse_uri("rigger:///context"), None);
         assert_eq!(parse_uri("https://example.com/context"), None);
         assert_eq!(parse_uri("rigger://sample"), None);
-    }
-
-    #[test]
-    fn initialize_names_the_protocol_and_the_build() {
-        let init = initialize();
-        assert_eq!(init["protocolVersion"], PROTOCOL_VERSION);
-        assert_eq!(init["serverInfo"]["version"], env!("CARGO_PKG_VERSION"));
-        // Without the tools capability a client never asks for the tools.
-        assert!(init["capabilities"]["tools"].is_object());
     }
 
     /// A record with one project, for the attendant to sit at.

@@ -1749,6 +1749,7 @@ dependencies = [
  "dunce",
  "furca-core",
  "jiff",
+ "lacodda-mcp",
  "predicates",
  "rusqlite",
  "serde",

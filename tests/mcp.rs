@@ -341,9 +341,14 @@ fn a_line_that_is_not_json_does_not_end_the_session() {
     writeln!(server.stdin, "this is not JSON").unwrap();
     server.stdin.flush().unwrap();
 
-    // Nothing was written to stdout for that line, so this answer is the
-    // next request's - if the server had answered the noise, the ids would
-    // not line up.
+    // One line in, one line out, and no id to give it: a client that counts
+    // answers by their ids is not thrown off by this one.
+    let mut line = String::new();
+    server.stdout.read_line(&mut line).unwrap();
+    let answer: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(answer["error"]["code"], -32700, "{answer}");
+    assert!(answer.get("id").is_none(), "{answer}");
+
     let packet = server.call(1, "context", json!({ "project": "proj" }));
     assert!(packet.contains("Current stage"), "{packet}");
 

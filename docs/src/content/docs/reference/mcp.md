@@ -9,7 +9,9 @@ rigger mcp
 
 Serves the record over [MCP](https://modelcontextprotocol.io) on stdin and stdout: the same packet [`context`](/rigger/reference/context/) prints, plus the tools that write back to it. An assistant with this server connected reads where a project stands and records what it decides as it decides it - instead of the session's findings living in a transcript nobody reads again.
 
-This command is not meant to be typed. A client starts it, talks JSON-RPC to it, and stops it when the session ends.
+This command is not meant to be typed. A client starts it, talks JSON-RPC to it, and stops it when the session ends. Typed in a terminal, it says so on stderr and waits.
+
+It answers clients of both kinds there are: those that open with a handshake, in any revision of the protocol from 2024-11-05 to 2025-11-25, and those of 2026-07-28, which name the revision in every request.
 
 ## Connecting
 
@@ -27,14 +29,14 @@ In Git Bash the command needs `MSYS_NO_PATHCONV=1` in front of it: otherwise the
 ```console
 $ rigger doctor
 ...
-mcp:       answers - protocol 2025-06-18, 20 tools, 1 prompt
+mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
 ```
 
 It asks the server rather than starting a process and speaking the protocol down a pipe. "Does the server answer" is a question about this code; a subprocess would test the shell, the PATH and the binary on disk instead - three things that can be wrong while the server is fine, and one, a stale binary earlier in the PATH, that would make a broken install look healthy.
 
 The server needs the database, so run [`rigger init`](/rigger/reference/init/) first; without one it exits saying so rather than serving an empty record.
 
-Anything the server writes on stdout is a protocol message, so a diagnostic never goes there. If a client reports the server as broken, its stderr is where the reason is.
+Stdout is the protocol's alone: while the server runs, anything else rigger or a program it starts would print there goes to stderr. If a client reports the server as broken, its stderr is where the reason is.
 
 ## The sitting it holds
 
@@ -101,7 +103,7 @@ This is what lets an assistant write a research note or fix a vision into the re
 
 The recording tools - `record_decision`, `record_finding`, `record_pitfall`, `record_change`, `record_plan` and `set_next_step` - take a `task` instead of a `project`: the event is then written against that card, under the desk the cards live in.
 
-Every tool takes a `project` - the name [`rigger project list`](/rigger/reference/project/) shows. The recording tools take a `text`; an empty one is refused, because a record with nothing in it helps nobody.
+A `project` is the name [`rigger project list`](/rigger/reference/project/) shows. The recording tools take a `text`; an empty one is refused, because a record with nothing in it helps nobody.
 
 `plan` prints the ids `close_task` takes, which is why it exists beside `context`:
 
@@ -112,6 +114,26 @@ sample · v0.3.0 · Search
 ```
 
 A task id belongs to its project: an id from another project's plan is refused rather than closing someone else's line.
+
+## What a call is held to
+
+A call is checked against the schema the tool is listed with before the tool runs, and everything wrong with it is said at once. An argument by another name, a required one left out and a value of another kind are each refused by name:
+
+```
+`context` needs `project`: Project name, as `rigger project list` shows it; `context` takes `budget`, `project`; it does not know `projct`
+```
+
+```
+`task` is a whole number; got "1"
+```
+
+An argument sent as `null` counts as not given.
+
+The list of tools also says what each one does to the record, so a client can let the first kind run without asking:
+
+- **reads only** - `context`, `event`, `plan`, `task_find`, `task_context`, `principles`, `why_principle`, `links`, `doc_show`;
+- **replaces or closes something** - `set_priority`, `set_task_status`, `snooze_task`, `close_task`, `doc_write`, `link`, `resolve`;
+- **adds** - every other one. `queue` is among them, because it reads git into the record before it answers.
 
 ## The packet as a prompt and a resource
 
@@ -130,7 +152,11 @@ A tool that runs and fails answers with its reason and `isError`, so the model r
 no project named 'ghost'; the projects are listed by `rigger project list`
 ```
 
-Only a malformed request is a JSON-RPC error - an unknown method, a call without a name. Either way the server keeps going: one bad request does not end a session, and a line that is not JSON at all is reported on stderr and skipped.
+So does a call of a tool there is not, with the names of those there are, and one that ran into a defect in rigger itself, which says so.
+
+Only a malformed request is a JSON-RPC error - an unknown method, a call without a name, a line that is not JSON at all. Either way the server keeps going: one bad request does not end a session.
+
+The protocol itself is spoken by a crate the products of the line share: [giving a program an `mcp` command](/rigger/guides/mcp-command/) is how another one takes it.
 
 ## Related
 
