@@ -971,4 +971,13 @@ pub const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX mockups_by_question ON mockups(asked) WHERE asked IS NOT NULL;
     ",
+    // v47: a sitting is found by its times without reading its diary.
+    //
+    // Every closed task asks which sitting it was closed in. With no index
+    // each of them read every sitting of its project, and a sitting's row
+    // holds its diary, which lies on pages of its own: on a record of a
+    // thousand sittings the queue took eleven seconds to answer.
+    "
+    CREATE INDEX sessions_by_time ON sessions (project_id, started_at, ended_at);
+    ",
 ];

@@ -695,6 +695,28 @@ pub struct VersionCard {
     pub tasks: Vec<Task>,
 }
 
+/// Every turn of the projects in the work: see [`Db::turns`].
+const TURNS: &str = "WITH done AS (
+         SELECT project_id, closed_at AS at FROM tasks
+          WHERE status = 'done' AND version_id IS NOT NULL AND closed_at IS NOT NULL
+         UNION
+         SELECT project_id, COALESCE(shipped_ts, shipped_at) FROM versions WHERE shipped_at IS NOT NULL AND shipped_in IS NULL
+     )
+     SELECT d.project_id, COALESCE((SELECT MAX(s.ended_at) FROM sessions s
+                                     WHERE s.project_id = d.project_id AND s.started_at <= d.at AND s.ended_at >= d.at), d.at)
+       FROM done d JOIN projects p ON p.id = d.project_id
+      WHERE p.retired_at IS NULL AND p.kind <> 'folder'
+     UNION
+     SELECT s.project_id, s.ended_at FROM sessions s JOIN projects p ON p.id = s.project_id
+      WHERE p.retired_at IS NULL AND p.kind = 'folder' AND s.ended_at IS NOT NULL";
+
+/// Up to when a project's changes belong to a closed task: see
+/// [`Db::last_task_moment`].
+const LAST_TASK: &str = "SELECT MAX(COALESCE((SELECT MAX(s.ended_at) FROM sessions s
+                           WHERE s.project_id = t.project_id AND s.started_at <= t.closed_at AND s.ended_at >= t.closed_at), t.closed_at))
+       FROM tasks t
+      WHERE t.project_id = ?1 AND t.status = 'done' AND t.version_id IS NOT NULL";
+
 /// A shipped version and how far it got past its tag.
 #[derive(Debug, Clone, Serialize)]
 pub struct Delivered {
@@ -4116,21 +4138,7 @@ impl Db {
     /// turn and ends with it, however many tasks it closed: a long sitting must
     /// not make everyone else's wait look long.
     pub fn turns(&self) -> Result<Vec<(i64, String)>> {
-        let mut stmt = self.conn.prepare(
-            "WITH done AS (
-                 SELECT project_id, closed_at AS at FROM tasks
-                  WHERE status = 'done' AND version_id IS NOT NULL AND closed_at IS NOT NULL
-                 UNION
-                 SELECT project_id, COALESCE(shipped_ts, shipped_at) FROM versions WHERE shipped_at IS NOT NULL AND shipped_in IS NULL
-             )
-             SELECT d.project_id, COALESCE((SELECT MAX(s.ended_at) FROM sessions s
-                                             WHERE s.project_id = d.project_id AND s.started_at <= d.at AND s.ended_at >= d.at), d.at)
-               FROM done d JOIN projects p ON p.id = d.project_id
-              WHERE p.retired_at IS NULL AND p.kind <> 'folder'
-             UNION
-             SELECT s.project_id, s.ended_at FROM sessions s JOIN projects p ON p.id = s.project_id
-              WHERE p.retired_at IS NULL AND p.kind = 'folder' AND s.ended_at IS NOT NULL",
-        )?;
+        let mut stmt = self.conn.prepare(TURNS)?;
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -4140,14 +4148,7 @@ impl Db {
     /// closed where no sitting holds it. What is committed after the task was
     /// closed and before the sitting ended is still its work.
     pub fn last_task_moment(&self, project_id: i64) -> Result<Option<String>> {
-        Ok(self.conn.query_row(
-            "SELECT MAX(COALESCE((SELECT MAX(s.ended_at) FROM sessions s
-                                   WHERE s.project_id = t.project_id AND s.started_at <= t.closed_at AND s.ended_at >= t.closed_at), t.closed_at))
-               FROM tasks t
-              WHERE t.project_id = ?1 AND t.status = 'done' AND t.version_id IS NOT NULL",
-            [project_id],
-            |r| r.get(0),
-        )?)
+        Ok(self.conn.query_row(LAST_TASK, [project_id], |r| r.get(0))?)
     }
 
     /// How many tasks of its versions a project has closed since a moment.
@@ -5733,7 +5734,7 @@ fn what_it_is(kind: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Db, Kind, is_early, is_past, parse_day, parse_since, slugify, stamp, stamp_of, version_order, woke_on};
+    use super::{Db, Kind, LAST_TASK, TURNS, is_early, is_past, parse_day, parse_since, slugify, stamp, stamp_of, version_order, woke_on};
 
     /// Back on the day the sleep ends and the day after, across a month and
     /// a year; not before, not later, and not without a day.
@@ -5759,6 +5760,28 @@ mod tests {
         // One that another process has moved on is left as it stands.
         db.apply(&["CREATE TABLE first (id INTEGER);"], 0).unwrap();
         assert_eq!(db.schema_version().unwrap(), 1);
+    }
+
+    /// Which sitting a task was closed in is asked of every closed task. A
+    /// sitting's row holds its diary, so finding it by reading them all took
+    /// eleven seconds on a record of a thousand sittings.
+    #[test]
+    fn a_sitting_is_found_without_reading_the_diaries() {
+        let (_dir, db, _) = scratch();
+        for sql in [TURNS, LAST_TASK] {
+            let mut stmt = db.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+            let bound: Vec<i64> = vec![1; stmt.parameter_count()];
+            let plan: Vec<String> = stmt
+                .query_map(rusqlite::params_from_iter(bound), |r| r.get(3))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap();
+            let sittings: Vec<&String> = plan.iter().filter(|step| step.contains(" s ")).collect();
+            assert!(!sittings.is_empty(), "{plan:#?}");
+            for step in sittings {
+                assert!(step.contains("USING COVERING INDEX sessions_by_time"), "{step}\n{plan:#?}");
+            }
+        }
     }
 
     #[test]
