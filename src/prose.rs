@@ -26,7 +26,7 @@
 
 use anyhow::{Context, Result, bail};
 
-use crate::db::{self, Db, Project};
+use crate::db::{self, Db, Project, ProseFrom};
 use crate::hub::{self, DiaryEntry, Prose, Stage};
 use crate::{export, hubfile};
 
@@ -46,6 +46,10 @@ pub struct Piece {
     /// The piece as its file holds it, the heading with it. Empty for the
     /// opening of a file nobody has written one for.
     pub text: String,
+    /// The moment the text last changed, as far as the record knows: nothing
+    /// for a piece that has not changed since the record began to keep it,
+    /// or since its hub was first read.
+    pub updated_at: Option<String>,
     /// Where it stands among the pieces of its file.
     position: usize,
     /// The run the record holds; none when there is nothing there yet.
@@ -59,7 +63,8 @@ impl Piece {
     }
 
     /// The piece in the shape `doc` prints a document in. What a piece does
-    /// not have - an id of its own, the days it was written - is null.
+    /// not have - an id of its own, the day it was begun - is null, and so
+    /// is the day it changed while the record does not know it.
     pub fn as_document(&self, project_id: i64) -> serde_json::Value {
         serde_json::json!({
             "id": null,
@@ -69,7 +74,7 @@ impl Piece {
             "title": self.title,
             "body": self.text,
             "created_at": null,
-            "updated_at": null,
+            "updated_at": self.updated_at,
             "source_file": self.file,
         })
     }
@@ -119,7 +124,7 @@ fn pieces_of(db: &Db, project: &Project, file: &'static str) -> Result<Vec<Piece
     let lists = hubfile::lists(db, project, file)?;
     let mut seen: Vec<String> = Vec::new();
     let mut out = Vec::new();
-    for (position, run) in db.hub_prose(project.id, file)?.into_iter().enumerate() {
+    for (position, (run, updated_at)) in db.hub_prose_dated(project.id, file)?.into_iter().enumerate() {
         let title = run.heading.as_deref().map(hub::heading_text).unwrap_or_default().to_string();
         let before = seen.iter().filter(|t| **t == title).count();
         seen.push(title.clone());
@@ -135,6 +140,7 @@ fn pieces_of(db: &Db, project: &Project, file: &'static str) -> Result<Vec<Piece
             address,
             title: if title.is_empty() { file.to_string() } else { title },
             text: export::piece(&run, file, &lists),
+            updated_at,
             position,
             run: Some(run),
         });
@@ -158,6 +164,7 @@ pub fn find(db: &Db, project: &Project, address: &str) -> Result<Piece> {
             address: file.to_string(),
             title: file.to_string(),
             text: String::new(),
+            updated_at: None,
             position: 0,
             run: None,
         }));
@@ -296,7 +303,7 @@ fn replace(db: &Db, project: &Project, piece: &Piece, mut new: Vec<Prose>) -> Re
         for (position, run) in runs.iter_mut().enumerate() {
             run.position = position;
         }
-        db.set_hub_prose(project.id, file, &runs)?;
+        db.set_hub_prose(project.id, file, &runs, ProseFrom::Record)?;
         if let Some(state) = &state {
             db.set_state_lines(project.id, state)?;
         }
@@ -314,7 +321,7 @@ fn replace(db: &Db, project: &Project, piece: &Piece, mut new: Vec<Prose>) -> Re
             && last.gap_after != gap
         {
             last.gap_after = gap;
-            db.set_hub_prose(project.id, file, &runs)?;
+            db.set_hub_prose(project.id, file, &runs, ProseFrom::Record)?;
         }
         Ok(())
     })

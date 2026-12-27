@@ -893,4 +893,17 @@ pub const MIGRATIONS: &[&str] = &[
         SELECT RAISE(ABORT, 'a version goes out in another version of the same project');
     END;
     ",
+    // v45: the moment a piece of a hub's prose was last changed.
+    //
+    // A document has had its day since the record held one; a preamble had
+    // none, and one went on stating a cancelled rule for a year with nothing
+    // on any screen to say how old it was.
+    //
+    // Null means the record does not know, and that is what every piece it
+    // already holds says: the day of this migration is not the day anybody
+    // wrote them, and no other column tells it. A piece gets its day the
+    // next time it changes.
+    "
+    ALTER TABLE hub_prose ADD COLUMN updated_at TEXT;
+    ",
 ];

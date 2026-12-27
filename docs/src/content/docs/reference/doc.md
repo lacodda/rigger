@@ -44,12 +44,13 @@ $ rigger doc list rigger
   rituals                          rituals    today        Rituals
 
 6 pieces of prose in the hub's own files:
-     1.4 KB  План.md
-  118 bytes  План.md#Ждёт решения владельца
-     2.0 KB  План.md#Мажорная карта
-   81 bytes  Изменения.md
-     1.1 KB  README.md
-     4.2 KB  README.md#Состояние
+     1.4 KB  341 days ago План.md
+  118 bytes  day unknown  План.md#Ждёт решения владельца
+     2.0 KB  12 days ago  План.md#Мажорная карта
+   81 bytes  day unknown  Изменения.md
+     1.1 KB  yesterday    README.md
+     4.2 KB  today        README.md#Состояние
+(day unknown: not changed since the record began to keep the day, or since its hub was first read)
 ```
 
 A document is addressed by its **slug**, which is made from the title and then stays put: renaming a document does not move it. `--kind` narrows the list, and `--json` gives the same rows without the bodies, since the vision of a mature project is longer than the screen.
@@ -152,6 +153,17 @@ error: written like this, the text would read as part of v0.3.0: below an entry,
 
 So after an `export`, an import finds nothing to take in. A heading that opens with a version, or a dated one in the diary, is refused the same way: the first is made with [`version add`](/rigger/reference/version/), the second by [`session end`](/rigger/reference/session/).
 
+### The day of a piece
+
+Since v0.56.0 a piece knows when it last changed: `doc list` shows it beside the address. A preamble can state a cancelled rule for a year, and its age is the first thing that says so.
+
+The day is the piece's own and not its file's. An edit dates the piece it was made in; a section added above it, or one taken out, does not. An edit made in the hub's file is dated by the `import` that takes it in. A question asked or answered is no change to the words around it, and a state line written is one to the section that shows it.
+
+What the record does not know it says it does not know. A piece has no day until its next change when
+
+- the record held it before v0.56.0: the day of the update is not the day anybody wrote it;
+- an import read its file for the first time: the words were written on some day before that.
+
 ## The files that are not texts
 
 A hub keeps more than prose: voice samples beside the note that compares them, the raw scrape a seed list was cut from, the scripts an import was run with, the queries a benchmark was measured on. [`import`](/rigger/reference/import/#the-files-that-are-not-texts) keeps each of them in the record, byte for byte, at the path it lay at - since v0.33.0, so that deleting a hub loses nothing. `doc files` lists them:
@@ -189,7 +201,7 @@ The text is edited through a file in a directory of that rigger process's own, u
 | `[].kind` | string | `vision`, `decisions`, `rituals`, `research` or `other` for a document, `prose` for a piece of the hub's own files. |
 | `[].title` | string | The title; a piece of prose is called by its heading. |
 | `[].bytes` | integer | The size of the body in bytes. |
-| `[].updated_at` | string or null | The moment the document was last written, in RFC 3339 UTC; null for prose, whose day the record does not keep. |
+| `[].updated_at` | string or null | The moment the text was last written, in RFC 3339 UTC; null for a piece of prose whose day the record [does not know](#the-day-of-a-piece). |
 | `[].file` | string or null | The hub file it was read from and is written back to, relative to the hub; `null` for a text that never came from a hub. |
 
 `doc show --json` prints the whole row. A piece of prose comes in the same shape, with null for what it does not have.
@@ -204,7 +216,7 @@ The text is edited through a file in a directory of that rigger process's own, u
 | `title` | string | The title. |
 | `body` | string | The whole text. |
 | `created_at` | string or null | The moment the document was started, in RFC 3339 UTC; null for prose. |
-| `updated_at` | string or null | The moment it was last written, in RFC 3339 UTC; null for prose. |
+| `updated_at` | string or null | The moment it was last written, in RFC 3339 UTC; null for a piece of prose whose day the record does not know. |
 | `source_file` | string or null | The hub file the text was read from, when it came from one; null for a document written here. |
 
 `doc add` and `doc edit` print the document they wrote. For a piece of prose whose new text holds several headings it is the first of the pieces; `doc list` names the rest.
@@ -221,7 +233,7 @@ The text is edited through a file in a directory of that rigger process's own, u
 | `document.title` | string | The title. |
 | `document.body` | string | The whole text. |
 | `document.created_at` | string or null | The moment the document was started, in RFC 3339 UTC; null for prose. |
-| `document.updated_at` | string or null | The moment it was last written, in RFC 3339 UTC; null for prose. |
+| `document.updated_at` | string or null | The moment it was last written, in RFC 3339 UTC; null for a piece of prose whose day the record does not know. |
 | `document.source_file` | string or null | The hub file the text was read from, when it came from one; null for a document written here. |
 
 `doc remove` says what it removed: a document or a piece of prose by its kind and address, a kept file by its path.

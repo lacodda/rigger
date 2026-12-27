@@ -982,7 +982,7 @@
               "openWorldHint": false,
               "readOnlyHint": true
             },
-            "description": "Read a handwritten text of the project: its vision, its rituals, a research note - or a piece of the prose in the files its hub is written from, such as the opening of the plan (`План.md`) or a section of it (`План.md#<heading>`). Without a `slug`, lists what there is.",
+            "description": "Read a handwritten text of the project: its vision, its rituals, a research note - or a piece of the prose in the files its hub is written from, such as the opening of the plan (`План.md`) or a section of it (`План.md#<heading>`). Without a `slug`, lists what there is and the day each was last changed.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -2273,7 +2273,7 @@
       "result": {
         "content": [
           {
-            "text": "План.md (prose, 31 bytes)\nИзменения.md (prose, 20 bytes)\n",
+            "text": "План.md (prose, 31 bytes); day of the last change unknown\nИзменения.md (prose, 20 bytes); day of the last change unknown\n",
             "type": "text"
           }
         ]

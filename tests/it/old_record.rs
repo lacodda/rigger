@@ -20,6 +20,18 @@ pub fn path(data: &Path) -> PathBuf {
     data.join("profiles").join("line").join("rigger.db")
 }
 
+/// The last schema before the migration whose SQL says `words`, for a test of
+/// what that migration makes of a record: found by what it does, so that it
+/// is the same migration whichever number it was given.
+pub fn before(words: &str) -> usize {
+    let mut found = migrations::MIGRATIONS.iter().enumerate().filter(|(_, sql)| sql.contains(words));
+    match (found.next(), found.next()) {
+        (Some((at, _)), None) => at,
+        (None, _) => panic!("no migration says {words:?}"),
+        (Some(_), Some(_)) => panic!("more than one migration says {words:?}"),
+    }
+}
+
 /// Replaces the record at `db` with an empty one at `schema`, as a rigger
 /// that stopped there made it, and opens it. The next command migrates it
 /// the rest of the way.

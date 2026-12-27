@@ -77,7 +77,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `close_task` | Marks a task of the current stage done |
 | `meet_condition` | Says a condition of a [milestone](/rigger/reference/milestone/) is met, by the condition's id alone; `not` takes it back |
 | `close_theme` | Marks every open task of a [theme](/rigger/reference/theme/) done, by the theme's id alone |
-| `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug |
+| `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug, each with the day it last changed |
 | `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision, to the plan's preamble, to a README section |
 | `set_task_status` | Gives a task a [status](/rigger/reference/task/): new, active, waiting-handoff, frozen, done or dropped |
 | `snooze_task` | Puts a task [to sleep](/rigger/reference/task/#putting-work-down) until a day (`until`: `2026-10-05`, `monday`, `3d`, `2w`), or wakes it when `until` is left out |

@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use std::collections::HashSet;
 
-use crate::db::{Change, Claims, Db, LineRule, Upserted};
+use crate::db::{Change, Claims, Db, LineRule, ProseFrom, Upserted};
 use crate::hub::{Hub, Stage};
 
 #[derive(Debug, Default, Serialize)]
@@ -347,7 +347,7 @@ pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
     files.dedup();
     for file in files {
         let runs: Vec<crate::hub::Prose> = hub.prose.iter().filter(|p| p.file == file).cloned().collect();
-        if db.set_hub_prose(project_id, file, &runs)? != Change::Unchanged {
+        if db.set_hub_prose(project_id, file, &runs, ProseFrom::Hub)? != Change::Unchanged {
             report.prose_files += 1;
         }
     }

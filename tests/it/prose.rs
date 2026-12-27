@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::common::{json, output, refusal, rigger};
+use crate::old_record;
 
 const PLAN: &str = "\
 # План разработки
@@ -509,6 +510,10 @@ fn a_plan_begun_in_the_record_gets_its_opening() {
             "# Plan\n\nOne theme per version.\n\n## The core\n\nWhat comes first.",
         ],
     );
+    // Written here, and so on a day the record knows, unlike the first words
+    // read out of a hub.
+    let opening = json(data.path(), &["doc", "show", "fresh", "План.md"]);
+    assert!(opening["updated_at"].is_string(), "{opening}");
     let hub = data.path().join("hub");
     std::fs::create_dir_all(&hub).unwrap();
     rigger(data.path()).args(["export", "fresh", "--hub"]).arg(&hub).assert().success();
@@ -550,4 +555,159 @@ What it is.
     let report = json(data.path(), &["import", "fresh", "--check"]);
     assert!(!report["untouched"].to_string().contains("README.md"), "the file was not read again: {report}");
     assert_eq!(report["prose_files"], 0, "{report}");
+}
+
+/// The day of every piece, by its address: nothing where the record says it
+/// does not know.
+fn days(data: &Path) -> std::collections::BTreeMap<String, Option<String>> {
+    json(data, &["doc", "list", "sample", "--kind", "prose"])
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let day = row["updated_at"].as_str().map(|at| at.split('T').next().unwrap().to_string());
+            (row["slug"].as_str().unwrap().to_string(), day)
+        })
+        .collect()
+}
+
+/// The pieces whose day is not the one given.
+fn moved_from(day: Option<&str>, data: &Path) -> Vec<String> {
+    days(data)
+        .into_iter()
+        .filter(|(_, at)| at.as_deref() != day)
+        .map(|(address, _)| address)
+        .collect()
+}
+
+/// Says every piece was last changed long ago.
+fn age(data: &Path) {
+    let record = rusqlite::Connection::open(old_record::path(data)).unwrap();
+    record.execute("UPDATE hub_prose SET updated_at = '2025-01-02T10:00:00Z'", []).unwrap();
+}
+
+const LONG_AGO: Option<&str> = Some("2025-01-02");
+
+/// A preamble kept a cancelled rule for a year, and nothing on any screen
+/// said how old it was. A piece now says when it last changed, by itself:
+/// not when the file around it did.
+#[test]
+fn a_piece_knows_the_day_it_was_last_changed() {
+    let (data, hub) = setup();
+    let data = data.path();
+    // The first reading of a hub finds words written on any day before it.
+    assert_eq!(moved_from(None, data), Vec::<String>::new(), "a day was made up for what was only read");
+    let list = output(data, &["doc", "list", "sample"]);
+    assert!(list.contains("day unknown  План.md#Блок «Ядро»"), "{list}");
+    assert!(list.contains("(day unknown: not changed since the record began to keep the day"), "{list}");
+    assert_eq!(json(data, &["doc", "show", "sample", "План.md"])["updated_at"], Value::Null);
+
+    // An edit dates the piece it was made in, and no other of the file.
+    let edit = |address: &str, from: &str, to: &str| {
+        let text = output(data, &["doc", "show", "sample", address]);
+        assert!(text.contains(from), "{address}: {text}");
+        json(data, &["doc", "edit", "sample", address, "--body", &text.replace(from, to)])
+    };
+    let written = edit("План.md", "мажор 2", "минор");
+    let at = written["document"]["updated_at"].as_str().expect("the edit gave no day").to_string();
+    assert_eq!(json(data, &["doc", "show", "sample", "План.md"])["updated_at"], at.as_str());
+    assert_eq!(moved_from(None, data), ["План.md"]);
+    let list = output(data, &["doc", "list", "sample"]);
+    assert!(list.contains("today        План.md\n"), "{list}");
+
+    age(data);
+    let list = output(data, &["doc", "list", "sample"]);
+    assert!(list.contains(" days ago"), "{list}");
+    assert!(!list.contains("day unknown"), "{list}");
+
+    // A section added is of today, and those it pushes down are not.
+    edit(
+        "План.md#Блок «Ядро»",
+        "## Блок «Ядро»",
+        "## Блок «Ядро»\n\nПервое.\n\n## Новый раздел\n\nЕго текст.",
+    );
+    assert_eq!(moved_from(LONG_AGO, data), ["План.md#Блок «Ядро»", "План.md#Новый раздел"]);
+    age(data);
+    output(data, &["doc", "remove", "sample", "План.md#Новый раздел"]);
+    assert_eq!(moved_from(LONG_AGO, data), Vec::<String>::new(), "a piece taken out dated its neighbours");
+
+    // An edit made in the file is dated by the import that finds it.
+    output(data, &["export", "sample"]);
+    let plan = read(&hub, "План.md");
+    std::fs::write(hub.join("План.md"), plan.replace("Что видно снаружи.", "Что видно изнутри.")).unwrap();
+    output(data, &["import", "sample"]);
+    assert_eq!(moved_from(LONG_AGO, data), ["План.md#Блок «Наружу»"]);
+}
+
+/// The questions and the state lines stand in the prose and are the
+/// record's. A question answered is no change to the words around it; a
+/// state line written is one to the block, which is made of such lines.
+#[test]
+fn the_lists_date_a_piece_only_when_it_shows_them() {
+    let (data, hub) = setup();
+    let data = data.path();
+    age(data);
+    let id = json(data, &["inbox"])["waiting"][0]["id"].as_i64().unwrap().to_string();
+    output(data, &["resolve", &id, "Гекс."]);
+    // Read back, the file has another list under that heading than the copy
+    // the record holds.
+    read_back(data, &hub, "План.md");
+    assert_eq!(
+        moved_from(LONG_AGO, data),
+        Vec::<String>::new(),
+        "an answer dated the words around the question"
+    );
+
+    output(data, &["note", "sample", "--kind", "state", "четвёртое"]);
+    assert_eq!(moved_from(LONG_AGO, data), ["README.md#Состояние"]);
+    age(data);
+    read_back(data, &hub, "README.md");
+    assert_eq!(moved_from(LONG_AGO, data), Vec::<String>::new(), "a line read back dated the block again");
+
+    // A line corrected in the file changes the block and nothing else.
+    let readme = read(&hub, "README.md");
+    std::fs::write(hub.join("README.md"), readme.replace("второе", "второе, исправленное")).unwrap();
+    output(data, &["import", "sample"]);
+    assert_eq!(moved_from(LONG_AGO, data), ["README.md#Состояние"]);
+}
+
+/// Exports the hub and has an import read one file of it whole.
+fn read_back(data: &Path, hub: &Path, name: &str) {
+    output(data, &["export", "sample"]);
+    let text = read(hub, name);
+    std::fs::write(hub.join(name), text.replacen("-->", "--> ", 1)).unwrap();
+    let report = json(data, &["import", "sample"]);
+    assert!(!report["untouched"].to_string().contains(name), "{name} was not read again: {report}");
+}
+
+/// What a record held before it kept the day has none: the day of the
+/// migration is not the day anybody wrote it.
+#[test]
+fn prose_from_an_older_record_says_its_day_is_unknown() {
+    let data = tempfile::tempdir().unwrap();
+    rigger(data.path()).arg("init").assert().success();
+    let root = data.path().join("sample");
+    std::fs::create_dir_all(&root).unwrap();
+    let schema = old_record::before("ALTER TABLE hub_prose ADD COLUMN updated_at");
+    let record = old_record::at(&old_record::path(data.path()), schema);
+    record
+        .execute(
+            "INSERT INTO projects (id, name, path, created_at) VALUES (1, 'sample', ?1, '2026-09-01T00:00:00Z')",
+            [root.to_str().unwrap()],
+        )
+        .unwrap();
+    record
+        .execute(
+            "INSERT INTO hub_prose (project_id, file, position, heading, body, gap_after) VALUES (1, 'План.md', 0, '# План', 'Одна тема.', 1)",
+            [],
+        )
+        .unwrap();
+    drop(record);
+
+    assert_eq!(days(data.path())["План.md"], None);
+    let list = output(data.path(), &["doc", "list", "sample"]);
+    assert!(list.contains("day unknown  План.md"), "{list}");
+    // Its next change is known.
+    output(data.path(), &["doc", "edit", "sample", "План.md", "--body", "# План\n\nДве темы."]);
+    assert!(days(data.path())["План.md"].is_some());
 }

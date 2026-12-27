@@ -280,6 +280,18 @@ pub enum Change {
     Unchanged,
 }
 
+/// Where the prose handed to the record comes from, which decides what its
+/// day can be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProseFrom {
+    /// Read out of a hub. The first reading of a file finds words written on
+    /// any day before it, so their day is not known; a later one finds what
+    /// was changed since the reading before.
+    Hub,
+    /// Written here, through `doc`, and so written now.
+    Record,
+}
+
 /// A version whose open work was all put down on purpose: it is not the
 /// stage being built, and it is not shipped either.
 #[derive(Debug, Clone, Serialize)]
@@ -1595,6 +1607,22 @@ impl Db {
             "INSERT INTO state_lines (project_id, position, stamp, body, gap_after, session_id) VALUES (?1, 0, ?2, ?3, ?4, ?5)",
             params![project_id, stamp, body, gap, session],
         )?;
+        self.state_block_changed(project_id)
+    }
+
+    /// Dates the state block of a README now.
+    ///
+    /// Its lines are the record's, so a line written, corrected or struck
+    /// changes what the block says while the prose around it stays as it
+    /// was - and the day of the piece is the day of what it says.
+    fn state_block_changed(&self, project_id: i64) -> Result<()> {
+        const README: &str = "README.md";
+        if let Some(block) = self.hub_prose(project_id, README)?.iter().find(|run| crate::export::holds_state(run)) {
+            self.conn.execute(
+                "UPDATE hub_prose SET updated_at = ?4 WHERE project_id = ?1 AND file = ?2 AND position = ?3",
+                params![project_id, README, block.position as i64, now()],
+            )?;
+        }
         Ok(())
     }
 
@@ -1639,17 +1667,36 @@ impl Db {
     /// otherwise renumber everything below it into a pile of updates. The
     /// file is the unit a person edits, so the file is the unit that is
     /// written back.
-    pub fn set_hub_prose(&self, project_id: i64, file: &str, runs: &[crate::hub::Prose]) -> Result<Change> {
-        let before = self.hub_prose(project_id, file)?;
-        if before == runs {
+    ///
+    /// The day is a piece's own all the same: one whose text reads as it did
+    /// keeps the day it had, wherever it stands now. What is compared is the
+    /// text `doc show` gives, not the row: the row carries a copy of the
+    /// questions or the state lines as the file last held them, and a
+    /// question answered since is no change to the prose around it.
+    pub fn set_hub_prose(&self, project_id: i64, file: &str, runs: &[crate::hub::Prose], from: ProseFrom) -> Result<Change> {
+        let before = self.hub_prose_dated(project_id, file)?;
+        if before.iter().map(|(run, _)| run).eq(runs) {
             return Ok(Change::Unchanged);
         }
+        let lists = crate::export::Lists {
+            state: self.state_lines(project_id)?,
+            ..Default::default()
+        };
+        let says = |run: &crate::hub::Prose| crate::export::piece(run, file, &lists);
+        let unread = before.is_empty() && from == ProseFrom::Hub;
+        let mut held: Vec<(String, Option<String>)> = before.iter().map(|(run, at)| (says(run), at.clone())).collect();
         self.conn
             .execute("DELETE FROM hub_prose WHERE project_id = ?1 AND file = ?2", params![project_id, file])?;
         for run in runs {
+            let text = says(run);
+            let updated_at = match held.iter().position(|(was, _)| *was == text) {
+                Some(twin) => held.remove(twin).1,
+                None if unread => None,
+                None => Some(now()),
+            };
             self.conn.execute(
-                "INSERT INTO hub_prose (project_id, file, position, heading, body, gap_after) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![project_id, file, run.position as i64, run.heading, run.body, run.gap_after as i64],
+                "INSERT INTO hub_prose (project_id, file, position, heading, body, gap_after, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![project_id, file, run.position as i64, run.heading, run.body, run.gap_after as i64, updated_at],
             )?;
         }
         Ok(if before.is_empty() { Change::Added } else { Change::Updated })
@@ -1695,10 +1742,13 @@ impl Db {
                 params![project_id, position as i64, line.stamp, line.body, line.gap_after as i64, session],
             )?;
         }
-        Ok(match before.is_empty() {
-            true => Change::Added,
-            false => Change::Updated,
-        })
+        // The first lines taken in are the ones the prose of the block has
+        // said all along, so they are no change to it.
+        if before.is_empty() {
+            return Ok(Change::Added);
+        }
+        self.state_block_changed(project_id)?;
+        Ok(Change::Updated)
     }
 
     pub fn state_lines(&self, project_id: i64) -> Result<Vec<crate::hub::StateLine>> {
@@ -1717,17 +1767,28 @@ impl Db {
 
     /// The prose the record holds for one file of a hub, in file order.
     pub fn hub_prose(&self, project_id: i64, file: &str) -> Result<Vec<crate::hub::Prose>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT file, position, heading, body, gap_after FROM hub_prose WHERE project_id = ?1 AND file = ?2 ORDER BY position")?;
+        Ok(self.hub_prose_dated(project_id, file)?.into_iter().map(|(run, _)| run).collect())
+    }
+
+    /// The same, each run with the moment its text last changed: nothing
+    /// where the record does not know it.
+    ///
+    /// Beside the run and not in it: a run is what a file says, and is
+    /// compared with what the file says now, where a day has no place.
+    pub fn hub_prose_dated(&self, project_id: i64, file: &str) -> Result<Vec<(crate::hub::Prose, Option<String>)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT file, position, heading, body, gap_after, updated_at FROM hub_prose \
+             WHERE project_id = ?1 AND file = ?2 ORDER BY position",
+        )?;
         let rows = stmt.query_map(params![project_id, file], |r| {
-            Ok(crate::hub::Prose {
+            let run = crate::hub::Prose {
                 file: r.get(0)?,
                 position: r.get::<_, i64>(1)? as usize,
                 heading: r.get(2)?,
                 body: r.get(3)?,
                 gap_after: r.get::<_, Option<i64>>(4)?.unwrap_or(1) as usize,
-            })
+            };
+            Ok((run, r.get(5)?))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }

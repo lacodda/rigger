@@ -103,7 +103,7 @@ pub(crate) fn doc_list(project: &str, kind: Option<&str>, json: bool) -> Result<
                 "slug": p.address,
                 "kind": prose::KIND,
                 "title": p.title,
-                "updated_at": null,
+                "updated_at": p.updated_at,
                 "bytes": p.text.len(),
                 "file": p.file,
             })
@@ -126,7 +126,15 @@ pub(crate) fn doc_list(project: &str, kind: Option<&str>, json: bool) -> Result<
         }
         println!("{} in the hub's own files:", plural(pieces.len(), "piece of prose", "pieces of prose"));
         for p in &pieces {
-            println!("  {:>9}  {}", size_of(p.text.len() as u64), p.address);
+            println!(
+                "  {:>9}  {:<12} {}",
+                size_of(p.text.len() as u64),
+                last_changed(p.updated_at.as_deref()),
+                p.address
+            );
+        }
+        if pieces.iter().any(|p| p.updated_at.is_none()) {
+            println!("(day unknown: not changed since the record began to keep the day, or since its hub was first read)");
         }
     }
     Ok(())
@@ -138,14 +146,19 @@ fn list_documents(docs: &[db::Document]) {
     // rather than stepping out of a fixed width and bending the whole table.
     let width = docs.iter().map(|d| d.slug.chars().count()).max().unwrap_or(0).max(12);
     for d in docs {
-        let when = days_since_utc(&d.updated_at)
-            .map(|days| match days {
-                0 => "today".to_string(),
-                1 => "yesterday".to_string(),
-                d => format!("{d} days ago"),
-            })
-            .unwrap_or_else(|| "unknown".to_string());
+        let when = last_changed(Some(&d.updated_at));
         println!("  {:<width$} {:<10} {:<12} {}", d.slug, d.kind, when, first_line(&d.title));
+    }
+}
+
+/// How long ago a text last changed, in a word or two: what tells a preamble
+/// kept up from one nobody has looked at for a year.
+fn last_changed(moment: Option<&str>) -> String {
+    match moment.and_then(days_since_utc) {
+        Some(0) => "today".to_string(),
+        Some(1) => "yesterday".to_string(),
+        Some(days) => format!("{days} days ago"),
+        None => "day unknown".to_string(),
     }
 }
 

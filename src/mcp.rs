@@ -596,7 +596,7 @@ fn tools() -> Vec<Tool> {
             "Read a handwritten text of the project: its vision, its rituals, a research note - \
              or a piece of the prose in the files its hub is written from, such as the opening of \
              the plan (`План.md`) or a section of it (`План.md#<heading>`). \
-             Without a `slug`, lists what there is.",
+             Without a `slug`, lists what there is and the day each was last changed.",
             json!({
                 "project": project_arg(),
                 "slug": { "type": "string", "description": "Which text; omit to list them. The start of a heading is enough" },
@@ -837,11 +837,23 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                     return Ok(format!("{} has no documents yet.", project.name));
                 }
                 let mut out = String::new();
+                // The day beside each: a text that states a rule is read
+                // differently when nobody has touched it for a year.
+                let changed = |at: Option<&str>| match at {
+                    Some(at) => format!("changed {}", at.split('T').next().unwrap_or(at)),
+                    None => "day of the last change unknown".to_string(),
+                };
                 for d in &docs {
-                    out.push_str(&format!("{} ({}) - {}\n", d.slug, d.kind, d.title));
+                    out.push_str(&format!("{} ({}) - {}; {}\n", d.slug, d.kind, d.title, changed(Some(&d.updated_at))));
                 }
                 for p in &pieces {
-                    out.push_str(&format!("{} ({}, {} bytes)\n", p.address, prose::KIND, p.text.len()));
+                    out.push_str(&format!(
+                        "{} ({}, {} bytes); {}\n",
+                        p.address,
+                        prose::KIND,
+                        p.text.len(),
+                        changed(p.updated_at.as_deref())
+                    ));
                 }
                 return Ok(out);
             };

@@ -387,7 +387,7 @@ fn an_assistant_reads_and_writes_the_handwritten_texts() {
 
     // Without a slug it lists; with one it gives the body alone.
     let listing = server.call(3, "doc_show", json!({ "project": "proj" }));
-    assert!(listing.contains("vision (vision)"), "{listing}");
+    assert!(listing.contains("vision (vision) - Vision; changed 2"), "{listing}");
     let body = server.call(4, "doc_show", json!({ "project": "proj", "slug": "vision" }));
     assert_eq!(body.trim(), "# Vision\n\nText.");
 
@@ -428,6 +428,13 @@ fn an_assistant_corrects_the_prose_of_the_plan() {
     let listing = server.call(2, "doc_show", json!({ "project": "proj" }));
     assert!(listing.contains("План.md (prose"), "{listing}");
     assert!(listing.contains("План.md#Ждёт решения владельца (prose"), "{listing}");
+    // Read from a hub and not changed since: the listing does not make up a
+    // day for it.
+    assert!(!listing.contains("changed 2"), "{listing}");
+    assert_eq!(
+        listing.lines().filter(|l| l.ends_with("; day of the last change unknown")).count(),
+        listing.lines().count()
+    );
 
     let body = "# План разработки\n\nOne theme per version.";
     let wrote = server.call(3, "doc_write", json!({ "project": "proj", "slug": "План.md", "body": body }));
@@ -445,6 +452,8 @@ fn an_assistant_corrects_the_prose_of_the_plan() {
     assert_eq!(lost["result"]["isError"], true, "{lost}");
     let listing = server.call(7, "doc_show", json!({ "project": "proj" }));
     assert!(!listing.contains("Карта"), "a wrong address made a document: {listing}");
+    let dated: Vec<&str> = listing.lines().filter(|l| l.contains("; changed 2")).collect();
+    assert!(matches!(dated.as_slice(), [one] if one.starts_with("План.md (prose")), "{listing}");
 }
 
 /// A question with a day, and a release as the engine made it: the two
