@@ -66,7 +66,7 @@ use clap::FromArgMatches;
 
 use crate::cli::{
     Cli, Command, DocCommand, IdeasCommand, LinkCommand, NoteKind, ProfileCommand, ProjectCommand, QueueCommand, RefactorCommand, SessionCommand, TailCommand,
-    TaskCommand, TrayCommand, VersionCommand, command_line, full_command_line,
+    TaskCommand, ThemeCommand, TrayCommand, VersionCommand, command_line, full_command_line,
 };
 use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
@@ -93,6 +93,7 @@ use crate::commands::task::{
     task_active, task_alias, task_close, task_context, task_find, task_freeze, task_handoff, task_incoming, task_link, task_list, task_new, task_open,
     task_rename, task_show, task_snooze, task_status, task_summary, task_take,
 };
+use crate::commands::theme::{theme_clear, theme_close, theme_rename, theme_set};
 use crate::commands::tray::{tray_done, tray_edit, tray_fetch, tray_intake, tray_list, tray_rules, tray_show};
 use crate::commands::version::{version_add, version_list, version_move, version_show};
 
@@ -415,8 +416,15 @@ fn run(cli: Cli) -> Result<()> {
                 version,
                 title,
                 tasks,
-            } => version_add(&project, &version, title.as_deref(), &tasks, json),
+                theme,
+            } => version_add(&project, &version, title.as_deref(), theme.as_deref(), &tasks, json),
             VersionCommand::Move { project, from, to, shift } => version_move(&project, &from, &to, shift, json),
+        },
+        Command::Theme { command } => match command {
+            ThemeCommand::Set { title, tasks } => theme_set(&title, &tasks, json),
+            ThemeCommand::Clear { tasks } => theme_clear(&tasks, json),
+            ThemeCommand::Rename { id, title } => theme_rename(id, &title, json),
+            ThemeCommand::Close { id } => theme_close(id, json),
         },
         Command::Queue { command, ahead } => match command {
             None => match ahead {

@@ -75,6 +75,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `wish` | Something to sort into the plan later; `from` makes it a neighbour's order, and `waits` says that neighbour's stage cannot go on without it |
 | `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands |
 | `close_task` | Marks a task of the current stage done |
+| `close_theme` | Marks every open task of a [theme](/rigger/reference/theme/) done, by the theme's id alone |
 | `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug |
 | `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision, to the plan's preamble, to a README section |
 | `set_task_status` | Gives a task a [status](/rigger/reference/task/): new, active, waiting-handoff, frozen, done or dropped |
@@ -105,7 +106,7 @@ The recording tools - `record_decision`, `record_finding`, `record_pitfall`, `re
 
 A `project` is the name [`rigger project list`](/rigger/reference/project/) shows. The recording tools take a `text`; an empty one is refused, because a record with nothing in it helps nobody.
 
-`plan` prints the ids `close_task` takes, which is why it exists beside `context`:
+`plan` prints the ids `close_task` and `close_theme` take, which is why it exists beside `context`:
 
 ```
 sample · v0.3.0 · Search
@@ -132,7 +133,7 @@ An argument sent as `null` counts as not given.
 The list of tools also says what each one does to the record, so a client can let the first kind run without asking:
 
 - **reads only** - `context`, `event`, `plan`, `task_find`, `task_context`, `principles`, `why_principle`, `links`, `doc_show`;
-- **replaces or closes something** - `set_priority`, `set_task_status`, `snooze_task`, `close_task`, `doc_write`, `link`, `resolve`;
+- **replaces or closes something** - `set_priority`, `set_task_status`, `snooze_task`, `close_task`, `close_theme`, `doc_write`, `link`, `resolve`;
 - **adds** - every other one. `queue` is among them, because it reads git into the record before it answers.
 
 ## The packet as a prompt and a resource

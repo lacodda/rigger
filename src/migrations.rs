@@ -826,4 +826,31 @@ pub const MIGRATIONS: &[&str] = &[
         SELECT RAISE(ABORT, 'a blocker says whom it waits for: the owner or a service');
     END;
     ",
+    // v42: themes, the level of a plan between a version and its lines.
+    //
+    // A line of a plan was the only thing smaller than a version, so what
+    // belongs together - one thing, done in one sitting - was told by the
+    // order of the lines and by whoever remembered it.
+    //
+    // A theme names no version: its lines have one. Two answers to one
+    // question come apart the first time a line moves on without the rest.
+    "
+    CREATE TABLE themes (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        title      TEXT NOT NULL CHECK (trim(title) <> '')
+    );
+    ALTER TABLE tasks ADD COLUMN theme_id INTEGER REFERENCES themes(id) ON DELETE SET NULL;
+    CREATE INDEX tasks_by_theme ON tasks(theme_id) WHERE theme_id IS NOT NULL;
+    CREATE TRIGGER themes_not_into_retired BEFORE INSERT ON themes
+    WHEN (SELECT retired_at FROM projects WHERE id = NEW.project_id) IS NOT NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'the project is retired: its history reads, but nothing new is recorded against it - `rigger project unretire` brings it back');
+    END;
+    CREATE TRIGGER themes_of_the_same_project BEFORE UPDATE OF theme_id ON tasks
+    WHEN NEW.theme_id IS NOT NULL AND (SELECT project_id FROM themes WHERE id = NEW.theme_id) <> NEW.project_id
+    BEGIN
+        SELECT RAISE(ABORT, 'a theme belongs to one project, and this line to another');
+    END;
+    ",
 ];

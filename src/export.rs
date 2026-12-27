@@ -606,9 +606,16 @@ fn write_stage(out: &mut String, stage: &Stage) {
             out.push('\n');
         }
     }
+    let mut under: Option<&str> = None;
     for task in &stage.tasks {
+        let theme = task.theme.as_deref();
+        if let Some(title) = theme.filter(|_| theme != under) {
+            let _ = writeln!(out, "- **{title}**");
+        }
+        under = theme;
         let mark = if task.done { "x" } else { " " };
-        let _ = writeln!(out, "- [{mark}] {}", task.title.trim());
+        let indent = if theme.is_some() { "  " } else { "" };
+        let _ = writeln!(out, "{indent}- [{mark}] {}", task.title.trim());
     }
     if !stage.tasks.is_empty() {
         out.push('\n');
@@ -688,6 +695,7 @@ mod tests {
                 .map(|(t, done)| Task {
                     title: t.to_string(),
                     done: *done,
+                    theme: None,
                 })
                 .collect(),
         }

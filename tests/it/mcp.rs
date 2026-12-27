@@ -638,6 +638,9 @@ fn asked() -> Vec<(&'static str, Value)> {
             "record_blocker",
             json!({ "project": "widget", "text": "The registry is down.", "waits_for": "weather" }),
         ),
+        call("close_theme", json!({ "theme": 2 })),
+        call("close_theme", json!({ "theme": 2 })),
+        call("close_theme", json!({ "theme": 9000 })),
         call("set_priority", json!({ "project": "sample", "change": "up" })),
         call("move_first", json!({ "project": "sample", "why": "it is needed by Monday" })),
         call("queue", json!({})),
@@ -687,7 +690,7 @@ fn two_projects(data: &Path) {
         std::fs::create_dir_all(&hub).unwrap();
         std::fs::write(
             hub.join("План.md"),
-            "# План разработки\n\n## v0.2.0 · Charts\n\n- [ ] draw a chart\n- [ ] name the axis\n\n## v0.3.0 · Export\n\n- [ ] write a file\n",
+            "# План разработки\n\n## v0.2.0 · Charts\n\n- **The first chart**\n  - [ ] draw a chart\n  - [ ] name the axis\n\n## v0.3.0 · Export\n\n- [ ] write a file\n",
         )
         .unwrap();
         std::fs::write(
@@ -762,7 +765,7 @@ fn settled_text(text: &str, data: &Path) -> String {
 /// model acts on them. So everything the server says to a made-up record is
 /// written down in `tests/mcp/transcript.json`, and an answer that differs is
 /// a red test. One changed on purpose is written down again with
-/// `RIGGER_RECORD=1 cargo test --test mcp transcript`, and the diff of that
+/// `RIGGER_RECORD=1 cargo test --test it transcript`, and the diff of that
 /// file says what a client will see.
 #[test]
 fn every_answer_is_the_one_in_the_transcript() {

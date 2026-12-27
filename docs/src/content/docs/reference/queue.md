@@ -214,7 +214,7 @@ $ rigger queue --ahead 6
 6  widget  v0.4.0       Themes
 ```
 
-Each turn is assumed to close one task of the stage, the last of them to make its release - `ships` - and nothing else to change; a stage with no tasks written is one turn. So it is a forecast and says no more than that: a turn that closed three, a changed weight or a neighbour's breaking change redraws it, which is the point of working it out rather than keeping it. The notes say what a turn is besides a stage: `unfinished` and `moved` go first, once, and a project in its turn with something a neighbour did comes `moved` at the turn it has [waited its share](#its-share); `refactor` takes the turn instead of a stage; `grow` is where the [plan](/rigger/reference/tail/) would be short enough that the turn starts by growing it. A plan that has run out shows `unplanned`.
+Each turn is assumed to close one [theme](/rigger/reference/theme/) of the stage, the last of them to make its release - `ships` - and nothing else to change; a stage with no tasks written is one turn. So it is a forecast and says no more than that: a turn that closed three, a changed weight or a neighbour's breaking change redraws it, which is the point of working it out rather than keeping it. The notes say what a turn is besides a stage: `unfinished` and `moved` go first, once, and a project in its turn with something a neighbour did comes `moved` at the turn it has [waited its share](#its-share); `refactor` takes the turn instead of a stage; `grow` is where the [plan](/rigger/reference/tail/) would be short enough that the turn starts by growing it. A plan that has run out shows `unplanned`.
 
 <!-- json: queue -->
 | Field | Type | Meaning |

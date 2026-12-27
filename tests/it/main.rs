@@ -48,6 +48,7 @@ mod snooze;
 mod status;
 mod sync;
 mod tail;
+mod theme;
 mod tray;
 mod whole_hub;
 mod wishes;

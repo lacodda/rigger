@@ -8,7 +8,7 @@ A version is a stage of a project's plan. `version add` plans one, `import` read
 ## `version add`
 
 ```
-rigger version add <PROJECT> <VERSION> [--title <TEXT>] [--task <TEXT>]... [--json]
+rigger version add <PROJECT> <VERSION> [--title <TEXT>] [--task <TEXT>]... [--theme <TEXT>] [--json]
 ```
 
 Plans a stage: its number, what it is about, and its tasks. No hub is needed - this is how a project with no notes of its own gets a plan.
@@ -23,6 +23,13 @@ Asked again, it adds what is new and nothing else. A stage is found by value - `
 ```console
 $ rigger version add sample v0.1 --task "read the sheet" --task "draw the chart"
 v0.1.0 was in the plan already; 1 task added
+```
+
+`--theme` puts the tasks it is given under one [theme](/rigger/reference/theme/), so a stage of several is planned with one command for each:
+
+```console
+$ rigger version add sample v0.2.0 --theme "Export" --task "to a sheet" --task "to a page"
+Added v0.2.0 to sample, with 2 tasks
 ```
 
 A stage that shipped takes no new tasks - a task for it is a task for the next one - and a number the plan struck is free to plan again. Text that is not a version (`next`, `0.3`) is refused: a version is written the way a tag would be. A new stage goes last in the plan, and an [export](/rigger/reference/export/) to a hub writes it there; read back, the hub changes nothing. Under `--json` it answers with the version as `version show` prints it.
@@ -75,6 +82,8 @@ Under `--json` it answers with the plan as `version list` prints it, and what mo
 | `versions[].title` | string or null | What the stage is about. |
 | `versions[].status` | string | `planned`. |
 | `versions[].shipped_at` | string or null | The day it shipped; `null` for a stage still to come. |
+| `versions[].themes` | integer | Its [themes](/rigger/reference/theme/); a task in none is one. |
+| `versions[].open_themes` | integer | How many of them have a task still open. |
 | `versions[].tasks` | integer | Its tasks, the dropped ones aside. |
 | `versions[].open` | integer | How many of them are open. |
 | `versions[].current` | boolean | It is the stage the project is on. |
@@ -98,6 +107,8 @@ tasks      2 open of 3
   [5] new     a query language
   [6] active  ranking
 ```
+
+Tasks that make up a [theme](/rigger/reference/theme/) stand under its title, with the id `theme close` takes.
 
 A shipped version says when, and how far past its tag it got - see [delivery](/rigger/reference/sync/#releases-and-publishing):
 
@@ -148,10 +159,12 @@ $ rigger version show sample --json
   "early": [],
   "owed": [],
   "tasks": [
-    { "id": 4, "title": "full-text index", "status": "done" },
-    { "id": 5, "title": "a query language", "status": "new" }
+    { "id": 4, "title": "full-text index", "status": "done", "theme": { "id": 3, "title": "Search" } },
+    { "id": 5, "title": "a query language", "status": "new", "theme": null }
   ],
-  "open_tasks": 1
+  "open_tasks": 1,
+  "themes": 2,
+  "open_themes": 1
 }
 ```
 
@@ -181,7 +194,12 @@ $ rigger version show sample --json
 | `tasks[].status` | string | The task's status, such as `new`, `active` or `done`. |
 | `tasks[].snoozed_until` | string | The day the task sleeps until, as `YYYY-MM-DD`; present only while it is asleep. |
 | `tasks[].woke` | string or null | The day the task came back from sleep as `YYYY-MM-DD`, while that is today or yesterday; `null` otherwise. |
+| `tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
+| `tasks[].theme.id` | integer | The theme's id. |
+| `tasks[].theme.title` | string | Its title. |
 | `open_tasks` | integer | How many of the tasks are still work to do. |
+| `themes` | integer | How many [themes](/rigger/reference/theme/) the tasks make up; a task in none is one. |
+| `open_themes` | integer | How many of them have a task still open. |
 
 When every version has shipped and none is being built, `version show` prints only `project` and a `version` of `null`.
 
@@ -191,14 +209,14 @@ Fields may be added; none is renamed or removed without a major version.
 
 ```console
 $ rigger version list sample
-> v0.2.0  2 open of 3       Plugins
-  v0.3.0  1 open of 1       Themes
-  v0.5.0  4 open of 4       Sync
+> v0.2.0  2 open of 3 themes    Plugins
+  v0.3.0  1 open of 1 theme     Colours
+  v0.5.0  4 open of 4 themes    Sync
 
 Skipped in the numbering: v0.4
 ```
 
-The whole plan of a project, in order, with the stage it is on marked. A plan's number is the theme's, not the release's, so a gap here is not an error, but it is worth a look: it may be a version that was never written down. `--all` adds what has shipped.
+The whole plan of a project, in order, with the stage it is on marked. It is counted in [themes](/rigger/reference/theme/), which is what a turn finishes; a task in no theme is one. A plan's number is the theme's, not the release's, so a gap here is not an error, but it is worth a look: it may be a version that was never written down. `--all` adds what has shipped.
 
 <!-- json: version list -->
 | Field | Type | Meaning |
@@ -210,6 +228,8 @@ The whole plan of a project, in order, with the stage it is on marked. A plan's 
 | `versions[].title` | string or null | What the stage is about. |
 | `versions[].status` | string | `planned` or `shipped`. |
 | `versions[].shipped_at` | string or null | The day it shipped. |
+| `versions[].themes` | integer | Its [themes](/rigger/reference/theme/); a task in none is one. |
+| `versions[].open_themes` | integer | How many of them have a task still open. |
 | `versions[].tasks` | integer | Its tasks, the dropped ones aside. |
 | `versions[].open` | integer | How many of them are open. |
 | `versions[].current` | boolean | It is the stage the project is on. |
@@ -218,5 +238,6 @@ The whole plan of a project, in order, with the stage it is on marked. A plan's 
 
 ## Related
 
+- [`theme`](/rigger/reference/theme/) - which tasks of a stage make up one thing.
 - [`queue`](/rigger/reference/queue/) - the stage that is current is the one the queue names.
 - [`sync`](/rigger/reference/sync/) - what reads the tag a plan is measured against.

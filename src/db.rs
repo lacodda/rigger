@@ -14,6 +14,11 @@ use serde::Serialize;
 use crate::blocker::WaitsFor;
 use crate::migrations::MIGRATIONS;
 
+mod theme;
+
+use theme::{PLAN_ORDER, THEME_OF};
+pub use theme::{Theme, by_theme};
+
 /// What one read of a repository added to a card.
 #[derive(Debug, Default, Clone, serde::Serialize)]
 pub struct CardRead {
@@ -317,6 +322,8 @@ pub struct Task {
     pub snoozed_until: Option<String>,
     /// The day it came back from sleep, while that is today or yesterday.
     pub woke: Option<String>,
+    /// The theme it is a line of; a line with none is a theme of its own.
+    pub theme: Option<Theme>,
 }
 
 impl Task {
@@ -554,6 +561,9 @@ pub struct VersionLine {
     pub title: Option<String>,
     pub status: String,
     pub shipped_at: Option<String>,
+    /// Its themes, and how many have work left. A task in none is one.
+    pub themes: usize,
+    pub open_themes: usize,
     /// Its tasks, and how many are open.
     pub tasks: usize,
     pub open: usize,
@@ -1877,22 +1887,23 @@ impl Db {
         let wanted = version_order(&card.version);
         card.early = self.early_builds(project_id)?;
         card.early.retain(|build| version_order(&build.version) == wanted);
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, title, status, snoozed_until FROM tasks WHERE version_id = ?1 AND status <> 'dropped' ORDER BY COALESCE(position, id), id")?;
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {TASK_COLUMNS} WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
+        ))?;
         let today = today();
         card.tasks = stmt.query_map([id], |r| row_to_task(r, &today))?.collect::<rusqlite::Result<_>>()?;
         Ok(Some(card))
     }
 
     fn tasks_of_version(&self, version_id: i64) -> Result<Vec<crate::hub::Task>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT title, status FROM tasks WHERE version_id = ?1 AND status <> 'dropped' ORDER BY COALESCE(position, id), id")?;
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {TASK_COLUMNS} WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
+        ))?;
         let rows = stmt.query_map([version_id], |r| {
             Ok(crate::hub::Task {
-                title: r.get(0)?,
-                done: r.get::<_, String>(1)? == "done",
+                title: r.get(1)?,
+                done: r.get::<_, String>(2)? == "done",
+                theme: r.get(5)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -2797,9 +2808,9 @@ impl Db {
         let mut planned: Vec<(i64, String, Option<String>)> = rows.collect::<rusqlite::Result<_>>()?;
         planned.sort_by_key(|(_, name, _)| version_order(name));
         let today = today();
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, title, status, snoozed_until FROM tasks WHERE version_id = ?1 AND status NOT IN ('done', 'dropped') ORDER BY id")?;
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {TASK_COLUMNS} WHERE t.version_id = ?1 AND t.status NOT IN ('done', 'dropped') ORDER BY {PLAN_ORDER}"
+        ))?;
         let mut set_aside = Vec::new();
         let mut first: Option<(i64, String, Option<String>, Vec<Task>)> = None;
         for (id, name, title) in planned {
@@ -3529,7 +3540,7 @@ impl Db {
     /// Adds a task to a stage of the plan, last in its list, unless the
     /// stage already holds one with this text. A stage that shipped takes no
     /// new work: a task for it is a task for the next one.
-    pub fn add_plan_task(&self, project_id: i64, version_id: i64, title: &str) -> Result<Change> {
+    pub fn add_plan_task(&self, project_id: i64, version_id: i64, title: &str) -> Result<(i64, Change)> {
         let status: String = self.conn.query_row("SELECT status FROM versions WHERE id = ?1", [version_id], |r| r.get(0))?;
         let held: Option<i64> = self
             .conn
@@ -3537,8 +3548,8 @@ impl Db {
                 r.get(0)
             })
             .optional()?;
-        if held.is_some() {
-            return Ok(Change::Unchanged);
+        if let Some(id) = held {
+            return Ok((id, Change::Unchanged));
         }
         if status == "shipped" {
             bail!("that version has shipped; a task for it is a task for the next stage");
@@ -3552,7 +3563,7 @@ impl Db {
             "INSERT INTO tasks (project_id, version_id, title, status, created_at, position) VALUES (?1, ?2, ?3, 'new', ?4, ?5)",
             params![project_id, version_id, title, now(), position],
         )?;
-        Ok(Change::Added)
+        Ok((self.conn.last_insert_rowid(), Change::Added))
     }
 
     /// Every version name the record holds for a project.
@@ -4355,13 +4366,14 @@ impl Db {
     }
 
     /// The versions planned and not shipped, in order: number, title, and how
-    /// many tasks are still to be done in it - not the ones put down on purpose.
+    /// many themes are still to be done in it - not counting what was put down
+    /// on purpose.
     pub fn planned_versions(&self, project_id: i64) -> Result<Vec<(String, Option<String>, usize)>> {
-        let mut stmt = self.conn.prepare(
+        let mut stmt = self.conn.prepare(&format!(
             "SELECT name, title,
-                    (SELECT COUNT(*) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped', 'frozen'))
-               FROM versions v WHERE project_id = ?1 AND status = 'planned'",
-        )?;
+                    (SELECT COUNT(DISTINCT {THEME_OF}) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped', 'frozen'))
+               FROM versions v WHERE project_id = ?1 AND status = 'planned'"
+        ))?;
         let rows = stmt.query_map([project_id], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get::<_, i64>(2)? as usize)))?;
         let mut all: Vec<(String, Option<String>, usize)> = rows.collect::<rusqlite::Result<_>>()?;
         all.sort_by_key(|a| version_order(&a.0));
@@ -4370,12 +4382,14 @@ impl Db {
 
     /// A project's versions in order, each with how far its tasks have got.
     pub fn version_lines(&self, project_id: i64) -> Result<Vec<VersionLine>> {
-        let mut stmt = self.conn.prepare(
+        let mut stmt = self.conn.prepare(&format!(
             "SELECT v.name, v.title, v.status, v.shipped_at,
-                    (SELECT COUNT(*) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('dropped')),
-                    (SELECT COUNT(*) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped'))
-               FROM versions v WHERE v.project_id = ?1 AND v.status <> 'dropped'",
-        )?;
+                    (SELECT COUNT(*) FROM tasks t WHERE t.version_id = v.id AND t.status <> 'dropped'),
+                    (SELECT COUNT(*) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped')),
+                    (SELECT COUNT(DISTINCT {THEME_OF}) FROM tasks t WHERE t.version_id = v.id AND t.status <> 'dropped'),
+                    (SELECT COUNT(DISTINCT {THEME_OF}) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped'))
+               FROM versions v WHERE v.project_id = ?1 AND v.status <> 'dropped'"
+        ))?;
         let rows = stmt.query_map([project_id], |r| {
             Ok(VersionLine {
                 version: r.get(0)?,
@@ -4384,6 +4398,8 @@ impl Db {
                 shipped_at: r.get(3)?,
                 tasks: r.get::<_, i64>(4)? as usize,
                 open: r.get::<_, i64>(5)? as usize,
+                themes: r.get::<_, i64>(6)? as usize,
+                open_themes: r.get::<_, i64>(7)? as usize,
                 current: false,
             })
         })?;
@@ -5488,6 +5504,9 @@ fn areas_from(joined: Option<String>) -> Vec<String> {
 
 /// A task from `id, title, status, snoozed_until`, its sleep read against
 /// `today`.
+/// What `row_to_task` reads, in the order it reads it.
+const TASK_COLUMNS: &str = "t.id, t.title, t.status, t.snoozed_until, h.id, h.title FROM tasks t LEFT JOIN themes h ON h.id = t.theme_id";
+
 fn row_to_task(r: &rusqlite::Row, today: &str) -> rusqlite::Result<Task> {
     let until: Option<String> = r.get(3)?;
     Ok(Task {
@@ -5496,6 +5515,10 @@ fn row_to_task(r: &rusqlite::Row, today: &str) -> rusqlite::Result<Task> {
         status: r.get(2)?,
         woke: woke_on(until.as_deref(), today),
         snoozed_until: asleep_until(until, today),
+        theme: match r.get::<_, Option<i64>>(4)? {
+            Some(id) => Some(Theme { id, title: r.get(5)? }),
+            None => None,
+        },
     })
 }
 

@@ -676,9 +676,14 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("rules", &["rules"]);
     r.json("rules", &["rules", "alpha"]);
 
-    // ---- tasks of a plan, asleep and set aside --------------------------------
+    // ---- tasks of a plan, in themes, asleep and set aside --------------------------------
     let stage = r.json("version show", &["version", "show", "alpha"]);
     let task_id = |n: usize| stage["tasks"][n]["id"].as_i64().unwrap_or_default().to_string();
+    r.json("theme set", &["theme", "set", "The reader", &task_id(0)]);
+    let theme = r.json("theme set", &["theme", "set", "The scratch", &task_id(1)]);
+    let theme = theme["theme"]["id"].as_i64().unwrap_or_default().to_string();
+    r.json("theme rename", &["theme", "rename", &theme, "A scratch"]);
+    r.json("theme clear", &["theme", "clear", &task_id(1)]);
     r.json("task status", &["task", "status", &task_id(1), "active"]);
     // A task whose sleep ended today is back from it: only the day passing
     // does that, so the day is written where a snooze would have put it.
@@ -688,6 +693,7 @@ fn fill(r: &mut Record, data: &Path) {
         .unwrap();
     let later = r.json("version show", &["version", "show", "alpha", "v0.4.0"]);
     let later_id = |n: usize| later["tasks"][n]["id"].as_i64().unwrap_or_default().to_string();
+    r.json("theme set", &["theme", "set", "The report", &later_id(0), &later_id(1)]);
     r.json("task snooze", &["task", "snooze", &later_id(1), "--until", "+7d"]);
     r.json("version show", &["version", "show", "alpha", "v0.4.0"]);
     r.json("task freeze", &["task", "freeze", &later_id(2), "--why", "waits for the margins"]);
@@ -952,6 +958,13 @@ fn fill(r: &mut Record, data: &Path) {
         "version add",
         &["version", "add", "alpha", "v0.9.1", "--title", "Later still", "--task", "one more"],
     );
+    // A stage given a theme whole, and the theme done.
+    let extras = ["version", "add", "alpha", "v0.9.0", "--theme", "The extras", "--task", "an extra"];
+    let extras = r.json("version add", &extras)["tasks"][1]["theme"]["id"]
+        .as_i64()
+        .unwrap_or_default()
+        .to_string();
+    r.json("theme close", &["theme", "close", &extras]);
     let checked = r.json("doctor", &["doctor"]);
     r.json("doctor", &["doctor", "--hubs"]);
     let copy = checked["doubled_tasks"][0]["tasks"][1]["id"].as_i64().unwrap_or_default().to_string();

@@ -17,6 +17,7 @@ pub(crate) mod show;
 pub(crate) mod skill;
 pub(crate) mod sync;
 pub(crate) mod task;
+pub(crate) mod theme;
 pub(crate) mod tray;
 pub(crate) mod version;
 

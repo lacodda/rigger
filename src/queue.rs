@@ -975,14 +975,14 @@ pub struct Turn {
 /// What a project has ahead of it, for playing the queue forward.
 #[derive(Debug, Clone, Default)]
 pub struct Ahead {
-    /// Its planned stages, in order: number, title, and how many tasks are
+    /// Its planned stages, in order: number, title, and how many themes are
     /// still to be done in it.
     pub stages: Vec<(String, Option<String>, usize)>,
     /// With this many stages left or fewer, a turn starts by growing the plan.
     pub floor: i64,
 }
 
-/// Plays the queue forward: the same rule, assuming each turn closes one task,
+/// Plays the queue forward: the same rule, assuming each turn closes one theme,
 /// the last of a stage makes its release, and nothing else changes. It is a
 /// forecast and says only that: a turn that closed three, a changed weight or a
 /// neighbour's breaking change redraws it, which is the point of working it out
@@ -1093,7 +1093,7 @@ pub fn ahead(queue: &Queue, plans: &HashMap<String, Ahead>, refactor: Option<&st
             ("unplanned".to_string(), None)
         } else {
             match walk.stages.front_mut() {
-                // One task a turn, and one turn for a stage with none written.
+                // One theme a turn, and one turn for a stage with none written.
                 Some((version, title, open)) => {
                     let now = (version.clone(), title.clone());
                     *open = open.saturating_sub(1);

@@ -83,6 +83,9 @@ pub struct Stage {
 pub struct Task {
     pub title: String,
     pub done: bool,
+    /// The theme it is written under: a bold line of the list with its tasks
+    /// indented beneath.
+    pub theme: Option<String>,
 }
 
 /// A dated entry of the decision log, kept whole: the body is prose the
@@ -888,8 +891,11 @@ pub(crate) fn parse_stages(text: &str) -> Vec<Stage> {
     // counts them so the two views of one file agree about where a stage
     // sits among the blocks.
     let runs = prose_positions(text);
-    for (at_line, line) in text.lines().enumerate() {
+    let mut theme: Option<String> = None;
+    let mut lines = text.lines().enumerate().peekable();
+    while let Some((at_line, line)) = lines.next() {
         if let Some((depth, head)) = heading(line) {
+            theme = None;
             match leading_version(head) {
                 Some(version) => {
                     settle(&mut stages, &mut notes);
@@ -936,7 +942,20 @@ pub(crate) fn parse_stages(text: &str) -> Vec<Stage> {
         if level == 0 {
             continue;
         }
-        if let Some(task) = parse_task(line) {
+        if let Some(title) = theme_line(line)
+            && lines
+                .peek()
+                .is_some_and(|(_, next)| next.starts_with([' ', '\t']) && parse_task(next).is_some())
+        {
+            theme = Some(title.to_string());
+            continue;
+        }
+        if let Some(mut task) = parse_task(line) {
+            // A task back at the margin is out of the theme above it.
+            if !line.starts_with([' ', '\t']) {
+                theme = None;
+            }
+            task.theme.clone_from(&theme);
             if let Some(stage) = stages.last_mut() {
                 // The first task closes the opening prose. Whatever was
                 // collected up to here explains the stage; whatever comes
@@ -1183,6 +1202,12 @@ fn prose_and_positions(text: &str, file: &str) -> (Vec<Prose>, Vec<usize>) {
     (runs, positions)
 }
 
+/// The title of a theme, when a line of a list is nothing but bold text.
+fn theme_line(line: &str) -> Option<&str> {
+    let title = line.trim_end().strip_prefix("- **")?.strip_suffix("**")?.trim();
+    (!title.is_empty() && !title.contains("**")).then_some(title)
+}
+
 fn parse_task(line: &str) -> Option<Task> {
     let rest = line.trim_start();
     let rest = rest.strip_prefix("- ").or_else(|| rest.strip_prefix("* "))?;
@@ -1196,6 +1221,7 @@ fn parse_task(line: &str) -> Option<Task> {
     (!title.is_empty()).then(|| Task {
         title: title.to_string(),
         done,
+        theme: None,
     })
 }
 
@@ -1420,16 +1446,39 @@ mod tests {
             stages[0].tasks,
             vec![Task {
                 title: "one".into(),
-                done: false
+                done: false,
+                theme: None
             }]
         );
         assert_eq!(
             stages[1].tasks,
             vec![Task {
                 title: "two".into(),
-                done: true
+                done: true,
+                theme: None
             }]
         );
+    }
+
+    /// Bold text is a theme when tasks are indented beneath it, and otherwise
+    /// what it always was.
+    #[test]
+    fn a_bold_line_with_tasks_beneath_it_is_a_theme() {
+        let plan =
+            "## v0.1.0 · A\n- **Read**\n  - [ ] one\n    - [ ] deeper\n- [ ] two\n- **Read** more\n  - [ ] three\n- **Alone**\n## v0.2.0 · B\n  - [ ] four\n";
+        let stages = parse_stages(plan);
+        let read = |stage: &Stage| -> Vec<(String, Option<String>)> { stage.tasks.iter().map(|t| (t.title.clone(), t.theme.clone())).collect() };
+        let under = |title: &str, theme: Option<&str>| (title.to_string(), theme.map(str::to_string));
+        assert_eq!(
+            read(&stages[0]),
+            [
+                under("one", Some("Read")),
+                under("deeper", Some("Read")),
+                under("two", None),
+                under("three", None)
+            ]
+        );
+        assert_eq!(read(&stages[1]), [under("four", None)]);
     }
 
     #[test]

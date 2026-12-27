@@ -218,6 +218,11 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: VersionCommand,
     },
+    /// Which tasks of a plan make up one theme: one coherent thing, done in one turn
+    Theme {
+        #[command(subcommand)]
+        command: ThemeCommand,
+    },
     /// What comes next: every project in the order it gets a turn, and why
     Queue {
         #[command(subcommand)]
@@ -992,6 +997,9 @@ pub(crate) enum VersionCommand {
         /// A task of the stage; may be given more than once
         #[arg(long = "task", value_name = "TEXT")]
         tasks: Vec<String>,
+        /// The theme these tasks make up
+        #[arg(long, value_name = "TEXT", requires = "tasks")]
+        theme: Option<String>,
     },
     /// Give a stage still to come another number, keeping its tasks and history
     Move {
@@ -1004,6 +1012,38 @@ pub(crate) enum VersionCommand {
         /// When another stage holds that number, move it up too, and whatever stands in its way
         #[arg(long)]
         shift: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ThemeCommand {
+    /// Put tasks of one version under a theme: the one of this title, or a new one
+    Set {
+        /// The theme's title, in a few words
+        #[arg(value_name = "TITLE")]
+        title: String,
+        /// The tasks, by the ids `version show` prints
+        #[arg(value_name = "ID", required = true)]
+        tasks: Vec<i64>,
+    },
+    /// Take tasks out of the theme they are in
+    Clear {
+        /// The tasks, by the ids `version show` prints
+        #[arg(value_name = "ID", required = true)]
+        tasks: Vec<i64>,
+    },
+    /// Give a theme another title
+    Rename {
+        /// The theme, by the id `version show` prints after its title
+        id: i64,
+        /// What it is called from now on
+        #[arg(value_name = "TITLE")]
+        title: String,
+    },
+    /// Mark every open task of a theme done
+    Close {
+        /// The theme, by the id `version show` prints after its title
+        id: i64,
     },
 }
 

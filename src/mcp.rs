@@ -576,6 +576,12 @@ fn tools() -> Vec<Tool> {
             }),
             &["project", "task"],
         ),
+        changes(
+            "close_theme",
+            "Mark every open task of a theme done, when the theme is: one coherent thing of the version, which is what a turn finishes. Its id comes from `plan`.",
+            json!({ "theme": { "type": "integer", "description": "Theme id, as `plan` shows it after the title" } }),
+            &["theme"],
+        ),
         reads(
             "doc_show",
             "Read a handwritten text of the project: its vision, its rituals, a research note - \
@@ -935,6 +941,13 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 _ => format!("Closed task {task}: {title}"),
             })
         }
+        "close_theme" => {
+            let Some(theme) = args.get("theme").and_then(Value::as_i64) else {
+                bail!("this tool needs a `theme` id; `plan` lists them");
+            };
+            let (theme, closed) = db.close_theme(theme)?;
+            Ok(crate::commands::theme::closed_line(&theme, &closed))
+        }
         "principles" => {
             let principles = db.principles()?;
             if principles.is_empty() {
@@ -1176,23 +1189,35 @@ fn render_plan(db: &Db, project: &Project) -> Result<String> {
     }
     // The plan names the sleeping tasks with their ids, where the packet
     // only counts them: this is where the id to wake one comes from.
-    for task in stage.tasks.iter().chain(&stage.asleep) {
-        let mut marks = Vec::new();
-        if task.status != "new" {
-            marks.push(task.status.clone());
+    let mut tasks: Vec<&crate::db::Task> = stage.tasks.iter().chain(&stage.asleep).collect();
+    // A sleeping line stands with the theme it belongs to.
+    let first_of = |task: &crate::db::Task| task.theme.as_ref().and_then(|own| tasks.iter().position(|t| t.theme.as_ref() == Some(own)));
+    let places: Vec<usize> = tasks.iter().enumerate().map(|(at, t)| first_of(t).unwrap_or(at)).collect();
+    let mut placed: Vec<(usize, &crate::db::Task)> = places.into_iter().zip(tasks.iter().copied()).collect();
+    placed.sort_by_key(|(place, _)| *place);
+    tasks = placed.into_iter().map(|(_, task)| task).collect();
+    for (theme, tasks) in crate::db::by_theme(tasks) {
+        if let Some(theme) = theme {
+            out.push_str(&format!("- {} [theme {}]\n", theme.title, theme.id));
         }
-        if let Some(day) = &task.snoozed_until {
-            marks.push(format!("asleep until {day}"));
+        let indent = if theme.is_some() { "  " } else { "" };
+        for task in tasks {
+            let mut marks = Vec::new();
+            if task.status != "new" {
+                marks.push(task.status.clone());
+            }
+            if let Some(day) = &task.snoozed_until {
+                marks.push(format!("asleep until {day}"));
+            }
+            if task.woke.is_some() {
+                marks.push(crate::context::BACK.to_string());
+            }
+            let marks = match marks.is_empty() {
+                true => String::new(),
+                false => format!(" ({})", marks.join(", ")),
+            };
+            out.push_str(&format!("{indent}- [{}] {}{marks}\n", task.id, task.title));
         }
-        if task.woke.is_some() {
-            marks.push(crate::context::BACK.to_string());
-        }
-        let marks = if marks.is_empty() {
-            String::new()
-        } else {
-            format!(" ({})", marks.join(", "))
-        };
-        out.push_str(&format!("- [{}] {}{marks}\n", task.id, task.title));
     }
     for line in crate::context::put_down_lines(&[], &stage.set_aside) {
         out.push_str(&format!("({line})\n"));

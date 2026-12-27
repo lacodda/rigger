@@ -943,18 +943,25 @@ fn render_stage(stage: &Stage) -> String {
         out.push_str(&format!(" · {title}"));
     }
     out.push('\n');
-    for task in &stage.tasks {
-        // The box of a plan means `new`; any other word is worth a mark.
-        let mut marks = Vec::new();
-        if task.status != "new" {
-            marks.push(task.status.as_str());
+    for (theme, tasks) in crate::db::by_theme(&stage.tasks) {
+        if let Some(theme) = theme {
+            out.push_str(&format!("- **{}**\n", theme.title));
         }
-        if task.woke.is_some() {
-            marks.push(BACK);
-        }
-        match marks.is_empty() {
-            true => out.push_str(&format!("- {}\n", task.title)),
-            false => out.push_str(&format!("- {} ({})\n", task.title, marks.join(", "))),
+        let indent = if theme.is_some() { "  " } else { "" };
+        for task in tasks {
+            // The box of a plan means `new`; any other word is worth a mark.
+            let mut marks = Vec::new();
+            if task.status != "new" {
+                marks.push(task.status.as_str());
+            }
+            if task.woke.is_some() {
+                marks.push(BACK);
+            }
+            let marks = match marks.is_empty() {
+                true => String::new(),
+                false => format!(" ({})", marks.join(", ")),
+            };
+            out.push_str(&format!("{indent}- {}{marks}\n", task.title));
         }
     }
     for line in put_down_lines(&stage.asleep, &stage.set_aside) {

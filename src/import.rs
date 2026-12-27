@@ -206,7 +206,13 @@ pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
         };
         let mut kept = Vec::new();
         for (position, task) in reading.stage.tasks.iter().enumerate() {
-            let line = db.upsert_task(project_id, reading.version.id, position, task, rule, &mut claims)?;
+            let mut line = db.upsert_task(project_id, reading.version.id, position, task, rule, &mut claims)?;
+            if let Some(theme) = &task.theme
+                && db.theme_as_written(line.id, theme)?
+                && line.change == Change::Unchanged
+            {
+                line.change = Change::Updated;
+            }
             match line.moved_from {
                 Some(from) => {
                     report.tasks_moved += 1;

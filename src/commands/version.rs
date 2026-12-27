@@ -72,9 +72,9 @@ pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
         let state = match (line.status.as_str(), &line.shipped_at) {
             ("shipped", Some(on)) => format!("shipped {on}"),
             ("shipped", None) => "shipped".to_string(),
-            _ => format!("{} open of {}", line.open, line.tasks),
+            _ => format!("{} open of {}", line.open_themes, plural(line.themes, "theme", "themes")),
         };
-        println!("{mark} {:<width$}  {state:<16}  {title}", line.version);
+        println!("{mark} {:<width$}  {state:<20}  {title}", line.version);
     }
     if !skipped.is_empty() {
         println!("\nSkipped in the numbering: {}", skipped.join(", "));
@@ -82,7 +82,7 @@ pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn version_add(project: &str, version: &str, title: Option<&str>, tasks: &[String], json: bool) -> Result<()> {
+pub(crate) fn version_add(project: &str, version: &str, title: Option<&str>, theme: Option<&str>, tasks: &[String], json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = working_project(&db, project)?;
     if !names_a_version(version) {
@@ -92,10 +92,14 @@ pub(crate) fn version_add(project: &str, version: &str, title: Option<&str>, tas
     let title = title.map(str::trim).filter(|t| !t.is_empty());
     let (version_id, name, change) = db.add_version(project.id, version, title)?;
     let mut added = 0;
+    let mut named = Vec::new();
     for task in tasks.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
-        if db.add_plan_task(project.id, version_id, task)? == db::Change::Added {
-            added += 1;
-        }
+        let (id, change) = db.add_plan_task(project.id, version_id, task)?;
+        added += usize::from(change == db::Change::Added);
+        named.push(id);
+    }
+    if let Some(theme) = theme {
+        db.put_under_theme(theme, &named)?;
     }
     if json {
         return version_show(&project.name, Some(&name), true);
@@ -161,6 +165,8 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
         return Ok(());
     };
     let open: Vec<&db::Task> = card.tasks.iter().filter(|t| db::is_open_status(&t.status)).collect();
+    let themes = db::by_theme(&card.tasks);
+    let open_themes = themes.iter().filter(|(_, tasks)| tasks.iter().any(|t| db::is_open_status(&t.status))).count();
     // Only the newest version can owe anything: see `delivery::owed`.
     let newest = db.latest_delivery(project.id)?.is_some_and(|newest| newest.version == card.version);
     let owed = match newest {
@@ -185,6 +191,8 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
                 "owed": owed,
                 "tasks": card.tasks,
                 "open_tasks": open.len(),
+                "themes": themes.len(),
+                "open_themes": open_themes,
             }))?
         );
         return Ok(());
@@ -222,14 +230,24 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
         };
         println!("early      {} on {}{before}", newest.version, newest.shipped_at);
     }
+    // Without a theme named, themes and tasks are the same count.
+    if themes.iter().any(|(theme, _)| theme.is_some()) {
+        println!("themes     {open_themes} open of {}", themes.len());
+    }
     println!("tasks      {} open of {}", open.len(), card.tasks.len());
-    for task in &card.tasks {
-        let back = if task.woke.is_some() {
-            format!("  ({})", context::BACK)
-        } else {
-            String::new()
-        };
-        println!("  [{}] {:<7} {}{back}", task.id, task.status, task.title);
+    for (theme, tasks) in &themes {
+        if let Some(theme) = theme {
+            println!("  {} [theme {}]", theme.title, theme.id);
+        }
+        let indent = if theme.is_some() { "  " } else { "" };
+        for task in tasks {
+            let back = if task.woke.is_some() {
+                format!("  ({})", context::BACK)
+            } else {
+                String::new()
+            };
+            println!("  {indent}[{}] {:<7} {}{back}", task.id, task.status, task.title);
+        }
     }
     Ok(())
 }

@@ -45,7 +45,7 @@ Ship the importer next.
 
 ## The budget
 
-The packet has a token budget - 3000 by default, `--budget` to change it - and holds it. What a session cannot start without comes first and is never dropped: the state line, the current stage with its open tasks, what the project has written down, and the next step. The owner's queue and the recent events share what is left, and the packet says what it left out of either:
+The packet has a token budget - 3000 by default, `--budget` to change it - and holds it. What a session cannot start without comes first and is never dropped: the state line, the current stage with its open tasks by [theme](/rigger/reference/theme/), what the project has written down, and the next step. The owner's queue and the recent events share what is left, and the packet says what it left out of either:
 
 ```
 (16 more wishes left out by the budget; `--explain` names them)
@@ -188,6 +188,9 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `current.tasks[].status` | string | One of `new`, `active`, `waiting-handoff`, `frozen`, `done`, `dropped`. |
 | `current.tasks[].title` | string | The task's title. |
 | `current.tasks[].woke` | string or null | The day it came back from sleep as `YYYY-MM-DD`, while that is today or yesterday; `null` otherwise. The packet marks it `back from sleep`. |
+| `current.tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
+| `current.tasks[].theme.id` | integer | The theme's id. |
+| `current.tasks[].theme.title` | string | Its title. |
 | `current.asleep` | array | Open tasks asleep until a day; counted in the text packet, listed here. |
 | `current.asleep[]` | object | One sleeping task. |
 | `current.asleep[].id` | integer | The task's id. |
@@ -195,6 +198,9 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `current.asleep[].title` | string | The task's title. |
 | `current.asleep[].snoozed_until` | string | The day it wakes, `YYYY-MM-DD`. |
 | `current.asleep[].woke` | null | Always `null`: a task asleep has not come back yet. |
+| `current.asleep[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
+| `current.asleep[].theme.id` | integer | The theme's id. |
+| `current.asleep[].theme.title` | string | Its title. |
 | `current.set_aside` | array | Earlier versions whose open work is all frozen or asleep. |
 | `current.set_aside[]` | object | One version set aside. |
 | `current.set_aside[].version` | string | The version. |
