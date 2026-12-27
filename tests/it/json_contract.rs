@@ -1056,6 +1056,38 @@ fn fill(r: &mut Record, data: &Path) {
     let struck = r.json("milestone set", &["milestone", "set", "delta", "v3.0.0", "--condition", "It hums"]);
     r.json("milestone drop", &["milestone", "drop", &id(&struck, "/milestone/conditions/2/id")]);
     r.json("milestone alpha", &["milestone", "alpha", "delta", "--off"]);
+
+    // ---- numbers, and what a release left behind ----------------------------------
+    // Two versions wait and go out as one; a third went out in the next one's
+    // release, with a task of a theme left open in it.
+    r.json("version add", &["version", "add", "delta", "--title", "Wiring", "--task", "the cable"]);
+    r.json("version drop", &["version", "drop", "delta", "v0.3.0"]);
+    r.json("version add", &["version", "add", "delta", "v0.9.0", "--task", "the fuse"]);
+    r.json("version renumber", &["version", "renumber", "delta"]);
+    r.json("version fold", &["version", "fold", "delta", "v0.2.0", "--into", "v0.1.0"]);
+    r.json("version add", &["version", "add", "delta", "v0.5.0", "--title", "Sockets"]);
+    r.json("version fold", &["version", "fold", "delta", "v0.5.0", "--into", "v0.1.0"]);
+    std::fs::write(delta.join("lamp.txt"), "on").unwrap();
+    git(&delta, &["add", "."]);
+    git(&delta, &["commit", "--quiet", "-m", "feat: light"]);
+    for (version, task) in [("v0.0.1", "the box"), ("v0.0.2", "the lid")] {
+        r.json("version add", &["version", "add", "delta", version, "--task", task, "--theme", task]);
+    }
+    r.json(
+        "version add",
+        &["version", "add", "delta", "v0.0.2", "--title", "The lid", "--task", "the hinge"],
+    );
+    let db = rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db")).unwrap();
+    db.execute("UPDATE versions SET status = 'shipped' WHERE name IN ('v0.0.1', 'v0.0.2')", [])
+        .unwrap();
+    git(&delta, &["tag", "v0.0.3"]);
+    r.json("sync", &["sync", "delta"]);
+    r.json("doctor", &["doctor"]);
+    r.json("version fold", &["version", "fold", "delta", "v0.0.2", "--into", "v0.0.3"]);
+    r.json("version show", &["version", "show", "delta", "v0.0.2"]);
+    r.json("version list", &["version", "list", "delta", "--all"]);
+    r.json("version leftovers", &["version", "leftovers"]);
+    r.json("version leftovers", &["version", "leftovers", "delta", "v0.0.2", "--done"]);
     r.json("session end", &["session", "end", "gamma"]);
     // Nobody has looked at the runner for days: alpha is back, to look first.
     let runner = blocked[0]["event"]["id"].as_i64().unwrap();

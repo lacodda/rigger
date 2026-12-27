@@ -96,7 +96,9 @@ use crate::commands::task::{
 };
 use crate::commands::theme::{theme_clear, theme_close, theme_rename, theme_set};
 use crate::commands::tray::{tray_done, tray_edit, tray_fetch, tray_intake, tray_list, tray_rules, tray_show};
-use crate::commands::version::{version_add, version_list, version_move, version_show};
+use crate::commands::version::{
+    Leftover, NewVersion, version_add, version_drop, version_fold, version_leftovers, version_list, version_move, version_renumber, version_show,
+};
 
 /// The stack the work runs on.
 ///
@@ -415,11 +417,45 @@ fn run(cli: Cli) -> Result<()> {
             VersionCommand::Add {
                 project,
                 version,
+                milestone,
                 title,
                 tasks,
                 theme,
-            } => version_add(&project, &version, title.as_deref(), theme.as_deref(), &tasks, json),
+            } => version_add(
+                &project,
+                &NewVersion {
+                    version: version.as_deref(),
+                    milestone,
+                    title: title.as_deref(),
+                    theme: theme.as_deref(),
+                    tasks: &tasks,
+                },
+                json,
+            ),
             VersionCommand::Move { project, from, to, shift } => version_move(&project, &from, &to, shift, json),
+            VersionCommand::Renumber { project } => version_renumber(&project, json),
+            VersionCommand::Fold {
+                project,
+                versions,
+                into,
+                title,
+            } => version_fold(&project, &versions, &into, title.as_deref(), json),
+            VersionCommand::Drop { project, version } => version_drop(&project, &version, json),
+            VersionCommand::Leftovers {
+                project,
+                versions,
+                done,
+                drop,
+                to,
+            } => {
+                let verdict = match (done, drop, to.as_deref()) {
+                    (true, ..) => Some(Leftover::Done),
+                    (_, true, _) => Some(Leftover::Drop),
+                    (.., Some(version)) => Some(Leftover::To(version)),
+                    _ => None,
+                };
+                version_leftovers(project.as_deref(), &versions, verdict.as_ref(), json)
+            }
         },
         Command::Milestone { command } => match command {
             MilestoneCommand::Set {

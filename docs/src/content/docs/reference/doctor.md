@@ -78,6 +78,12 @@ Before `init`, only `profile`, `database` and `initialised` (false) are printed.
 | `closed_without_a_tag[]` | object | One such version. |
 | `closed_without_a_tag[].project` | string | The project's name. |
 | `closed_without_a_tag[].version` | string | The version. |
+| `closed_without_a_tag[].next_tag` | string or null | The first tag after it, the release it most likely [went out in](/rigger/reference/version/#version-fold); `null` when there is none. |
+| `left_open` | array | Projects with tasks open in versions that shipped. |
+| `left_open[]` | object | One such project. |
+| `left_open[].project` | string | The project's name. |
+| `left_open[].versions` | integer | How many of its versions. |
+| `left_open[].tasks` | integer | How many tasks: [`version leftovers`](/rigger/reference/version/#version-leftovers) lists and settles them. |
 | `one_step_apart` | array | Places where the plan and the tags look one step apart. |
 | `one_step_apart[]` | object | One such place: two neighbouring versions of one project. |
 | `one_step_apart[].project` | string | The project's name. |
@@ -140,6 +146,34 @@ closed in the plan, no tag in git (1):
 ```
 
 Reported, never corrected. A missing tag is not proof a release did not happen - it may simply never have been fetched - and silently reopening a version would erase what you wrote ([ADR 0005](https://github.com/lacodda/rigger/blob/main/docs/adr/0005-facts-from-git.md)).
+
+A version that went out in a later one's release has no tag of its own, and never will. Where a tag follows such versions, `doctor` prints the command that says so (v0.56.0):
+
+```console
+$ rigger doctor
+...
+closed in the plan, no tag in git (2):
+  sample       v0.3.0
+  sample       v0.2.0
+  a tag would settle it; rigger does not change what you wrote
+  if they went out in v0.4.0: `rigger version fold sample v0.2.0 v0.3.0 --into v0.4.0`
+```
+
+See [`version fold`](/rigger/reference/version/#version-fold).
+
+### What a release left open
+
+A task still open in a version that shipped is in no plan and in no queue. `doctor` counts them by project, and [`version leftovers`](/rigger/reference/version/#version-leftovers) lists them and settles them in one go (v0.56.0):
+
+```console
+$ rigger doctor
+...
+open in versions that shipped (3):
+  sample       3 tasks in 2 versions
+  in no plan and in no queue; `rigger version leftovers <project>` lists them, and settles them in one go
+```
+
+Under `--json` they are `left_open`.
 
 ### One step apart
 

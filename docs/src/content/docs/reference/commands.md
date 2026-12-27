@@ -47,6 +47,10 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger link uses`](/rigger/reference/link/#what-a-project-builds-against) | v0.36.0 | What the projects build against, from their manifests; a release that breaks its users moves them up the queue once they have waited their share |
 | [`rigger version list`](/rigger/reference/version/#version-list) | v0.40.0 | The whole plan of a project, in order |
 | [`rigger version move`](/rigger/reference/version/#version-move) | v0.44.0 | Give a stage another number in the record, shifting what stands in its way |
+| [`rigger version renumber`](/rigger/reference/version/#version-renumber) | v0.56.0 | Close the gaps in the numbers of the plan |
+| [`rigger version fold`](/rigger/reference/version/#version-fold) | v0.56.0 | Say that versions went out in another's release, or will |
+| [`rigger version drop`](/rigger/reference/version/#version-drop) | v0.56.0 | Strike a version nobody will build |
+| [`rigger version leftovers`](/rigger/reference/version/#version-leftovers) | v0.56.0 | The tasks releases left open, settled in one go |
 | [`rigger note --installed`, `--deployed`](/rigger/reference/note/#installed-deployed) | v0.45.0 | A release installed for the owner or deployed, said as a fact; what the newest version still owes shows on the screens |
 | [`rigger gate`](/rigger/reference/gate/#where-the-gate-comes-from) from `release.toml` | v0.45.0 | A repository that states its gate has that one, on every screen, and the record's field is for a project with no file |
 | [`rigger queue --ahead`](/rigger/reference/queue/#--ahead) | v0.39.0 | The queue played forward: who comes when, and on which stage |

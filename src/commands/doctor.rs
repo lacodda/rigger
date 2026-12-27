@@ -242,10 +242,15 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
     let mut apart = Vec::new();
     let mut unsynced = Vec::new();
     let mut doubled = Vec::new();
+    let mut left_open = Vec::new();
     for project in db.projects()? {
         // A plan is a plan whether git answers for it or not.
         for found in db.doubled_tasks(project.id)? {
             doubled.push((project.name.clone(), found));
+        }
+        let left = db.leftovers(project.id)?;
+        if !left.is_empty() {
+            left_open.push((project.name.clone(), left.len(), left.iter().map(|one| one.tasks.len()).sum::<usize>()));
         }
         // Never synced is a thing to fix only for a project git can answer
         // for; a service project would sit in that list for ever, being
@@ -262,6 +267,19 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
         }
         for (closed, tagged) in db.one_step_apart(project.id)? {
             apart.push((project.name.clone(), closed, tagged));
+        }
+    }
+
+    // Versions closed in a row before one tag most likely went out in it: said
+    // as the one command that records it, for a person to judge.
+    let mut went_out_in: Vec<(String, String, Vec<String>)> = Vec::new();
+    for (project, one) in &mismatches {
+        let Some(tag) = &one.next_tag else {
+            continue;
+        };
+        match went_out_in.last_mut().filter(|(p, t, _)| p == project && t == tag) {
+            Some((.., versions)) => versions.insert(0, one.version.clone()),
+            None => went_out_in.push((project.clone(), tag.clone(), vec![one.version.clone()])),
         }
     }
 
@@ -319,7 +337,11 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                 },
                 "closed_without_a_tag": mismatches
                     .iter()
-                    .map(|(project, version)| serde_json::json!({ "project": project, "version": version }))
+                    .map(|(project, one)| serde_json::json!({ "project": project, "version": one.version, "next_tag": one.next_tag }))
+                    .collect::<Vec<_>>(),
+                "left_open": left_open
+                    .iter()
+                    .map(|(project, versions, tasks)| serde_json::json!({ "project": project, "versions": versions, "tasks": tasks }))
                     .collect::<Vec<_>>(),
                 "one_step_apart": apart
                     .iter()
@@ -390,10 +412,16 @@ never synced ({}): {}",
 closed in the plan, no tag in git ({}):",
             mismatches.len()
         );
-        for (project, version) in &mismatches {
-            println!("  {project:<12} {version}");
+        for (project, one) in &mismatches {
+            println!("  {project:<12} {}", one.version);
         }
         println!("  a tag would settle it; rigger does not change what you wrote");
+        for (project, tag, versions) in &went_out_in {
+            println!(
+                "  if they went out in {tag}: `rigger version fold {project} {} --into {tag}`",
+                versions.join(" ")
+            );
+        }
     }
     if !apart.is_empty() {
         println!(
@@ -405,6 +433,18 @@ the plan and the tags look one step apart ({}):",
             println!("  {project:<12} {closed} closed without a tag, beside {tagged} tagged without a stage");
         }
         println!("  the tags may name the stage before the one the plan gave them; renumber the plan, or tag the stage");
+    }
+    if !left_open.is_empty() {
+        println!();
+        println!("open in versions that shipped ({}):", left_open.iter().map(|(.., tasks)| tasks).sum::<usize>());
+        for (project, versions, tasks) in &left_open {
+            println!(
+                "  {project:<12} {} in {}",
+                plural(*tasks, "task", "tasks"),
+                plural(*versions, "version", "versions")
+            );
+        }
+        println!("  in no plan and in no queue; `rigger version leftovers <project>` lists them, and settles them in one go");
     }
     if !doubled.is_empty() {
         println!(

@@ -14,11 +14,14 @@ use serde::Serialize;
 use crate::blocker::WaitsFor;
 use crate::migrations::MIGRATIONS;
 
+mod leftovers;
 mod milestone;
+mod numbers;
 mod plan;
 mod theme;
 
 pub use milestone::{Condition, Milestone, is_milestone};
+pub use numbers::Renumbered;
 pub use plan::CurrentStage;
 use theme::{PLAN_ORDER, THEME_OF};
 pub use theme::{Theme, by_theme};
@@ -500,6 +503,14 @@ pub struct PrincipleEvent {
     pub version: Option<String>,
 }
 
+/// A version the plan calls shipped and no tag has confirmed.
+#[derive(Debug, Clone, Serialize)]
+pub struct Untagged {
+    pub version: String,
+    /// The first tag after it.
+    pub next_tag: Option<String>,
+}
+
 /// One text standing in more than one open stage of a project.
 #[derive(Debug, Clone, Serialize)]
 pub struct Doubled {
@@ -540,6 +551,8 @@ pub struct VersionLine {
     pub title: Option<String>,
     pub status: String,
     pub shipped_at: Option<String>,
+    /// The version whose release it went out in, when it had none of its own.
+    pub shipped_in: Option<String>,
     /// Its themes, and how many have work left. A task in none is one.
     pub themes: usize,
     pub open_themes: usize,
@@ -587,6 +600,8 @@ pub struct VersionCard {
     pub title: Option<String>,
     pub status: String,
     pub shipped_at: Option<String>,
+    /// The version whose release it went out in, when it had none of its own.
+    pub shipped_in: Option<String>,
     pub delivery: Option<crate::delivery::Delivery>,
     pub registries: Vec<String>,
     /// When the release engine said it was installed for the owner.
@@ -806,34 +821,6 @@ pub struct WrittenLine {
     pub change: Change,
     /// The stage the task stood in, when this line took it from another.
     pub moved_from: Option<i64>,
-}
-
-/// A number a stage gave up for another, as `version move` left it.
-#[derive(Debug, Clone, Serialize)]
-pub struct Renumbered {
-    pub from: String,
-    pub to: String,
-}
-
-/// The heading of a stage the record composes itself.
-fn stage_heading(name: &str, title: Option<&str>) -> String {
-    match title {
-        Some(title) => format!("{name} · {title}"),
-        None => name.to_string(),
-    }
-}
-
-/// The number after this one, in the same spelling: a patch counts patches,
-/// and anything else counts minors. Never a major: a major is a place on the
-/// owner's map, not the next free number.
-fn next_number(name: &str) -> String {
-    let (major, minor, patch) = version_order(name);
-    let parts = name.trim_start_matches(['v', 'V']).split('.').count();
-    match (patch, parts) {
-        (1.., _) => format!("v{major}.{minor}.{}", patch + 1),
-        (0, 3..) => format!("v{major}.{}.0", minor + 1),
-        (0, _) => format!("v{major}.{}", minor + 1),
-    }
 }
 
 /// A stage as the record already holds it: its id, title, status, the
@@ -1862,7 +1849,8 @@ impl Db {
             return Ok(None);
         };
         let mut card = self.conn.query_row(
-            "SELECT name, title, status, shipped_at, delivery, registries, installed_at, deployed_at FROM versions WHERE id = ?1",
+            "SELECT name, title, status, shipped_at, delivery, registries, installed_at, deployed_at, \
+                    (SELECT name FROM versions c WHERE c.id = versions.shipped_in) FROM versions WHERE id = ?1",
             [id],
             |r| {
                 let registries: Option<String> = r.get(5)?;
@@ -1871,6 +1859,7 @@ impl Db {
                     title: r.get(1)?,
                     status: r.get(2)?,
                     shipped_at: r.get(3)?,
+                    shipped_in: r.get(8)?,
                     delivery: r.get::<_, Option<String>>(4)?.as_deref().and_then(crate::delivery::Delivery::parse),
                     registries: registries
                         .map(|all| all.split(',').map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect())
@@ -2915,7 +2904,7 @@ impl Db {
                     return Ok(Change::Unchanged);
                 }
                 self.conn.execute(
-                    "UPDATE versions SET status = 'shipped', shipped_at = ?1, shipped_ts = ?2, shipped_source = 'tag' WHERE id = ?3",
+                    "UPDATE versions SET status = 'shipped', shipped_at = ?1, shipped_ts = ?2, shipped_source = 'tag', shipped_in = NULL WHERE id = ?3",
                     params![date, moment, id],
                 )?;
                 // A stage that just shipped leaves the plan, and the shape
@@ -3289,187 +3278,6 @@ impl Db {
             .optional()?)
     }
 
-    /// Aims a version at a week, or clears the aim when given `None`.
-    ///
-    /// Only a version the record already holds can be planned: a typo would
-    /// otherwise create a row that no plan, changelog or tag knows about,
-    /// and it would sit in the calendar for ever.
-    /// Adds a stage to a project's plan, or finds the one already there by
-    /// value (`v1.4` is `v1.4.0`). A title given to a stage that has one
-    /// replaces it; one left out keeps it.
-    ///
-    /// The heading is written as an export would compose it, so that the
-    /// stage reads as the plan's own - one with neither title nor heading
-    /// is what a tag leaves behind, and `doctor` tells the two apart.
-    pub fn add_version(&self, project_id: i64, name: &str, title: Option<&str>) -> Result<(i64, String, Change)> {
-        let wanted = version_order(name);
-        // A number the plan struck is free: finding its row said the stage was
-        // in the plan already, and put new tasks under a stage nothing shows.
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, name, title FROM versions WHERE project_id = ?1 AND status <> 'dropped'")?;
-        let found = stmt
-            .query_map([project_id], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?
-            .into_iter()
-            .find(|(_, n, _)| version_order(n) == wanted);
-        match found {
-            Some((id, name, had)) => match title {
-                Some(title) if had.as_deref() != Some(title) => {
-                    self.conn.execute(
-                        "UPDATE versions SET title = ?1, heading = ?2 WHERE id = ?3",
-                        params![title, stage_heading(&name, Some(title)), id],
-                    )?;
-                    Ok((id, name, Change::Updated))
-                }
-                _ => Ok((id, name, Change::Unchanged)),
-            },
-            None => {
-                // Last in the plan, in the block the plan's last stage is in,
-                // laid out as an import of the exported plan would lay it out
-                // - so that the trip through a hub and back changes nothing.
-                self.vacate_struck(project_id, name)?;
-                let (rank, after_prose): (i64, i64) = self.conn.query_row(
-                    "SELECT COALESCE(MAX(rank) + 1, 0), COALESCE((SELECT after_prose FROM versions WHERE project_id = ?1 AND status <> 'shipped' ORDER BY rank DESC LIMIT 1), 0)
-                     FROM versions WHERE project_id = ?1 AND status <> 'shipped'",
-                    [project_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )?;
-                self.conn.execute(
-                    "INSERT INTO versions (project_id, name, title, status, heading, heading_depth, rank, after_prose, gap_after)
-                     VALUES (?1, ?2, ?3, 'planned', ?4, 2, ?5, ?6, 1)",
-                    params![project_id, name, title, stage_heading(name, title), rank, after_prose],
-                )?;
-                Ok((self.conn.last_insert_rowid(), name.to_string(), Change::Added))
-            }
-        }
-    }
-
-    /// Lets go of a number a struck stage still spells. The number is free,
-    /// and the row stays for its history, under a spelling that reads as the
-    /// same number and can no longer be asked for by accident.
-    fn vacate_struck(&self, project_id: i64, name: &str) -> Result<()> {
-        self.conn.execute(
-            "UPDATE versions SET name = name || '+struck-' || id WHERE project_id = ?1 AND status = 'dropped' AND name = ?2",
-            params![project_id, name],
-        )?;
-        Ok(())
-    }
-
-    /// Gives a stage still to come another number, in the record.
-    ///
-    /// The row keeps its id, so its tasks, their history and the links anchored
-    /// on it follow without being matched by anything. A number another stage
-    /// holds is refused unless `shift` says to move that stage up as well, and
-    /// the one behind it if it is in the way too; the shift stops at the first
-    /// free number, the one this stage just gave up among them.
-    pub fn move_version(&self, project_id: i64, from: &str, to: &str, shift: bool) -> Result<Vec<Renumbered>> {
-        struct Row {
-            id: i64,
-            name: String,
-            title: Option<String>,
-            heading: Option<String>,
-            status: String,
-        }
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, name, title, heading, status FROM versions WHERE project_id = ?1")?;
-        let rows = stmt
-            .query_map([project_id], |r| {
-                Ok(Row {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    title: r.get(2)?,
-                    heading: r.get(3)?,
-                    status: r.get(4)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let planned = || rows.iter().filter(|row| row.status == "planned");
-
-        let wanted = version_order(from);
-        let Some(moving) = planned().find(|row| version_order(&row.name) == wanted) else {
-            match rows.iter().find(|row| row.status == "shipped" && version_order(&row.name) == wanted) {
-                Some(row) => bail!("{} has shipped, and its number belongs to its tag", row.name),
-                None => bail!("{from} is not a stage of the plan; `rigger version list` shows what is"),
-            }
-        };
-        let target = version_order(to);
-        if target == wanted {
-            return Ok(Vec::new());
-        }
-        let promises = self
-            .milestone(moving.id)?
-            .is_some_and(|m| m.promise.is_some() || !m.conditions.is_empty() || self.alpha_of(project_id).ok().flatten() == Some(moving.id));
-        if promises && !is_milestone(to) {
-            bail!("{} is a milestone with a promise to keep, and {to} is not a milestone's number", moving.name);
-        }
-        let newest = rows.iter().filter(|row| row.status == "shipped").max_by_key(|row| version_order(&row.name));
-        if let Some(newest) = newest.filter(|newest| target <= version_order(&newest.name)) {
-            bail!("{to} is not ahead of {}, the last release; a stage still to come goes after it", newest.name);
-        }
-
-        let mut moves: Vec<(&Row, String)> = vec![(moving, to.to_string())];
-        let mut at = target;
-        while let Some(held) = planned().find(|row| row.id != moving.id && version_order(&row.name) == at) {
-            let called = held.title.as_deref().map(|t| format!(" ({t})")).unwrap_or_default();
-            if !shift {
-                bail!(
-                    "{} is taken by the stage{called} there; --shift moves it and what stands behind it up a number",
-                    held.name
-                );
-            }
-            if at.1 == 0 && at.2 == 0 {
-                bail!(
-                    "{}{called} opens a major, and has no next number to shift to; move it by name if that is what is meant",
-                    held.name
-                );
-            }
-            let next = next_number(&held.name);
-            at = version_order(&next);
-            moves.push((held, next));
-        }
-
-        let tx = self.conn.unchecked_transaction()?;
-        for (_, to) in &moves {
-            self.vacate_struck(project_id, to)?;
-        }
-        // The far end first, so that no row is ever given a number the next
-        // one has not yet left. The stage that started this leaves first of
-        // all: moved down the plan, it holds the number the shift ends on.
-        tx.execute("UPDATE versions SET name = name || '+moving' WHERE id = ?1", [moving.id])?;
-        for (row, to) in moves.iter().rev() {
-            let heading = row.heading.as_deref().filter(|h| !h.trim().is_empty()).map(|h| match h.contains(&row.name) {
-                true => h.replacen(&row.name, to, 1),
-                false => stage_heading(to, row.title.as_deref()),
-            });
-            tx.execute("UPDATE versions SET name = ?1, heading = ?2 WHERE id = ?3", params![to, heading, row.id])?;
-        }
-        // The places in the plan stay where they are and the stages take them
-        // in their new order, so a stage changes block with the number that
-        // puts it there and the prose between the blocks does not move.
-        type Place = (i64, Option<i64>, Option<i64>, Option<i64>);
-        let mut placed: Vec<(i64, String, Place)> = tx
-            .prepare(
-                "SELECT id, name, rank, after_prose, gap_after, heading_depth FROM versions \
-                 WHERE project_id = ?1 AND status = 'planned' AND rank IS NOT NULL ORDER BY rank, id",
-            )?
-            .query_map([project_id], |r| Ok((r.get(0)?, r.get(1)?, (r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))))?
-            .collect::<rusqlite::Result<_>>()?;
-        let places: Vec<Place> = placed.iter().map(|(_, _, place)| *place).collect();
-        placed.sort_by_key(|(_, name, _)| version_order(name));
-        for ((id, ..), place) in placed.iter().zip(places) {
-            tx.execute(
-                "UPDATE versions SET rank = ?1, after_prose = ?2, gap_after = ?3, heading_depth = ?4 WHERE id = ?5",
-                params![place.0, place.1, place.2, place.3, id],
-            )?;
-        }
-        tx.commit()?;
-        Ok(moves.into_iter().map(|(row, to)| Renumbered { from: row.name.clone(), to }).collect())
-    }
-
     /// Adds a task to a stage of the plan, last in its list, unless the
     /// stage already holds one with this text. A stage that shipped takes no
     /// new work: a task for it is a task for the next one.
@@ -3522,15 +3330,30 @@ impl Db {
     /// provenance `sync` stamps separates a proven release from a claimed
     /// one. Read from the record rather than by walking history - `doctor`
     /// reports what the last `sync` found, and does not go looking itself.
-    pub fn shipped_without_a_tag(&self, project_id: i64) -> Result<Vec<String>> {
+    ///
+    /// A version that went out in another is not one of them: the other's tag
+    /// is its own. Each comes with the tag after it, the release it most likely
+    /// went out in.
+    pub fn shipped_without_a_tag(&self, project_id: i64) -> Result<Vec<Untagged>> {
         let mut stmt = self.conn.prepare(
-            "SELECT name FROM versions
-             WHERE project_id = ?1 AND status = 'shipped' AND (shipped_source IS NULL OR shipped_source <> 'tag')",
+            "SELECT name, shipped_source IS 'tag' FROM versions
+             WHERE project_id = ?1 AND status = 'shipped' AND shipped_in IS NULL",
         )?;
-        let rows = stmt.query_map([project_id], |r| r.get::<_, String>(0))?;
-        let mut names: Vec<String> = rows.collect::<rusqlite::Result<_>>()?;
-        names.sort_by_key(|n| std::cmp::Reverse(version_order(n)));
-        Ok(names)
+        let rows = stmt.query_map([project_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))?;
+        let mut shipped: Vec<(String, bool)> = rows.collect::<rusqlite::Result<_>>()?;
+        shipped.sort_by_key(|(name, _)| std::cmp::Reverse(version_order(name)));
+        let mut next_tag = None;
+        let mut untagged = Vec::new();
+        for (version, tagged) in shipped {
+            match tagged {
+                true => next_tag = Some(version),
+                false => untagged.push(Untagged {
+                    version,
+                    next_tag: next_tag.clone(),
+                }),
+            }
+        }
+        Ok(untagged)
     }
 
     /// The tasks that stand in the words of one text in more than one open
@@ -3587,7 +3410,7 @@ impl Db {
     pub fn one_step_apart(&self, project_id: i64) -> Result<Vec<(String, String)>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT name, status, shipped_source, title IS NULL AND heading IS NULL FROM versions WHERE project_id = ?1")?;
+            .prepare("SELECT name, status, shipped_source, title IS NULL AND heading IS NULL FROM versions WHERE project_id = ?1 AND shipped_in IS NULL")?;
         let mut versions: Vec<(String, bool, bool)> = stmt
             .query_map([project_id], |r| {
                 let name: String = r.get(0)?;
@@ -4153,7 +3976,7 @@ impl Db {
                  SELECT project_id, closed_at AS at FROM tasks
                   WHERE status = 'done' AND version_id IS NOT NULL AND closed_at IS NOT NULL
                  UNION
-                 SELECT project_id, COALESCE(shipped_ts, shipped_at) FROM versions WHERE shipped_at IS NOT NULL
+                 SELECT project_id, COALESCE(shipped_ts, shipped_at) FROM versions WHERE shipped_at IS NOT NULL AND shipped_in IS NULL
              )
              SELECT d.project_id, COALESCE((SELECT MAX(s.ended_at) FROM sessions s
                                              WHERE s.project_id = d.project_id AND s.started_at <= d.at AND s.ended_at >= d.at), d.at)
@@ -4320,7 +4143,8 @@ impl Db {
                     (SELECT COUNT(*) FROM tasks t WHERE t.version_id = v.id AND t.status <> 'dropped'),
                     (SELECT COUNT(*) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped')),
                     (SELECT COUNT(DISTINCT {THEME_OF}) FROM tasks t WHERE t.version_id = v.id AND t.status <> 'dropped'),
-                    (SELECT COUNT(DISTINCT {THEME_OF}) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped'))
+                    (SELECT COUNT(DISTINCT {THEME_OF}) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped')),
+                    (SELECT name FROM versions WHERE id = v.shipped_in)
                FROM versions v WHERE v.project_id = ?1 AND v.status <> 'dropped'"
         ))?;
         let rows = stmt.query_map([project_id], |r| {
@@ -4333,6 +4157,7 @@ impl Db {
                 open: r.get::<_, i64>(5)? as usize,
                 themes: r.get::<_, i64>(6)? as usize,
                 open_themes: r.get::<_, i64>(7)? as usize,
+                shipped_in: r.get(8)?,
                 current: false,
                 assembled: false,
                 alpha: false,
@@ -4366,7 +4191,7 @@ impl Db {
     /// How many versions a project has shipped since a moment; ever, for `None`.
     pub fn versions_shipped_since(&self, project_id: i64, since: Option<&str>) -> Result<usize> {
         let n: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM versions WHERE project_id = ?1 AND shipped_at IS NOT NULL AND COALESCE(shipped_ts, shipped_at) > ?2",
+            "SELECT COUNT(*) FROM versions WHERE project_id = ?1 AND shipped_at IS NOT NULL AND shipped_in IS NULL AND COALESCE(shipped_ts, shipped_at) > ?2",
             params![project_id, since.unwrap_or_default()],
             |r| r.get(0),
         )?;

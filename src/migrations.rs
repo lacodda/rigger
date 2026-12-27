@@ -879,4 +879,18 @@ pub const MIGRATIONS: &[&str] = &[
         SELECT RAISE(ABORT, 'a project builds a version of its own as its alpha');
     END;
     ",
+    // v44: the release a version went out in, when it was not its own.
+    //
+    // Two versions can wait for one release and go out together under one tag.
+    // The record knew of the tag and of a version closed without one, and
+    // asked for the missing tag for ever.
+    "
+    ALTER TABLE versions ADD COLUMN shipped_in INTEGER REFERENCES versions(id) ON DELETE SET NULL;
+    CREATE TRIGGER versions_go_out_in_their_own BEFORE UPDATE OF shipped_in ON versions
+    WHEN NEW.shipped_in IS NOT NULL
+         AND (NEW.shipped_in = NEW.id OR (SELECT project_id FROM versions WHERE id = NEW.shipped_in) <> NEW.project_id)
+    BEGIN
+        SELECT RAISE(ABORT, 'a version goes out in another version of the same project');
+    END;
+    ",
 ];

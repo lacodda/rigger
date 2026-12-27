@@ -994,8 +994,11 @@ pub(crate) enum VersionCommand {
     Add {
         /// Project name
         project: String,
-        /// Version, such as v0.3.0
-        version: String,
+        /// Version, such as v0.3.0; the next free number when omitted, and the stage is known by its title
+        version: Option<String>,
+        /// Without a number: the next major, for a milestone
+        #[arg(long, conflicts_with = "version")]
+        milestone: bool,
         /// What the stage is about, in a few words
         #[arg(long)]
         title: Option<String>,
@@ -1017,6 +1020,49 @@ pub(crate) enum VersionCommand {
         /// When another stage holds that number, move it up too, and whatever stands in its way
         #[arg(long)]
         shift: bool,
+    },
+    /// Close the gaps in the numbers of the plan, keeping its order
+    Renumber {
+        /// Project name
+        project: String,
+    },
+    /// Say that versions went out in another's release, or make them part of one still to come
+    Fold {
+        /// Project name
+        project: String,
+        /// The versions with no release of their own
+        #[arg(value_name = "VERSION", required = true)]
+        versions: Vec<String>,
+        /// The version whose release carries them
+        #[arg(long, value_name = "VERSION")]
+        into: String,
+        /// What the version that carries them is called from now on
+        #[arg(long)]
+        title: Option<String>,
+    },
+    /// Strike a version nobody will build, with its tasks
+    Drop {
+        /// Project name
+        project: String,
+        /// Version, as the plan spells it
+        version: String,
+    },
+    /// The tasks releases left open: list them, or settle them in one go
+    Leftovers {
+        /// Project name; every project when omitted
+        project: Option<String>,
+        /// Only these versions
+        #[arg(value_name = "VERSION")]
+        versions: Vec<String>,
+        /// They were done in the release that left them open
+        #[arg(long, requires = "project", conflicts_with_all = ["drop", "to"])]
+        done: bool,
+        /// Nobody will do them
+        #[arg(long, requires = "project", conflicts_with = "to")]
+        drop: bool,
+        /// They are still to be done, in this version
+        #[arg(long, value_name = "VERSION", requires = "project")]
+        to: Option<String>,
     },
 }
 

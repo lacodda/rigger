@@ -7,6 +7,7 @@
 //! `cargo test --test it queue::`.
 
 mod common;
+mod numbers;
 mod old_record;
 
 mod adopt;

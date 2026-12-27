@@ -9,16 +9,6 @@ use crate::db::Db;
 use crate::delivery;
 use crate::paths;
 
-/// One version, whole.
-///
-/// The JSON is a contract, not a convenience: a release engine reads it to
-/// learn which number goes out on Friday and under what title, so every
-/// field is named on the reference page and a test holds the two together.
-/// Adds a stage to the plan, or tasks to a stage already there.
-///
-/// The plan was something only a hub could hold: a stage came from a
-/// heading in a markdown file and nowhere else, so a person with no hub -
-/// anyone but the line it was built in - had no way to say what comes next.
 /// Numbers skipped between one version and the next planned one: after 1.0 comes
 /// 1.1, not 1.2. Only the minor is counted: patches come and go, and a new major
 /// starts its own count.
@@ -39,7 +29,6 @@ fn skipped_versions(lines: &[db::VersionLine]) -> Vec<String> {
     out
 }
 
-/// The whole plan of a project.
 /// A project's plan as `version list` reads it, and what its numbering skips.
 fn plan_lines(db: &Db, project_id: i64, all: bool) -> Result<(Vec<db::VersionLine>, Vec<String>)> {
     let plan = db.plan_now(project_id)?;
@@ -57,6 +46,7 @@ fn plan_lines(db: &Db, project_id: i64, all: bool) -> Result<(Vec<db::VersionLin
     Ok((lines, skipped))
 }
 
+/// The whole plan of a project.
 pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = open_project(&db, project)?;
@@ -77,7 +67,10 @@ pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
         };
         let title = line.title.as_deref().unwrap_or("");
         let state = match (line.status.as_str(), &line.shipped_at) {
-            ("shipped", Some(on)) => format!("shipped {on}"),
+            ("shipped", Some(on)) => match &line.shipped_in {
+                Some(carrier) => format!("shipped {on} in {carrier}"),
+                None => format!("shipped {on}"),
+            },
             ("shipped", None) => "shipped".to_string(),
             _ if line.assembled => "waits for release".to_string(),
             _ => format!("{} open of {}", line.open_themes, plural(line.themes, "theme", "themes")),
@@ -86,19 +79,49 @@ pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
     }
     if !skipped.is_empty() {
         println!("\nSkipped in the numbering: {}", skipped.join(", "));
+        if !all {
+            println!("  `rigger version renumber {}` closes the gap", project.name);
+        }
     }
     Ok(())
 }
 
-pub(crate) fn version_add(project: &str, version: &str, title: Option<&str>, theme: Option<&str>, tasks: &[String], json: bool) -> Result<()> {
+/// What `version add` puts into the plan.
+pub(crate) struct NewVersion<'a> {
+    /// Its number; the next free one when nobody names it.
+    pub version: Option<&'a str>,
+    /// The number is to be a milestone's.
+    pub milestone: bool,
+    pub title: Option<&'a str>,
+    pub theme: Option<&'a str>,
+    pub tasks: &'a [String],
+}
+
+/// Adds a stage to the plan, or tasks to a stage already there.
+///
+/// The plan was something only a hub could hold: a stage came from a
+/// heading in a markdown file and nowhere else, so a person with no hub -
+/// anyone but the line it was built in - had no way to say what comes next.
+pub(crate) fn version_add(project: &str, new: &NewVersion, json: bool) -> Result<()> {
+    let NewVersion { theme, tasks, .. } = *new;
     let db = Db::open(&paths::db_path()?)?;
     let project = working_project(&db, project)?;
-    if !names_a_version(version) {
+    let title = new.title.map(str::trim).filter(|t| !t.is_empty());
+    let version = match (new.version, title) {
+        (Some(version), _) => version.to_string(),
+        // A version nobody numbered is known by its title, so the same title
+        // again is the same version and not a second one.
+        (None, Some(title)) => match db.planned_as(project.id, title)? {
+            Some(planned) => planned,
+            None => db.free_number(project.id, new.milestone)?,
+        },
+        (None, None) => bail!("name the version by its number, such as v0.3.0, or by a `--title`: the number is then the next free one"),
+    };
+    if !names_a_version(&version) {
         bail!("'{version}' is not a version; write it as a tag would be, such as v0.3.0");
     }
-    refuse_early(version)?;
-    let title = title.map(str::trim).filter(|t| !t.is_empty());
-    let (version_id, name, change) = db.add_version(project.id, version, title)?;
+    refuse_early(&version)?;
+    let (version_id, name, change) = db.add_version(project.id, &version, title)?;
     let mut added = 0;
     let mut named = Vec::new();
     for task in tasks.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
@@ -121,6 +144,7 @@ pub(crate) fn version_add(project: &str, version: &str, title: Option<&str>, the
     Ok(())
 }
 
+/// Gives a stage of the plan another number.
 pub(crate) fn version_move(project: &str, from: &str, to: &str, shift: bool, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = working_project(&db, project)?;
@@ -130,16 +154,182 @@ pub(crate) fn version_move(project: &str, from: &str, to: &str, shift: bool, jso
     refuse_early(to)?;
     let moved = db.move_version(project.id, from, to, shift)?;
     if json {
-        let (versions, skipped) = plan_lines(&db, project.id, false)?;
-        return print_json(&serde_json::json!({ "project": project.name, "moved": moved, "versions": versions, "skipped": skipped }));
+        // A number given by hand is the one change that can leave a gap.
+        let (_, skipped) = plan_lines(&db, project.id, false)?;
+        let more = serde_json::Map::from_iter([("skipped".to_string(), serde_json::to_value(skipped)?)]);
+        return renumbered_json(&db, &project, &moved, more);
     }
     if moved.is_empty() {
         println!("{from} is {to} already; nothing moved");
     }
-    for step in &moved {
+    say_renumbered(&moved);
+    Ok(())
+}
+
+/// Closes the gaps in the numbers of a plan.
+pub(crate) fn version_renumber(project: &str, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let project = working_project(&db, project)?;
+    let moved = db.close_ranks(project.id)?;
+    if json {
+        return renumbered_json(&db, &project, &moved, serde_json::Map::new());
+    }
+    if moved.is_empty() {
+        println!("The numbers of {} follow one another already.", project.name);
+    }
+    say_renumbered(&moved);
+    Ok(())
+}
+
+/// Says that versions went out in another's release, or will.
+pub(crate) fn version_fold(project: &str, versions: &[String], into: &str, title: Option<&str>, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let project = working_project(&db, project)?;
+    let mut folded = Vec::new();
+    for version in versions {
+        folded.push(db.fold_version(project.id, version, into)?);
+    }
+    if let Some(title) = title.map(str::trim).filter(|t| !t.is_empty()) {
+        db.add_version(project.id, into, Some(title))?;
+    }
+    let moved = match folded.iter().all(|one| one.went_out) {
+        true => Vec::new(),
+        false => db.close_ranks(project.id)?,
+    };
+    if json {
+        let mut more = serde_json::Map::new();
+        more.insert("into".to_string(), into.into());
+        more.insert("folded".to_string(), serde_json::to_value(&folded)?);
+        return renumbered_json(&db, &project, &moved, more);
+    }
+    for one in &folded {
+        let named = one.title.as_deref().map(|t| format!(" · {t}")).unwrap_or_default();
+        match one.went_out {
+            true => println!("{}{named} went out in {into}", one.version),
+            false => println!("{}{named} is part of {into} now, with {}", one.version, plural(one.tasks, "task", "tasks")),
+        }
+    }
+    say_renumbered(&moved);
+    Ok(())
+}
+
+/// Strikes a version nobody will build.
+pub(crate) fn version_drop(project: &str, version: &str, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let project = working_project(&db, project)?;
+    let (dropped, tasks) = db.drop_version(project.id, version)?;
+    let moved = db.close_ranks(project.id)?;
+    if json {
+        let mut more = serde_json::Map::new();
+        more.insert("dropped".to_string(), dropped.into());
+        more.insert("tasks".to_string(), tasks.into());
+        return renumbered_json(&db, &project, &moved, more);
+    }
+    println!("Dropped {dropped} from the plan of {}, with {}", project.name, plural(tasks, "task", "tasks"));
+    say_renumbered(&moved);
+    Ok(())
+}
+
+/// What is to be done with lines a release left open.
+pub(crate) enum Leftover<'a> {
+    Done,
+    Drop,
+    To(&'a str),
+}
+
+/// Lists the lines releases left open, or settles them in one go.
+pub(crate) fn version_leftovers(project: Option<&str>, versions: &[String], verdict: Option<&Leftover>, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let projects = match project {
+        Some(name) => vec![open_project(&db, name)?],
+        None => db.projects()?,
+    };
+    let mut found = Vec::new();
+    for project in projects {
+        let mut left = db.leftovers(project.id)?;
+        for version in versions {
+            if !left.iter().any(|one| db::version_order(&one.version) == db::version_order(version)) {
+                bail!(
+                    "{} left nothing open in {version}; `rigger version leftovers {}` lists what it did",
+                    project.name,
+                    project.name
+                );
+            }
+        }
+        left.retain(|one| versions.is_empty() || versions.iter().any(|v| db::version_order(v) == db::version_order(&one.version)));
+        if !left.is_empty() {
+            found.push((project, left));
+        }
+    }
+    let total: usize = found.iter().flat_map(|(_, left)| left).map(|one| one.tasks.len()).sum();
+    for (project, left) in found.iter().filter(|_| verdict.is_some()) {
+        project.ensure_working()?;
+        let ids: Vec<i64> = left.iter().flat_map(|one| &one.tasks).map(|task| task.id).collect();
+        match verdict {
+            Some(Leftover::Done) => db.settle_leftovers(&ids, true)?,
+            Some(Leftover::Drop) => db.settle_leftovers(&ids, false)?,
+            Some(Leftover::To(version)) => {
+                let to = db.version_id_of(project.id, version)?;
+                db.carry_over(&ids, to)?;
+            }
+            None => {}
+        }
+    }
+    let settled = verdict.map(|verdict| match verdict {
+        Leftover::Done => "done".to_string(),
+        Leftover::Drop => "dropped".to_string(),
+        Leftover::To(version) => version.to_string(),
+    });
+    if json {
+        let projects: Vec<_> = found
+            .iter()
+            .map(|(project, left)| serde_json::json!({ "project": project.name, "versions": left }))
+            .collect();
+        return print_json(&serde_json::json!({ "projects": projects, "tasks": total, "settled": settled }));
+    }
+    if found.is_empty() {
+        println!("No release left a task open.");
+        return Ok(());
+    }
+    match verdict {
+        Some(Leftover::Done) => return Ok(println!("{} closed, each on the day its version went out", plural(total, "task", "tasks"))),
+        Some(Leftover::Drop) => return Ok(println!("{} struck", plural(total, "task", "tasks"))),
+        Some(Leftover::To(version)) => return Ok(println!("{} carried over to {version}", plural(total, "task", "tasks"))),
+        None => {}
+    }
+    for (at, (project, left)) in found.iter().enumerate() {
+        if at > 0 {
+            println!();
+        }
+        println!("{}", project.name);
+        for one in left {
+            let named = one.title.as_deref().map(|t| format!(" · {t}")).unwrap_or_default();
+            println!("  {}{named}", one.version);
+            for task in &one.tasks {
+                println!("    [{}] {:<7} {}", task.id, task.status, context::headline(&task.title));
+            }
+        }
+    }
+    println!(
+        "\n{} open in what went out: --done closes them, --drop strikes them, --to <VERSION> carries them over",
+        plural(total, "task is", "tasks are")
+    );
+    Ok(())
+}
+
+fn say_renumbered(moved: &[db::Renumbered]) {
+    for step in moved {
         println!("{} is now {}", step.from, step.to);
     }
-    Ok(())
+}
+
+/// The plan after its numbers changed, with what changed them.
+fn renumbered_json(db: &Db, project: &db::Project, moved: &[db::Renumbered], mut out: serde_json::Map<String, serde_json::Value>) -> Result<()> {
+    let (versions, _) = plan_lines(db, project.id, false)?;
+    out.insert("project".to_string(), project.name.clone().into());
+    out.insert("moved".to_string(), serde_json::to_value(moved)?);
+    out.insert("versions".to_string(), serde_json::to_value(versions)?);
+    print_json(&serde_json::Value::Object(out))
 }
 
 /// A stage is a version, never an early build of one: by its numbers the early
@@ -157,6 +347,11 @@ pub(crate) fn names_a_version(text: &str) -> bool {
     text.strip_prefix('v').is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
 }
 
+/// One version, whole.
+///
+/// The JSON is a contract, not a convenience: a release engine reads it to
+/// learn which number goes out on Friday and under what title, so every
+/// field is named on the reference page and a test holds the two together.
 pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = open_project(&db, project)?;
@@ -191,6 +386,7 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
                 "title": card.title,
                 "status": card.status,
                 "shipped_at": card.shipped_at,
+                "shipped_in": card.shipped_in,
                 "delivery": card.delivery,
                 "registries": card.registries,
                 "installed_at": card.installed_at,
@@ -217,7 +413,10 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
         let on = card.shipped_at.as_deref().unwrap_or("an unknown day");
         match card.delivery {
             Some(delivery) => println!("shipped    on {on} - {}", delivery.describe()),
-            None => println!("shipped    on {on}"),
+            None => match &card.shipped_in {
+                Some(carrier) => println!("shipped    on {on}, in {carrier}"),
+                None => println!("shipped    on {on}"),
+            },
         }
         if !card.registries.is_empty() {
             println!("reached    {}", card.registries.join(", "));
