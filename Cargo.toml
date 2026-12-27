@@ -1,6 +1,16 @@
+# rigger, and the line's MCP server at a version of its own
+# (docs/adr/0013-one-mcp-server-for-the-line.md).
+[workspace]
+members = ["crates/lacodda-mcp"]
+
+# rigger's own version. A member that writes its own instead keeps it: the
+# release moves this one alone.
+[workspace.package]
+version = "0.54.0"
+
 [package]
 name = "rigger"
-version = "0.54.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.95"
 description = "One seat for all your projects and tasks: a local record of what is done, what is next and when it ships - read by you and your coding assistant"
@@ -34,11 +44,6 @@ exclude = [
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
-# rigger, and the line's MCP server at a version of its own
-# (docs/adr/0013-one-mcp-server-for-the-line.md).
-[workspace]
-members = ["crates/lacodda-mcp"]
-
 [dependencies]
 anyhow = "1"
 clap = { version = "4.5", features = ["derive"] }
@@ -53,7 +58,7 @@ lacodda-mcp = { version = "0.1.0", path = "crates/lacodda-mcp" }
 # bundled: no system SQLite to find or version-match on any platform.
 # backup: the database is copied through SQLite's own API before a migration,
 # which is consistent even while another process holds it open.
-rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The profile config is a file a person edits, so it is TOML rather than JSON.
@@ -69,7 +74,7 @@ jiff = "1"
 serde_json = "1"
 # The integration tests open the database directly to set up a state the
 # CLI cannot make on its own - a schema an edited migration left short.
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 predicates = "3"
 tempfile = "3"
 

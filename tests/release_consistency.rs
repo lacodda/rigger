@@ -28,12 +28,16 @@ mod tests {
     /// these checks need, and avoids adding a TOML parser as a dev-dependency.
     fn cargo_field(key: &str) -> String {
         let manifest = read("Cargo.toml");
+        let mut inside = false;
         for line in manifest.lines() {
             let line = line.trim();
-            // Stop at the next section: `version` also appears under [lib],
-            // [[bin]] and in every dependency.
-            if line.starts_with('[') && line != "[package]" {
-                break;
+            // Only the crate's own section: `description` and the rest may
+            // stand under others as well.
+            if line.starts_with('[') {
+                inside = line == "[package]";
+            }
+            if !inside {
+                continue;
             }
             let Some((name, value)) = line.split_once('=') else { continue };
             // Exact match, so `rust-version` cannot answer a lookup for `version`.
@@ -58,7 +62,7 @@ mod tests {
 
     #[test]
     fn npm_package_version_matches_the_crate() {
-        let crate_version = cargo_field("version");
+        let crate_version = env!("CARGO_PKG_VERSION");
         let npm_version = json_field("npm/package.json", "version");
 
         assert_eq!(
@@ -70,7 +74,7 @@ mod tests {
 
     #[test]
     fn npm_wrapper_downloads_the_matching_binary() {
-        let crate_version = cargo_field("version");
+        let crate_version = env!("CARGO_PKG_VERSION");
         let binary_tag = json_field("npm/package.json", "binary");
 
         assert_eq!(
@@ -361,11 +365,11 @@ mod tests {
     #[test]
     fn the_readme_sample_shows_the_current_version() {
         let readme = read("README.md");
-        let version = cargo_field("version");
+        let version = env!("CARGO_PKG_VERSION");
         let stale: Vec<&str> = readme
             .lines()
             .map(str::trim)
-            .filter(|line| line.starts_with("rigger 0.") && !line.contains(&version))
+            .filter(|line| line.starts_with("rigger 0.") && !line.contains(version))
             .collect();
         assert!(
             stale.is_empty(),
