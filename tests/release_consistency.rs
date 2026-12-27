@@ -81,6 +81,27 @@ mod tests {
         );
     }
 
+    /// rigger depends on a crate of this repository, and crates.io refuses a
+    /// package whose dependency it does not have: after the tag, when there
+    /// is a release out and nothing to take back. So the workflow puts the
+    /// crate out first, and leaves out a version that is there already.
+    #[test]
+    fn the_servers_crate_is_published_before_what_depends_on_it() {
+        let publish = read(".github/workflows/publish.yml");
+        assert!(
+            publish.contains("for crate in lacodda-mcp rigger; do"),
+            "publish.yml has to put lacodda-mcp out before rigger, which depends on it"
+        );
+        assert!(
+            publish.contains("https://crates.io/api/v1/crates/$crate/$version"),
+            "publish.yml has to ask crates.io first: lacodda-mcp stays at its version through most releases of rigger"
+        );
+        assert!(
+            read("Cargo.toml").contains("lacodda-mcp = { version = "),
+            "a path alone is not a dependency crates.io can carry: say the version too"
+        );
+    }
+
     #[test]
     fn the_product_is_described_the_same_way_everywhere() {
         let crate_description = cargo_field("description");

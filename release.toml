@@ -6,7 +6,9 @@
 [project]
 name = "rigger"
 changelog = "CHANGELOG.md"
-# The crate, and the npm wrapper that downloads its binary.
+# The crate, and the npm wrapper that downloads its binary. crates/lacodda-mcp
+# is not here: it is at a version of its own, raised in the commit that changes
+# it, and publish.yml puts it out before rigger when crates.io does not have it.
 manifests = ["Cargo.toml", "npm/package.json"]
 # Left as written: decisions record what happened at the time, and the pages and
 # the README show a made-up project's versions in their examples.
