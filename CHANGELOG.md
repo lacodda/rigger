@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.55.0] - 2026-12-27
+
+### Bug Fixes
+- Hold a sitting from its first moment
+- Say what a settled event became
+
+### Build
+- Lift the site's packages over their advisories
+
+### CI
+- Check the workspace and publish lacodda-mcp before rigger
+
+### Features
+- Tell an early build from the version it leads to
+- Close an event by its id alone
+- Look again at what a service stopped
+- A turn is one theme, not one release
+- Add lacodda-mcp, one MCP server for the line
+- Serve the record through lacodda-mcp
+- Name the modules under work, as nooma reads them
+
+### Testing
+- Hold every answer of the server to a transcript
+
 ## [0.54.0] - 2026-12-10
 
 ### Bug Fixes
