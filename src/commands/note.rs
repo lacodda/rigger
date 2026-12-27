@@ -205,7 +205,7 @@ pub(crate) fn settle(db: &Db, id: i64, words: Option<&str>, option: Option<usize
     Ok((db.resolve_event(id, answer.as_deref(), built)?, answer))
 }
 
-/// Puts a question out of the inbox until a day.
+/// Puts a question out of the inbox until a day, or back into it with today.
 pub(crate) fn put_off(id: i64, day: &str, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let day = db::parse_day(day, &db::today())?;
@@ -215,8 +215,17 @@ pub(crate) fn put_off(id: i64, day: &str, json: bool) -> Result<()> {
             "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": false, "put_off_until": day }
         }));
     }
-    println!("Put off [{id}] until {day}: {}", context::headline(&body));
+    println!("{}", said_of_a_day(id, &day, &body));
     Ok(())
+}
+
+/// What putting a question off until `day` did.
+pub(crate) fn said_of_a_day(id: i64, day: &str, body: &str) -> String {
+    let head = context::headline(body);
+    match day == db::today() {
+        true => format!("[{id}] is back in the inbox: {head}"),
+        false => format!("Put off [{id}] until {day}: {head}"),
+    }
 }
 
 /// Says a blocker was looked at and still stands.

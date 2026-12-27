@@ -65,7 +65,7 @@ fn a_question_put_off_is_out_of_sight_and_still_open() {
     let data = record();
     let asked = json(data.path(), &["ask", "sample", "Which icon?"]);
     let id = asked["event"]["id"].to_string();
-    refused(data.path(), &["resolve", &id, "--later", "today"], "name a day still to come");
+    refused(data.path(), &["resolve", &id, "--later", "2026-01-01"], "2026-01-01 is gone");
     output(data.path(), &["resolve", &id, "--later", "+7d"]);
 
     let inbox = json(data.path(), &["inbox"]);
@@ -73,6 +73,12 @@ fn a_question_put_off_is_out_of_sight_and_still_open() {
     assert_eq!(inbox["put_off"][0]["id"], asked["event"]["id"]);
     let told = output(data.path(), &["inbox"]);
     assert!(told.contains("1 question put off, the first back"), "{told}");
+    // Put off by mistake, it comes back on the owner's word.
+    let back = output(data.path(), &["resolve", &id, "--later", "today"]);
+    assert!(back.contains("is back in the inbox"), "{back}");
+    assert_eq!(json(data.path(), &["inbox"])["waiting"][0]["id"], asked["event"]["id"]);
+    output(data.path(), &["resolve", &id, "--later", "+7d"]);
+
     // Whoever works on the project still knows that it was asked.
     let packet = output(data.path(), &["context", "sample"]);
     assert!(packet.contains("Which icon?"), "{packet}");
