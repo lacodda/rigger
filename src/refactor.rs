@@ -13,6 +13,7 @@
 use anyhow::{Context, Result};
 use serde::Serialize;
 
+use crate::blocker::Blocker;
 use crate::commands::plural;
 use crate::config;
 use crate::db::{Db, Kind, Project};
@@ -80,7 +81,7 @@ pub fn rota(db: &Db) -> Result<Rota> {
                 at: at.clone(),
             });
         }
-        if project.kind != Kind::Repo || project.weight == 0 || !db.blockers(project.id)?.is_empty() {
+        if project.kind != Kind::Repo || project.weight == 0 || crate::queue::blockers(db, project.id)?.iter().any(Blocker::holds) {
             continue;
         }
         standings.push(Standing {

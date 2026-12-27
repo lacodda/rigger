@@ -390,6 +390,7 @@ Everything a session learns goes against the card as events: `rigger task note <
 | `event.asked_by` | string or null | Who asked, for a question; `null` otherwise. |
 | `event.due` | string or null | The day a question is due as `YYYY-MM-DD`; `null` otherwise. |
 | `event.commit_hash` | string or null | The commit a change was read from; null for what a person wrote. |
+| `event.waits_for` | string or null | Whom a [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) waits for, `owner` or `service`; null for anything else. |
 | `changed` | boolean | Whether this write put the event there; `false` when the record already held it. |
 
 ## The packet of a card

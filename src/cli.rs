@@ -149,6 +149,9 @@ pub(crate) enum Command {
         /// The release was deployed
         #[arg(long)]
         deployed: bool,
+        /// Whom a blocker waits for; one that waits for a service comes back to the queue in a few days to be looked at again
+        #[arg(long, value_name = "WHOM")]
+        waits_for: Option<crate::blocker::WaitsFor>,
     },
     /// Work on what comes next: the project, its stage, your assistant started on it
     Go {
@@ -301,7 +304,7 @@ pub(crate) enum Command {
         #[arg(value_parser = event_id)]
         id: i64,
     },
-    /// Answer a question or sort a wish, so it leaves the packet
+    /// Answer a question, sort a wish or clear a blocker, so it leaves the packet
     Resolve {
         /// Id of the question, wish or blocker, as the packet lists it
         #[arg(value_parser = event_id)]
@@ -311,6 +314,9 @@ pub(crate) enum Command {
         /// A neighbour's order is built, not only sorted into the plan: the neighbour moves up once it has waited its share
         #[arg(long, conflicts_with = "answer")]
         built: bool,
+        /// The blocker was looked at and still stands: it stays open, and its project out of the queue
+        #[arg(long, conflicts_with_all = ["answer", "built"])]
+        still: bool,
     },
     /// Record a wish: something to sort into the plan later
     Wish {
@@ -1282,10 +1288,10 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 37] = [
+    const WORDS: [&str; 38] = [
         "ACCENT", "ACCENT2", "ALIAS", "AREA", "BRANCH", "BUDGET", "CHANGE", "CODE", "COMMAND", "DAY", "DIR", "FILE", "FORM", "FROM", "HUB", "HUBS", "ID",
         "KEY", "KIND", "LIMIT", "MB", "N", "NAME", "PATH", "PROJECT", "ROOT", "SINCE", "SLUG", "STATUS", "TAG", "TASK", "TO", "TURNS", "URL", "VALUE",
-        "VERSION", "WHO",
+        "VERSION", "WHO", "WHOM",
     ];
 
     /// Every value the command line takes is named as free text or as a word,
@@ -1347,11 +1353,11 @@ mod tests {
         assert_eq!(m.subcommand_matches("note").unwrap().get_one::<String>("text").unwrap(), "-1 is not a count");
 
         // An optional answer leaves a flag the command knows alone.
-        let m = parse(&["rigger", "resolve", "alpha", "7", "--built"]);
+        let m = parse(&["rigger", "resolve", "7", "--built"]);
         let resolve = m.subcommand_matches("resolve").unwrap();
         assert!(resolve.get_flag("built"));
         assert!(resolve.get_one::<String>("answer").is_none());
-        let m = parse(&["rigger", "resolve", "alpha", "7", "-- no, never"]);
+        let m = parse(&["rigger", "resolve", "7", "-- no, never"]);
         assert_eq!(m.subcommand_matches("resolve").unwrap().get_one::<String>("answer").unwrap(), "-- no, never");
 
         // And a word is still refused a dash: a project is a name.

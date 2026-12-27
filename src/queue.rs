@@ -40,7 +40,9 @@
 //! stopped by something out of reach - a missing key, a red pipeline, a broken
 //! service - says so with a blocker, and is left out of the order with that
 //! reason until the blocker is cleared or a release settles it. Without that,
-//! the one project waiting on the outside world would stop every other.
+//! the one project waiting on the outside world would stop every other. One
+//! that waits for a service rather than the owner keeps it out for a few days
+//! and no longer: the project comes back in its place, to look again first.
 //!
 //! Questions waiting on the owner do not take a project out - by the line's
 //! rules a question does not stop a stage - and neither do its neighbours'
@@ -52,6 +54,7 @@ use std::collections::HashMap;
 use anyhow::Result;
 use serde::Serialize;
 
+use crate::blocker::{Blocker, age, age_marked};
 use crate::commands::plural;
 use crate::db::{Db, Kind};
 
@@ -129,8 +132,7 @@ impl Unfinished {
     }
 }
 
-/// An event that says something about a project's place: what stops its tag,
-/// or what asked for it to come first.
+/// An event that asked for a project to come first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Note {
     /// The id `rigger resolve` closes it by.
@@ -164,7 +166,7 @@ pub struct Standing {
     /// Its next turn is a refactoring.
     pub refactor: bool,
     /// What stops its tag and is out of reach, oldest first.
-    pub blockers: Vec<Note>,
+    pub blockers: Vec<Blocker>,
     /// What the owner asked to come first, oldest first.
     pub moves: Vec<Note>,
     /// The orders it holds that a neighbour's stage waits on: that stage cannot
@@ -215,6 +217,9 @@ pub struct Candidate {
     pub asked: usize,
     /// Its next turn is a refactoring instead of a stage.
     pub refactor: bool,
+    /// What stopped its tag and nobody has looked at for days, oldest first:
+    /// the turn begins by looking again.
+    pub blockers: Vec<Blocker>,
     /// When the reason began to hold.
     #[serde(skip)]
     pub(crate) since: Option<String>,
@@ -258,7 +263,7 @@ pub struct LeftOut {
     pub project: String,
     pub why: Aside,
     /// What blocks it, for `blocked`.
-    pub blocker: Option<Note>,
+    pub blocker: Option<Blocker>,
 }
 
 /// The whole answer: the order, and what it does not consider.
@@ -698,6 +703,11 @@ fn notes(events: Vec<crate::db::Queued>) -> Vec<Note> {
         .collect()
 }
 
+/// What stops a project's tag, as the screens say it.
+pub fn blockers(db: &Db, project_id: i64) -> Result<Vec<Blocker>> {
+    Ok(db.blockers(project_id)?.iter().map(Blocker::of).collect())
+}
+
 /// What each project in the work brings, read from the record and from git.
 pub fn gather(db: &Db) -> Result<Vec<Standing>> {
     let mut out = Vec::new();
@@ -739,7 +749,7 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
             undelivered,
             sitting_live: open.as_ref().and_then(|s| crate::hold::presence(db.path(), s.id).live()),
             sitting: open.map(|s| s.started_at),
-            blockers: notes(db.blockers(project.id)?),
+            blockers: blockers(db, project.id)?,
             moves: notes(db.moves(project.id, settled_by(db, project)?.as_deref())?),
             awaited: awaited(db, project)?,
             pulled,
@@ -768,7 +778,7 @@ pub fn choose(standings: &[Standing]) -> Queue {
             Err(why) => left_out.push(LeftOut {
                 project: standing.project.clone(),
                 why,
-                blocker: standing.blockers.first().filter(|_| why == Aside::Blocked).cloned(),
+                blocker: standing.blockers.iter().find(|b| why == Aside::Blocked && b.holds()).cloned(),
             }),
         }
     }
@@ -791,7 +801,7 @@ fn set_aside(s: &Standing) -> bool {
 fn in_the_order(s: &Standing) -> Result<(), Aside> {
     // Before anything else: nobody can ask for work that something out of
     // reach is stopping.
-    if !s.blockers.is_empty() {
+    if s.blockers.iter().any(Blocker::holds) {
         return Err(Aside::Blocked);
     }
     // Set aside on purpose, a project is not holding the line up, whatever it
@@ -862,6 +872,8 @@ fn candidate(s: &Standing, total: usize) -> Result<Candidate, Aside> {
         waiting: s.waiting,
         asked: s.asked,
         refactor: s.refactor,
+        // Nothing here holds it out, or it would not be in the order.
+        blockers: s.blockers.clone(),
         since,
         turn_at: s.last_turn.clone(),
         early,
@@ -1062,8 +1074,31 @@ pub fn render_ahead(turns: &[Turn]) -> String {
     out
 }
 
+/// What the turn begins with when something stopped the project days ago and
+/// nobody has looked since: said before the reason, because it comes first.
+fn look_again(c: &Candidate) -> String {
+    match c.blockers.as_slice() {
+        [] => String::new(),
+        [first, rest @ ..] => {
+            let more = match rest.len() {
+                0 => String::new(),
+                n => format!(" (and {n} more)"),
+            };
+            let when = match first.days {
+                0 => age(0),
+                n => format!("{} ago", age_marked(n)),
+            };
+            format!("look again at what stopped it {when}: {} [{}]{more}; ", first.head, first.id)
+        }
+    }
+}
+
 /// The reason in a sentence.
 pub fn why(c: &Candidate) -> String {
+    look_again(c) + &reason(c)
+}
+
+fn reason(c: &Candidate) -> String {
     match c.reason {
         Reason::Unfinished => format!("not finished: {}{}", unfinished_parts(c), moved_too(c)),
         Reason::Moved => moved_up(&c.moved),
@@ -1125,6 +1160,10 @@ fn moved_too(c: &Candidate) -> String {
 
 /// The reason in a few words, for a line among others.
 fn short(c: &Candidate) -> String {
+    look_again(c) + &short_reason(c)
+}
+
+fn short_reason(c: &Candidate) -> String {
     match c.reason {
         Reason::Unfinished => format!("{}{}", unfinished_parts(c), moved_too(c)),
         Reason::Moved => moved_up(&c.moved),
@@ -1156,6 +1195,20 @@ fn also(c: &Candidate) -> Vec<String> {
         out.push(format!("{} from neighbours", plural(c.asked, "order", "orders")));
     }
     out
+}
+
+/// How long a project has been out, whom it waits for, and why.
+fn blocked_line(blocker: &Blocker, stood: &str) -> String {
+    let stood = match blocker.days {
+        0 => "since today".to_string(),
+        _ => format!("for {stood}"),
+    };
+    format!("blocked {stood}, waits for {}: {} [{}]", blocker.waits_for.describe(), blocker.head, blocker.id)
+}
+
+/// The same line where no colour goes: `go` says it over the assistant.
+pub fn blocked(blocker: &Blocker) -> String {
+    blocked_line(blocker, &age(blocker.days))
 }
 
 /// The screen: the next project with all it carries, then the order of the rest.
@@ -1190,7 +1243,7 @@ pub fn render(queue: &Queue) -> String {
         out.push_str("\nLeft out\n");
         for item in &queue.left_out {
             let why = match &item.blocker {
-                Some(blocker) => format!("blocked since {}: {} [{}]", blocker.since, blocker.head, blocker.id),
+                Some(blocker) => blocked_line(blocker, &age_marked(blocker.days)),
                 None => item.why.describe().to_string(),
             };
             out.push_str(&format!("  {:<name$}  {why}\n", item.project));
@@ -1217,6 +1270,7 @@ pub fn render(queue: &Queue) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocker::{LOOK_AGAIN_AFTER, WaitsFor};
     use std::collections::{BTreeMap, HashSet};
 
     fn on_stage(project: &str, weight: u32, waited: usize) -> Standing {
@@ -1251,6 +1305,18 @@ mod tests {
             id,
             head: head.to_string(),
             since: since.to_string(),
+        }
+    }
+
+    fn blocker(id: i64, days: i64, waits_for: WaitsFor) -> Blocker {
+        Blocker {
+            id,
+            head: "The signing key has expired".to_string(),
+            more: 0,
+            since: "2026-11-01".to_string(),
+            days,
+            waits_for,
+            look_again: waits_for == WaitsFor::Service && days >= LOOK_AGAIN_AFTER,
         }
     }
 
@@ -1504,6 +1570,29 @@ mod tests {
         assert_eq!(aside, vec![Aside::PutDown, Aside::Out]);
     }
 
+    /// What a service stopped ends without telling anyone. The project comes
+    /// back in its place, and the first thing said of it is to look again.
+    #[test]
+    fn a_project_a_service_stopped_comes_back_to_be_looked_at() {
+        let mut stopped = on_stage("stopped", 2, 0);
+        stopped.blockers = vec![blocker(7, 1, WaitsFor::Service)];
+        assert_eq!(choose(std::slice::from_ref(&stopped)).left_out[0].why, Aside::Blocked);
+
+        stopped.blockers = vec![blocker(7, 27, WaitsFor::Service)];
+        let queue = choose(std::slice::from_ref(&stopped));
+        assert_eq!(queue.order[0].blockers.len(), 1);
+        let said = render(&queue);
+        assert!(
+            said.contains("look again at what stopped it 27 days ago: The signing key has expired [7]; its turn"),
+            "{said}"
+        );
+
+        // One that waits for the owner holds it out all the same.
+        stopped.blockers.push(blocker(9, 40, WaitsFor::Owner));
+        let queue = choose(&[stopped]);
+        assert_eq!(queue.left_out[0].blocker.as_ref().map(|b| b.id), Some(9));
+    }
+
     /// A blocker is the way out for a project waiting on the outside world: it
     /// leaves the order with its reason, unfinished or moved or not.
     #[test]
@@ -1511,12 +1600,15 @@ mod tests {
         let mut blocked = on_stage("blocked", 9, 99);
         blocked.held.unpushed = 2;
         blocked.moves = vec![note(2, "asked for", "2026-11-02")];
-        blocked.blockers = vec![note(7, "The signing key has expired", "2026-11-01")];
+        blocked.blockers = vec![blocker(7, 5, WaitsFor::Owner)];
         let queue = choose(&[blocked, on_stage("next", 1, 0)]);
         assert_eq!(queue.order[0].project, "next");
         assert_eq!(queue.left_out[0].why, Aside::Blocked);
         let said = render(&queue);
-        assert!(said.contains("blocked since 2026-11-01: The signing key has expired [7]"), "{said}");
+        assert!(
+            said.contains("blocked for 5 days, waits for the owner: The signing key has expired [7]"),
+            "{said}"
+        );
     }
 
     /// Weight 0 and everything put down are left out, each with its reason, and
@@ -1582,7 +1674,7 @@ mod tests {
         );
         // What is left out of the order is not part of what the share is of.
         let mut blocked = on_stage("blocked", 6, 0);
-        blocked.blockers = vec![note(7, "The signing key has expired", "2026-11-01")];
+        blocked.blockers = vec![blocker(7, 5, WaitsFor::Owner)];
         let mut with_blocked = line(pulled.clone());
         with_blocked.push(blocked);
         assert_eq!(choose(&with_blocked).order[2].share, 2);

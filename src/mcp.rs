@@ -497,9 +497,13 @@ fn tools() -> Vec<Value> {
         record("pitfall", "Record a trap worth remembering: what looked right, what actually happened."),
         tool(
             "record_blocker",
-            "Record what stops this project's tag and is out of your reach: a missing key or access, a pipeline red for reasons outside the project, someone else's broken service. Not for what is hard, long or unclear. The project leaves the queue with this as its reason, so the line goes on, until `resolve` clears it or a later release settles it.",
-            json!({ "project": project_arg(), "text": text_arg("What stops the tag, and what is already checked") }),
-            &["project", "text"],
+            "Record what stops this project's tag and is out of your reach: a missing key or access, a pipeline red for reasons outside the project, someone else's broken service. Not for what is hard, long or unclear. The project leaves the queue with this as its reason, so the line goes on, until `resolve` clears it or a later release settles it. One that waits for a service comes back to the queue in a few days to be looked at again; one that waits for the owner stands in their inbox.",
+            json!({
+                "project": project_arg(),
+                "text": text_arg("What stops the tag, and what is already checked"),
+                "waits_for": { "type": "string", "enum": ["owner", "service"], "description": "`owner` when only the owner can put it right; `service` for a pipeline or a service outside" },
+            }),
+            &["project", "text", "waits_for"],
         ),
         record("change", "Record something that changed in the product."),
         tool(
@@ -608,6 +612,7 @@ fn tools() -> Vec<Value> {
                 "id": { "type": "integer", "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of" },
                 "answer": text_arg("What the owner decided; recorded as a decision. Omit for a wish."),
                 "built": { "type": "boolean", "description": "A neighbour's order is built, not only sorted into the plan: the neighbour moves up once this is released and it has waited its share" },
+                "still": { "type": "boolean", "description": "A blocker was looked at and still stands: nothing is closed, and the project stays out of the queue for a few more days" },
             }),
             &["id"],
         ),
@@ -788,6 +793,18 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             db.record_event(project.id, "moved", why, &crate::db::now(), "owner")?;
             Ok(format!("{} comes first until its next release: {why}", project.name))
         }
+        "record_blocker" => {
+            let project = working(db)?;
+            let Some(whom) = args.get("waits_for").and_then(Value::as_str).and_then(crate::blocker::WaitsFor::parse) else {
+                bail!("say whom it waits for: `waits_for` is `owner` when only the owner can put it right, `service` for a pipeline or a service outside");
+            };
+            db.record_blocker(project.id, text()?, whom, "assistant")?;
+            Ok(format!(
+                "Recorded a blocker for {}: {}.",
+                project.name,
+                crate::commands::note::what_follows(whom)
+            ))
+        }
         "record_shipped" => {
             let project = working(db)?;
             let Some(tag) = args.get("tag").and_then(Value::as_str) else {
@@ -855,6 +872,11 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             let Some(id) = args.get("id").and_then(Value::as_i64) else {
                 bail!("this tool needs an `id`; the packet lists them");
             };
+            if args.get("still").and_then(Value::as_bool).unwrap_or(false) {
+                let (stands, whom) = db.still_blocked(id)?;
+                let head = crate::context::headline(&stands.body);
+                return Ok(format!("Still blocked [{id}]: {head}\n{}.", crate::commands::note::what_follows(whom)));
+            }
             let answer = args.get("answer").and_then(Value::as_str).map(str::trim).filter(|a| !a.is_empty());
             let built = args.get("built").and_then(Value::as_bool).unwrap_or(false);
             let crate::db::Resolved { kind, body, .. } = db.resolve_event(id, answer, built)?;
@@ -1138,7 +1160,6 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 "record_decision" => "decision",
                 "record_finding" => "finding",
                 "record_pitfall" => "pitfall",
-                "record_blocker" => "blocker",
                 "record_change" => "change",
                 "set_next_step" => "next",
                 "ask_owner" => "question",

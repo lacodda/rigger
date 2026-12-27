@@ -984,15 +984,28 @@ fn fill(r: &mut Record, data: &Path) {
     // With its neighbours blocked, gamma itself is first, with all it carries,
     // and a sitting open on it stops `go`.
     let blocked = [
-        r.json("note", &["note", "alpha", "The runner is down.", "--kind", "blocker"]),
-        r.json("note", &["note", "beta", "The signing key has expired.", "--kind", "blocker"]),
+        r.json("note", &["note", "alpha", "The runner is down.", "--kind", "blocker", "--waits-for", "service"]),
+        r.json(
+            "note",
+            &["note", "beta", "The signing key has expired.", "--kind", "blocker", "--waits-for", "owner"],
+        ),
     ];
+    // Beta's waits for the owner, so it is in the inbox with the tag it holds.
+    r.json("inbox", &["inbox"]);
     r.json("context", &["context", "beta"]);
     r.json("queue", &["queue"]);
     r.json("go", &["go"]);
     r.json("session start", &["session", "start", "gamma"]);
     r.json("go", &["go"]);
     r.json("session end", &["session", "end", "gamma"]);
+    // Nobody has looked at the runner for days: alpha is back, to look first.
+    let runner = blocked[0]["event"]["id"].as_i64().unwrap();
+    rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute("UPDATE events SET looked_at = '2026-01-01T09:00:00Z' WHERE id = ?1", [runner])
+        .unwrap();
+    r.json("queue", &["queue"]);
+    r.json("resolve", &["resolve", &runner.to_string(), "--still"]);
     for note in &blocked {
         let id = note["event"]["id"].as_i64().unwrap().to_string();
         r.json("resolve", &["resolve", &id]);

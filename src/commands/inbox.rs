@@ -3,6 +3,7 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 
+use crate::blocker::age_marked;
 use crate::commands::task::card_of;
 use crate::commands::{days_since_utc, open_project, plural};
 use crate::db;
@@ -22,6 +23,12 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
     let mut waiting = db.open_questions()?;
     if let Some(name) = project {
         waiting.retain(|q| q.project == name);
+    }
+    // What only the owner can put right, and holds a tag until they do: ahead
+    // of the questions, which by the line's rules hold nothing up.
+    let mut blocked = db.blocked_on_owner()?;
+    if let Some(name) = project {
+        blocked.retain(|b| b.project == name);
     }
     // A neighbour's order is not a question for the owner - nobody is being
     // asked to decide anything - but it is the other thing that sits in a
@@ -48,6 +55,7 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({
+                "blocked": blocked,
                 "waiting": waiting,
                 "shared": owner::shared_subjects(&waiting),
                 "asked_by_neighbours": asked,
@@ -58,10 +66,12 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
         return Ok(());
     }
 
+    print_blocked(&blocked);
     let ticket_line = taken_line(&tickets);
     if waiting.is_empty() && asked.is_empty() {
         match (&ticket_line, project) {
             (Some(line), _) => println!("{line}"),
+            _ if !blocked.is_empty() => {}
             (None, Some(name)) => println!("{name} is waiting on nothing."),
             (None, None) => println!("Nothing is waiting on you."),
         }
@@ -131,6 +141,34 @@ Asked by several projects - one answer settles each group:"
 Answer one with: rigger resolve <id> \"<answer>\""
     );
     Ok(())
+}
+
+/// What waits for the owner and holds a tag, longest first.
+fn print_blocked(blocked: &[db::HeldTag]) {
+    if blocked.is_empty() {
+        return;
+    }
+    println!(
+        "{} for you, and the {} with {}\n",
+        match blocked.len() {
+            1 => "1 blocker waits".to_string(),
+            n => format!("{n} blockers wait"),
+        },
+        if blocked.len() == 1 { "tag" } else { "tags" },
+        if blocked.len() == 1 { "it" } else { "them" }
+    );
+    for item in blocked {
+        let holds = item.holds.as_deref().map(|tag| format!(", holds {tag}")).unwrap_or_default();
+        println!(
+            "{:<12} [{:>3}] {}  {}  {}{holds}",
+            item.project,
+            item.id,
+            item.date,
+            owner::subject(&item.body),
+            age_marked(item.days)
+        );
+    }
+    println!("\nClear one once it is done: rigger resolve <id>\n");
 }
 
 /// What kasl's inbox puts on the owner's screen: the tickets taken there

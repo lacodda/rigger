@@ -71,6 +71,7 @@ The event in the form a write prints it - [`note`](/rigger/reference/note/) and 
 | `event.asked_by` | string or null | The project that asked for a wish. |
 | `event.due` | string or null | The day a question is due, as `YYYY-MM-DD`. |
 | `event.commit_hash` | string or null | The commit a change was read from, whole; null for what a person wrote. |
+| `event.waits_for` | string or null | Whom a [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) waits for, `owner` or `service`; null for anything else. |
 
 ## Related
 

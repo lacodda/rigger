@@ -4,7 +4,7 @@ description: Answer a question, sort a wish or clear a blocker, so it leaves the
 ---
 
 ```
-rigger resolve <ID> [ANSWER] [--built]
+rigger resolve <ID> [ANSWER] [--built | --still]
 ```
 
 Closes a question waiting for you, or a wish that has found its place in the plan. Both are recorded easily and, until this, could not be closed at all - so a wish you had already built went on appearing in every packet, suggesting work that was done.
@@ -54,6 +54,14 @@ $ rigger resolve 9
 Cleared [9]: The signing key has expired.
 ```
 
+One that waits for a service comes back to be looked at after three days. When it still stands, `--still` says so (v0.55.0): nothing is closed, it stays as old as it was, and the project is out of the queue for three days more:
+
+```console
+$ rigger resolve 7 --still
+Still blocked [7]: The runner is down
+  the project stays out of the queue for 3 days, then comes back to look again
+```
+
 ## Nothing is deleted
 
 The record is a history: a question that was asked stays asked. Resolving changes its kind - to `answered`, `sorted`, `built` or `cleared` - so it leaves the packet's waiting lists while remaining in the record.
@@ -80,6 +88,7 @@ The MCP server offers the same as a `resolve` tool. An assistant should use it f
 | `resolved.was` | string | What it was before: `question`, `wish`, `blocker`, or `sorted` for an order built after it was sorted. |
 | `resolved.body` | string | Its text. |
 | `resolved.answer` | string or null | The answer recorded as a decision; null for a wish. |
+| `resolved.still` | boolean | Whether this was `--still`: a blocker looked at, and nothing closed. |
 
 ## Related
 

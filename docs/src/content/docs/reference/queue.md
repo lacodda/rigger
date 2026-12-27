@@ -51,6 +51,17 @@ The order is worked out from the record each time and never stored. There is no 
 
 **A blocker is the way past something out of reach.** A project waiting on the outside world would otherwise stop every other. [`rigger note --kind blocker`](/rigger/reference/note/) takes it out of the queue with that as its reason, until [`resolve`](/rigger/reference/resolve/) clears it or a later release settles it.
 
+It says whom it waits for (v0.55.0), because the two end differently. What waits for a **service** - a pipeline, somebody else's server - ends without telling anyone, so after three days the project comes back to its place in the queue, and its turn begins by looking again. What waits for the **owner** does not end by itself: the project stays out, and the blocker stands in the [inbox](/rigger/reference/inbox/#what-waits-for-you-and-holds-a-tag) with the tag it holds. Either way the queue says how long it has stood, in red from the third day for a person at a terminal:
+
+```console
+$ rigger queue
+Next: widget  v0.21.0 · Search
+  look again at what stopped it 27 days ago: The runner is down [7]; not finished: 1 change since the last release
+
+Left out
+  gadget  blocked for 44 days, waits for the owner: A month of daily use [9]
+```
+
 A release settles what was said while it was on its way, too. Whether a commit is in a release goes by the commit its tag points at; whether a blocker - or the owner asking for it first - was settled by a release goes by when the release got out: the [release engine's word](/rigger/reference/note/) that it went out, where that came after the commit. A blocker said while the CI of the release commit was red, and before the tag, is what that release got past. With no word from the engine, the commit's moment is all there is.
 
 **Questions do not take a project out.** A question to the owner does not stop a stage, so it does not stop the queue either; the questions waiting, and the orders [neighbours](/rigger/reference/link/) placed, are counted on the line.
@@ -63,7 +74,7 @@ Before choosing, `queue` reads every repository in the work as [`sync`](/rigger/
 
 | Why | Meaning |
 | --- | --- |
-| `blocked` | something out of reach stops its tag: the [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) is named beside it |
+| `blocked` | something out of reach stops its tag: the [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) is named beside it, with how long it has stood and whom it waits for |
 | `out` | its weight is 0: worked on when asked |
 | `put-down` | every open task of everything planned is frozen or asleep |
 
@@ -139,15 +150,28 @@ Every field is named here, and the test suite fails when the JSON prints one thi
 | `order[].last_turn` | string or null | The day of its last sitting, as `YYYY-MM-DD`; `null` if it never had one. |
 | `order[].waiting` | integer | Its questions waiting on the owner. |
 | `order[].refactor` | boolean | Its next turn is a [refactoring](/rigger/reference/refactor/) instead of a stage. |
+| `order[].blockers` | array | What stopped its tag and is due [another look](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag), oldest first: its turn begins there. |
+| `order[].blockers[]` | object | One blocker. |
+| `order[].blockers[].id` | integer | Its id; `rigger event` reads it whole and [`resolve`](/rigger/reference/resolve/) clears it. |
+| `order[].blockers[].head` | string | The line it is known by. |
+| `order[].blockers[].more` | integer | How many characters longer the whole is than `head`. |
+| `order[].blockers[].since` | string | The day it was recorded, as `YYYY-MM-DD`. |
+| `order[].blockers[].days` | integer | How many days it has stood. |
+| `order[].blockers[].waits_for` | string | `owner` or `service`. |
+| `order[].blockers[].look_again` | boolean | It waits for a service and nobody has looked for three days, so it no longer keeps the project out of the queue. |
 | `order[].asked` | integer | The orders its neighbours placed with it, still open. |
 | `left_out` | array | The projects the rule does not consider. |
 | `left_out[]` | object | One of them. |
 | `left_out[].project` | string | The project. |
 | `left_out[].why` | string | `blocked`, `out` or `put-down`. |
-| `left_out[].blocker` | object or null | What blocks it, for `blocked`; the oldest of them. |
-| `left_out[].blocker.id` | integer | The id [`resolve`](/rigger/reference/resolve/) clears it by. |
+| `left_out[].blocker` | object or null | What blocks it, for `blocked`; the oldest of those that keep it out. |
+| `left_out[].blocker.id` | integer | Its id; `rigger event` reads it whole and [`resolve`](/rigger/reference/resolve/) clears it. |
 | `left_out[].blocker.head` | string | The line it is known by. |
+| `left_out[].blocker.more` | integer | How many characters longer the whole is than `head`. |
 | `left_out[].blocker.since` | string | The day it was recorded, as `YYYY-MM-DD`. |
+| `left_out[].blocker.days` | integer | How many days it has stood. |
+| `left_out[].blocker.waits_for` | string | `owner` or `service`. |
+| `left_out[].blocker.look_again` | boolean | It waits for a service and nobody has looked for three days, so it no longer keeps the project out of the queue. |
 | `unread` | array | The projects whose git did not read. |
 | `unread[]` | string | One project's name. |
 | `parted` | array | The pairs out of step, in the shape `link drift` prints; one row per pair. |

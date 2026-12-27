@@ -328,7 +328,7 @@ fn a_blocker_takes_a_project_out_of_the_way_and_is_lifted() {
         data.path(),
         &[
             "echo work> left.txt".to_string(),
-            rigger_line("note first \"The signing key has expired\" --kind blocker"),
+            rigger_line("note first \"The signing key has expired\" --kind blocker --waits-for owner"),
         ],
         0,
     );
@@ -357,7 +357,7 @@ fn a_blocker_takes_a_project_out_of_the_way_and_is_lifted() {
 
     // A release settles one nobody cleared: it did not stop that tag.
     rigger(data.path())
-        .args(["note", "first", "The runner is down", "--kind", "blocker"])
+        .args(["note", "first", "The runner is down", "--kind", "blocker", "--waits-for", "service"])
         .assert()
         .success();
     assert_eq!(json(rigger(data.path()).args(["queue", "--json"]))["order"][0]["project"], "second");
@@ -378,7 +378,7 @@ fn a_named_project_starts_and_a_wrong_name_is_refused() {
     project(data.path(), "first");
     project(data.path(), "second");
     rigger(data.path())
-        .args(["note", "second", "No signing key", "--kind", "blocker"])
+        .args(["note", "second", "No signing key", "--kind", "blocker", "--waits-for", "service"])
         .assert()
         .success();
 
@@ -386,7 +386,7 @@ fn a_named_project_starts_and_a_wrong_name_is_refused() {
     let said = stdout(go(data.path(), &bin, &["second"]).assert().success());
     let (cwd, _) = given(&log);
     assert!(cwd.to_lowercase().ends_with("second"), "{cwd}");
-    assert!(said.contains("blocked since"), "{said}");
+    assert!(said.contains("blocked since today, waits for a service outside: No signing key"), "{said}");
 
     std::fs::remove_file(&log).unwrap();
     go(data.path(), &bin, &["no-such-project"]).assert().failure();

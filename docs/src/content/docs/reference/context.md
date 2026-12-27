@@ -185,9 +185,13 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `current.set_aside[].asleep` | integer | How many of its open tasks are asleep. |
 | `blockers` | array | What stops this project's tag and is out of reach, oldest first; never left out by the budget. |
 | `blockers[]` | object | One [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag). |
-| `blockers[].id` | integer | Its id; `rigger event` reads it whole and `rigger resolve` clears it. |
+| `blockers[].id` | integer | Its id; `rigger event` reads it whole and [`resolve`](/rigger/reference/resolve/) clears it. |
 | `blockers[].head` | string | The line it is known by. |
 | `blockers[].more` | integer | How many characters longer the whole is than `head`. |
+| `blockers[].since` | string | The day it was recorded, as `YYYY-MM-DD`. |
+| `blockers[].days` | integer | How many days it has stood. |
+| `blockers[].waits_for` | string | `owner` or `service`. |
+| `blockers[].look_again` | boolean | It waits for a service and nobody has looked for three days, so it no longer keeps the project out of the queue. |
 | `questions` | array | Questions waiting for the owner. |
 | `questions[]` | object | One question. |
 | `questions[].id` | integer | The question's id; `rigger event` reads it whole. |

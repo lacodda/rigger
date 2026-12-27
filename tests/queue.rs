@@ -414,7 +414,7 @@ fn a_release_settles_what_was_said_while_it_was_on_its_way() {
         commit(root, "b.txt", "feat: the second thing", Some("2026-08-20T12:00:00Z"));
         rigger(data.path()).args(["sync", name]).assert().success();
         rigger(data.path())
-            .args(["note", name, "The runner is down", "--kind", "blocker"])
+            .args(["note", name, "The runner is down", "--kind", "blocker", "--waits-for", "service"])
             .assert()
             .success();
     }
@@ -456,10 +456,81 @@ fn a_release_settles_what_was_said_while_it_was_on_its_way() {
     // A blocker said after the release got out is the next one's.
     std::thread::sleep(std::time::Duration::from_millis(1100));
     rigger(data.path())
-        .args(["note", "tag-read-first", "No signing key", "--kind", "blocker"])
+        .args(["note", "tag-read-first", "No signing key", "--kind", "blocker", "--waits-for", "service"])
         .assert()
         .success();
     assert_eq!(left_out(&queue(data.path())), vec!["tag-read-first"]);
+}
+
+/// A service that was down and came back tells nobody. Left alone, a project
+/// it stopped stood out of the queue for four weeks; now it comes back to be
+/// looked at, and what waits for the owner stands in the inbox instead.
+#[test]
+fn what_a_service_stopped_is_looked_at_again_and_what_the_owner_holds_is_not() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    for name in ["outage", "needs-key", "fresh"] {
+        project(data.path(), name, &["v0.2.0 · Second"]);
+    }
+    let blocked = |name: &str, what: &str, whom: &str| {
+        let args = ["note", name, what, "--kind", "blocker", "--waits-for", whom, "--json"];
+        serde_json::from_str::<Value>(&text(data.path(), &args)).unwrap()["event"]["id"]
+            .as_i64()
+            .unwrap()
+    };
+    let outage = blocked("outage", "The runner is down", "service");
+    let key = blocked("needs-key", "The signing key has expired", "owner");
+    blocked("fresh", "The registry refuses uploads", "service");
+    let left_out = || -> Vec<String> {
+        queue(data.path())["left_out"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["project"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(left_out(), ["fresh", "needs-key", "outage"]);
+
+    // Twenty-seven days go by for two of them.
+    let moment = jiff::Timestamp::from_second(jiff::Timestamp::now().as_second() - 27 * 86_400).unwrap();
+    rusqlite::Connection::open(data.path().join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute(
+            "UPDATE events SET created_at = ?1 WHERE id IN (?2, ?3)",
+            rusqlite::params![moment.to_string(), outage, key],
+        )
+        .unwrap();
+    assert_eq!(left_out(), ["fresh", "needs-key"]);
+    let said = text(data.path(), &["queue"]);
+    assert!(
+        said.contains(&format!("look again at what stopped it 27 days ago: The runner is down [{outage}]")),
+        "{said}"
+    );
+    assert!(said.contains("blocked for 27 days, waits for the owner: The signing key has expired"), "{said}");
+    let packet = text(data.path(), &["context", "outage"]);
+    assert!(packet.contains("look again before anything else"), "{packet}");
+    assert!(packet.contains(&format!("rigger resolve {outage} --still")), "{packet}");
+
+    // The owner sees theirs, with the tag it holds, and not the service's.
+    let said = text(data.path(), &["inbox"]);
+    assert!(said.contains("1 blocker waits for you"), "{said}");
+    assert!(said.contains("The signing key has expired  27 days, holds v0.2.0"), "{said}");
+    assert!(!said.contains("The runner is down"), "{said}");
+
+    // Looked at and still down: out for a few days more, and as old as it was.
+    let said = text(data.path(), &["resolve", &outage.to_string(), "--still"]);
+    assert!(said.contains(&format!("Still blocked [{outage}]: The runner is down")), "{said}");
+    assert_eq!(left_out(), ["fresh", "needs-key", "outage"]);
+    let packet = text(data.path(), &["context", "outage"]);
+    assert!(packet.contains("(27 days, waits for a service outside)"), "{packet}");
+
+    // Whom it waits for is said by whoever records it, and only of a blocker.
+    let refused = rigger(data.path()).args(["note", "fresh", "Something", "--kind", "blocker"]).assert().failure();
+    assert!(String::from_utf8_lossy(&refused.get_output().stderr).contains("--waits-for owner"));
+    rigger(data.path())
+        .args(["note", "fresh", "Something", "--waits-for", "owner"])
+        .assert()
+        .failure();
 }
 
 /// A folder makes no releases: its turn is a sitting, and it needs no version

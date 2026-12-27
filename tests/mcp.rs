@@ -516,7 +516,11 @@ fn a_blocker_recorded_over_mcp_takes_the_project_out_of_the_pick() {
     let said = server.call(2, "queue", json!({}));
     assert!(said.starts_with("Next: alpha"), "{said}");
 
-    let said = server.call(3, "record_blocker", json!({ "project": "alpha", "text": "The signing key has expired" }));
+    let said = server.call(
+        3,
+        "record_blocker",
+        json!({ "project": "alpha", "text": "The signing key has expired", "waits_for": "owner" }),
+    );
     assert!(said.contains("blocker"), "{said}");
     let said = server.call(4, "queue", json!({}));
     assert!(said.contains("Nothing in the queue"), "{said}");

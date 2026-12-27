@@ -147,7 +147,10 @@ fn the_minimum_is_a_projects_own_and_some_are_not_asked() {
     rigger(data.path()).args(["priority", "small", "0"]).assert().success();
     assert!(json(data.path(), &["refactor"])["next"].is_null(), "at weight 0 it is not coming up");
     rigger(data.path()).args(["priority", "small", "2"]).assert().success();
-    rigger(data.path()).args(["note", "small", "No key", "--kind", "blocker"]).assert().success();
+    rigger(data.path())
+        .args(["note", "small", "No key", "--kind", "blocker", "--waits-for", "owner"])
+        .assert()
+        .success();
     assert!(json(data.path(), &["refactor"])["next"].is_null(), "nor blocked");
 
     // A folder has no code to refactor.

@@ -82,10 +82,18 @@ A sitting `go` holds is closed by `go` when the assistant exits. The assistant's
 An assistant that cannot finish for a reason outside the project - a missing key, a pipeline red for reasons outside it, someone else's broken service - records a blocker instead of leaving the turn unfinished:
 
 ```console
-$ rigger note widget "The signing key has expired; the release workflow needs a new one." --kind blocker
+$ rigger note widget "The signing key has expired; the release workflow needs a new one." --kind blocker --waits-for owner
+Recorded a blocker for widget: it stands in the owner's inbox, and the project stays out of the queue until it is cleared
 ```
 
-The project leaves the order with that as its reason, so the line goes on without `--force`, and the blocker heads the project's [packet](/rigger/reference/context/). [`rigger resolve`](/rigger/reference/resolve/) clears it, and a later release settles it. Over MCP the tool is [`record_blocker`](/rigger/reference/mcp/#tools).
+The project leaves the order with that as its reason, so the line goes on without `--force`, and the blocker heads the project's [packet](/rigger/reference/context/). [`rigger resolve`](/rigger/reference/resolve/) clears it, and a later release settles it.
+
+`--waits-for` says who ends it, and a blocker is refused without it (v0.55.0):
+
+- `owner` - only the owner can put it right. The project stays out until it is cleared, and the blocker stands in the [inbox](/rigger/reference/inbox/#what-waits-for-you-and-holds-a-tag).
+- `service` - a pipeline, a registry, somebody else's server. It ends without telling anyone, so after three days the project is back in the order, and `go` starts the assistant with one thing to do first: look whether it still stands. If it has gone, `rigger resolve <id>`; if it has not, `rigger resolve <id> --still`, and the queue goes on without the project for another three days.
+
+ Over MCP the tool is [`record_blocker`](/rigger/reference/mcp/#tools).
 
 "Hard", "long" and "not sure how" are not blockers.
 

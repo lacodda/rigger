@@ -16,6 +16,7 @@
 use anyhow::{Result, bail};
 use serde::Serialize;
 
+use crate::blocker::Blocker;
 use crate::commands::plural;
 use crate::db::{Db, DocLine, EventWritten, Project, Task};
 
@@ -47,7 +48,7 @@ pub struct Packet {
     pub current: Option<Stage>,
     /// What stops this project's tag and is out of reach. Never left out by
     /// the budget: a session that has not heard of it will walk into it.
-    pub blockers: Vec<Item>,
+    pub blockers: Vec<Blocker>,
     pub questions: Vec<Item>,
     /// How many questions the budget left out - the newest; `inbox` lists
     /// every one.
@@ -339,7 +340,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     // neighbour would be paid on every one of them.
     let queue = db.queue(project.id)?;
     let next_step = db.latest_event_body(project.id, "next")?;
-    let blockers: Vec<Item> = db.blockers(project.id)?.iter().map(Item::of).collect();
+    let blockers = crate::queue::blockers(db, project.id)?;
 
     let mut packet = Packet {
         project: project.name.clone(),
@@ -447,6 +448,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
 }
 
 const BLOCKED: &str = "Blocked: out of reach, and the queue has gone on without it";
+const LOOK_AGAIN: &str = "Stopped days ago by something out of reach: look again before anything else";
 const QUESTIONS: &str = "Waiting for the owner";
 const WISHES: &str = "Wishes, not yet sorted";
 
@@ -707,7 +709,7 @@ pub fn costs(packet: &Packet) -> Vec<Cost> {
         },
         Cost {
             section: "blockers",
-            tokens: estimate_tokens(&render_list(BLOCKED, &packet.blockers, None)),
+            tokens: estimate_tokens(&render_blockers(&packet.blockers)),
         },
         Cost {
             section: "questions",
@@ -915,6 +917,38 @@ fn render_list(heading: &str, items: &[Item], footer: Option<String>) -> String 
     out
 }
 
+/// What stops the tag, with how long it has stood and whom it waits for, and
+/// for one due another look, the two answers a look can end in.
+fn render_blockers(blockers: &[Blocker]) -> String {
+    if blockers.is_empty() {
+        return String::new();
+    }
+    let holds = blockers.iter().any(Blocker::holds);
+    let mut out = format!("\n## {}\n", if holds { BLOCKED } else { LOOK_AGAIN });
+    for blocker in blockers {
+        let more = match blocker.more > POINTER_AT {
+            true => format!(" (+{} chars)", blocker.more),
+            false => String::new(),
+        };
+        out.push_str(&format!(
+            "- [{}] ({}, waits for {}) {}{more}\n",
+            blocker.id,
+            crate::blocker::age(blocker.days),
+            blocker.waits_for.describe(),
+            blocker.head
+        ));
+    }
+    if let Some(due) = blockers.iter().find(|b| b.look_again) {
+        out.push_str(&format!(
+            "Gone, `rigger resolve {}`; still there, `rigger resolve {} --still`, and the queue goes on without the project for another {}.\n",
+            due.id,
+            due.id,
+            plural(crate::blocker::LOOK_AGAIN_AFTER as usize, "day", "days")
+        ));
+    }
+    out
+}
+
 fn render_questions(packet: &Packet) -> String {
     let footer = (packet.questions_omitted > 0).then(|| questions_footer(packet.questions_omitted, &packet.project));
     render_list(QUESTIONS, &packet.questions, footer)
@@ -935,7 +969,7 @@ pub fn render(packet: &Packet) -> String {
     if let Some(stage) = &packet.current {
         out.push_str(&render_stage(stage));
     }
-    out.push_str(&render_list(BLOCKED, &packet.blockers, None));
+    out.push_str(&render_blockers(&packet.blockers));
     out.push_str(&render_questions(packet));
     out.push_str(&render_wishes(packet));
     if !packet.events.is_empty() || packet.events_omitted > 0 {
@@ -1008,6 +1042,9 @@ pub fn render_whole(event: &EventWritten) -> String {
     }
     if let Some(due) = &event.due {
         out.push_str(&format!("due {due}\n"));
+    }
+    if let Some(whom) = event.waits_for {
+        out.push_str(&format!("waits for {}\n", whom.describe()));
     }
     if let Some(principle) = &event.principle {
         out.push_str(&format!("on the principle {principle:?}\n"));

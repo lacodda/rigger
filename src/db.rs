@@ -11,6 +11,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
+use crate::blocker::WaitsFor;
 use crate::migrations::MIGRATIONS;
 
 /// What one read of a repository added to a card.
@@ -380,6 +381,8 @@ pub struct EventWritten {
     pub due: Option<String>,
     /// The commit it was read from, for a change `sync` read out of git.
     pub commit_hash: Option<String>,
+    /// Whom a blocker waits for.
+    pub waits_for: Option<WaitsFor>,
 }
 
 /// A task as a write that changed it reports it: a card (with its key) or
@@ -630,6 +633,32 @@ pub struct VersionFacts {
     /// The moment the tag was made, where one is known. Several versions of
     /// this line ship on one day, so the day cannot bound their work.
     pub shipped_ts: Option<String>,
+}
+
+/// A blocker as the record holds it.
+#[derive(Debug, Clone)]
+pub struct Blocking {
+    pub id: i64,
+    pub body: String,
+    /// The moment it was recorded.
+    pub created_at: String,
+    /// The moment somebody last looked at it: recording it is the first look.
+    pub looked_at: String,
+    pub waits_for: WaitsFor,
+}
+
+/// A blocker that waits for the owner, as the inbox shows it.
+#[derive(Debug, Clone, Serialize)]
+pub struct HeldTag {
+    pub project: String,
+    pub id: i64,
+    /// The day it was recorded.
+    pub date: String,
+    /// How many days it has stood.
+    pub days: i64,
+    pub body: String,
+    /// The version whose tag it holds: the stage the project is on.
+    pub holds: Option<String>,
 }
 
 /// A question or a wish still open.
@@ -4363,25 +4392,89 @@ impl Db {
     /// One second holding both says nothing about which came first, and the
     /// record keeps seconds: it counts as still open, since what stops a tag
     /// said out loud is worse to lose than to clear by hand.
-    pub fn blockers(&self, project_id: i64) -> Result<Vec<Queued>> {
+    pub fn blockers(&self, project_id: i64) -> Result<Vec<Blocking>> {
         let released = self.last_out_moment(project_id)?;
         let mut stmt = self.conn.prepare(
-            "SELECT id, kind, body, substr(created_at, 1, 10), due FROM events
+            "SELECT id, body, created_at, coalesce(looked_at, created_at), waits_for FROM events
               WHERE project_id = ?1 AND kind = 'blocker' AND created_at >= ?2
               ORDER BY created_at, id",
         )?;
         let rows = stmt.query_map(params![project_id, released.unwrap_or_default()], |r| {
-            Ok(Queued {
+            Ok(Blocking {
                 id: r.get(0)?,
-                kind: r.get(1)?,
-                body: r.get(2)?,
-                date: r.get(3)?,
-                due: r.get(4)?,
-                asked_by: None,
-                waits: false,
+                body: r.get(1)?,
+                created_at: r.get(2)?,
+                looked_at: r.get(3)?,
+                waits_for: waits_for(r, 4)?.unwrap_or(WaitsFor::Service),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Records what stops a project's tag, and whom it waits for.
+    ///
+    /// The same words again are the same blocker looked at again, as the same
+    /// question asked again is a day given to the one already waiting.
+    pub fn record_blocker(&self, project_id: i64, body: &str, waits_for: WaitsFor, author: &str) -> Result<Change> {
+        let body = &*lf(body);
+        let now = now();
+        if let Some(open) = self.blockers(project_id)?.iter().find(|b| b.body == body) {
+            self.conn.execute(
+                "UPDATE events SET waits_for = ?1, looked_at = ?2 WHERE id = ?3",
+                params![waits_for.as_str(), now, open.id],
+            )?;
+            return Ok(Change::Unchanged);
+        }
+        let session = self.open_session(project_id)?.map(|s| s.id);
+        self.conn.execute(
+            "INSERT INTO events (project_id, session_id, kind, body, author, created_at, waits_for) VALUES (?1, ?2, 'blocker', ?3, ?4, ?5, ?6)",
+            params![project_id, session, body, author, now, waits_for.as_str()],
+        )?;
+        Ok(Change::Added)
+    }
+
+    /// Says a blocker was looked at and still stands: it stays open, as old as
+    /// it was, and is not due another look for some days.
+    pub fn still_blocked(&self, id: i64) -> Result<(Resolved, WaitsFor)> {
+        let project = self.project_of_event(id)?;
+        let (kind, body) = self.kind_and_body(id)?;
+        if kind != "blocker" {
+            bail!("[{id}] is a {kind}, not a blocker; only a blocker still stands");
+        }
+        self.conn.execute("UPDATE events SET looked_at = ?1 WHERE id = ?2", params![now(), id])?;
+        let whom = self
+            .conn
+            .query_row("SELECT waits_for FROM events WHERE id = ?1", [id], |r| waits_for(r, 0))?
+            .unwrap_or(WaitsFor::Service);
+        let project = project.name;
+        Ok((Resolved { project, kind, body }, whom))
+    }
+
+    /// What waits for the owner and holds a tag meanwhile, across every
+    /// project in the work, the longest standing first.
+    pub fn blocked_on_owner(&self) -> Result<Vec<HeldTag>> {
+        let mut out = Vec::new();
+        for project in self.projects()? {
+            for blocker in self.blockers(project.id)? {
+                if blocker.waits_for != WaitsFor::Owner {
+                    continue;
+                }
+                let day = blocker.created_at.split('T').next().unwrap_or_default().to_string();
+                out.push((
+                    blocker.created_at.clone(),
+                    HeldTag {
+                        project: project.name.clone(),
+                        id: blocker.id,
+                        date: day,
+                        days: crate::commands::days_since_utc(&blocker.created_at).unwrap_or(0),
+                        body: blocker.body,
+                        holds: self.current_stage(project.id)?.map(|stage| stage.version),
+                    },
+                ));
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
+        Ok(out.into_iter().map(|(_, held)| held).collect())
     }
 
     pub fn open_events(&self, project_id: i64, kind: &str) -> Result<Vec<(i64, String)>> {
@@ -5087,7 +5180,7 @@ impl Db {
         let row = self
             .conn
             .query_row(
-                "SELECT e.id, p.name, e.task_id, e.kind, e.body, e.created_at, e.principle, a.name, e.due, e.commit_hash
+                "SELECT e.id, p.name, e.task_id, e.kind, e.body, e.created_at, e.principle, a.name, e.due, e.commit_hash, e.waits_for
                  FROM events e JOIN projects p ON p.id = e.project_id LEFT JOIN projects a ON a.id = e.asked_by
                  WHERE e.id = ?1",
                 [id],
@@ -5104,6 +5197,7 @@ impl Db {
                             asked_by: r.get(7)?,
                             due: r.get(8)?,
                             commit_hash: r.get(9)?,
+                            waits_for: waits_for(r, 10)?,
                         },
                         r.get::<_, Option<i64>>(2)?,
                     ))
@@ -5349,6 +5443,12 @@ pub fn version_order(name: &str) -> (u32, u32, u32) {
         .split('.')
         .map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0));
     (parts.next().unwrap_or(0), parts.next().unwrap_or(0), parts.next().unwrap_or(0))
+}
+
+/// Whom a blocker waits for, read from a row; the schema allows no third word.
+fn waits_for(row: &rusqlite::Row, column: usize) -> rusqlite::Result<Option<WaitsFor>> {
+    let word: Option<String> = row.get(column)?;
+    Ok(word.as_deref().and_then(WaitsFor::parse))
 }
 
 /// Whether a name is that of an early build: a version's numbers with a

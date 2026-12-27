@@ -62,7 +62,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `record_decision` | A decision and the reason behind it |
 | `record_finding` | Something learnt about the code or the domain |
 | `record_pitfall` | A trap worth remembering |
-| `record_blocker` | What stops the tag and is out of reach: the project [leaves the queue](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) with this as its reason until `resolve` clears it or a later release settles it |
+| `record_blocker` | What stops the tag and is out of reach: the project [leaves the queue](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) with this as its reason until `resolve` clears it or a later release settles it. `waits_for` is `owner` or `service`, and one that waits for a service is looked at again in three days |
 | `record_change` | Something that changed in the product |
 | `record_state` | One line for the top of the hub's state block, when the state shifted |
 | `raise_idea` | A big idea for the owner, to wait for the next questionnaire |
@@ -71,7 +71,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `ask_owner` | A question only the owner can settle; it waits in the packet, with a `due` day when the answer is needed by one |
 | `record_shipped` | A release as the release engine made it: `tag`, `release`, `registries`, `installed`, `deployed` |
 | `wish` | Something to sort into the plan later; `from` makes it a neighbour's order, and `waits` says that neighbour's stage cannot go on without it |
-| `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share |
+| `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands |
 | `close_task` | Marks a task of the current stage done |
 | `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug |
 | `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision, to the plan's preamble, to a README section |

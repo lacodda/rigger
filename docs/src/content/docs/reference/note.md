@@ -39,7 +39,7 @@ Recorded a decision for sample
 | `state` | one line for the hub's state block: where things stand after this sitting |
 | `plan` | a step of the plan of edits, for a [card](/rigger/reference/task/) |
 | `question` | something only the owner can settle; it waits in the [inbox](/rigger/reference/inbox/) (v0.23.0) |
-| `blocker` | what stops the tag and is out of reach: the [queue goes on without the project](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) until it is cleared (v0.34.0) |
+| `blocker` | what stops the tag and is out of reach: the [queue goes on without the project](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) until it is cleared (v0.34.0); `--waits-for owner` or `service` says who ends it (v0.55.0) |
 | `shipped` | a release, as the release engine made it (v0.23.0) |
 
 An event against a [card](/rigger/reference/task/) rather than a project is `rigger task note <CARD> <TEXT> [--kind <KIND>]` - by the card's key, an alias or its id; cards live in the desk, so no project is named. A card's packet reads these back by kind.
@@ -177,6 +177,7 @@ A name the record does not have is refused: a wish recorded from a neighbour tha
 | `event.asked_by` | string or null | The project that asked for a wish with `--from`. |
 | `event.due` | string or null | The day a question is due, as `YYYY-MM-DD`. |
 | `event.commit_hash` | string or null | The commit a change was read from; null for what a person wrote. |
+| `event.waits_for` | string or null | Whom a blocker waits for, `owner` or `service`; null for anything else. |
 
 With `--kind state` it prints the state line instead.
 

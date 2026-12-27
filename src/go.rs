@@ -38,6 +38,9 @@ pub struct Target {
     /// What asks for it puts it before its turn; see `Candidate::early`.
     #[serde(skip)]
     pub early: bool,
+    /// What stopped its tag, by id: to be looked at again before anything else.
+    #[serde(skip)]
+    pub blockers: Vec<i64>,
     /// The sentence that says why, for the screen.
     #[serde(skip)]
     pub why: Option<String>,
@@ -54,6 +57,7 @@ impl Target {
             unfinished: c.unfinished.clone(),
             moved: !c.moved.is_empty(),
             early: c.early,
+            blockers: c.blockers.iter().map(|b| b.id).collect(),
             why: Some(crate::queue::why(c)),
         }
     }
@@ -110,6 +114,7 @@ pub fn choose(queue: &Queue, named: Option<&str>, force: bool) -> Choice {
             }
             return Choice::Start(Target::of(found));
         }
+        let left = queue.left_out.iter().find(|l| l.project == name);
         return Choice::Start(Target {
             project: name.to_string(),
             kind: Kind::Repo,
@@ -119,9 +124,10 @@ pub fn choose(queue: &Queue, named: Option<&str>, force: bool) -> Choice {
             unfinished: None,
             moved: false,
             early: false,
-            why: queue.left_out.iter().find(|l| l.project == name).map(|l| match (&l.blocker, l.why) {
-                (Some(blocker), _) => format!("blocked since {}: {}", blocker.since, blocker.head),
-                (None, _) => "left out of the order".to_string(),
+            blockers: left.iter().filter_map(|l| l.blocker.as_ref()).map(|b| b.id).collect(),
+            why: left.map(|l| match &l.blocker {
+                Some(blocker) => crate::queue::blocked(blocker),
+                None => "left out of the order".to_string(),
             }),
         });
     }
@@ -178,6 +184,14 @@ pub fn first_message(target: &Target, tail: Option<&str>) -> String {
         Some(parts) if !parts.is_empty() => format!(" It was left unfinished ({}): finish that first.", parts.join(", ")),
         _ => String::new(),
     };
+    // By its id, for the same reason: what it says is in somebody's words.
+    let stopped = match target.blockers.first() {
+        Some(id) => format!(
+            " Something out of its reach stopped it: before anything else read `rigger event {id}` and look whether it still does. \
+             If it has gone, `rigger resolve {id}`; if it stands, `rigger resolve {id} --still` and stop there."
+        ),
+        None => String::new(),
+    };
     // What moved it is in the owner's or a neighbour's words, which stay out of
     // this line, and `rigger queue` says them.
     // A neighbour's need that has not moved it yet is still its to take up.
@@ -188,8 +202,8 @@ pub fn first_message(target: &Target, tail: Option<&str>) -> String {
     };
     let tail = tail.unwrap_or_default();
     format!(
-        "{order}{unfinished}{moved}{tail} Read `rigger context {project}` and `rigger rules {project}` first: they give the stage, the gate and how the work is done here. \
-         If something out of your reach stops the tag, record it with `rigger note {project} --kind blocker` and stop; the queue goes on without it."
+        "{order}{stopped}{unfinished}{moved}{tail} Read `rigger context {project}` and `rigger rules {project}` first: they give the stage, the gate and how the work is done here. \
+         If something out of your reach stops the tag, record it with `rigger note {project} --kind blocker --waits-for service` - or `owner`, when only the owner can put it right - and stop; the queue goes on without it."
     )
 }
 
@@ -251,6 +265,7 @@ pub fn busy(project: &str, since: &str, live: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocker::{Blocker, WaitsFor};
     use crate::queue::{LeftOut, Note};
 
     fn candidate(project: &str, unfinished: Option<Unfinished>) -> Candidate {
@@ -268,10 +283,23 @@ mod tests {
             waiting: 0,
             asked: 0,
             refactor: false,
+            blockers: Vec::new(),
             since: None,
             turn_at: None,
             early: false,
             share: 0,
+        }
+    }
+
+    fn blocker(id: i64) -> Blocker {
+        Blocker {
+            id,
+            head: "No signing key".to_string(),
+            more: 0,
+            since: "2026-11-05".to_string(),
+            days: 4,
+            waits_for: WaitsFor::Service,
+            look_again: true,
         }
     }
 
@@ -465,7 +493,7 @@ mod tests {
             "{message}"
         );
         assert!(message.contains("rigger context left"), "{message}");
-        assert!(message.contains("--kind blocker"), "{message}");
+        assert!(message.contains("--kind blocker --waits-for service"), "{message}");
         // Nothing from the title, which holds whatever its author typed.
         assert!(!message.contains("Second"), "{message}");
     }
@@ -498,17 +526,27 @@ mod tests {
             vec![LeftOut {
                 project: "stuck".to_string(),
                 why: crate::queue::Aside::Blocked,
-                blocker: Some(Note {
-                    id: 9,
-                    head: "No signing key".to_string(),
-                    since: "2026-11-05".to_string(),
-                }),
+                blocker: Some(blocker(9)),
             }],
         );
         let said = after(&target, None, &pick);
         assert!(said.contains("stuck is blocked: No signing key."), "{said}");
         assert!(said.contains("rigger resolve 9"), "{said}");
         assert!(said.contains("Next: next v0.2.0"), "{said}");
+    }
+
+    /// The look comes before the stage, and by id: what stopped it is in
+    /// somebody's words, which stay out of a command line.
+    #[test]
+    fn a_turn_on_what_a_service_stopped_begins_by_looking_again() {
+        let mut stopped = candidate("stopped", None);
+        stopped.blockers = vec![blocker(9)];
+        let message = first_message(&started(choose(&pick_of(vec![stopped], vec![]), None, false)), None);
+        assert!(message.contains("read `rigger event 9`"), "{message}");
+        assert!(message.contains("`rigger resolve 9 --still`"), "{message}");
+        assert!(!message.contains("No signing key"), "{message}");
+        let clean = first_message(&started(choose(&pick_of(vec![candidate("clean", None)], vec![]), None, false)), None);
+        assert!(!clean.contains("out of its reach"), "{clean}");
     }
 
     #[test]

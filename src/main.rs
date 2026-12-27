@@ -8,6 +8,7 @@
 mod activity;
 mod adopt;
 mod answers;
+mod blocker;
 mod card;
 mod cli;
 mod commands;
@@ -68,7 +69,7 @@ use crate::commands::find::{find, why};
 use crate::commands::import::{adopt_root, import_answers, import_hub};
 use crate::commands::inbox::{digest, inbox};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
-use crate::commands::note::{note, note_on_card, note_shipped, resolve, show_event, wish};
+use crate::commands::note::{note, note_blocker, note_on_card, note_shipped, resolve, show_event, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{backup, init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -343,6 +344,7 @@ fn run(cli: Cli) -> Result<()> {
             registries,
             installed,
             deployed,
+            waits_for,
         } => {
             // The flags that belong to one kind are refused on the others,
             // so that a `--due` on a finding is a mistake said out loud
@@ -353,7 +355,14 @@ fn run(cli: Cli) -> Result<()> {
             if kind != NoteKind::Shipped && (tag.is_some() || release || !registries.is_empty() || installed || deployed) {
                 bail!("--tag, --release, --registry, --installed and --deployed describe a release; write --kind shipped");
             }
+            if waits_for.is_some() && kind != NoteKind::Blocker {
+                bail!("--waits-for belongs to a blocker; this is a {}", kind.as_str());
+            }
             match kind {
+                NoteKind::Blocker => {
+                    let text = text.context("say what the blocker is")?;
+                    note_blocker(&project, &event_text(&text)?, waits_for, json)
+                }
                 NoteKind::Shipped => {
                     let tag = tag.context("a release is recorded by its tag: --tag v0.23.0")?;
                     note_shipped(
@@ -475,7 +484,8 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Mcp => mcp::serve(),
         Command::Event { id } => show_event(id, json),
-        Command::Resolve { id, answer, built } => {
+        Command::Resolve { id, still: true, .. } => still_blocked(id, json),
+        Command::Resolve { id, answer, built, .. } => {
             let answer = answer.as_deref().map(event_text).transpose()?;
             resolve(id, answer.as_deref(), built, json)
         }

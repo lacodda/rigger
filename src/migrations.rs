@@ -806,4 +806,24 @@ pub const MIGRATIONS: &[&str] = &[
         SELECT RAISE(ABORT, 'the project is retired: its history reads, but nothing new is recorded against it - `rigger project unretire` brings it back');
     END;
     ",
+    // v41: whom a blocker waits for, and when somebody last looked at it.
+    //
+    // A blocker kept its project out of the queue for as long as nobody
+    // cleared it, and one whose cause had gone the same day kept it out for
+    // four weeks. What waits for a service ends by itself and has to be looked
+    // at again; what waits for the owner does not, and belongs in the inbox.
+    //
+    // One still open from before says neither. It is taken as waiting for a
+    // service: wrong, that costs one look, where the other mistake would leave
+    // the project out until somebody noticed.
+    "
+    ALTER TABLE events ADD COLUMN waits_for TEXT CHECK (waits_for IN ('owner', 'service'));
+    ALTER TABLE events ADD COLUMN looked_at TEXT;
+    UPDATE events SET waits_for = 'service' WHERE kind = 'blocker';
+    CREATE TRIGGER events_blocker_says_whom BEFORE INSERT ON events
+    WHEN NEW.kind = 'blocker' AND NEW.waits_for IS NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'a blocker says whom it waits for: the owner or a service');
+    END;
+    ",
 ];

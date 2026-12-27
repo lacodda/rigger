@@ -2,8 +2,9 @@
 
 use anyhow::{Result, bail};
 
+use crate::blocker::{LOOK_AGAIN_AFTER, WaitsFor};
 use crate::commands::task::find_card;
-use crate::commands::{print_event_json, print_json, working_project};
+use crate::commands::{plural, print_event_json, print_json, working_project};
 use crate::context;
 use crate::db;
 use crate::db::Db;
@@ -15,6 +16,7 @@ pub(crate) fn note_on_card(task: &str, kind: &str, text: &str, json: bool) -> Re
     let db = Db::open(&paths::db_path()?)?;
     match kind {
         "state" => bail!("a state line belongs to a project's README, not to a card"),
+        "blocker" => bail!("a blocker stops a project's tag, and a card has none; write `rigger note <project> --kind blocker`"),
         "question" => bail!("a question waits in a project's inbox, not on a card; write `rigger note <project> --kind question`"),
         "shipped" => bail!("a release belongs to a project's versions, not to a card; write `rigger note <project> --kind shipped`"),
         _ => {}
@@ -32,6 +34,39 @@ pub(crate) fn note_on_card(task: &str, kind: &str, text: &str, json: bool) -> Re
         _ => println!("Recorded a {kind} on {}", card.key),
     }
     Ok(())
+}
+
+/// Records what stops a project's tag and is out of reach.
+pub(crate) fn note_blocker(project: &str, text: &str, waits_for: Option<WaitsFor>, json: bool) -> Result<()> {
+    let Some(whom) = waits_for else {
+        bail!(
+            "say whom it waits for: `--waits-for owner` when only the owner can put it right, `--waits-for service` for a pipeline or a service outside, which is looked at again in {}",
+            plural(LOOK_AGAIN_AFTER as usize, "day", "days")
+        );
+    };
+    let db = Db::open(&paths::db_path()?)?;
+    let project = working_project(&db, project)?;
+    let change = db.record_blocker(project.id, text, whom, "assistant")?;
+    if json {
+        let id = db.event_id_by_body(project.id, None, "blocker", text)?;
+        return print_event_json(&db, id, change != db::Change::Unchanged);
+    }
+    println!("Recorded a blocker for {}: {}", project.name, what_follows(whom));
+    if change == db::Change::Unchanged {
+        println!("  the record already held it");
+    }
+    Ok(())
+}
+
+/// What a blocker does to its project, by whom it waits for.
+pub(crate) fn what_follows(whom: WaitsFor) -> String {
+    match whom {
+        WaitsFor::Owner => "it stands in the owner's inbox, and the project stays out of the queue until it is cleared".to_string(),
+        WaitsFor::Service => format!(
+            "the project stays out of the queue for {}, then comes back to look again",
+            plural(LOOK_AGAIN_AFTER as usize, "day", "days")
+        ),
+    }
 }
 
 /// Records a release as the release engine reports it.
@@ -152,18 +187,32 @@ pub(crate) fn resolve(id: i64, answer: Option<&str>, built: bool, json: bool) ->
     let db::Resolved { project, kind, body } = db.resolve_event(id, answer, built)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": answer }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": answer, "still": false }
         }));
     }
-    let first_line = body.lines().next().unwrap_or(&body);
+    let head = context::headline(&body);
     match kind.as_str() {
-        "question" => println!("Answered [{id}]: {first_line}"),
-        "blocker" => println!("Cleared [{id}]: {first_line}"),
-        _ if built => println!("Built [{id}]: {first_line}"),
-        _ => println!("Sorted [{id}]: {first_line}"),
+        "question" => println!("Answered [{id}]: {head}"),
+        "blocker" => println!("Cleared [{id}]: {head}"),
+        _ if built => println!("Built [{id}]: {head}"),
+        _ => println!("Sorted [{id}]: {head}"),
     }
     if answer.is_some() {
         println!("  the answer is recorded as a decision");
     }
+    Ok(())
+}
+
+/// Says a blocker was looked at and still stands.
+pub(crate) fn still_blocked(id: i64, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let (db::Resolved { project, kind, body }, whom) = db.still_blocked(id)?;
+    if json {
+        return print_json(&serde_json::json!({
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": true }
+        }));
+    }
+    println!("Still blocked [{id}]: {}", context::headline(&body));
+    println!("  {}", what_follows(whom));
     Ok(())
 }

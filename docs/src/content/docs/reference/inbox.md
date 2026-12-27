@@ -29,6 +29,22 @@ Answer one with: rigger resolve <id> "<answer>"
 
 Grouped by project, because answering is done a project at a time, and oldest first within one - what has waited longest is what is most overdue.
 
+## What waits for you and holds a tag
+
+Above the questions stand the [blockers](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) that wait for the owner (v0.55.0). By the line's rules a question holds nothing up; one of these does, so each says how long it has stood and which version's tag it holds:
+
+```console
+$ rigger inbox
+2 blockers wait for you, and the tags with them
+
+widget       [  7] 2026-11-07  A month of daily use  47 days, holds v1.0.0
+gadget       [  9] 2026-11-10  Read one on the road  44 days, holds v1.0.0
+
+Clear one once it is done: rigger resolve <id>
+```
+
+The number of days is red from the third, for a person at a terminal. A blocker that waits for a service is not here: that is for the [queue](/rigger/reference/queue/) to look at again.
+
 ## A question past its day
 
 A question asked with a day ([`note --kind question --due`](/rigger/reference/note/#a-question-with-the-day-it-is-due), or `ask_owner` with `due`) carries it at the end of its line, and once the day has gone the line says so - in red, for a person at a terminal:
@@ -86,6 +102,14 @@ Under `--json` it prints the groups of the screen.
 <!-- json: inbox -->
 | Field | Type | Meaning |
 | --- | --- | --- |
+| `blocked` | array | The blockers that wait for the owner, longest standing first. |
+| `blocked[]` | object | One blocker. |
+| `blocked[].project` | string | The project whose tag it holds. |
+| `blocked[].id` | integer | Its id, for `rigger resolve`. |
+| `blocked[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `blocked[].days` | integer | How many days it has stood. |
+| `blocked[].body` | string | Its text. |
+| `blocked[].holds` | string or null | The version whose tag it holds: the stage the project is on; null when none is planned. |
 | `waiting` | array | The open questions, oldest first within a project. |
 | `waiting[]` | object | One question. |
 | `waiting[].project` | string | The project asked. |
