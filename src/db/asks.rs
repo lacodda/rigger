@@ -173,12 +173,12 @@ impl Db {
         }
     }
 
-    /// Puts a question out of the owner's sight until a day. It stays open,
-    /// and as old as it was.
+    /// Puts a question out of the owner's sight until a day; until today, it
+    /// is back. It stays open, and as old as it was.
     pub fn put_off(&self, id: i64, until: &str) -> Result<Resolved> {
         let (project, body) = self.waits_for_an_answer(id)?;
-        if until <= today().as_str() {
-            bail!("{until} has come already; name a day still to come");
+        if until < today().as_str() {
+            bail!("{until} is gone; name a day to come, or today to have the question back");
         }
         self.conn.execute(
             "INSERT INTO asks (event_id, kind, put_off_until) VALUES (?1, 'decide', ?2)

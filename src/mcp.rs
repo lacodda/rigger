@@ -822,7 +822,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             if let Some(day) = args.get("later").and_then(Value::as_str).map(str::trim).filter(|d| !d.is_empty()) {
                 let day = crate::db::parse_day(day, &crate::db::today())?;
                 let question = db.put_off(id, &day)?;
-                return Ok(format!("Put off [{id}] until {day}: {}", crate::context::headline(&question.body)));
+                return Ok(crate::commands::note::said_of_a_day(id, &day, &question.body));
             }
             let words = args.get("answer").and_then(Value::as_str);
             let built = args.get("built").and_then(Value::as_bool).unwrap_or(false);

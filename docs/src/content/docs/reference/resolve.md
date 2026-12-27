@@ -67,6 +67,8 @@ $ rigger resolve 9 --later +7d
 Put off [9] until 2026-09-29: The key of the registry
 ```
 
+`--later today` has it back before its day.
+
 A wish a neighbour placed can be more than sorted. `--built` says it is done, not only given a place in the plan, and once that is released the neighbour [moves up](/rigger/reference/queue/#moved-up) to take it, as soon as it has waited its share:
 
 ```console
