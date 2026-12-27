@@ -1,5 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ResizeEdges } from '@/components/ui/window-frame'
+import { onRecordChanged } from '@/lib/api'
 import { queries } from '@/lib/query'
 import { RecordGate } from '@/shell/RecordGate'
 import { Shell } from '@/shell/Shell'
@@ -9,6 +11,13 @@ import { Splash } from '@/shell/Splash'
  *  about one that cannot. */
 export function App() {
   const record = useQuery(queries.record())
+  const client = useQueryClient()
+  useEffect(() => {
+    const listening = onRecordChanged(
+      () => void client.invalidateQueries({ queryKey: queries.record().queryKey }),
+    )
+    return () => void listening.then((stop) => stop())
+  }, [client])
   return (
     <>
       <ResizeEdges />

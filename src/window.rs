@@ -14,9 +14,11 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::db::{Db, SCHEMA_VERSION};
+pub use crate::commands::inbox::Inbox;
+use crate::commands::{inbox, note};
+use crate::db::{self, Db, SCHEMA_VERSION};
 use crate::paths;
 
 /// How the record of this machine stands against this program.
@@ -78,13 +80,96 @@ pub fn on_a_scratch_record() -> bool {
 }
 
 /// The record, opened for one question or one change of the window's.
-#[allow(dead_code)]
 fn open() -> Result<Db> {
     let path = paths::db_path()?;
     match standing_of(&path)? {
         Standing::Ready => Db::open(&path),
         standing => bail!("the record at {} cannot be worked on: {standing:?}", path.display()),
     }
+}
+
+/// What tells one state of the record from another without reading it: SQLite
+/// counts every change of a file in its header, whoever made it. The window
+/// looks at it to learn that a session or a command wrote something.
+pub fn stamp() -> Option<u32> {
+    stamp_of(&paths::db_path().ok()?)
+}
+
+fn stamp_of(path: &Path) -> Option<u32> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut count = [0; 4];
+    file.seek(SeekFrom::Start(24)).ok()?;
+    file.read_exact(&mut count).ok()?;
+    Some(u32::from_be_bytes(count))
+}
+
+/// A project as a list draws it: its name and its mark.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Face {
+    pub name: String,
+    /// Two letters.
+    pub code: Option<String>,
+    /// As `#RRGGBB`.
+    pub accent: Option<String>,
+    /// The second colour, of a mark drawn as a pair.
+    pub accent2: Option<String>,
+}
+
+/// Every project of the record, by name.
+pub fn faces() -> Result<Vec<Face>> {
+    let face = |p: db::Project| Face {
+        name: p.name,
+        code: p.mark_code,
+        accent: p.accent,
+        accent2: p.accent2,
+    };
+    Ok(open()?.projects()?.into_iter().map(face).collect())
+}
+
+/// What waits for the owner, across the line.
+pub fn inbox() -> Result<Inbox> {
+    inbox::gather(&open()?, None)
+}
+
+/// What the owner says to something that waits for them.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "is", rename_all = "kebab-case")]
+pub enum Answer {
+    /// An answer to a question. An option comes in its own words and not by its
+    /// number: the question may have been asked anew since it was drawn.
+    Words { words: String },
+    /// A yes to the mockup a question asks about, with what goes with it.
+    Approve { words: Option<String> },
+    /// What held a tag is out of the way.
+    Cleared,
+}
+
+/// Records what the owner said to the question or the blocker of this id.
+pub fn answer(id: i64, answer: &Answer) -> Result<()> {
+    answer_in(&open()?, id, answer)
+}
+
+fn answer_in(db: &Db, id: i64, answer: &Answer) -> Result<()> {
+    let (words, approve) = match answer {
+        Answer::Words { words } if words.trim().is_empty() => bail!("an answer says something"),
+        Answer::Words { words } => (Some(words.as_str()), false),
+        Answer::Approve { words } => (words.as_deref(), true),
+        Answer::Cleared if db.blocked_on_owner()?.iter().any(|held| held.id == id) => (None, false),
+        Answer::Cleared => bail!("[{id}] holds no tag any more"),
+    };
+    note::settle(db, id, words, None, approve, false)?;
+    Ok(())
+}
+
+/// Puts a question out of sight until a day, written as `rigger resolve
+/// --later` takes it; `today` has it back. Returns the day.
+pub fn put_off(id: i64, day: &str) -> Result<String> {
+    let day = db::parse_day(day, &db::today())?;
+    open()?.put_off(id, &day)?;
+    Ok(day)
 }
 
 #[cfg(test)]
@@ -112,5 +197,51 @@ mod tests {
             // Looked at, and not brought up: that is asked for.
             assert_eq!(Db::schema_at(&path).unwrap(), Some(record));
         }
+    }
+
+    /// A record with one project in it, and the project's id.
+    fn one_project(dir: &Path) -> (Db, i64) {
+        let db = Db::create(&dir.join("rigger.db")).unwrap();
+        let id = db.add_project("sample", &dir.display().to_string(), None, db::Kind::Repo).unwrap().id;
+        (db, id)
+    }
+
+    #[test]
+    fn an_answer_closes_what_it_was_given_to_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, project) = one_project(dir.path());
+        let (question, _) = db.ask(project, "Which day?", &db::Asking::default(), "assistant").unwrap();
+        db.record_blocker(project, "The key", crate::blocker::WaitsFor::Owner, "assistant").unwrap();
+        let blocker = db.blocked_on_owner().unwrap()[0].id;
+        let waits = || {
+            let found = inbox::gather(&db, None).unwrap();
+            (found.waiting.len(), found.blocked.len())
+        };
+
+        // Silence is no answer, and a question is not a thing to be cleared.
+        assert!(answer_in(&db, question, &Answer::Words { words: "  ".into() }).is_err());
+        assert!(answer_in(&db, question, &Answer::Cleared).is_err());
+        assert_eq!(waits(), (1, 1));
+
+        answer_in(&db, blocker, &Answer::Cleared).unwrap();
+        assert_eq!(waits(), (1, 0));
+        answer_in(&db, question, &Answer::Words { words: "Friday".into() }).unwrap();
+        assert_eq!(waits(), (0, 0));
+        // Answered elsewhere a moment ago, it says so.
+        assert!(answer_in(&db, question, &Answer::Words { words: "Monday".into() }).is_err());
+    }
+
+    #[test]
+    fn a_change_moves_the_stamp_and_a_look_does_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rigger.db");
+        assert_eq!(stamp_of(&path), None);
+        let (db, project) = one_project(dir.path());
+        let before = stamp_of(&path);
+        assert!(before.is_some());
+        inbox::gather(&Db::open(&path).unwrap(), None).unwrap();
+        assert_eq!(stamp_of(&path), before);
+        db.ask(project, "Which day?", &db::Asking::default(), "assistant").unwrap();
+        assert_ne!(stamp_of(&path), before);
     }
 }

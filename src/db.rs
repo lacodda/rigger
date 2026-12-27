@@ -359,6 +359,7 @@ pub fn woke_on(snoozed_until: Option<&str>, today: &str) -> Option<String> {
 
 /// A question waiting for the owner, and where it came from.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Waiting {
     pub project: String,
     pub id: i64,
@@ -746,6 +747,7 @@ pub struct Delivered {
 
 /// The same, read across the line, so it carries who it was asked of.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct AskedOf {
     pub id: i64,
     pub body: String,
@@ -782,6 +784,7 @@ pub struct Blocking {
 
 /// A blocker that waits for the owner, as the inbox shows it.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct HeldTag {
     pub project: String,
     pub id: i64,

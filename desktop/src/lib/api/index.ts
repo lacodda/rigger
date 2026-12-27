@@ -3,11 +3,14 @@
 // from the Rust ones.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import type { Answer } from '@/lib/api/generated/Answer'
 import type { Channel } from '@/lib/api/generated/Channel'
+import type { Face } from '@/lib/api/generated/Face'
+import type { Inbox } from '@/lib/api/generated/Inbox'
 import type { NewRigger } from '@/lib/api/generated/NewRigger'
 import type { RecordAt } from '@/lib/api/generated/RecordAt'
 
-export type { Channel, NewRigger, RecordAt }
+export type { Answer, Channel, Face, Inbox, NewRigger, RecordAt }
 
 /** The page has painted: the window can be seen. */
 export const showPainted = () => invoke<void>('show_painted')
@@ -16,6 +19,19 @@ export const showPainted = () => invoke<void>('show_painted')
 export const record = () => invoke<RecordAt>('record')
 /** Make the record, or bring an older one up to this rigger. */
 export const prepareRecord = () => invoke<RecordAt>('prepare_record')
+
+/** Somebody wrote in the record: a session, a command, this window. */
+export const onRecordChanged = (told: () => void) => listen('record-changed', told)
+
+/** The projects, with the marks they are drawn by. */
+export const faces = () => invoke<Face[]>('faces')
+/** What waits for the owner. */
+export const inbox = () => invoke<Inbox>('inbox')
+/** Record what the owner said to a question or a blocker. */
+export const answer = (id: number, answer: Answer) => invoke<void>('answer', { id, answer })
+/** Put a question off until a day, as `+7d`; `today` has it back. Answers with
+ *  the day. */
+export const putOff = (id: number, day: string) => invoke<string>('put_off', { id, day })
 
 export const updateChannel = () => invoke<Channel>('update_channel')
 export const setUpdateChannel = (channel: Channel) =>

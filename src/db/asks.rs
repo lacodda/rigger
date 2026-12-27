@@ -15,6 +15,7 @@ use super::{Change, Db, Resolved, asleep_until, now, today};
 /// What a question asks of the owner: the group it stands in, because a
 /// choice is made in a minute and a week of use is not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, clap::ValueEnum)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum AskKind {
     /// Choose, or say what they think
@@ -57,6 +58,7 @@ impl AskKind {
 
 /// The parts of a question beside its text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Ask {
     pub kind: AskKind,
     /// The answers there are to choose from, in the order they are numbered.

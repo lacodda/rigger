@@ -3,7 +3,7 @@ import { render } from '@testing-library/react'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { App } from '@/app/App'
 import { Providers } from '@/app/Providers'
-import type { RecordAt } from '@/lib/api'
+import type { Inbox, RecordAt } from '@/lib/api'
 import { createQueryClient } from '@/lib/query'
 import { Crash } from '@/shell/Crash'
 
@@ -11,10 +11,22 @@ type Answer = (args: Record<string, unknown>) => unknown
 
 const READY: RecordAt = { path: 'C:/data/rigger.db', state: 'ready' }
 
+const NOTHING_WAITS: Inbox = {
+  blocked: [],
+  waiting: [],
+  put_off: [],
+  shared: [],
+  asked_by_neighbours: [],
+  taken_without_card: null,
+  kasl_said: null,
+}
+
 /** What the backend answers unless a test says otherwise: a record that can be
  *  worked on, and nothing newer than this window. */
 const USUAL: Record<string, Answer> = {
   record: () => READY,
+  faces: () => [{ name: 'sample', code: 'sa', accent: null, accent2: null }],
+  inbox: () => NOTHING_WAITS,
   update_channel: () => 'stable',
   new_rigger: () => null,
 }

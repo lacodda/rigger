@@ -19,6 +19,7 @@ use crate::db::{DigestFacts, Waiting};
 
 /// A group of questions that appear to ask the same thing.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Shared {
     pub subject: String,
     pub projects: Vec<String>,
@@ -26,6 +27,7 @@ pub struct Shared {
 
 /// What waits, as a list shows it and as it is read once opened.
 #[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Said {
     pub subject: String,
     /// The rest of the text; empty when the subject is all there is.

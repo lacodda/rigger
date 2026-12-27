@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router'
 import {
   Languages,
@@ -10,10 +11,12 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { nextTheme, type Theme } from 'dowel-ui'
+import { Badge } from '@/components/ui/badge'
 import { NavColumn, NavRail, NavSpacer, type NavRailItem } from '@/components/ui/nav-rail'
 import { SCREENS, screenAt } from '@/app/screens'
 import { after } from '@/lib/kept'
 import { LANGUAGES, setLanguage, useLanguage } from '@/lib/language'
+import { queries } from '@/lib/query'
 import { toggleRail } from '@/lib/rail'
 import { useTheme } from '@/lib/theme'
 
@@ -25,6 +28,8 @@ export function Sidebar({ compact }: { compact: boolean }) {
   const { pathname } = useLocation()
   const { theme, setTheme } = useTheme()
   const language = useLanguage()
+  const { data: inbox } = useQuery(queries.inbox())
+  const waits = inbox === undefined ? 0 : inbox.blocked.length + inbox.waiting.length
   const ThemeIcon = THEME_ICONS[theme]
   const RailIcon = compact ? PanelLeftOpen : PanelLeftClose
 
@@ -35,6 +40,8 @@ export function Sidebar({ compact }: { compact: boolean }) {
       label: t(`screen.${screen.key}`),
       icon: <Icon />,
       soon: screen.view === undefined,
+      end:
+        screen.key === 'inbox' && waits > 0 ? <Badge variant="accent">{waits}</Badge> : undefined,
     }
   })
 

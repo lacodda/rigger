@@ -35,7 +35,11 @@ focusManager.setEventListener((handleFocus) => {
 
 /** Every question the window asks, with the key its answer is kept under. */
 export const queries = {
+  /** Whatever is read of the record is kept under `record`: one word asks for
+   *  all of it again when somebody writes there. */
   record: () => queryOptions({ queryKey: ['record'], queryFn: api.record }),
+  faces: () => queryOptions({ queryKey: ['record', 'faces'], queryFn: api.faces }),
+  inbox: () => queryOptions({ queryKey: ['record', 'inbox'], queryFn: api.inbox }),
   channel: () => queryOptions({ queryKey: ['channel'], queryFn: api.updateChannel }),
   /** Asked of GitHub: once a window and by a press, not on every focus. */
   update: () =>

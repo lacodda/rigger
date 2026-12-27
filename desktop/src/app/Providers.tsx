@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { CSPProvider } from '@base-ui/react/csp-provider'
 import { LocaleProvider } from 'dowel-ui'
+import { Toaster } from '@/components/Toaster'
 
 /**
  * Everything the window is drawn inside, apart from the router: `main.tsx` and
@@ -16,7 +17,9 @@ export function Providers({ client, children }: { client: QueryClient; children:
     <CSPProvider disableStyleElements>
       <QueryClientProvider client={client}>
         {/* Dates and numbers in the window's language, not the machine's. */}
-        <LocaleProvider locale={i18n.language}>{children}</LocaleProvider>
+        <LocaleProvider locale={i18n.language}>
+          <Toaster>{children}</Toaster>
+        </LocaleProvider>
       </QueryClientProvider>
     </CSPProvider>
   )

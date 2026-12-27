@@ -18,6 +18,7 @@ use crate::profile;
 
 /// What waits for the owner: the document `inbox --json` prints.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Inbox {
     /// What only the owner can put right, and holds a tag until they do: ahead
     /// of the questions, which by the line's rules hold nothing up.
@@ -258,6 +259,7 @@ fn taken_without_card(db: &Db) -> Result<Taken> {
 
 /// A ticket taken in kasl without a card.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct TakenTicket {
     pub key: String,
     pub summary: String,

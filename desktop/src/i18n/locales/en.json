@@ -15,6 +15,91 @@
     "calendar": "Calendar",
     "soon": "This screen comes with one of the next early builds."
   },
+  "inbox": {
+    "waiting_one": "{{count}} thing waits for you.",
+    "waiting_other": "{{count}} things wait for you.",
+    "oldest": "Longest of all {{id}}: {{age}}.",
+    "nothing": "Nothing waits for you",
+    "nothingLong": "Nothing waits for you.",
+    "nothingIs": "The assistants go on by the plan. What only you can settle appears here by itself.",
+    "unread": "What waits could not be read",
+    "group": {
+      "holds": "Holds a release",
+      "decide": "To decide",
+      "look": "To look at",
+      "give": "To give",
+      "check": "To check by hand"
+    },
+    "hint": {
+      "holds": "a tag waits for it",
+      "decide": "questions and decisions",
+      "look": "mockups and pages",
+      "give": "keys, access, money",
+      "check": "what no check can try"
+    },
+    "done": {
+      "holds": "It is done",
+      "decide": "Yes",
+      "look": "Seen",
+      "give": "Done",
+      "check": "Checked"
+    },
+    "written": {
+      "holds": "The release goes on",
+      "decide": "The answer is recorded",
+      "look": "The answer is recorded",
+      "give": "The answer is recorded",
+      "check": "The answer is recorded"
+    },
+    "becomes": {
+      "holds": "the blocker will be cleared",
+      "question": "the answer is recorded as a decision"
+    },
+    "openMockup": "Open the mockup",
+    "approve": "It will do",
+    "inWords": "Answer in words",
+    "later": "Put off for a week",
+    "laterShort": "Put off",
+    "fold": "Fold it back",
+    "opens": "opens: {{what}}",
+    "opensTitle": "Opens",
+    "holds": "holds {{version}}",
+    "advice": "the assistant’s advice: {{advice}}",
+    "askedAlso": "The same is asked by {{projects}}.",
+    "since": "waits since {{day}}, {{age}}",
+    "due": "by {{day}}",
+    "overdue": "was due {{day}}",
+    "said": "The assistant explains",
+    "choices": "Answers",
+    "own": "Your own answer in one line",
+    "beside": "Add a word to it, if you like",
+    "send": "Record the answer",
+    "empty": "Choose an answer or write your own",
+    "notWritten": "It was not recorded",
+    "putOff": "Put off",
+    "putOffUntil": "Put off until {{day}}",
+    "bringBack": "Bring back",
+    "backOn": "back on {{day}}",
+    "orders": "Ordered by other projects",
+    "orderedBy": "for {{project}}, {{age}}",
+    "hints": {
+      "rows": "rows",
+      "open": "open",
+      "answer": "answer",
+      "later": "put off"
+    },
+    "keys": {
+      "next": "Next row",
+      "previous": "Previous row",
+      "open": "Open the row",
+      "choice": "Answer {{number}}"
+    }
+  },
+  "days": {
+    "today": "today",
+    "count_one": "{{count}} day",
+    "count_other": "{{count}} days"
+  },
   "shell": {
     "menu": "Menu",
     "screens": "Screens",

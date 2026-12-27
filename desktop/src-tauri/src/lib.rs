@@ -14,11 +14,14 @@ pub mod updates;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_window_state::StateFlags;
 
 /// How long the page is waited for before the window is shown without it.
 const PAINTED_WITHIN: Duration = Duration::from_secs(5);
+
+/// How often the record is looked at for what others wrote in it.
+const LOOKED_AT_EVERY: Duration = Duration::from_secs(1);
 
 /// Runs the application until its window is closed.
 ///
@@ -45,12 +48,17 @@ pub fn run() {
         )
         .setup(|app| {
             show_in_the_end(app.handle());
+            tell_of_changes(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::show_painted,
             commands::record,
             commands::prepare_record,
+            commands::faces,
+            commands::inbox,
+            commands::answer,
+            commands::put_off,
             updates::update_channel,
             updates::set_update_channel,
             updates::new_rigger,
@@ -79,6 +87,23 @@ fn come_forward(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+/// Tells the page when anybody wrote in the record - a session, a command, the
+/// page itself - so that it never shows what is not so any more.
+fn tell_of_changes(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut seen = rigger::window::stamp();
+        loop {
+            std::thread::sleep(LOOKED_AT_EVERY);
+            let now = rigger::window::stamp();
+            if now != seen {
+                seen = now;
+                let _ = app.emit("record-changed", ());
+            }
+        }
+    });
 }
 
 /// Shows the window even when the page never says it has painted: a page that
