@@ -19,7 +19,7 @@ use serde::Serialize;
 use crate::blocker::Blocker;
 use crate::commands::plural;
 use crate::config;
-use crate::db::{Db, DocLine, EventWritten, Project, Task};
+use crate::db::{Db, DocLine, EventWritten, Milestone, Project, Task};
 
 /// Tokens are approximated from characters. A tokeniser would be exact for
 /// one model and wrong for the next, and this number decides only how much
@@ -67,6 +67,12 @@ pub struct Packet {
     pub project: String,
     pub state: State,
     pub current: Option<Stage>,
+    /// Versions with nothing left but their release, the first to go out first.
+    pub assembled: Vec<Assembled>,
+    /// With this many of them no other version begins; 0 sets no limit.
+    pub gap_limit: usize,
+    /// The milestone built beside the stable line.
+    pub alpha: Option<Alpha>,
     /// What stops this project's tag and is out of reach. Never left out by
     /// the budget: a session that has not heard of it will walk into it.
     pub blockers: Vec<Blocker>,
@@ -208,10 +214,54 @@ pub struct SinceLastSession {
     pub commits: usize,
 }
 
+/// A version with nothing left but its release.
+#[derive(Debug, Clone, Serialize)]
+pub struct Assembled {
+    pub version: String,
+    pub title: Option<String>,
+}
+
+impl From<crate::db::CurrentStage> for Assembled {
+    fn from(s: crate::db::CurrentStage) -> Assembled {
+        Assembled {
+            version: s.version,
+            title: s.title,
+        }
+    }
+}
+
+/// The milestone a project builds beside its stable line.
+#[derive(Debug, Serialize)]
+pub struct Alpha {
+    pub version: String,
+    pub title: Option<String>,
+    pub milestone: Milestone,
+    pub tasks: Vec<Task>,
+    /// Open tasks asleep until a day; counted in the packet, not listed.
+    pub asleep: Vec<Task>,
+    /// Everything of it is done and every condition met: its release is left.
+    pub ready: bool,
+}
+
+impl From<crate::db::CurrentStage> for Alpha {
+    fn from(s: crate::db::CurrentStage) -> Alpha {
+        Alpha {
+            ready: s.is_assembled(),
+            version: s.version,
+            title: s.title,
+            milestone: s.milestone.unwrap_or_default(),
+            tasks: s.tasks,
+            asleep: s.asleep,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Stage {
     pub version: String,
     pub title: Option<String>,
+    /// What it promises, when it is a milestone.
+    pub milestone: Option<Milestone>,
     pub tasks: Vec<Task>,
     /// Open tasks asleep until a day; counted in the packet, not listed.
     pub asleep: Vec<Task>,
@@ -224,6 +274,7 @@ impl From<crate::db::CurrentStage> for Stage {
         Stage {
             version: s.version,
             title: s.title,
+            milestone: s.milestone,
             tasks: s.tasks,
             asleep: s.asleep,
             set_aside: s.set_aside,
@@ -358,7 +409,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
         },
     };
 
-    let current = db.current_stage(project.id)?.map(Stage::from);
+    let plan = db.plan_now(project.id)?;
     // One query for both lists, with who asked joined in: this is the screen
     // read at the start of every session, and a query per wish to name its
     // neighbour would be paid on every one of them.
@@ -369,7 +420,10 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     let mut packet = Packet {
         project: project.name.clone(),
         state,
-        current,
+        current: plan.current.map(Stage::from),
+        assembled: plan.assembled.into_iter().map(Assembled::from).collect(),
+        gap_limit: gap_limit(db, project)?,
+        alpha: plan.alpha.map(Alpha::from),
         blockers,
         questions: Vec::new(),
         questions_omitted: 0,
@@ -938,12 +992,88 @@ fn render_state(p: &Packet) -> String {
 }
 
 fn render_stage(stage: &Stage) -> String {
-    let mut out = format!("\n## Current stage: {}", stage.version);
-    if let Some(title) = &stage.title {
-        out.push_str(&format!(" · {title}"));
+    let mut out = format!("\n## Current stage: {}\n", named(&stage.version, stage.title.as_deref()));
+    if let Some(milestone) = &stage.milestone {
+        out.push_str(&render_milestone(milestone));
     }
-    out.push('\n');
-    for (theme, tasks) in crate::db::by_theme(&stage.tasks) {
+    out.push_str(&render_tasks(&stage.tasks));
+    for line in put_down_lines(&stage.asleep, &stage.set_aside) {
+        out.push_str(&format!("({line})\n"));
+    }
+    out
+}
+
+fn render_alpha(alpha: &Alpha) -> String {
+    let mut out = format!("\n## Alpha, beside the stable line: {}\n", named(&alpha.version, alpha.title.as_deref()));
+    out.push_str(&render_milestone(&alpha.milestone));
+    if alpha.ready {
+        out.push_str(&format!("Everything it promised is there: {} can go out.\n", alpha.version));
+    }
+    out.push_str(&render_tasks(&alpha.tasks));
+    for line in put_down_lines(&alpha.asleep, &[]) {
+        out.push_str(&format!("({line})\n"));
+    }
+    out
+}
+
+/// A version and what it is called.
+pub fn named(version: &str, title: Option<&str>) -> String {
+    match title {
+        Some(title) => format!("{version} · {title}"),
+        None => version.to_string(),
+    }
+}
+
+/// How many versions of a project may wait for their release before it begins
+/// no other.
+pub fn gap_limit(db: &Db, project: &Project) -> Result<usize> {
+    Ok(config::value(db, Some(project), config::GAP_LIMIT)?.max(0) as usize)
+}
+
+pub fn gap_is_full(waiting: usize, limit: usize) -> bool {
+    limit > 0 && waiting >= limit
+}
+
+/// What the gap at its limit means.
+pub const NO_OTHER_BEGINS: &str = "No other version begins until one of them is out.";
+
+/// The work there is while releases catch up, most useful first.
+///
+/// A project that went on building would pile up versions nobody has seen; one
+/// that stopped would wait for a machine. Each of these brings what is waiting,
+/// or what comes after it, nearer.
+pub const MEANWHILE: &str = "the release itself - read its checks, fix what is red, run again what got no machine; \
+     a walk through what waits, as the person who will use it; its notes, docs and pictures; \
+     mockups, wishes and questions for what follows; another project from the queue; a refactoring that is due";
+
+/// The versions with nothing left but their release, in a line.
+pub fn assembled_line(assembled: &[Assembled]) -> String {
+    if assembled.is_empty() {
+        return String::new();
+    }
+    let names: Vec<String> = assembled.iter().map(|v| named(&v.version, v.title.as_deref())).collect();
+    format!("Assembled, waiting for its release: {}\n", names.join(", "))
+}
+
+/// The promise in its own words, and what is still missing of it.
+fn render_milestone(milestone: &Milestone) -> String {
+    let mut out = String::new();
+    if let Some(promise) = &milestone.promise {
+        out.push_str(&format!("> {promise}\n"));
+    }
+    if !milestone.conditions.is_empty() {
+        out.push_str("Ready when:\n");
+        for condition in &milestone.conditions {
+            let mark = if condition.met_at.is_some() { "x" } else { " " };
+            out.push_str(&format!("- [{mark}] {} [condition {}]\n", condition.text, condition.id));
+        }
+    }
+    out
+}
+
+fn render_tasks(tasks: &[Task]) -> String {
+    let mut out = String::new();
+    for (theme, tasks) in crate::db::by_theme(tasks) {
         if let Some(theme) = theme {
             out.push_str(&format!("- **{}**\n", theme.title));
         }
@@ -963,9 +1093,6 @@ fn render_stage(stage: &Stage) -> String {
             };
             out.push_str(&format!("{indent}- {}{marks}\n", task.title));
         }
-    }
-    for line in put_down_lines(&stage.asleep, &stage.set_aside) {
-        out.push_str(&format!("({line})\n"));
     }
     out
 }
@@ -1056,8 +1183,15 @@ fn render_event(event: &Event) -> String {
 /// The packet as the assistant reads it.
 pub fn render(packet: &Packet) -> String {
     let mut out = render_state(packet);
+    out.push_str(&assembled_line(&packet.assembled));
+    if gap_is_full(packet.assembled.len(), packet.gap_limit) {
+        out.push_str(&format!("{NO_OTHER_BEGINS} Meanwhile, in this order: {MEANWHILE}.\n"));
+    }
     if let Some(stage) = &packet.current {
         out.push_str(&render_stage(stage));
+    }
+    if let Some(alpha) = &packet.alpha {
+        out.push_str(&render_alpha(alpha));
     }
     out.push_str(&render_blockers(&packet.blockers));
     out.push_str(&render_questions(packet));

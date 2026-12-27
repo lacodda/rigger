@@ -20,6 +20,7 @@ ideas.every_days 30  How many days between the questionnaires that ask about big
 refactor.min_versions 10  How many versions a project ships before it is considered for a refactoring
 refactor.per_week 1  How many refactorings the whole line takes on in a week
 context.code     500  How many tokens of a packet may name the modules of the code, where nooma has read it
+gap.limit        2  With this many versions assembled and not out, a project begins no other; 0 sets no limit
 
 $ rigger config tail.floor 5 --project widget
 ```

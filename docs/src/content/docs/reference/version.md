@@ -87,6 +87,8 @@ Under `--json` it answers with the plan as `version list` prints it, and what mo
 | `versions[].tasks` | integer | Its tasks, the dropped ones aside. |
 | `versions[].open` | integer | How many of them are open. |
 | `versions[].current` | boolean | It is the stage the project is on. |
+| `versions[].assembled` | boolean | It has nothing left but its release. |
+| `versions[].alpha` | boolean | It is the milestone [built beside the stable line](/rigger/reference/milestone/#milestone-alpha). |
 | `skipped` | array | Numbers skipped between one version and the next, as `v0.4`. |
 | `skipped[]` | string | One of them. |
 
@@ -96,7 +98,7 @@ Under `--json` it answers with the plan as `version list` prints it, and what mo
 rigger version show <PROJECT> [<VERSION>] [--json]
 ```
 
-One version: its number and title, how far it got if it shipped, and its tasks with their ids. Without a version, the stage being built - the same one the [context packet](/rigger/reference/context/) calls current, so the two can never name different versions as "the next one".
+One version: its number and title, how far it got if it shipped, and its tasks with their ids. Without a version, the one that goes out next on the stable line: the first with nothing left but its release, or else the stage being built. A milestone built as the [alpha](/rigger/reference/milestone/#milestone-alpha) is never it.
 
 ```console
 $ rigger version show sample
@@ -138,6 +140,8 @@ tasks      1 open of 4
 ...
 ```
 
+A major version says what it [promises](/rigger/reference/milestone/), and which of its conditions are met.
+
 A version the record does not have is refused, like everywhere else a version is named; one written `v1.13` finds `v1.13.0`.
 
 ### The JSON is a contract
@@ -157,6 +161,8 @@ $ rigger version show sample --json
   "installed_at": null,
   "deployed_at": null,
   "early": [],
+  "milestone": null,
+  "alpha": false,
   "owed": [],
   "tasks": [
     { "id": 4, "title": "full-text index", "status": "done", "theme": { "id": 3, "title": "Search" } },
@@ -185,6 +191,14 @@ $ rigger version show sample --json
 | `early[]` | object | One of them. |
 | `early[].version` | string | Its tag, as `v2.0.0-alpha.1`. |
 | `early[].shipped_at` | string | The day it went out, as `YYYY-MM-DD`. |
+| `milestone` | object or null | What it [promises](/rigger/reference/milestone/), for a major version; `null` for any other. |
+| `milestone.promise` | string or null | What it will be, in one line. |
+| `milestone.conditions` | array | What has to be true for it to go out. |
+| `milestone.conditions[]` | object | One condition. |
+| `milestone.conditions[].id` | integer | Its id, which `milestone met` takes. |
+| `milestone.conditions[].text` | string | Its words. |
+| `milestone.conditions[].met_at` | string or null | When it was said to be met, in RFC 3339 UTC; `null` while it is not. |
+| `alpha` | boolean | It is [built beside the stable line](/rigger/reference/milestone/#milestone-alpha). |
 | `owed` | array | What the newest shipped version's `release.toml` promises for after the publish and nobody has said was done; empty for any other version. |
 | `owed[]` | string | `install` or `deploy`. |
 | `tasks` | array | The version's tasks, in plan order. |
@@ -216,7 +230,7 @@ $ rigger version list sample
 Skipped in the numbering: v0.4
 ```
 
-The whole plan of a project, in order, with the stage it is on marked. It is counted in [themes](/rigger/reference/theme/), which is what a turn finishes; a task in no theme is one. A plan's number is the theme's, not the release's, so a gap here is not an error, but it is worth a look: it may be a version that was never written down. `--all` adds what has shipped.
+The whole plan of a project, in order, with the stage it is on marked `>` and the [alpha](/rigger/reference/milestone/#milestone-alpha) built beside it marked `a`. A version with nothing left but its release says so. It is counted in [themes](/rigger/reference/theme/), which is what a turn finishes; a task in no theme is one. A plan's number is the theme's, not the release's, so a gap here is not an error, but it is worth a look: it may be a version that was never written down. `--all` adds what has shipped.
 
 <!-- json: version list -->
 | Field | Type | Meaning |
@@ -233,11 +247,14 @@ The whole plan of a project, in order, with the stage it is on marked. It is cou
 | `versions[].tasks` | integer | Its tasks, the dropped ones aside. |
 | `versions[].open` | integer | How many of them are open. |
 | `versions[].current` | boolean | It is the stage the project is on. |
+| `versions[].assembled` | boolean | It has nothing left but its release. |
+| `versions[].alpha` | boolean | It is the milestone [built beside the stable line](/rigger/reference/milestone/#milestone-alpha). |
 | `skipped` | array | Numbers skipped between one version and the next, as `v0.4`. |
 | `skipped[]` | string | One of them. |
 
 ## Related
 
+- [`milestone`](/rigger/reference/milestone/) - what a major version promises, and when it is ready.
 - [`theme`](/rigger/reference/theme/) - which tasks of a stage make up one thing.
 - [`queue`](/rigger/reference/queue/) - the stage that is current is the one the queue names.
 - [`sync`](/rigger/reference/sync/) - what reads the tag a plan is measured against.

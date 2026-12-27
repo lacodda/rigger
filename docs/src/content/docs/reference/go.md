@@ -37,6 +37,8 @@ Next: gadget v1.0.0 - `rigger go`
 
 It stops there on purpose: the next project is another `go`, so you see each turn end before the next one begins.
 
+A project that builds a [milestone beside its stable line](/rigger/reference/milestone/#milestone-alpha) has two lines a theme can go to. The assistant is told of both: the turn is the milestone's, unless something is broken on the stable line or three small things have gathered there.
+
 ## A turn left unfinished comes back
 
 The line does not move on past a project whose turn is not over. `go` returns to it, says what it holds, and the assistant is told to finish that first:
@@ -133,6 +135,7 @@ Under `--json` it starts nothing and opens no sitting, and prints what it would 
 | `project` | string or null | The project it would start; `null` when it would start nothing. |
 | `version` | string or null | The stage it is on; `null` when none is planned. |
 | `title` | string or null | That stage's title, or `null`. |
+| `alpha` | string or null | The number of the milestone it builds [beside its stable line](/rigger/reference/milestone/#milestone-alpha); `null` when there is none. |
 | `reason` | string or null | Why it comes now: `unfinished`, `moved` or `turn`, as for [`queue`](/rigger/reference/queue/); `null` for a project named outright that the rule leaves out. |
 | `unfinished` | object or null | What it holds that has not gone out, in the shape of `queue` `order[].unfinished`; `null` when nothing. |
 | `unfinished.changed` | integer | Tracked files changed and not committed. |
@@ -141,7 +144,7 @@ Under `--json` it starts nothing and opens no sitting, and prints what it would 
 | `unfinished.operation` | string or null | An operation git left halfway: `merge`, `rebase`, `cherry-pick`, `revert`, `bisect` or `am`. |
 | `unfinished.untagged` | array | The subjects of the features and fixes since the last release and the last closed task, whichever came later. |
 | `unfinished.untagged[]` | string | One change's subject line. |
-| `unfinished.assembled` | string or null | The version whose every task is closed and that has no tag; `null` when the current one is not that far. |
+| `unfinished.assembled` | string or null | The version whose every task is closed and that has no tag; `null` when none is that far. |
 | `unfinished.undelivered` | string or null | How the last release fell short of getting out, in a few words. |
 | `unfinished.sitting` | string or null | When the sitting left open began. |
 | `unfinished.sitting_live` | boolean or null | Whether anyone is at that sitting: `true` while the `go` that holds it runs, `false` once it has gone, `null` when nothing held it or no sitting is open. |

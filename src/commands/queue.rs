@@ -59,6 +59,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
             "version": start.and_then(|t| t.version.as_ref()),
             "title": start.and_then(|t| t.title.as_ref()),
             "reason": start.and_then(|t| t.reason),
+            "alpha": start.and_then(|t| t.alpha.as_ref()),
             "unfinished": start.and_then(|t| t.unfinished.as_ref()),
             "dir": start.map(|t| working_project(&db, &t.project).map(|p| p.path)).transpose()?,
             "program": program,

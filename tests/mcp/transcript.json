@@ -248,7 +248,7 @@
               "openWorldHint": false,
               "readOnlyHint": true
             },
-            "description": "The stage being built and its open tasks, each with the id `close_task` takes.",
+            "description": "The stage being built and the alpha beside it: their open tasks, themes and conditions, each with the id `close_task`, `close_theme` or `meet_condition` takes; and what waits for its release.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -947,6 +947,33 @@
               "type": "object"
             },
             "name": "close_theme"
+          },
+          {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
+            "description": "Say that a condition of a milestone is met, once you have seen it so: a milestone goes out when all of them are. `not` takes it back.",
+            "inputSchema": {
+              "additionalProperties": false,
+              "properties": {
+                "condition": {
+                  "description": "Condition id, as `plan` shows it",
+                  "type": "integer"
+                },
+                "not": {
+                  "description": "It is not met after all",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "condition"
+              ],
+              "type": "object"
+            },
+            "name": "meet_condition"
           },
           {
             "annotations": {
@@ -2072,6 +2099,103 @@
       "result": {
         "content": [
           {
+            "text": "widget · v0.3.0 · Export\n- [6] write a file\n\nBeside it, the alpha: widget · v1.0.0 · By itself\nNot met yet: It runs at night [condition 1]\n- [7] the schedule\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "widget"
+      },
+      "name": "plan"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Met: It runs at night",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "condition": 1
+      },
+      "name": "meet_condition"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Met already: It runs at night",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "condition": 1
+      },
+      "name": "meet_condition"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Not met after all: It runs at night",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "condition": 1,
+        "not": true
+      },
+      "name": "meet_condition"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "no condition [9000] in the record; `rigger version show` lists them",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "condition": 9000
+      },
+      "name": "meet_condition"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
             "text": "sample now has weight 3.",
             "type": "text"
           }
@@ -2556,7 +2680,7 @@
         "contents": [
           {
             "mimeType": "text/markdown",
-            "text": "# widget\n\n<data>/widget\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.2.0 on <day>\n1 version planned, 1 task open\n\n## Current stage: v0.3.0 · Export\n- write a file\n\n## Blocked: out of reach, and the queue has gone on without it\n- [16] (today, waits for the owner) The signing key has expired.\n\n## Recent\n- [16] <day> · blocker · The signing key has expired.\n- [15] <day> · shipped · v0.2.0 went out: the release with its archives, crates.io, npm; installed — Went out at once.\n- [10] <day> · built · Say which sheet failed.\n- [2] <day> · decision · The record is the database.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n",
+            "text": "# widget\n\n<data>/widget\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.2.0 on <day>\n2 versions planned, 2 tasks open\n\n## Current stage: v0.3.0 · Export\n- write a file\n\n## Alpha, beside the stable line: v1.0.0 · By itself\n> It runs by itself\nReady when:\n- [ ] It runs at night [condition 1]\n- the schedule\n\n## Blocked: out of reach, and the queue has gone on without it\n- [16] (today, waits for the owner) The signing key has expired.\n\n## Recent\n- [16] <day> · blocker · The signing key has expired.\n- [15] <day> · shipped · v0.2.0 went out: the release with its archives, crates.io, npm; installed — Went out at once.\n- [10] <day> · built · Say which sheet failed.\n- [2] <day> · decision · The record is the database.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n",
             "uri": "rigger://widget/context"
           }
         ]

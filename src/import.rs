@@ -171,6 +171,19 @@ pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
         // shipped ones did not cover them.
         let may_reopen = (from_changelog || !version.shipped) && !hub.plan_is_generated;
         let another_stage = !version.shipped && version.was_titled.is_some();
+        // What a hub says of a milestone it says for itself; what it leaves out
+        // stays, and a box it leaves empty is one the record may have filled.
+        let mut said = false;
+        if let Some(promise) = &stage.promise {
+            said |= db.set_promise(version.id, promise)?;
+        }
+        for condition in &stage.conditions {
+            let (id, added) = db.add_condition(version.id, &condition.text)?;
+            said |= added || (condition.met && db.meet_condition(id, true)?.1);
+        }
+        if said && version.change == Change::Unchanged {
+            report.versions_updated += 1;
+        }
         let mut own = HashSet::new();
         for task in &stage.tasks {
             own.extend(db.task_with_text(version.id, &task.title)?);

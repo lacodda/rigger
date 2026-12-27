@@ -23,6 +23,10 @@ pub struct Stage {
     pub version: String,
     pub title: Option<String>,
     pub shipped_on: Option<String>,
+    /// What a milestone will be: the quoted line under its heading.
+    pub promise: Option<String>,
+    /// When a milestone is ready: the numbered boxes before its tasks.
+    pub conditions: Vec<Condition>,
     pub tasks: Vec<Task>,
     /// Everything written under the heading that is not a task.
     ///
@@ -77,6 +81,13 @@ pub struct Stage {
     /// marker above everything, which moves every line of the file down by
     /// two, and a record that kept line numbers would drift on every run.
     pub rank: usize,
+}
+
+/// One thing that has to be true for a milestone to go out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Condition {
+    pub text: String,
+    pub met: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -908,6 +919,8 @@ pub(crate) fn parse_stages(text: &str) -> Vec<Stage> {
                         version: released_version(tail).unwrap_or(version).to_string(),
                         title: stage_title(head, version),
                         shipped_on: trailing_date(tail),
+                        promise: None,
+                        conditions: Vec::new(),
                         tasks: Vec::new(),
                         notes: String::new(),
                         depth,
@@ -941,6 +954,30 @@ pub(crate) fn parse_stages(text: &str) -> Vec<Stage> {
         }
         if level == 0 {
             continue;
+        }
+        // What opens a milestone is its promise and its conditions. The same
+        // marks anywhere else are prose, as they always were.
+        if let Some(stage) = stages.last_mut()
+            && crate::db::is_milestone(&stage.version)
+            && stage.tasks.is_empty()
+            && stage.notes.is_empty()
+            && notes.trim().is_empty()
+        {
+            let next = lines.peek().map_or("", |(_, next)| *next);
+            if let Some(promise) = line.strip_prefix("> ").map(str::trim).filter(|said| !said.is_empty())
+                && stage.promise.is_none()
+                && stage.conditions.is_empty()
+                && !next.starts_with('>')
+            {
+                stage.promise = Some(promise.to_string());
+                notes.clear();
+                continue;
+            }
+            if let Some(condition) = condition_line(line) {
+                stage.conditions.push(condition);
+                notes.clear();
+                continue;
+            }
         }
         if let Some(title) = theme_line(line)
             && lines
@@ -1202,6 +1239,16 @@ fn prose_and_positions(text: &str, file: &str) -> (Vec<Prose>, Vec<usize>) {
     (runs, positions)
 }
 
+/// A condition of a milestone: a box in a numbered list.
+fn condition_line(line: &str) -> Option<Condition> {
+    let (number, rest) = line.split_once(". ")?;
+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let Task { title, done, .. } = parse_task(&format!("- {}", rest.trim_start()))?;
+    Some(Condition { text: title, met: done })
+}
+
 /// The title of a theme, when a line of a list is nothing but bold text.
 fn theme_line(line: &str) -> Option<&str> {
     let title = line.trim_end().strip_prefix("- **")?.strip_suffix("**")?.trim();
@@ -1458,6 +1505,24 @@ mod tests {
                 theme: None
             }]
         );
+    }
+
+    /// A quoted line and a numbered list of boxes open a milestone, and are
+    /// prose in a stage that is none.
+    #[test]
+    fn a_milestone_opens_with_its_promise_and_its_conditions() {
+        let body = "\n> One window.\n\n1. [ ] It opens\n2. [x] It closes\n\nSaid by hand.\n\n- [ ] one\n1. [ ] not a condition\n";
+        let stages = parse_stages(&format!("## v2.0.0 · A\n{body}## v2.1.0 · B\n{body}"));
+        assert_eq!(stages[0].promise.as_deref(), Some("One window."));
+        let condition = |text: &str, met: bool| Condition { text: text.into(), met };
+        assert_eq!(stages[0].conditions, [condition("It opens", false), condition("It closes", true)]);
+        assert_eq!(stages[0].notes, "Said by hand.");
+        assert_eq!(stages[0].tasks.len(), 1);
+        assert_eq!((stages[1].promise.as_deref(), stages[1].conditions.len()), (None, 0));
+        assert!(stages[1].notes.starts_with("> One window.\n\n1. [ ] It opens"), "{}", stages[1].notes);
+        // A quotation of several lines is not a promise.
+        let quoted = parse_stages("## v2.0.0 · A\n\n> One.\n> Two.\n");
+        assert_eq!((quoted[0].promise.as_deref(), quoted[0].notes.as_str()), (None, "> One.\n> Two."));
     }
 
     /// Bold text is a theme when tasks are indented beneath it, and otherwise

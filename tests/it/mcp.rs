@@ -641,6 +641,11 @@ fn asked() -> Vec<(&'static str, Value)> {
         call("close_theme", json!({ "theme": 2 })),
         call("close_theme", json!({ "theme": 2 })),
         call("close_theme", json!({ "theme": 9000 })),
+        call("plan", json!({ "project": "widget" })),
+        call("meet_condition", json!({ "condition": 1 })),
+        call("meet_condition", json!({ "condition": 1 })),
+        call("meet_condition", json!({ "condition": 1, "not": true })),
+        call("meet_condition", json!({ "condition": 9000 })),
         call("set_priority", json!({ "project": "sample", "change": "up" })),
         call("move_first", json!({ "project": "sample", "why": "it is needed by Monday" })),
         call("queue", json!({})),
@@ -701,6 +706,24 @@ fn two_projects(data: &Path) {
         rigger(data).args(["project", "add"]).arg(&root).assert().success();
         rigger(data).args(["import", name, "--hub"]).arg(&hub).assert().success();
     }
+    rigger(data)
+        .args(["version", "add", "widget", "v1.0.0", "--title", "By itself", "--task", "the schedule"])
+        .assert()
+        .success();
+    rigger(data)
+        .args([
+            "milestone",
+            "set",
+            "widget",
+            "v1.0.0",
+            "--promise",
+            "It runs by itself",
+            "--condition",
+            "It runs at night",
+        ])
+        .assert()
+        .success();
+    rigger(data).args(["milestone", "alpha", "widget", "v1.0.0"]).assert().success();
     rigger(data)
         .args(["task", "new", "merged cells are lost", "--id", "acme-7310", "--project", "sample"])
         .assert()

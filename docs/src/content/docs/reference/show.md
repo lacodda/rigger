@@ -76,6 +76,13 @@ The screen as data: the same facts, without the text form's sentences.
 | `stage` | object or null | The current stage; `null` when there is none. |
 | `stage.version` | string | The stage's version, like `v0.3.0`. |
 | `stage.title` | string or null | The stage's title. |
+| `stage.milestone` | object or null | What it [promises](/rigger/reference/milestone/), for a major version; `null` for any other. |
+| `stage.milestone.promise` | string or null | What it will be, in one line. |
+| `stage.milestone.conditions` | array | What has to be true for it to go out. |
+| `stage.milestone.conditions[]` | object | One condition. |
+| `stage.milestone.conditions[].id` | integer | Its id, which `milestone met` takes. |
+| `stage.milestone.conditions[].text` | string | Its words. |
+| `stage.milestone.conditions[].met_at` | string or null | When it was said to be met, in RFC 3339 UTC; `null` while it is not. |
 | `stage.tasks` | array | The stage's open tasks that are not put down. |
 | `stage.tasks[]` | object | One task. |
 | `stage.tasks[].id` | integer | The task's id. |
@@ -101,6 +108,40 @@ The screen as data: the same facts, without the text form's sentences.
 | `stage.set_aside[].title` | string or null | The version's title. |
 | `stage.set_aside[].frozen` | integer | How many of its open tasks are frozen. |
 | `stage.set_aside[].asleep` | integer | How many of its open tasks are asleep. |
+| `assembled` | array | Versions with nothing left but their release, the first to go out first. |
+| `assembled[]` | object | One of them. |
+| `assembled[].version` | string | The version. |
+| `assembled[].title` | string or null | Its title. |
+| `alpha` | object or null | The milestone [built beside the stable line](/rigger/reference/milestone/#milestone-alpha); `null` when there is none. |
+| `alpha.version` | string | Its number. |
+| `alpha.title` | string or null | Its title. |
+| `alpha.milestone` | object | What it [promises](/rigger/reference/milestone/). |
+| `alpha.milestone.promise` | string or null | What it will be, in one line. |
+| `alpha.milestone.conditions` | array | What has to be true for it to go out. |
+| `alpha.milestone.conditions[]` | object | One condition. |
+| `alpha.milestone.conditions[].id` | integer | Its id, which `milestone met` takes. |
+| `alpha.milestone.conditions[].text` | string | Its words. |
+| `alpha.milestone.conditions[].met_at` | string or null | When it was said to be met, in RFC 3339 UTC; `null` while it is not. |
+| `alpha.tasks` | array | Its open tasks that are not asleep. |
+| `alpha.tasks[]` | object | One task. |
+| `alpha.tasks[].id` | integer | The task's id. |
+| `alpha.tasks[].status` | string | Its status. |
+| `alpha.tasks[].title` | string | Its title. |
+| `alpha.tasks[].woke` | string or null | The day it came back from sleep, while that is today or yesterday; `null` otherwise. |
+| `alpha.tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
+| `alpha.tasks[].theme.id` | integer | The theme's id. |
+| `alpha.tasks[].theme.title` | string | Its title. |
+| `alpha.asleep` | array | Its open tasks asleep until a day. |
+| `alpha.asleep[]` | object | One sleeping task. |
+| `alpha.asleep[].id` | integer | The task's id. |
+| `alpha.asleep[].status` | string | Its status. |
+| `alpha.asleep[].title` | string | Its title. |
+| `alpha.asleep[].snoozed_until` | string | The day it wakes, `YYYY-MM-DD`. |
+| `alpha.asleep[].woke` | null | Always `null`: a task asleep has not come back yet. |
+| `alpha.asleep[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
+| `alpha.asleep[].theme.id` | integer | The theme's id. |
+| `alpha.asleep[].theme.title` | string | Its title. |
+| `alpha.ready` | boolean | Its tasks are done and its conditions met: its release is left. |
 | `documents` | array | The handwritten texts the project has. |
 | `documents[]` | object | One document. |
 | `documents[].kind` | string | The document's kind, such as `vision` or `rituals`. |

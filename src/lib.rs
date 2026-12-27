@@ -65,8 +65,8 @@ use anyhow::{Context, Result, bail};
 use clap::FromArgMatches;
 
 use crate::cli::{
-    Cli, Command, DocCommand, IdeasCommand, LinkCommand, NoteKind, ProfileCommand, ProjectCommand, QueueCommand, RefactorCommand, SessionCommand, TailCommand,
-    TaskCommand, ThemeCommand, TrayCommand, VersionCommand, command_line, full_command_line,
+    Cli, Command, DocCommand, IdeasCommand, LinkCommand, MilestoneCommand, NoteKind, ProfileCommand, ProjectCommand, QueueCommand, RefactorCommand,
+    SessionCommand, TailCommand, TaskCommand, ThemeCommand, TrayCommand, VersionCommand, command_line, full_command_line,
 };
 use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
@@ -75,6 +75,7 @@ use crate::commands::find::{find, why};
 use crate::commands::import::{adopt_root, import_answers, import_hub};
 use crate::commands::inbox::{digest, inbox};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
+use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
 use crate::commands::note::{note, note_blocker, note_on_card, note_shipped, resolve, show_event, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{backup, init, profile_add, profile_list, profile_set, profile_show, profile_use};
@@ -419,6 +420,17 @@ fn run(cli: Cli) -> Result<()> {
                 theme,
             } => version_add(&project, &version, title.as_deref(), theme.as_deref(), &tasks, json),
             VersionCommand::Move { project, from, to, shift } => version_move(&project, &from, &to, shift, json),
+        },
+        Command::Milestone { command } => match command {
+            MilestoneCommand::Set {
+                project,
+                version,
+                promise,
+                conditions,
+            } => milestone_set(&project, &version, promise.as_deref(), &conditions, json),
+            MilestoneCommand::Met { id, not } => milestone_met(id, not, json),
+            MilestoneCommand::Drop { id } => milestone_drop(id, json),
+            MilestoneCommand::Alpha { project, version, off: _ } => milestone_alpha(&project, version.as_deref(), json),
         },
         Command::Theme { command } => match command {
             ThemeCommand::Set { title, tasks } => theme_set(&title, &tasks, json),

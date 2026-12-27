@@ -406,7 +406,7 @@ fn tools() -> Vec<Tool> {
         ),
         reads(
             "plan",
-            "The stage being built and its open tasks, each with the id `close_task` takes.",
+            "The stage being built and the alpha beside it: their open tasks, themes and conditions, each with the id `close_task`, `close_theme` or `meet_condition` takes; and what waits for its release.",
             json!({ "project": project_arg() }),
             &["project"],
         ),
@@ -581,6 +581,15 @@ fn tools() -> Vec<Tool> {
             "Mark every open task of a theme done, when the theme is: one coherent thing of the version, which is what a turn finishes. Its id comes from `plan`.",
             json!({ "theme": { "type": "integer", "description": "Theme id, as `plan` shows it after the title" } }),
             &["theme"],
+        ),
+        changes(
+            "meet_condition",
+            "Say that a condition of a milestone is met, once you have seen it so: a milestone goes out when all of them are. `not` takes it back.",
+            json!({
+                "condition": { "type": "integer", "description": "Condition id, as `plan` shows it" },
+                "not": { "type": "boolean", "description": "It is not met after all" },
+            }),
+            &["condition"],
         ),
         reads(
             "doc_show",
@@ -948,6 +957,14 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             let (theme, closed) = db.close_theme(theme)?;
             Ok(crate::commands::theme::closed_line(&theme, &closed))
         }
+        "meet_condition" => {
+            let Some(id) = args.get("condition").and_then(Value::as_i64) else {
+                bail!("this tool needs a `condition` id; `plan` lists them");
+            };
+            let not = args.get("not").and_then(Value::as_bool).unwrap_or(false);
+            let (condition, news) = db.meet_condition(id, !not)?;
+            Ok(crate::commands::milestone::met_line(&condition, news))
+        }
         "principles" => {
             let principles = db.principles()?;
             if principles.is_empty() {
@@ -1176,14 +1193,30 @@ fn named_project(db: &Db, name: &str) -> Result<Project> {
 
 /// The stage and its tasks, with the ids `close_task` takes.
 fn render_plan(db: &Db, project: &Project) -> Result<String> {
-    let Some(stage) = db.current_stage(project.id)? else {
-        return Ok(format!("{}: no stage is planned.", project.name));
-    };
-    let mut out = format!("{} · {}", project.name, stage.version);
-    if let Some(title) = &stage.title {
-        out.push_str(&format!(" · {title}"));
+    let plan = db.plan_now(project.id)?;
+    let assembled: Vec<crate::context::Assembled> = plan.assembled.into_iter().map(Into::into).collect();
+    let mut out = String::new();
+    match &plan.current {
+        Some(stage) => out.push_str(&render_stage(&project.name, stage)),
+        None => out.push_str(&format!("{}: no stage is planned.\n", project.name)),
     }
-    out.push('\n');
+    if let Some(alpha) = &plan.alpha {
+        out.push_str(&format!("\nBeside it, the alpha: {}", render_stage(&project.name, alpha)));
+    }
+    if !assembled.is_empty() {
+        out.push_str(&format!("\n{}", crate::context::assembled_line(&assembled)));
+    }
+    Ok(out)
+}
+
+/// One stage with the ids of all that is open in it.
+fn render_stage(project: &str, stage: &crate::db::CurrentStage) -> String {
+    let mut out = format!("{project} · {}\n", crate::context::named(&stage.version, stage.title.as_deref()));
+    if let Some(milestone) = &stage.milestone {
+        for condition in milestone.conditions.iter().filter(|c| c.met_at.is_none()) {
+            out.push_str(&format!("Not met yet: {} [condition {}]\n", condition.text, condition.id));
+        }
+    }
     if stage.tasks.is_empty() && stage.asleep.is_empty() {
         out.push_str("Every task of this stage is done.\n");
     }
@@ -1222,7 +1255,7 @@ fn render_plan(db: &Db, project: &Project) -> Result<String> {
     for line in crate::context::put_down_lines(&[], &stage.set_aside) {
         out.push_str(&format!("({line})\n"));
     }
-    Ok(out)
+    out
 }
 
 /// The packet as a prompt, so that a session starts with `/rigger` rather

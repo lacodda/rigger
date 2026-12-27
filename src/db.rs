@@ -14,8 +14,12 @@ use serde::Serialize;
 use crate::blocker::WaitsFor;
 use crate::migrations::MIGRATIONS;
 
+mod milestone;
+mod plan;
 mod theme;
 
+pub use milestone::{Condition, Milestone, is_milestone};
+pub use plan::CurrentStage;
 use theme::{PLAN_ORDER, THEME_OF};
 pub use theme::{Theme, by_theme};
 
@@ -271,31 +275,6 @@ pub enum Change {
     Added,
     Updated,
     Unchanged,
-}
-
-/// The version being built and the tasks still open under it.
-#[derive(Debug)]
-pub struct CurrentStage {
-    pub version: String,
-    pub title: Option<String>,
-    /// The open tasks that are awake.
-    pub tasks: Vec<Task>,
-    /// The open tasks put to sleep, each with its day.
-    pub asleep: Vec<Task>,
-    /// Earlier versions passed over because every task still open in them
-    /// is frozen or asleep, lowest first.
-    pub set_aside: Vec<SetAside>,
-    /// How many of its tasks are done: with some, and none open, it is
-    /// assembled and waits for its tag.
-    pub closed: usize,
-}
-
-impl CurrentStage {
-    /// Every task of it is closed: what is left of it is its release. A version
-    /// planned without tasks says nothing about how far it has got.
-    pub fn is_assembled(&self) -> bool {
-        self.closed > 0 && self.tasks.is_empty() && self.asleep.is_empty()
-    }
 }
 
 /// A version whose open work was all put down on purpose: it is not the
@@ -569,6 +548,10 @@ pub struct VersionLine {
     pub open: usize,
     /// It is the stage the project is on.
     pub current: bool,
+    /// It has nothing left but its release.
+    pub assembled: bool,
+    /// It is the milestone built beside the stable line.
+    pub alpha: bool,
 }
 
 /// A big idea waiting for the owner.
@@ -612,6 +595,10 @@ pub struct VersionCard {
     pub deployed_at: Option<String>,
     /// The early builds that went out on the way to it, oldest first.
     pub early: Vec<EarlyBuild>,
+    /// What it promises, when it is a milestone.
+    pub milestone: Option<Milestone>,
+    /// It is built beside the stable line.
+    pub alpha: bool,
     pub tasks: Vec<Task>,
 }
 
@@ -1774,6 +1761,8 @@ impl Db {
                     version: r.get(1)?,
                     title: r.get(2)?,
                     shipped_on: r.get(3)?,
+                    promise: None,
+                    conditions: Vec::new(),
                     tasks: Vec::new(),
                     notes: r.get::<_, Option<String>>(4)?.unwrap_or_default(),
                     // A stage recorded before the hub was read for shape
@@ -1831,6 +1820,17 @@ impl Db {
         let mut out = Vec::new();
         for (id, _, mut stage) in stages {
             stage.tasks = self.tasks_of_version(id)?;
+            if let Some(milestone) = self.milestone(id)? {
+                stage.promise = milestone.promise;
+                stage.conditions = milestone
+                    .conditions
+                    .into_iter()
+                    .map(|condition| crate::hub::Condition {
+                        met: condition.met_at.is_some(),
+                        text: condition.text,
+                    })
+                    .collect();
+            }
             out.push(stage);
         }
         // A version the record knows only from a tag has nothing to write
@@ -1845,17 +1845,15 @@ impl Db {
         Ok(out)
     }
 
-    /// The tasks of one version, in the order the plan listed them.
     /// One version as a release engine asks for it: its number, where it is
     /// aimed, how far it got, and its tasks with their ids.
     ///
-    /// Without a name, the stage being built - the same one the packet calls
-    /// current, so that `version show` and `context` can never name two
-    /// different versions as "the next one".
+    /// Without a name, the one that goes out next on the stable line: what
+    /// waits for its release, or else the stage being built.
     pub fn version_card(&self, project_id: i64, name: Option<&str>) -> Result<Option<VersionCard>> {
         let id = match name {
             Some(name) => self.version_id(project_id, Some(name))?,
-            None => match self.current_stage(project_id)? {
+            None => match self.plan_now(project_id)?.next_out() {
                 Some(stage) => self.version_id(project_id, Some(&stage.version))?,
                 None => None,
             },
@@ -1880,10 +1878,14 @@ impl Db {
                     installed_at: r.get(6)?,
                     deployed_at: r.get(7)?,
                     early: Vec::new(),
+                    milestone: None,
+                    alpha: false,
                     tasks: Vec::new(),
                 })
             },
         )?;
+        card.milestone = self.milestone(id)?;
+        card.alpha = self.alpha_of(project_id)? == Some(id);
         let wanted = version_order(&card.version);
         card.early = self.early_builds(project_id)?;
         card.early.retain(|build| version_order(&build.version) == wanted);
@@ -1895,6 +1897,7 @@ impl Db {
         Ok(Some(card))
     }
 
+    /// The tasks of one version, in the order the plan lists them.
     fn tasks_of_version(&self, version_id: i64) -> Result<Vec<crate::hub::Task>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {TASK_COLUMNS} WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
@@ -2791,82 +2794,6 @@ impl Db {
         Ok(shipped.pop())
     }
 
-    /// The stage being built: the oldest planned version, with its open tasks.
-    ///
-    /// Oldest rather than newest, because a plan is a queue - the next stage
-    /// is the one that has waited longest, not the one written last.
-    pub fn current_stage(&self, project_id: i64) -> Result<Option<CurrentStage>> {
-        // The lowest version number among those still planned - by number,
-        // not by row: a plan lists its stages in whatever order the owner
-        // wrote them, and a hub's changelog runs newest-first.
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, name, title FROM versions WHERE project_id = ?1 AND status = 'planned'")?;
-        let rows = stmt.query_map([project_id], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?))
-        })?;
-        let mut planned: Vec<(i64, String, Option<String>)> = rows.collect::<rusqlite::Result<_>>()?;
-        planned.sort_by_key(|(_, name, _)| version_order(name));
-        let today = today();
-        let mut stmt = self.conn.prepare(&format!(
-            "SELECT {TASK_COLUMNS} WHERE t.version_id = ?1 AND t.status NOT IN ('done', 'dropped') ORDER BY {PLAN_ORDER}"
-        ))?;
-        let mut set_aside = Vec::new();
-        let mut first: Option<(i64, String, Option<String>, Vec<Task>)> = None;
-        for (id, name, title) in planned {
-            let open = stmt.query_map([id], |r| row_to_task(r, &today))?.collect::<rusqlite::Result<Vec<Task>>>()?;
-            // A version whose every open task was put down on purpose is not
-            // being built: holding it current would keep the packet naming
-            // a stage nobody works on while the next one is. A version with
-            // nothing open is different - it is finished and waits for its
-            // tag, which is exactly the stage to be on.
-            if !open.is_empty() && open.iter().all(Task::is_put_down) {
-                set_aside.push(SetAside {
-                    version: name.clone(),
-                    title: title.clone(),
-                    frozen: open.iter().filter(|t| t.status == "frozen").count() as u32,
-                    asleep: open.iter().filter(|t| t.status != "frozen").count() as u32,
-                });
-                first.get_or_insert((id, name, title, open));
-                continue;
-            }
-            let (asleep, tasks) = open.into_iter().partition(|t| t.snoozed_until.is_some());
-            return Ok(Some(CurrentStage {
-                version: name,
-                title,
-                tasks,
-                asleep,
-                set_aside,
-                closed: self.done_tasks(id)?,
-            }));
-        }
-        // Everything planned was put down. There is no other stage to be
-        // on, so the first of them stays current, and says why it is quiet.
-        let Some((id, version, title, open)) = first else {
-            return Ok(None);
-        };
-        set_aside.remove(0);
-        let (asleep, tasks) = open.into_iter().partition(|t| t.snoozed_until.is_some());
-        Ok(Some(CurrentStage {
-            version,
-            title,
-            tasks,
-            asleep,
-            set_aside,
-            closed: self.done_tasks(id)?,
-        }))
-    }
-
-    /// How many tasks of a version are done.
-    fn done_tasks(&self, version_id: i64) -> Result<usize> {
-        let count: i64 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM tasks WHERE version_id = ?1 AND status = 'done'", [version_id], |r| {
-                r.get(0)
-            })?;
-        Ok(count as usize)
-    }
-
     /// Puts a task to sleep until a day, or wakes it with `None`. Returns
     /// the title, the status and the day it slept until before.
     pub fn set_snooze(&self, project_id: i64, task_id: i64, until: Option<&str>) -> Result<(String, String, Option<String>)> {
@@ -3472,6 +3399,12 @@ impl Db {
         let target = version_order(to);
         if target == wanted {
             return Ok(Vec::new());
+        }
+        let promises = self
+            .milestone(moving.id)?
+            .is_some_and(|m| m.promise.is_some() || !m.conditions.is_empty() || self.alpha_of(project_id).ok().flatten() == Some(moving.id));
+        if promises && !is_milestone(to) {
+            bail!("{} is a milestone with a promise to keep, and {to} is not a milestone's number", moving.name);
         }
         let newest = rows.iter().filter(|row| row.status == "shipped").max_by_key(|row| version_order(&row.name));
         if let Some(newest) = newest.filter(|newest| target <= version_order(&newest.name)) {
@@ -4365,14 +4298,14 @@ impl Db {
         Ok(())
     }
 
-    /// The versions planned and not shipped, in order: number, title, and how
+    /// The versions of the stable line planned and not shipped, in order: number, title, and how
     /// many themes are still to be done in it - not counting what was put down
     /// on purpose.
     pub fn planned_versions(&self, project_id: i64) -> Result<Vec<(String, Option<String>, usize)>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT name, title,
                     (SELECT COUNT(DISTINCT {THEME_OF}) FROM tasks t WHERE t.version_id = v.id AND t.status NOT IN ('done', 'dropped', 'frozen'))
-               FROM versions v WHERE project_id = ?1 AND status = 'planned'"
+               FROM versions v WHERE project_id = ?1 AND status = 'planned' AND id IS NOT (SELECT alpha_id FROM projects WHERE id = ?1)"
         ))?;
         let rows = stmt.query_map([project_id], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get::<_, i64>(2)? as usize)))?;
         let mut all: Vec<(String, Option<String>, usize)> = rows.collect::<rusqlite::Result<_>>()?;
@@ -4401,6 +4334,8 @@ impl Db {
                 themes: r.get::<_, i64>(6)? as usize,
                 open_themes: r.get::<_, i64>(7)? as usize,
                 current: false,
+                assembled: false,
+                alpha: false,
             })
         })?;
         let mut all: Vec<VersionLine> = rows.collect::<rusqlite::Result<_>>()?;
@@ -4408,14 +4343,11 @@ impl Db {
         Ok(all)
     }
 
-    /// How many versions are planned and not shipped.
+    /// How many versions of the stable line are still to be built: not counting
+    /// the ones with nothing left but their release.
     pub fn planned_count(&self, project_id: i64) -> Result<usize> {
-        let n: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM versions WHERE project_id = ?1 AND status = 'planned'",
-            [project_id],
-            |r| r.get(0),
-        )?;
-        Ok(n as usize)
+        let assembled = self.plan_now(project_id)?.assembled.len();
+        Ok(self.planned_versions(project_id)?.len().saturating_sub(assembled))
     }
 
     /// When a project was last refactored, or looked at for it.

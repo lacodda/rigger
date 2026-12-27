@@ -40,7 +40,9 @@ pub struct Target {
     /// What asks for it puts it before its turn; see `Candidate::early`.
     #[serde(skip)]
     pub early: bool,
-    /// How many tasks of the stage are still to be done.
+    /// The milestone built beside the stable line, by its number.
+    pub alpha: Option<String>,
+    /// How many themes of the stage are still to be done.
     #[serde(skip)]
     pub open: usize,
     /// What stopped its tag, by id: to be looked at again before anything else.
@@ -58,6 +60,7 @@ impl Target {
             kind: c.kind,
             version: (c.version != "unplanned").then(|| c.version.clone()),
             title: c.title.clone(),
+            alpha: c.alpha.as_ref().map(|alpha| alpha.version.clone()),
             reason: Some(c.reason),
             unfinished: c.unfinished.clone(),
             moved: !c.moved.is_empty(),
@@ -126,6 +129,7 @@ pub fn choose(queue: &Queue, named: Option<&str>, force: bool) -> Choice {
             kind: Kind::Repo,
             version: None,
             title: None,
+            alpha: None,
             reason: None,
             unfinished: None,
             moved: false,
@@ -187,6 +191,11 @@ pub fn first_message(target: &Target, tail: Option<&str>) -> String {
         (_, Kind::Folder) => format!("Work on {project}: one turn, one finished piece of work, as its rules say, without stopping to ask."),
         (Some(version), _) if assembled.is_some() => format!(
             "Work on {project}: every task of {version} is closed, so this turn makes its release - go through what was built once more, then one tag, without stopping to ask."
+        ),
+        (Some(version), _) if target.open > 0 && target.alpha.is_some() => format!(
+            "Work on {project}: one theme - of its alpha {alpha}, or of {version} on the stable line when something is broken there or three small things have gathered - \
+             closed and pushed with its checks green, without stopping to ask.",
+            alpha = target.alpha.as_deref().unwrap_or_default(),
         ),
         (Some(version), _) if target.open > 0 => format!(
             "Work on {project}: one theme of {version} - a task of it, or the few that belong together - closed and pushed with its checks green, without stopping to ask. \
@@ -311,6 +320,10 @@ mod tests {
             last_turn: None,
             waiting: 0,
             asked: 0,
+            assembled: 0,
+            gap_limit: 2,
+            then: None,
+            alpha: None,
             refactor: false,
             blockers: Vec::new(),
             since: None,
@@ -554,6 +567,20 @@ mod tests {
         dirty_too.open = 0;
         let message = said(dirty_too);
         assert!(message.contains("It was left unfinished (2 changed files not committed): finish"), "{message}");
+
+        // With an alpha beside it, the turn is the milestone's first.
+        let mut two_lines = candidate("widget", None);
+        two_lines.alpha = Some(crate::queue::Building {
+            version: "v1.0.0".into(),
+            title: Some("The window".into()),
+            open: 4,
+        });
+        let message = said(two_lines);
+        assert!(
+            message.contains("one theme - of its alpha v1.0.0, or of v0.2.0 on the stable line when"),
+            "{message}"
+        );
+        assert!(!message.contains("The window"), "{message}");
 
         let mut bare = candidate("widget", None);
         bare.open = 0;

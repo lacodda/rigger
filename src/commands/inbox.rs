@@ -313,11 +313,10 @@ pub(crate) fn digest(project: Option<&str>, since: &str, md: Option<&Path>, json
     let mut reports = Vec::new();
     for project in &projects {
         let facts = db.digest(project.id, &from)?;
-        let stage = db.current_stage(project.id)?;
-        let next = stage.map(|s| match s.title {
-            Some(title) => format!("{} · {title}", s.version),
-            None => s.version,
-        });
+        let next = db
+            .plan_now(project.id)?
+            .next_out()
+            .map(|s| crate::context::named(&s.version, s.title.as_deref()));
         let quiet = db.last_event_at(project.id)?.as_deref().and_then(days_since_utc);
         let lines = owner::digest_lines(&facts, next.as_deref(), quiet);
         reports.push((project.name.clone(), facts, next, lines));

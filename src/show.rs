@@ -16,6 +16,7 @@ use std::fmt::Write;
 use anyhow::Result;
 use serde::Serialize;
 
+use crate::context::{Alpha, Assembled};
 use crate::db::{Asked, Db, DocLine, Project, Task};
 use crate::link;
 
@@ -50,6 +51,10 @@ pub struct Screen {
     pub tasks_open: u64,
     pub commits_since_tag: Option<u32>,
     pub stage: Option<Stage>,
+    /// Versions with nothing left but their release, the first to go out first.
+    pub assembled: Vec<Assembled>,
+    /// The milestone built beside the stable line.
+    pub alpha: Option<Alpha>,
     pub documents: Vec<DocLine>,
     /// The files its hub keeps that are not texts, as the record holds them.
     pub files: Files,
@@ -73,6 +78,7 @@ pub struct Files {
 pub struct Stage {
     pub version: String,
     pub title: Option<String>,
+    pub milestone: Option<crate::db::Milestone>,
     pub tasks: Vec<Task>,
     pub asleep: Vec<Task>,
     pub set_aside: Vec<crate::db::SetAside>,
@@ -80,9 +86,11 @@ pub struct Stage {
 
 pub fn build(db: &Db, project: &Project, about: Option<String>) -> Result<Screen> {
     let activity = db.activity(project.id)?;
-    let stage = db.current_stage(project.id)?.map(|s| Stage {
+    let plan = db.plan_now(project.id)?;
+    let stage = plan.current.map(|s| Stage {
         version: s.version,
         title: s.title,
+        milestone: s.milestone,
         tasks: s.tasks,
         asleep: s.asleep,
         set_aside: s.set_aside,
@@ -106,6 +114,8 @@ pub fn build(db: &Db, project: &Project, about: Option<String>) -> Result<Screen
         tasks_open: db.count_open_tasks(project.id)?,
         commits_since_tag: activity.as_ref().map(|a| a.commits_since_tag),
         stage,
+        assembled: plan.assembled.into_iter().map(Assembled::from).collect(),
+        alpha: plan.alpha.map(Alpha::from),
         documents: db.document_lines(project.id)?,
         files: {
             let kept = db.attachments(project.id)?;
@@ -120,6 +130,41 @@ pub fn build(db: &Db, project: &Project, about: Option<String>) -> Result<Screen
         asked: db.asked_wishes(project.id)?,
         next_step: db.latest_event_body(project.id, "next")?,
     })
+}
+
+/// What is being built, a line each, by theme.
+fn render_stage(milestone: Option<&crate::db::Milestone>, tasks: &[Task], asleep: &[Task], set_aside: &[crate::db::SetAside]) -> String {
+    let mut out = String::new();
+    if let Some(milestone) = milestone {
+        if let Some(promise) = &milestone.promise {
+            let _ = writeln!(out, "  {promise}");
+        }
+        for condition in &milestone.conditions {
+            let met = if condition.met_at.is_some() { "met" } else { "not met yet" };
+            let _ = writeln!(out, "  ready when: {} ({met})", trim_to(&condition.text, 96));
+        }
+    }
+    for (theme, tasks) in crate::db::by_theme(tasks) {
+        if let Some(theme) = theme {
+            let _ = writeln!(out, "  {}", theme.title);
+        }
+        let indent = if theme.is_some() { "  " } else { "" };
+        for task in tasks {
+            // The first line of a task, because a task of these plans is a
+            // paragraph with the point in its opening clause.
+            let first = task.title.lines().next().unwrap_or("").trim();
+            let back = if task.woke.is_some() {
+                format!(" ({})", crate::context::BACK)
+            } else {
+                String::new()
+            };
+            let _ = writeln!(out, "  {indent}{} {}{back}", mark(&task.status), trim_to(first, 96));
+        }
+    }
+    for line in crate::context::put_down_lines(asleep, set_aside) {
+        let _ = writeln!(out, "  ({line})");
+    }
+    out
 }
 
 pub fn render(screen: &Screen) -> String {
@@ -197,27 +242,16 @@ pub fn render(screen: &Screen) -> String {
         );
     }
 
+    if !screen.assembled.is_empty() {
+        let _ = write!(out, "\n{}", crate::context::assembled_line(&screen.assembled));
+    }
     if let Some(stage) = &screen.stage {
-        out.push('\n');
-        let _ = write!(out, "Current stage: {}", stage.version);
-        if let Some(title) = &stage.title {
-            let _ = write!(out, " · {title}");
-        }
-        out.push('\n');
-        for task in &stage.tasks {
-            // The first line of a task, because a task of these plans is a
-            // paragraph with the point in its opening clause.
-            let first = task.title.lines().next().unwrap_or("").trim();
-            let back = if task.woke.is_some() {
-                format!(" ({})", crate::context::BACK)
-            } else {
-                String::new()
-            };
-            let _ = writeln!(out, "  {} {}{back}", mark(&task.status), trim_to(first, 96));
-        }
-        for line in crate::context::put_down_lines(&stage.asleep, &stage.set_aside) {
-            let _ = writeln!(out, "  ({line})");
-        }
+        let _ = writeln!(out, "\nCurrent stage: {}", crate::context::named(&stage.version, stage.title.as_deref()));
+        out.push_str(&render_stage(stage.milestone.as_ref(), &stage.tasks, &stage.asleep, &stage.set_aside));
+    }
+    if let Some(alpha) = &screen.alpha {
+        let _ = writeln!(out, "\nAlpha, beside it: {}", crate::context::named(&alpha.version, alpha.title.as_deref()));
+        out.push_str(&render_stage(Some(&alpha.milestone), &alpha.tasks, &alpha.asleep, &[]));
     }
 
     let neighbours = render_neighbours(screen);
@@ -370,6 +404,8 @@ mod tests {
             tasks_open: 4,
             commits_since_tag: Some(2),
             stage: None,
+            assembled: Vec::new(),
+            alpha: None,
             documents: Vec::new(),
             files: Files::default(),
             questions: 0,

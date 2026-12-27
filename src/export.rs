@@ -589,6 +589,17 @@ fn write_stage(out: &mut String, stage: &Stage) {
     };
     let _ = writeln!(out, "{hashes} {heading}\n");
 
+    if let Some(promise) = &stage.promise {
+        let _ = writeln!(out, "> {promise}\n");
+    }
+    for (at, condition) in stage.conditions.iter().enumerate() {
+        let mark = if condition.met { "x" } else { " " };
+        let _ = writeln!(out, "{}. [{mark}] {}", at + 1, condition.text);
+    }
+    if !stage.conditions.is_empty() {
+        out.push('\n');
+    }
+
     // Prose before the tasks and prose after them, each on its own side.
     // A plan explains a stage first and concludes it afterwards, and most
     // stages of this line do both: writing them all on one side moved the
@@ -683,6 +694,8 @@ mod tests {
             version: version.to_string(),
             title: title.map(str::to_string),
             shipped_on: shipped.map(str::to_string),
+            promise: None,
+            conditions: Vec::new(),
             notes: notes.to_string(),
             depth: 2,
             notes_after: String::new(),

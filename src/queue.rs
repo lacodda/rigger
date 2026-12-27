@@ -205,9 +205,46 @@ pub struct Standing {
     pub pulled: Vec<Note>,
     pub waiting: usize,
     pub asked: usize,
+    /// How many of its versions have nothing left but their release.
+    pub assembled: usize,
+    /// With this many of them no other version begins.
+    pub gap_limit: usize,
+    /// What it goes on with once those are on their way.
+    pub then: Option<Building>,
+    /// The milestone it builds beside its stable line.
+    pub alpha: Option<Building>,
 }
 
-/// The stage a project is on.
+/// A version somebody is building.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Building {
+    pub version: String,
+    pub title: Option<String>,
+    /// How many of its themes are still to be done.
+    pub open: usize,
+}
+
+impl Building {
+    fn of(stage: &crate::db::CurrentStage) -> Building {
+        Building {
+            version: stage.version.clone(),
+            title: stage.title.clone(),
+            open: open_themes(stage),
+        }
+    }
+
+    fn line(&self) -> String {
+        crate::context::named(&self.version, self.title.as_deref())
+    }
+}
+
+/// How many themes of a stage are still to be done, not counting what was put
+/// down on purpose.
+fn open_themes(stage: &crate::db::CurrentStage) -> usize {
+    crate::db::by_theme(stage.tasks.iter().filter(|t| !t.is_put_down())).len()
+}
+
+/// The stage a turn of a project is about.
 #[derive(Debug, Clone)]
 pub struct Stage {
     pub version: String,
@@ -216,7 +253,7 @@ pub struct Stage {
     pub put_down: bool,
     /// Every task of it is closed: only its release is left.
     pub assembled: bool,
-    /// Its tasks still to be done.
+    /// Its themes still to be done.
     pub open: usize,
 }
 
@@ -227,9 +264,18 @@ pub struct Candidate {
     pub kind: Kind,
     pub weight: u32,
     pub reason: Reason,
-    /// The current stage; `unplanned` when there is none.
+    /// The version the turn is about: one that waits for its release, or else
+    /// the stage being built; `unplanned` when there is none.
     pub version: String,
     pub title: Option<String>,
+    /// How many of its versions have nothing left but their release.
+    pub assembled: usize,
+    /// With this many of them it begins no other; 0 sets no limit.
+    pub gap_limit: usize,
+    /// What it goes on with once those are on their way.
+    pub then: Option<Building>,
+    /// The milestone it builds beside its stable line.
+    pub alpha: Option<Building>,
     /// What it holds that has not gone out, for `unfinished`.
     pub unfinished: Option<Unfinished>,
     /// Everything that asks for it to come first, while it stands, whatever
@@ -260,13 +306,20 @@ pub struct Candidate {
     /// Being unfinished does not hide it.
     #[serde(skip)]
     pub(crate) early: bool,
-    /// How many tasks of the current stage are still to be done.
+    /// How many themes of the current stage are still to be done.
     #[serde(skip)]
     pub(crate) open: usize,
     /// How many turns it waits, at its weight, before what a neighbour did
     /// moves it: its share of the order.
     #[serde(skip)]
     pub(crate) share: usize,
+}
+
+impl Candidate {
+    /// As many of its versions wait for their release as may.
+    pub fn gap_is_full(&self) -> bool {
+        crate::context::gap_is_full(self.assembled, self.gap_limit)
+    }
 }
 
 /// Why a project is not in the order at all.
@@ -759,17 +812,18 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
         }
         let last_turn = turns.iter().filter(|(of, _)| *of == project.id).map(|(_, at)| at).max().cloned();
         let pulled = pulls(db, project, took_up(db, project)?.as_deref(), &projects, &uses, &mut touched)?;
-        let stage = db.current_stage(project.id)?.map(|stage| {
-            let open: Vec<&crate::db::Task> = stage.tasks.iter().chain(&stage.asleep).collect();
-            Stage {
-                put_down: !open.is_empty() && open.iter().all(|t| t.is_put_down()),
-                // A folder's version ends when its rules say so, not in a tag.
-                assembled: project.kind != Kind::Folder && stage.is_assembled(),
-                open: open.iter().filter(|t| !t.is_put_down()).count(),
-                version: stage.version,
-                title: stage.title,
-            }
+        let plan = db.plan_now(project.id)?;
+        // A project with nothing to build on its stable line builds its alpha.
+        let building = plan.current.as_ref().filter(|stage| !stage.is_put_down());
+        let on = plan.assembled.first().or(building).or(plan.alpha.as_ref()).or(plan.current.as_ref());
+        let stage = on.map(|stage| Stage {
+            put_down: stage.is_put_down(),
+            assembled: !plan.assembled.is_empty() || (building.is_none() && plan.alpha.as_ref().is_some_and(|alpha| alpha.is_assembled())),
+            open: open_themes(stage),
+            version: stage.version.clone(),
+            title: stage.title.clone(),
         });
+        let is_the_turn = |other: &crate::db::CurrentStage| on.is_some_and(|on| on.version == other.version);
 
         let released = db.last_release_moment(project.id)?;
         let closed = db.last_task_moment(project.id)?;
@@ -799,6 +853,10 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
             refactor: rota.is_next(&project.name),
             waiting: db.count_open_events(project.id, "question")? as usize,
             asked: db.asked_wishes(project.id)?.len(),
+            assembled: plan.assembled.len(),
+            gap_limit: crate::context::gap_limit(db, project)?,
+            then: building.filter(|stage| !is_the_turn(stage)).map(Building::of),
+            alpha: plan.alpha.as_ref().filter(|stage| !is_the_turn(stage)).map(Building::of),
             project: project.name.clone(),
         });
     }
@@ -908,6 +966,10 @@ fn candidate(s: &Standing, total: usize) -> Result<Candidate, Aside> {
         reason,
         version: s.stage.as_ref().map_or_else(|| "unplanned".to_string(), |stage| stage.version.clone()),
         title: s.stage.as_ref().and_then(|stage| stage.title.clone()),
+        assembled: s.assembled,
+        gap_limit: s.gap_limit,
+        then: s.then.clone(),
+        alpha: s.alpha.clone(),
         unfinished: (reason == Reason::Unfinished).then_some(unfinished),
         moved,
         waited: s.waited,
@@ -1254,6 +1316,14 @@ fn waits(n: usize, one: &str, many: &str) -> String {
 /// What else is true of a project, beside its reason.
 fn also(c: &Candidate) -> Vec<String> {
     let mut out = Vec::new();
+    if let Some(then) = &c.then
+        && !c.gap_is_full()
+    {
+        out.push(format!("while it goes out: {}", then.line()));
+    }
+    if let Some(alpha) = &c.alpha {
+        out.push(format!("its alpha: {}", alpha.line()));
+    }
     if c.refactor {
         out.push("this turn is a refactoring".to_string());
     }
@@ -1288,6 +1358,13 @@ pub fn render(queue: &Queue) -> String {
             let title = first.title.as_deref().map(|t| format!(" · {t}")).unwrap_or_default();
             out.push_str(&format!("Next: {}  {}{title}\n", first.project, first.version));
             out.push_str(&format!("  {}\n", why(first)));
+            if first.gap_is_full() {
+                out.push_str(&format!(
+                    "  {} versions are assembled and not out, so no other begins; meanwhile, in this order:\n    {}\n",
+                    first.assembled,
+                    crate::context::MEANWHILE.replace("; ", "\n    ")
+                ));
+            }
             let also = also(first);
             if !also.is_empty() {
                 out.push_str(&format!("  {}\n", also.join(" · ")));
@@ -1369,6 +1446,10 @@ mod tests {
             pulled: Vec::new(),
             waiting: 0,
             asked: 0,
+            assembled: 0,
+            gap_limit: 2,
+            then: None,
+            alpha: None,
         }
     }
 

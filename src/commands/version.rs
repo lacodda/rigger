@@ -42,10 +42,13 @@ fn skipped_versions(lines: &[db::VersionLine]) -> Vec<String> {
 /// The whole plan of a project.
 /// A project's plan as `version list` reads it, and what its numbering skips.
 fn plan_lines(db: &Db, project_id: i64, all: bool) -> Result<(Vec<db::VersionLine>, Vec<String>)> {
-    let current = db.current_stage(project_id)?.map(|stage| stage.version);
+    let plan = db.plan_now(project_id)?;
+    let is = |stage: Option<&db::CurrentStage>, line: &db::VersionLine| stage.is_some_and(|stage| stage.version == line.version);
     let mut lines = db.version_lines(project_id)?;
     for line in &mut lines {
-        line.current = current.as_deref() == Some(line.version.as_str());
+        line.current = is(plan.current.as_ref(), line);
+        line.alpha = is(plan.alpha.as_ref(), line);
+        line.assembled = plan.assembled.iter().any(|stage| stage.version == line.version);
     }
     if !all {
         lines.retain(|line| line.status != "shipped");
@@ -67,11 +70,16 @@ pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
     }
     let width = lines.iter().map(|line| line.version.chars().count()).max().unwrap_or(0);
     for line in &lines {
-        let mark = if line.current { ">" } else { " " };
+        let mark = match (line.current, line.alpha) {
+            (true, _) => ">",
+            (_, true) => "a",
+            _ => " ",
+        };
         let title = line.title.as_deref().unwrap_or("");
         let state = match (line.status.as_str(), &line.shipped_at) {
             ("shipped", Some(on)) => format!("shipped {on}"),
             ("shipped", None) => "shipped".to_string(),
+            _ if line.assembled => "waits for release".to_string(),
             _ => format!("{} open of {}", line.open_themes, plural(line.themes, "theme", "themes")),
         };
         println!("{mark} {:<width$}  {state:<20}  {title}", line.version);
@@ -188,6 +196,8 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
                 "installed_at": card.installed_at,
                 "deployed_at": card.deployed_at,
                 "early": card.early,
+                "milestone": card.milestone,
+                "alpha": card.alpha,
                 "owed": owed,
                 "tasks": card.tasks,
                 "open_tasks": open.len(),
@@ -229,6 +239,26 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
             n => format!(", {n} before it"),
         };
         println!("early      {} on {}{before}", newest.version, newest.shipped_at);
+    }
+    if card.alpha {
+        println!("the alpha, built beside the stable line");
+    }
+    if let Some(milestone) = &card.milestone {
+        if let Some(promise) = &milestone.promise {
+            println!("promise    {promise}");
+        }
+        if !milestone.conditions.is_empty() {
+            let met = milestone.conditions.len() - milestone.unmet();
+            println!(
+                "ready when {met} of {} met",
+                plural(milestone.conditions.len(), "condition is", "conditions are")
+            );
+        }
+        for condition in &milestone.conditions {
+            let day = condition.met_at.as_deref().and_then(|at| at.split('T').next());
+            let met = day.map_or("not yet".to_string(), |day| format!("met on {day}"));
+            println!("  [{}] {met:<17} {}", condition.id, condition.text);
+        }
     }
     // Without a theme named, themes and tasks are the same count.
     if themes.iter().any(|(theme, _)| theme.is_some()) {

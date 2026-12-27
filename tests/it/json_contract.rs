@@ -989,6 +989,73 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("go", &["go"]);
     r.json("session start", &["session", "start", "gamma"]);
     r.json("go", &["go"]);
+
+    // ---- milestones, one built beside the stable line -----------------------------
+    // A project with a version waiting for its release, a milestone being built
+    // and another beside it, both with conditions met and not.
+    let delta = data.join("delta");
+    std::fs::create_dir_all(&delta).unwrap();
+    git(&delta, &["init", "--quiet"]);
+    r.json("project add", &["project", "add", delta.to_str().unwrap()]);
+    let id = |shown: &Value, path: &str| shown.pointer(path).and_then(Value::as_i64).unwrap_or_default().to_string();
+    let done = r.json("version add", &["version", "add", "delta", "v0.1.0", "--title", "First", "--task", "the table"]);
+    r.json("task status", &["task", "status", &id(&done, "/tasks/0/id"), "done"]);
+    r.json("context", &["context", "delta"]);
+    let untitled = r.json("version add", &["version", "add", "delta", "v0.2.0", "--task", "the ruler"]);
+    r.json("task status", &["task", "status", &id(&untitled, "/tasks/0/id"), "done"]);
+    for version in ["v1.0.0", "v2.0.0"] {
+        r.json("version add", &["version", "add", "delta", version, "--task", "the lamp"]);
+        r.json(
+            "version add",
+            &["version", "add", "delta", version, "--task", "the shade", "--theme", "The light"],
+        );
+        r.json("version add", &["version", "add", "delta", version, "--task", "the bulb", "--task", "the plug"]);
+        r.json("milestone set", &["milestone", "set", "delta", version, "--condition", "It shines"]);
+        r.json("context", &["context", "delta"]);
+        r.json("show", &["show", "delta"]);
+        if version == "v2.0.0" {
+            r.json("milestone alpha", &["milestone", "alpha", "delta", version]);
+            r.json("context", &["context", "delta"]);
+            r.json("show", &["show", "delta"]);
+            r.json("queue", &["queue"]);
+        }
+        let set = [
+            "milestone",
+            "set",
+            "delta",
+            version,
+            "--promise",
+            "Light in the evening",
+            "--condition",
+            "It turns off",
+        ];
+        r.json("milestone set", &set);
+        let shown = r.json("version show", &["version", "show", "delta", version]);
+        r.json("milestone met", &["milestone", "met", &id(&shown, "/milestone/conditions/0/id")]);
+        r.json("milestone met", &["milestone", "met", &id(&shown, "/milestone/conditions/1/id"), "--not"]);
+        r.json("version add", &["version", "add", "delta", version, "--title", "A lamp"]);
+        r.json("theme set", &["theme", "set", "The light", &id(&shown, "/tasks/2/id")]);
+        for task in ["/tasks/2/id", "/tasks/3/id"] {
+            r.json("task snooze", &["task", "snooze", &id(&shown, task), "--until", "+7d"]);
+        }
+        rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db"))
+            .unwrap()
+            .execute(
+                "UPDATE tasks SET snoozed_until = date('now', 'localtime') WHERE id = ?1",
+                [id(&shown, "/tasks/0/id")],
+            )
+            .unwrap();
+    }
+    r.json("version show", &["version", "show", "delta", "v2.0.0"]);
+    r.json("version list", &["version", "list", "delta"]);
+    r.json("version move", &["version", "move", "delta", "v2.0.0", "v3.0.0"]);
+    r.json("context", &["context", "delta"]);
+    r.json("show", &["show", "delta"]);
+    r.json("queue", &["queue"]);
+    r.json("go", &["go", "delta"]);
+    let struck = r.json("milestone set", &["milestone", "set", "delta", "v3.0.0", "--condition", "It hums"]);
+    r.json("milestone drop", &["milestone", "drop", &id(&struck, "/milestone/conditions/2/id")]);
+    r.json("milestone alpha", &["milestone", "alpha", "delta", "--off"]);
     r.json("session end", &["session", "end", "gamma"]);
     // Nobody has looked at the runner for days: alpha is back, to look first.
     let runner = blocked[0]["event"]["id"].as_i64().unwrap();

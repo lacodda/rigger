@@ -218,6 +218,11 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: VersionCommand,
     },
+    /// What a major version promises, when it is ready, and which one is the alpha
+    Milestone {
+        #[command(subcommand)]
+        command: MilestoneCommand,
+    },
     /// Which tasks of a plan make up one theme: one coherent thing, done in one turn
     Theme {
         #[command(subcommand)]
@@ -1012,6 +1017,47 @@ pub(crate) enum VersionCommand {
         /// When another stage holds that number, move it up too, and whatever stands in its way
         #[arg(long)]
         shift: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum MilestoneCommand {
+    /// Say what a milestone promises, and add conditions it is ready by
+    Set {
+        /// Project name
+        project: String,
+        /// The milestone: a major version of the plan, such as v2.0.0
+        version: String,
+        /// What it will be, in one line
+        #[arg(long, value_name = "TEXT")]
+        promise: Option<String>,
+        /// Something that has to be true for it to go out; may be given more than once
+        #[arg(long = "condition", value_name = "TEXT")]
+        conditions: Vec<String>,
+    },
+    /// Say that a condition is met
+    Met {
+        /// The condition, by the id `version show` prints
+        id: i64,
+        /// It is not met after all
+        #[arg(long)]
+        not: bool,
+    },
+    /// Take a condition off its milestone
+    Drop {
+        /// The condition, by the id `version show` prints
+        id: i64,
+    },
+    /// Build a milestone beside the stable line, as the project's alpha
+    Alpha {
+        /// Project name
+        project: String,
+        /// The milestone: a major version of the plan
+        #[arg(required_unless_present = "off")]
+        version: Option<String>,
+        /// Build no alpha: the milestone goes back into the stable line's order
+        #[arg(long, conflicts_with = "version")]
+        off: bool,
     },
 }
 

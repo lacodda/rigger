@@ -58,6 +58,28 @@ The order is worked out from the record each time and never stored. There is no 
 
 **`unfinished` is what stops the line.** While a turn is not over, the next project does not start: [`go`](/rigger/reference/go/) comes back to this one, and only `--force` walks past it. It reads what is true of the repository and the record, not what any sitting knew: a feature no task was closed over is work begun, and a version with every task closed is a release somebody still has to make. A version in the middle of its tasks is neither, and holds nobody up. A commit that is neither a feature nor a fix - docs, a chore - waits for the next tag without holding anything up, and a stash is not counted. A release is asked after only when nothing speaks for it: one the release engine or GitHub reported is taken at its word, and a tag nothing has reported is looked for on the remote. A sitting left open says whether anyone is [at it](/rigger/reference/go/#who-is-at-a-sitting): `a sitting at work since …` while the assistant `go` started runs, `… by an assistant that has gone` once it does not.
 
+### The gap
+
+A version whose every task is closed is **assembled**: nothing is left of it but its release. The turn is that release, and the queue names what comes after it, because the next version can begin while the machines are at work on this one:
+
+```console
+$ rigger queue
+Next: widget  v0.2.0 · Plugins
+  not finished: every task of v0.2.0 is closed and it has no tag
+  while it goes out: v0.3.0 · Themes
+```
+
+The gap is how many of a project's versions are assembled and not out. At two (`gap.limit` in [`config`](/rigger/reference/config/)) no other begins: a project that went on building would pile up versions nobody has seen. The queue and the [packet](/rigger/reference/context/) say so, and name the work there is meanwhile, most useful first:
+
+1. the release itself: read its checks, fix what is red, run again what got no machine;
+2. a walk through what waits, as the person who will use it;
+3. its notes, docs and pictures;
+4. mockups, wishes and questions for what follows;
+5. another project from the queue;
+6. a refactoring that is due.
+
+A milestone built as the [alpha](/rigger/reference/milestone/#milestone-alpha) is not counted. The queue shows it beside the stable line's stage.
+
 **A blocker is the way past something out of reach.** A project waiting on the outside world would otherwise stop every other. [`rigger note --kind blocker`](/rigger/reference/note/) takes it out of the queue with that as its reason, until [`resolve`](/rigger/reference/resolve/) clears it or a later release settles it.
 
 It says whom it waits for (v0.55.0), because the two end differently. What waits for a **service** - a pipeline, somebody else's server - ends without telling anyone, so after three days the project comes back to its place in the queue, and its turn begins by looking again. What waits for the **owner** does not end by itself: the project stays out, and the blocker stands in the [inbox](/rigger/reference/inbox/#what-waits-for-you-and-holds-a-tag) with the tag it holds. Either way the queue says how long it has stood, in red from the third day for a person at a terminal:
@@ -138,8 +160,18 @@ Every field is named here, and the test suite fails when the JSON prints one thi
 | `order[].kind` | string | `repo` or `folder`. |
 | `order[].weight` | integer | Its [weight](/rigger/reference/priority/). |
 | `order[].reason` | string | Why it comes where it does: `unfinished`, `moved` or `turn`. |
-| `order[].version` | string | The version to work on: the current stage; `unplanned` for a project left unfinished with no stage. |
+| `order[].version` | string | The version the turn is about: the first that is assembled, or else the current stage; `unplanned` for a project left unfinished with no stage. |
 | `order[].title` | string or null | That version's title, or `null`. |
+| `order[].assembled` | integer | How many of its versions have nothing left but their release. |
+| `order[].gap_limit` | integer | With this many of them it [begins no other](#the-gap); 0 sets no limit. |
+| `order[].then` | object or null | The stage it goes on with while those go out; `null` when none waits. |
+| `order[].then.version` | string | The version. |
+| `order[].then.title` | string or null | Its title. |
+| `order[].then.open` | integer | How many of its themes are still to be done. |
+| `order[].alpha` | object or null | The milestone it builds [beside its stable line](/rigger/reference/milestone/#milestone-alpha); `null` when there is none, or when it is what the turn is about. |
+| `order[].alpha.version` | string | The version. |
+| `order[].alpha.title` | string or null | Its title. |
+| `order[].alpha.open` | integer | How many of its themes are still to be done. |
 | `order[].unfinished` | object or null | What it holds that has not gone out, for `unfinished`; otherwise `null`. |
 | `order[].unfinished.changed` | integer | Tracked files changed and not committed. |
 | `order[].unfinished.untracked` | integer | Files git does not know and does not ignore. |
@@ -147,7 +179,7 @@ Every field is named here, and the test suite fails when the JSON prints one thi
 | `order[].unfinished.operation` | string or null | An operation git left halfway: `merge`, `rebase`, `cherry-pick`, `revert`, `bisect` or `am`. |
 | `order[].unfinished.untagged` | array | The subjects of the features and fixes since the last release and the last closed task, whichever came later; oldest first. |
 | `order[].unfinished.untagged[]` | string | One change's subject line. |
-| `order[].unfinished.assembled` | string or null | The version whose every task is closed and that has no tag; `null` when the current one is not that far. |
+| `order[].unfinished.assembled` | string or null | The version whose every task is closed and that has no tag; `null` when none is that far. |
 | `order[].unfinished.undelivered` | string or null | How the last release fell short of getting out, in a few words. |
 | `order[].unfinished.sitting` | string or null | When the sitting left open began. |
 | `order[].unfinished.sitting_live` | boolean or null | Whether anyone is at that sitting: `true` while the [`go`](/rigger/reference/go/#who-is-at-a-sitting) or the assistant's `rigger mcp` that holds it runs, `false` once it has gone, `null` when nothing held it or no sitting is open. |
@@ -214,7 +246,7 @@ $ rigger queue --ahead 6
 6  widget  v0.4.0       Themes
 ```
 
-Each turn is assumed to close one [theme](/rigger/reference/theme/) of the stage, the last of them to make its release - `ships` - and nothing else to change; a stage with no tasks written is one turn. So it is a forecast and says no more than that: a turn that closed three, a changed weight or a neighbour's breaking change redraws it, which is the point of working it out rather than keeping it. The notes say what a turn is besides a stage: `unfinished` and `moved` go first, once, and a project in its turn with something a neighbour did comes `moved` at the turn it has [waited its share](#its-share); `refactor` takes the turn instead of a stage; `grow` is where the [plan](/rigger/reference/tail/) would be short enough that the turn starts by growing it. A plan that has run out shows `unplanned`.
+Each turn is assumed to close one [theme](/rigger/reference/theme/) of the stage, the last of them to make its release - `ships` - and nothing else to change; a stage with no tasks written is one turn. So it is a forecast and says no more than that: a turn that closed three, a changed weight or a neighbour's breaking change redraws it, which is the point of working it out rather than keeping it. The notes say what a turn is besides a stage: `unfinished` and `moved` go first, once, and a project in its turn with something a neighbour did comes `moved` at the turn it has [waited its share](#its-share); `refactor` takes the turn instead of a stage; `grow` is where the [plan](/rigger/reference/tail/) would be short enough that the turn starts by growing it. A plan that has run out shows `unplanned`. The forecast is of the stable line: a milestone built as the [alpha](/rigger/reference/milestone/#milestone-alpha) is not played.
 
 <!-- json: queue -->
 | Field | Type | Meaning |

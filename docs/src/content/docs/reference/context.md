@@ -45,7 +45,7 @@ Ship the importer next.
 
 ## The budget
 
-The packet has a token budget - 3000 by default, `--budget` to change it - and holds it. What a session cannot start without comes first and is never dropped: the state line, the current stage with its open tasks by [theme](/rigger/reference/theme/), what the project has written down, and the next step. The owner's queue and the recent events share what is left, and the packet says what it left out of either:
+The packet has a token budget - 3000 by default, `--budget` to change it - and holds it. What a session cannot start without comes first and is never dropped: the state line, what waits for its release, the current stage and the [alpha](/rigger/reference/milestone/#milestone-alpha) beside it with their open tasks by [theme](/rigger/reference/theme/), what the project has written down, and the next step. The owner's queue and the recent events share what is left, and the packet says what it left out of either:
 
 ```
 (16 more wishes left out by the budget; `--explain` names them)
@@ -181,7 +181,14 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `state.retired.head` | string or null | That decision's first line. |
 | `current` | object or null | The current stage: the first planned version with open work that is not all put down; `null` when there is none. |
 | `current.version` | string | The stage's version, like `v0.3.0`. |
-| `current.title` | string | The stage's title. |
+| `current.title` | string or null | The stage's title. |
+| `current.milestone` | object or null | What it [promises](/rigger/reference/milestone/), for a major version; `null` for any other. |
+| `current.milestone.promise` | string or null | What it will be, in one line. |
+| `current.milestone.conditions` | array | What has to be true for it to go out. |
+| `current.milestone.conditions[]` | object | One condition. |
+| `current.milestone.conditions[].id` | integer | Its id, which `milestone met` takes. |
+| `current.milestone.conditions[].text` | string | Its words. |
+| `current.milestone.conditions[].met_at` | string or null | When it was said to be met, in RFC 3339 UTC; `null` while it is not. |
 | `current.tasks` | array | The stage's open tasks that are not put down. |
 | `current.tasks[]` | object | One task. |
 | `current.tasks[].id` | integer | The task's id. |
@@ -207,6 +214,41 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `current.set_aside[].title` | string or null | The version's title. |
 | `current.set_aside[].frozen` | integer | How many of its open tasks are frozen. |
 | `current.set_aside[].asleep` | integer | How many of its open tasks are asleep. |
+| `assembled` | array | Versions with nothing left but their release, the first to go out first. |
+| `assembled[]` | object | One of them. |
+| `assembled[].version` | string | The version. |
+| `assembled[].title` | string or null | Its title. |
+| `gap_limit` | integer | With this many of them [no other version begins](/rigger/reference/queue/#the-gap); 0 sets no limit. |
+| `alpha` | object or null | The milestone [built beside the stable line](/rigger/reference/milestone/#milestone-alpha); `null` when there is none. |
+| `alpha.version` | string | Its number. |
+| `alpha.title` | string or null | Its title. |
+| `alpha.milestone` | object | What it [promises](/rigger/reference/milestone/). |
+| `alpha.milestone.promise` | string or null | What it will be, in one line. |
+| `alpha.milestone.conditions` | array | What has to be true for it to go out. |
+| `alpha.milestone.conditions[]` | object | One condition. |
+| `alpha.milestone.conditions[].id` | integer | Its id, which `milestone met` takes. |
+| `alpha.milestone.conditions[].text` | string | Its words. |
+| `alpha.milestone.conditions[].met_at` | string or null | When it was said to be met, in RFC 3339 UTC; `null` while it is not. |
+| `alpha.tasks` | array | Its open tasks that are not asleep. |
+| `alpha.tasks[]` | object | One task. |
+| `alpha.tasks[].id` | integer | The task's id. |
+| `alpha.tasks[].status` | string | Its status. |
+| `alpha.tasks[].title` | string | Its title. |
+| `alpha.tasks[].woke` | string or null | The day it came back from sleep, while that is today or yesterday; `null` otherwise. |
+| `alpha.tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
+| `alpha.tasks[].theme.id` | integer | The theme's id. |
+| `alpha.tasks[].theme.title` | string | Its title. |
+| `alpha.asleep` | array | Its open tasks asleep until a day. |
+| `alpha.asleep[]` | object | One sleeping task. |
+| `alpha.asleep[].id` | integer | The task's id. |
+| `alpha.asleep[].status` | string | Its status. |
+| `alpha.asleep[].title` | string | Its title. |
+| `alpha.asleep[].snoozed_until` | string | The day it wakes, `YYYY-MM-DD`. |
+| `alpha.asleep[].woke` | null | Always `null`: a task asleep has not come back yet. |
+| `alpha.asleep[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
+| `alpha.asleep[].theme.id` | integer | The theme's id. |
+| `alpha.asleep[].theme.title` | string | Its title. |
+| `alpha.ready` | boolean | Its tasks are done and its conditions met: its release is left. |
 | `blockers` | array | What stops this project's tag and is out of reach, oldest first; never left out by the budget. |
 | `blockers[]` | object | One [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag). |
 | `blockers[].id` | integer | Its id; `rigger event` reads it whole and [`resolve`](/rigger/reference/resolve/) clears it. |

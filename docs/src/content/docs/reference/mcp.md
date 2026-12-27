@@ -60,7 +60,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `set_priority` | A project's weight: `project` and `change`, which is `up`, `down` or a whole number |
 | `move_first` | Puts a project first until its next release, with a `why`; the same as [`queue first`](/rigger/reference/queue/#queue-first) |
 | `event` | One recorded event whole, by the `[id]` alone, as the packet or the queue printed it: a wish before building it, a decision the packet cut to its first sentence, a neighbour's change to take up |
-| `plan` | The stage being built and its open tasks, each with an id |
+| `plan` | The stage being built and the alpha beside it, with the ids of their open tasks, themes and conditions; and what waits for its release |
 | `record_decision` | A decision and the reason behind it |
 | `record_finding` | Something learnt about the code or the domain |
 | `record_pitfall` | A trap worth remembering |
@@ -75,6 +75,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `wish` | Something to sort into the plan later; `from` makes it a neighbour's order, and `waits` says that neighbour's stage cannot go on without it |
 | `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands |
 | `close_task` | Marks a task of the current stage done |
+| `meet_condition` | Says a condition of a [milestone](/rigger/reference/milestone/) is met, by the condition's id alone; `not` takes it back |
 | `close_theme` | Marks every open task of a [theme](/rigger/reference/theme/) done, by the theme's id alone |
 | `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug |
 | `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision, to the plan's preamble, to a README section |
@@ -133,7 +134,7 @@ An argument sent as `null` counts as not given.
 The list of tools also says what each one does to the record, so a client can let the first kind run without asking:
 
 - **reads only** - `context`, `event`, `plan`, `task_find`, `task_context`, `principles`, `why_principle`, `links`, `doc_show`;
-- **replaces or closes something** - `set_priority`, `set_task_status`, `snooze_task`, `close_task`, `close_theme`, `doc_write`, `link`, `resolve`;
+- **replaces or closes something** - `set_priority`, `set_task_status`, `snooze_task`, `close_task`, `close_theme`, `meet_condition`, `doc_write`, `link`, `resolve`;
 - **adds** - every other one. `queue` is among them, because it reads git into the record before it answers.
 
 ## The packet as a prompt and a resource

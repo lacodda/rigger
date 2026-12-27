@@ -105,8 +105,9 @@ pub(crate) fn tell_kasl(db: &Db, project: &db::Project, change: db::Change) -> R
     if change == db::Change::Unchanged {
         return Ok(None);
     }
-    let stage = db.current_stage(project.id)?;
-    let name = kasl::task_name(&project.name, stage.as_ref().map(|s| (s.version.as_str(), s.title.as_deref())));
+    let plan = db.plan_now(project.id)?;
+    let stage = plan.current.as_ref().or(plan.assembled.last());
+    let name = kasl::task_name(&project.name, stage.map(|s| (s.version.as_str(), s.title.as_deref())));
     Ok(Some(kasl::start(&name)))
 }
 

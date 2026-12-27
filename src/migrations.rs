@@ -853,4 +853,30 @@ pub const MIGRATIONS: &[&str] = &[
         SELECT RAISE(ABORT, 'a theme belongs to one project, and this line to another');
     END;
     ",
+    // v43: milestones, and the second line a project builds.
+    //
+    // A major version was a stage like any other, and when it was ready was
+    // written in its prose, where nothing could count what was still missing.
+    // A condition is a state and not a day, so what is kept is when somebody
+    // saw it met.
+    //
+    // Which milestone is the alpha is the project's to say, in one place: a
+    // mark on each version could have been on two.
+    "
+    ALTER TABLE versions ADD COLUMN promise TEXT CHECK (trim(promise) <> '');
+    CREATE TABLE conditions (
+        id         INTEGER PRIMARY KEY,
+        version_id INTEGER NOT NULL REFERENCES versions(id) ON DELETE CASCADE,
+        body       TEXT NOT NULL CHECK (trim(body) <> ''),
+        position   INTEGER NOT NULL,
+        met_at     TEXT,
+        UNIQUE (version_id, body)
+    );
+    ALTER TABLE projects ADD COLUMN alpha_id INTEGER REFERENCES versions(id) ON DELETE SET NULL;
+    CREATE TRIGGER projects_alpha_is_its_own BEFORE UPDATE OF alpha_id ON projects
+    WHEN NEW.alpha_id IS NOT NULL AND (SELECT project_id FROM versions WHERE id = NEW.alpha_id) <> NEW.id
+    BEGIN
+        SELECT RAISE(ABORT, 'a project builds a version of its own as its alpha');
+    END;
+    ",
 ];

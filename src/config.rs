@@ -25,8 +25,9 @@ pub const IDEAS_EVERY_DAYS: &str = "ideas.every_days";
 pub const REFACTOR_MIN_VERSIONS: &str = "refactor.min_versions";
 pub const REFACTOR_PER_WEEK: &str = "refactor.per_week";
 pub const CONTEXT_CODE: &str = "context.code";
+pub const GAP_LIMIT: &str = "gap.limit";
 
-pub const SETTINGS: [Setting; 7] = [
+pub const SETTINGS: [Setting; 8] = [
     Setting {
         key: TAIL_FLOOR,
         default: 3,
@@ -61,6 +62,11 @@ pub const SETTINGS: [Setting; 7] = [
         key: CONTEXT_CODE,
         default: 500,
         about: "How many tokens of a packet may name the modules of the code, where nooma has read it",
+    },
+    Setting {
+        key: GAP_LIMIT,
+        default: 2,
+        about: "With this many versions assembled and not out, a project begins no other; 0 sets no limit",
     },
 ];
 
