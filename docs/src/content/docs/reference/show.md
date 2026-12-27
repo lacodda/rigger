@@ -71,6 +71,10 @@ The screen as data: the same facts, without the text form's sentences.
 | `early.version` | string | Its tag, as `v2.0.0-alpha.1`. |
 | `early.shipped_at` | string | The day it went out, `YYYY-MM-DD`. |
 | `versions_planned` | integer | How many versions are planned and unshipped. |
+| `later` | object | What waits [outside the plan](/rigger/reference/later/). |
+| `later.candidates` | integer | Milestones waiting for their turn. |
+| `later.events` | integer | Events that have not happened. |
+| `later.reserve` | integer | Tasks in reserve, still open. |
 | `tasks_open` | integer | How many tasks are open. |
 | `commits_since_tag` | integer or null | Commits since the newest tag, as the last `sync` read them. |
 | `stage` | object or null | The current stage; `null` when there is none. |

@@ -8,7 +8,7 @@ Every time, grow or sort, first go through what is already asked for. `rigger co
 
 - Built already, or no longer wanted: `resolve` it.
 - A defect with a diagnosis: into the nearest stage. Do not save it for later.
-- Everything else: give it a place in the plan and `resolve` it, or leave it with a reason to wait.
+- Everything else: give it a place in the plan, or in the reserve with `rigger later add`, and `resolve` it.
 
 Most of what a plan needs is usually here already. Sort before inventing.
 
@@ -16,11 +16,12 @@ Most of what a plan needs is usually here already. Sort before inventing.
 
 Then, when `rigger tail <project>` says `grow`, add versions until there are several good ones past the floor. Look in this order, and stop when the ideas stop being good:
 
-1. What the project's own use has shown: what was slow, awkward, or done by hand twice. Its findings and pitfalls of the last month say it, newest first: `rigger find --project <project> --kind finding --kind pitfall --since 30d`; `rigger event <id>` reads one whole.
-2. What its Vision promises and it does not do yet.
-3. What neighbours keep working around.
-4. What comparable products do that its users would miss.
-5. Companion programs and whole new surfaces: these are big ideas, below.
+1. What waits already: the reserve in `rigger later list <project>`, which `rigger later plan <id>` gives a version.
+2. What the project's own use has shown: what was slow, awkward, or done by hand twice. Its findings and pitfalls of the last month say it, newest first: `rigger find --project <project> --kind finding --kind pitfall --since 30d`; `rigger event <id>` reads one whole.
+3. What its Vision promises and it does not do yet.
+4. What neighbours keep working around.
+5. What comparable products do that its users would miss.
+6. Companion programs and whole new surfaces: these are big ideas, below.
 
 Ask for a spread: simplifying what exists, small additions, one that is ambitious. Removing something counts.
 

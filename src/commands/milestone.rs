@@ -33,6 +33,13 @@ pub(crate) fn milestone_met(id: i64, not: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// A condition in a list: its id, whether it is met and since when, its words.
+pub(crate) fn condition_state(condition: &crate::db::Condition) -> String {
+    let day = condition.met_at.as_deref().and_then(|at| at.split('T').next());
+    let met = day.map_or("not yet".to_string(), |day| format!("met on {day}"));
+    format!("[{}] {met:<17} {}", condition.id, condition.text)
+}
+
 /// What saying a condition is met did, in the same words for a person and an
 /// assistant.
 pub(crate) fn met_line(condition: &crate::db::Condition, news: bool) -> String {

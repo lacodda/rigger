@@ -217,6 +217,11 @@ impl Db {
         Ok(format!("v{major}.{minor}.0"))
     }
 
+    /// Whether a number is taken, by a version still to come or one that shipped.
+    pub(super) fn holds_version(&self, project_id: i64, version: &str) -> Result<bool> {
+        Ok(self.numbered(project_id)?.iter().any(|row| row.order() == version_order(version)))
+    }
+
     /// The version of the plan that goes by this title.
     pub fn planned_as(&self, project_id: i64, title: &str) -> Result<Option<String>> {
         Ok(self

@@ -157,12 +157,18 @@ pub fn is_generated(text: &str) -> bool {
 }
 
 /// The plan: the stages still to come, with the prose that surrounds them.
-pub fn plan(prose: &[Prose], stages: &[Stage], questions: &[String]) -> String {
+///
+/// What waits outside the plan comes last, under no heading of the hub's own:
+/// it has no place among the blocks the stages are grouped in.
+pub fn plan(prose: &[Prose], stages: &[Stage], later: &[Stage], questions: &[String]) -> String {
     let mut out = String::new();
     out.push_str(MARK);
     out.push_str("\n\n");
 
     interleave(&mut out, prose, stages, questions);
+    for waiting in later {
+        write_stage(&mut out, waiting);
+    }
     finish(out)
 }
 
@@ -583,7 +589,8 @@ fn write_stage(out: &mut String, stage: &Stage) {
         "" => {
             let title = stage.title.as_deref().map(|t| format!(" · {t}")).unwrap_or_default();
             let shipped = stage.shipped_on.as_deref().map(|d| format!(" — выпущен {d}")).unwrap_or_default();
-            format!("{}{title}{shipped}", stage.version)
+            let name = stage.later.map_or(stage.version.as_str(), |kind| kind.heading());
+            format!("{name}{title}{shipped}")
         }
         written => written.to_string(),
     };
@@ -694,6 +701,7 @@ mod tests {
             version: version.to_string(),
             title: title.map(str::to_string),
             shipped_on: shipped.map(str::to_string),
+            later: None,
             promise: None,
             conditions: Vec::new(),
             notes: notes.to_string(),
@@ -726,7 +734,7 @@ mod tests {
 
     #[test]
     fn a_generated_file_says_so_at_the_top() {
-        let text = plan(&[], &[stage("v0.1.0", Some("First"), None, "", &[])], &[]);
+        let text = plan(&[], &[stage("v0.1.0", Some("First"), None, "", &[])], &[], &[]);
         assert!(is_generated(&text), "{text}");
         assert!(text.starts_with(MARK), "{text}");
         // And a file nobody generated is not mistaken for one.
@@ -740,8 +748,8 @@ mod tests {
     fn the_same_record_writes_the_same_bytes() {
         let prose = [run(0, Some("# План"), "Преамбула.")];
         let stages = [stage("v0.1.0", Some("First"), None, "Заметка.", &[("one", false)])];
-        let first = plan(&prose, &stages, &["Вопрос?".to_string()]);
-        let second = plan(&prose, &stages, &["Вопрос?".to_string()]);
+        let first = plan(&prose, &stages, &[], &["Вопрос?".to_string()]);
+        let second = plan(&prose, &stages, &[], &["Вопрос?".to_string()]);
         assert_eq!(first, second);
         assert!(!MARK.contains(char::is_numeric), "the mark carries a number that will change: {MARK}");
     }
@@ -751,10 +759,10 @@ mod tests {
         // Whatever the last section was: a stage with tasks, a stage
         // without, a run of prose, or nothing at all.
         for text in [
-            plan(&[], &[stage("v0.1.0", None, None, "", &[("one", false)])], &[]),
-            plan(&[], &[stage("v0.1.0", None, None, "note", &[])], &[]),
-            plan(&[run(0, Some("# План"), "Преамбула.")], &[], &[]),
-            plan(&[], &[], &[]),
+            plan(&[], &[stage("v0.1.0", None, None, "", &[("one", false)])], &[], &[]),
+            plan(&[], &[stage("v0.1.0", None, None, "note", &[])], &[], &[]),
+            plan(&[run(0, Some("# План"), "Преамбула.")], &[], &[], &[]),
+            plan(&[], &[], &[], &[]),
         ] {
             assert!(text.ends_with('\n'), "{text:?}");
             assert!(!text.ends_with("\n\n"), "{text:?}");
@@ -785,7 +793,7 @@ mod tests {
     #[test]
     fn the_owners_questions_are_written_under_their_heading() {
         let prose = [run(0, Some("# План"), "Преамбула."), run(1, Some("## Ждёт решения владельца"), "")];
-        let text = plan(&prose, &[], &["Первый вопрос?".to_string(), "Второй.".to_string()]);
+        let text = plan(&prose, &[], &[], &["Первый вопрос?".to_string(), "Второй.".to_string()]);
         let at_heading = text.find("Ждёт решения владельца").unwrap();
         let at_first = text.find("Первый вопрос?").unwrap();
         assert!(at_heading < at_first, "{text}");
@@ -801,7 +809,7 @@ mod tests {
         let questions = ["Первый?".to_string(), "Второй?".to_string()];
         let shape = |body: &str| {
             let prose = [run(0, Some("## Ждёт решения владельца"), body)];
-            plan(&prose, &[], &questions)
+            plan(&prose, &[], &[], &questions)
         };
         assert!(
             shape("1. Старый первый.\n2. Старый второй.").contains("1. Первый?\n2. Второй?"),
@@ -821,7 +829,7 @@ mod tests {
     #[test]
     fn prose_around_the_queue_keeps_its_side() {
         let prose = [run(0, Some("## Ждёт решения владельца"), "Введение.\n\n- Старый.\n\n---")];
-        let text = plan(&prose, &[], &["Вопрос?".to_string()]);
+        let text = plan(&prose, &[], &[], &["Вопрос?".to_string()]);
         let at_intro = text.find("Введение.").unwrap();
         let at_question = text.find("Вопрос?").unwrap();
         let at_rule = text.find("---").unwrap();
@@ -836,7 +844,7 @@ mod tests {
     fn a_stage_keeps_prose_on_both_sides_of_its_list() {
         let mut s = stage("v0.1.0", None, None, "Что делаем.", &[("Первая", false), ("Вторая", false)]);
         s.notes_after = "**Результат:** сделано.".to_string();
-        let text = plan(&[], &[s], &[]);
+        let text = plan(&[], &[s], &[], &[]);
         let at_intro = text.find("Что делаем.").unwrap();
         let at_task = text.find("Первая").unwrap();
         let at_result = text.find("**Результат:**").unwrap();
@@ -875,7 +883,7 @@ mod tests {
     /// export of a bare record is not an empty file.
     #[test]
     fn stages_are_written_even_without_any_prose() {
-        let text = plan(&[], &[stage("v0.1.0", Some("First"), None, "", &[])], &[]);
+        let text = plan(&[], &[stage("v0.1.0", Some("First"), None, "", &[])], &[], &[]);
         assert!(text.contains("## v0.1.0 · First"), "{text}");
     }
 
@@ -885,7 +893,7 @@ mod tests {
     #[test]
     fn stages_follow_the_prose_that_framed_them() {
         let prose = [run(0, Some("# План"), "Преамбула."), run(1, Some("## Блок"), "")];
-        let text = plan(&prose, &[stage("v0.1.0", None, None, "", &[])], &[]);
+        let text = plan(&prose, &[stage("v0.1.0", None, None, "", &[])], &[], &[]);
         assert!(text.find("Преамбула.").unwrap() < text.find("## v0.1.0").unwrap(), "{text}");
         assert!(text.find("## Блок").unwrap() < text.find("## v0.1.0").unwrap(), "{text}");
     }

@@ -81,13 +81,20 @@ impl Db {
             bail!("{name} has shipped; a line that is still to be done goes to a version still to come");
         }
         let tx = self.conn.unchecked_transaction()?;
+        self.put_into(tasks, to)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Gives a version tasks from anywhere in the project, after its own.
+    pub(super) fn put_into(&self, tasks: &[i64], version: i64) -> Result<()> {
         for task in tasks {
-            tx.execute(
-                "UPDATE tasks SET version_id = ?2, position = (SELECT COALESCE(MAX(position), -1) + 1 FROM tasks WHERE version_id = ?2) WHERE id = ?1",
-                params![task, to],
+            self.conn.execute(
+                "UPDATE tasks SET later_id = NULL, version_id = ?2, position = (SELECT COALESCE(MAX(position), -1) + 1 FROM tasks WHERE version_id = ?2)
+                  WHERE id = ?1",
+                params![task, version],
             )?;
         }
-        tx.commit()?;
         Ok(())
     }
 }

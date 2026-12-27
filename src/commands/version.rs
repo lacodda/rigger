@@ -2,6 +2,7 @@
 
 use anyhow::{Result, bail};
 
+use crate::commands::milestone::condition_state;
 use crate::commands::{open_project, plural, print_json, working_project};
 use crate::context;
 use crate::db;
@@ -51,12 +52,12 @@ pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = open_project(&db, project)?;
     let (lines, skipped) = plan_lines(&db, project.id, all)?;
+    let later = db.later(project.id)?;
     if json {
-        return print_json(&serde_json::json!({ "project": project.name, "versions": lines, "skipped": skipped }));
+        return print_json(&serde_json::json!({ "project": project.name, "versions": lines, "skipped": skipped, "later": later_lines(&later) }));
     }
     if lines.is_empty() {
         println!("Nothing is planned for {}.", project.name);
-        return Ok(());
     }
     let width = lines.iter().map(|line| line.version.chars().count()).max().unwrap_or(0);
     for line in &lines {
@@ -83,7 +84,21 @@ pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
             println!("  `rigger version renumber {}` closes the gap", project.name);
         }
     }
+    if !later.is_empty() {
+        println!("\nLater, with no place in the order (`rigger later list {}`):", project.name);
+        for one in &later {
+            println!("  {:<9}  {:<15}  {}", one.kind, plural(one.open(), "task", "tasks"), one.title);
+        }
+    }
     Ok(())
+}
+
+/// What waits outside a plan, a line each: `later list` has the whole of it.
+fn later_lines(later: &[db::Later]) -> Vec<serde_json::Value> {
+    later
+        .iter()
+        .map(|one| serde_json::json!({ "id": one.id, "kind": one.kind, "title": one.title, "open": one.open() }))
+        .collect()
 }
 
 /// What `version add` puts into the plan.
@@ -292,11 +307,15 @@ pub(crate) fn version_leftovers(project: Option<&str>, versions: &[String], verd
         return Ok(());
     }
     match verdict {
-        Some(Leftover::Done) => return Ok(println!("{} closed, each on the day its version went out", plural(total, "task", "tasks"))),
-        Some(Leftover::Drop) => return Ok(println!("{} struck", plural(total, "task", "tasks"))),
-        Some(Leftover::To(version)) => return Ok(println!("{} carried over to {version}", plural(total, "task", "tasks"))),
-        None => {}
+        Some(Leftover::Done) => println!("{} closed, each on the day its version went out", plural(total, "task", "tasks")),
+        Some(Leftover::Drop) => println!("{} struck", plural(total, "task", "tasks")),
+        Some(Leftover::To(version)) => println!("{} carried over to {version}", plural(total, "task", "tasks")),
+        None => list_leftovers(&found, total),
     }
+    Ok(())
+}
+
+fn list_leftovers(found: &[(db::Project, Vec<db::Leftovers>)], total: usize) {
     for (at, (project, left)) in found.iter().enumerate() {
         if at > 0 {
             println!();
@@ -314,7 +333,6 @@ pub(crate) fn version_leftovers(project: Option<&str>, versions: &[String], verd
         "\n{} open in what went out: --done closes them, --drop strikes them, --to <VERSION> carries them over",
         plural(total, "task is", "tasks are")
     );
-    Ok(())
 }
 
 fn say_renumbered(moved: &[db::Renumbered]) {
@@ -454,9 +472,7 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
             );
         }
         for condition in &milestone.conditions {
-            let day = condition.met_at.as_deref().and_then(|at| at.split('T').next());
-            let met = day.map_or("not yet".to_string(), |day| format!("met on {day}"));
-            println!("  [{}] {met:<17} {}", condition.id, condition.text);
+            println!("  {}", condition_state(condition));
         }
     }
     // Without a theme named, themes and tasks are the same count.

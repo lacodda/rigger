@@ -862,15 +862,46 @@ pub const MIGRATIONS: &[&str] = &[
     //
     // Which milestone is the alpha is the project's to say, in one place: a
     // mark on each version could have been on two.
+    //
+    // What nobody has given a place in the order - a milestone that waits for
+    // its turn, an event, a reserve of small things - stood in the plan under
+    // a number made up for it, and the numbers promised an order nobody had
+    // decided on. It waits outside the plan now, under its title.
     "
     ALTER TABLE versions ADD COLUMN promise TEXT CHECK (trim(promise) <> '');
+    CREATE TABLE later (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        kind       TEXT NOT NULL CHECK (kind IN ('candidate', 'event', 'reserve')),
+        title      TEXT NOT NULL CHECK (trim(title) <> ''),
+        notes      TEXT,
+        promise    TEXT CHECK (trim(promise) <> ''),
+        position   INTEGER NOT NULL,
+        done_at    TEXT CHECK (done_at IS NULL OR kind = 'event')
+    );
+    CREATE UNIQUE INDEX later_by_title ON later(project_id, title) WHERE done_at IS NULL;
+    CREATE TRIGGER later_not_into_retired BEFORE INSERT ON later
+    WHEN (SELECT retired_at FROM projects WHERE id = NEW.project_id) IS NOT NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'the project is retired: its history reads, but nothing new is recorded against it - `rigger project unretire` brings it back');
+    END;
+    ALTER TABLE tasks ADD COLUMN later_id INTEGER REFERENCES later(id) ON DELETE SET NULL;
+    CREATE INDEX tasks_by_later ON tasks(later_id) WHERE later_id IS NOT NULL;
+    CREATE TRIGGER tasks_wait_or_are_planned BEFORE UPDATE OF version_id, later_id ON tasks
+    WHEN NEW.version_id IS NOT NULL AND NEW.later_id IS NOT NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'a task stands in the plan or waits outside it, and not both');
+    END;
     CREATE TABLE conditions (
         id         INTEGER PRIMARY KEY,
-        version_id INTEGER NOT NULL REFERENCES versions(id) ON DELETE CASCADE,
+        version_id INTEGER REFERENCES versions(id) ON DELETE CASCADE,
+        later_id   INTEGER REFERENCES later(id) ON DELETE CASCADE,
         body       TEXT NOT NULL CHECK (trim(body) <> ''),
         position   INTEGER NOT NULL,
         met_at     TEXT,
-        UNIQUE (version_id, body)
+        CHECK ((version_id IS NULL) <> (later_id IS NULL)),
+        UNIQUE (version_id, body),
+        UNIQUE (later_id, body)
     );
     ALTER TABLE projects ADD COLUMN alpha_id INTEGER REFERENCES versions(id) ON DELETE SET NULL;
     CREATE TRIGGER projects_alpha_is_its_own BEFORE UPDATE OF alpha_id ON projects

@@ -17,11 +17,16 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
+use crate::db::LaterKind;
+
 /// A stage: one version, its tasks, and whether the hub says it shipped.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Stage {
+    /// Its number; none for a thing that waits outside the plan.
     pub version: String,
     pub title: Option<String>,
+    /// What it waits as, when it has no place in the plan.
+    pub later: Option<LaterKind>,
     pub shipped_on: Option<String>,
     /// What a milestone will be: the quoted line under its heading.
     pub promise: Option<String>,
@@ -214,6 +219,8 @@ pub struct StateLine {
 #[derive(Debug, Default)]
 pub struct Hub {
     pub open_stages: Vec<Stage>,
+    /// What waits outside the plan, each a stage with no number.
+    pub later: Vec<Stage>,
     pub closed_stages: Vec<Stage>,
     pub decisions: Vec<Decision>,
     pub questions: Vec<String>,
@@ -383,11 +390,11 @@ pub fn read_with(dir: &Path, reading: &Reading) -> Result<Hub> {
     read_file(dir, "План.md", &mut hub, |text, hub| {
         hub.plan_is_generated = crate::export::is_generated(text);
         hub.questions = parse_questions(text);
-        hub.open_stages = parse_stages(text);
+        (hub.later, hub.open_stages) = parse_stages(text).into_iter().partition(|stage| stage.later.is_some());
         hub.prose.extend(parse_prose(text, "План.md"));
     })?;
     read_file(dir, "Изменения.md", &mut hub, |text, hub| {
-        hub.closed_stages = parse_stages(text);
+        hub.closed_stages = parse_stages(text).into_iter().filter(|stage| stage.later.is_none()).collect();
         hub.prose.extend(parse_prose(text, "Изменения.md"));
     })?;
     read_file(dir, "README.md", &mut hub, |text, hub| {
@@ -855,6 +862,13 @@ fn leading_version(text: &str) -> Option<&str> {
     Some(word)
 }
 
+/// What waits outside the plan, by its heading: `Candidate · The window`.
+fn later_head(head: &str) -> Option<(LaterKind, &str)> {
+    let (word, title) = head.split_once(" · ")?;
+    let kind = LaterKind::ALL.into_iter().find(|kind| kind.heading() == word)?;
+    Some((kind, title.trim())).filter(|(_, title)| !title.is_empty())
+}
+
 /// A date anywhere in a heading tail, in the shapes the hubs use:
 /// `2026-09-03` and `03.09.2026`. Returned normalised to ISO.
 fn trailing_date(text: &str) -> Option<String> {
@@ -907,7 +921,8 @@ pub(crate) fn parse_stages(text: &str) -> Vec<Stage> {
     while let Some((at_line, line)) = lines.next() {
         if let Some((depth, head)) = heading(line) {
             theme = None;
-            match leading_version(head) {
+            let waits = later_head(head);
+            match leading_version(head).or(waits.map(|_| "")) {
                 Some(version) => {
                     settle(&mut stages, &mut notes);
                     let tail = &head[version.len()..];
@@ -917,8 +932,12 @@ pub(crate) fn parse_stages(text: &str) -> Vec<Stage> {
                         // **v1.9.0**`. The tag is what git will confirm, so the
                         // released number wins when the heading names one.
                         version: released_version(tail).unwrap_or(version).to_string(),
-                        title: stage_title(head, version),
-                        shipped_on: trailing_date(tail),
+                        title: match waits {
+                            Some((_, title)) => Some(title.to_string()),
+                            None => stage_title(head, version),
+                        },
+                        later: waits.map(|(kind, _)| kind),
+                        shipped_on: trailing_date(tail).filter(|_| waits.is_none()),
                         promise: None,
                         conditions: Vec::new(),
                         tasks: Vec::new(),
@@ -958,7 +977,7 @@ pub(crate) fn parse_stages(text: &str) -> Vec<Stage> {
         // What opens a milestone is its promise and its conditions. The same
         // marks anywhere else are prose, as they always were.
         if let Some(stage) = stages.last_mut()
-            && crate::db::is_milestone(&stage.version)
+            && (crate::db::is_milestone(&stage.version) || stage.later.is_some())
             && stage.tasks.is_empty()
             && stage.notes.is_empty()
             && notes.trim().is_empty()
@@ -1138,7 +1157,10 @@ fn prose_positions(text: &str) -> Vec<usize> {
 /// 2026-09-02` in a changelog - is captured by nobody, so treating it as an
 /// entry dropped the whole section.
 fn opens_an_entry(depth: usize, head: &str, file: &str) -> bool {
-    leading_version(head).is_some() || (file.contains("Дневник") && depth <= 2 && trailing_date(head).is_some())
+    // Only a plan has things that wait: `Event · ...` over a paragraph of a
+    // README is a heading of its prose.
+    let waits = matches!(file, "" | "План.md") && later_head(head).is_some();
+    waits || leading_version(head).is_some() || (file.contains("Дневник") && depth <= 2 && trailing_date(head).is_some())
 }
 
 /// The first heading of a text that a reading of `file` would take for a

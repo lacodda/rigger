@@ -158,6 +158,8 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub early: Option<crate::db::EarlyBuild>,
     pub versions_planned: u64,
+    /// What waits outside the plan.
+    pub later: crate::db::LaterCount,
     /// What a turn should start with, when the plan needs something done to it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tail: Option<String>,
@@ -386,6 +388,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
         owed: crate::delivery::owed_by_newest(db, project)?,
         early: db.early_ahead(project.id)?,
         versions_planned: db.count_versions(project.id, "planned")?,
+        later: db.later_count(project.id)?,
         tail: crate::tail::of(db, project)?
             .due
             .map(|_| crate::tail::of(db, project).map(|t| t.line()))
@@ -956,6 +959,9 @@ fn render_state(p: &Packet) -> String {
         plural(p.state.versions_planned as usize, "version", "versions"),
         plural(p.state.tasks_open as usize, "task", "tasks")
     ));
+    if let Some(later) = p.state.later.told() {
+        out.push_str(&format!("Later: {later}\n"));
+    }
     if let Some(tail) = &p.state.tail {
         out.push_str(&format!("The plan: {tail}, first (`rigger tail ritual`)\n"));
     }

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::commands::profile::KEEP_BACKUPS;
 use crate::context;
+use crate::db::LaterKind;
 use crate::link;
 use crate::profile;
 use crate::tray;
@@ -222,6 +223,11 @@ pub(crate) enum Command {
     Milestone {
         #[command(subcommand)]
         command: MilestoneCommand,
+    },
+    /// What waits outside the plan: milestones, events and a reserve of small things
+    Later {
+        #[command(subcommand)]
+        command: LaterCommand,
     },
     /// Which tasks of a plan make up one theme: one coherent thing, done in one turn
     Theme {
@@ -1108,6 +1114,71 @@ pub(crate) enum MilestoneCommand {
 }
 
 #[derive(Subcommand)]
+pub(crate) enum LaterCommand {
+    /// What waits outside the plan, for one project or for all
+    List {
+        /// Project name; every project when omitted
+        project: Option<String>,
+        /// Only this kind
+        #[arg(long, value_enum)]
+        kind: Option<LaterKind>,
+    },
+    /// Keep something for later: a milestone, an event or a reserve of small things
+    Add {
+        /// Project name
+        project: String,
+        /// What it is, in a few words; the same title again is the same thing
+        #[arg(value_name = "TITLE")]
+        title: String,
+        /// What it waits as
+        #[arg(long, value_enum)]
+        kind: LaterKind,
+        /// A task of it; may be given more than once
+        #[arg(long = "task", value_name = "TEXT")]
+        tasks: Vec<String>,
+    },
+    /// Take a version nobody has begun out of the plan, to wait
+    Put {
+        /// Project name
+        project: String,
+        /// Version, as the plan spells it
+        version: String,
+        /// What it waits as
+        #[arg(long, value_enum)]
+        kind: LaterKind,
+        /// What it is called from now on; its title in the plan when omitted
+        #[arg(long)]
+        title: Option<String>,
+    },
+    /// Give it a place in the plan: the next free number, or a version that is there
+    Plan {
+        /// It, by the id `later list` prints
+        id: i64,
+        /// The version it goes into
+        #[arg(long, value_name = "VERSION")]
+        into: Option<String>,
+    },
+    /// Put it at another place among its kind
+    Move {
+        /// It, by the id `later list` prints
+        id: i64,
+        /// The place, counted from 1
+        #[arg(value_name = "PLACE", value_parser = clap::value_parser!(u32).range(1..))]
+        place: u32,
+    },
+    /// Say that an event happened
+    Done {
+        /// The event, by the id `later list` prints
+        id: i64,
+    },
+    /// Strike it, with its tasks
+    Drop {
+        /// It, by the id `later list` prints
+        id: i64,
+    },
+}
+
+#[derive(Subcommand)]
 pub(crate) enum ThemeCommand {
     /// Put tasks of one version under a theme: the one of this title, or a new one
     Set {
@@ -1420,9 +1491,9 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 38] = [
+    const WORDS: [&str; 39] = [
         "ACCENT", "ACCENT2", "ALIAS", "AREA", "BRANCH", "BUDGET", "CHANGE", "CODE", "COMMAND", "DAY", "DIR", "FILE", "FORM", "FROM", "HUB", "HUBS", "ID",
-        "KEY", "KIND", "LIMIT", "MB", "N", "NAME", "PATH", "PROJECT", "ROOT", "SINCE", "SLUG", "STATUS", "TAG", "TASK", "TO", "TURNS", "URL", "VALUE",
+        "KEY", "KIND", "LIMIT", "MB", "N", "NAME", "PATH", "PLACE", "PROJECT", "ROOT", "SINCE", "SLUG", "STATUS", "TAG", "TASK", "TO", "TURNS", "URL", "VALUE",
         "VERSION", "WHO", "WHOM",
     ];
 

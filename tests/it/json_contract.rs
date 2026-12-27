@@ -1092,6 +1092,52 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("version show", &["version", "show", "delta", "v0.0.2"]);
     r.json("version list", &["version", "list", "delta", "--all"]);
     r.json("version leftovers", &["version", "leftovers"]);
+
+    // ---- what waits outside the plan ----------------------------------------------
+    r.json(
+        "version add",
+        &["version", "add", "delta", "v5.0.0", "--title", "A chandelier", "--task", "the hook"],
+    );
+    let crystal = ["version", "add", "delta", "v5.0.0", "--task", "the crystal", "--theme", "Glass"];
+    let chandelier = r.json("version add", &crystal);
+    for task in ["/tasks/0/id", "/tasks/1/id"] {
+        r.json("task snooze", &["task", "snooze", &id(&chandelier, task), "--until", "+7d"]);
+        db.execute(
+            "UPDATE tasks SET snoozed_until = date('now', 'localtime') WHERE id = ?1",
+            [id(&chandelier, task)],
+        )
+        .unwrap();
+    }
+    let promise = [
+        "milestone",
+        "set",
+        "delta",
+        "v5.0.0",
+        "--promise",
+        "Light for a hall",
+        "--condition",
+        "It hangs",
+    ];
+    let promised = r.json("milestone set", &promise);
+    r.json("milestone set", &["milestone", "set", "delta", "v5.0.0", "--condition", "It holds"]);
+    r.json("milestone met", &["milestone", "met", &id(&promised, "/milestone/conditions/0/id")]);
+    db.execute("UPDATE versions SET notes = 'A hall is dark.' WHERE name = 'v5.0.0'", []).unwrap();
+    let kept = r.json("later put", &["later", "put", "delta", "v5.0.0", "--kind", "candidate"]);
+    r.json(
+        "later add",
+        &["later", "add", "delta", "A chandelier", "--kind", "candidate", "--task", "the chain"],
+    );
+    r.json("version add", &["version", "add", "delta", "v5.0.0", "--title", "A plain bulb"]);
+    r.json("later put", &["later", "put", "delta", "v5.0.0", "--kind", "event"]);
+    r.json("later add", &["later", "add", "delta", "Spares", "--kind", "reserve", "--task", "a bulb"]);
+    let opening = r.json("later add", &["later", "add", "delta", "The opening", "--kind", "event"]);
+    r.json("later list", &["later", "list"]);
+    r.json("version list", &["version", "list", "delta"]);
+    r.json("later move", &["later", "move", &id(&opening, "/later/id"), "1"]);
+    r.json("later done", &["later", "done", &id(&opening, "/later/id")]);
+    r.json("later plan", &["later", "plan", &id(&kept, "/later/id")]);
+    let spares = r.json("later add", &["later", "add", "delta", "Spares", "--kind", "reserve"]);
+    r.json("later drop", &["later", "drop", &id(&spares, "/later/id")]);
     r.json("version leftovers", &["version", "leftovers", "delta", "v0.0.2", "--done"]);
     r.json("session end", &["session", "end", "gamma"]);
     // Nobody has looked at the runner for days: alpha is back, to look first.

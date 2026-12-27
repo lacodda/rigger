@@ -57,6 +57,15 @@ pub fn by_theme<'a>(tasks: impl IntoIterator<Item = &'a super::Task>) -> Vec<(Op
     cut
 }
 
+/// Where lines stand together: a version of the plan, or a thing that waits
+/// outside it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Home {
+    project: i64,
+    version: Option<i64>,
+    later: Option<i64>,
+}
+
 impl Db {
     /// Puts lines of a plan under one theme: the one of this title that their
     /// version has already, or a new one.
@@ -66,24 +75,24 @@ impl Db {
     pub fn put_under_theme(&self, title: &str, tasks: &[i64]) -> Result<Theme> {
         let title = theme_title(title)?;
         let write = self.conn.unchecked_transaction()?;
-        let mut home: Option<(i64, i64)> = None;
+        let mut home: Option<Home> = None;
         for &task in tasks {
-            let (project, version, status) = self.plan_line(task)?;
+            let (stands, status) = self.plan_line(task)?;
             if status == "dropped" {
                 bail!("[{task}] was struck from the plan");
             }
-            if *home.get_or_insert((project, version)) != (project, version) {
+            if *home.get_or_insert(stands) != stands {
                 bail!("[{task}] stands in another version than the lines before it; a theme is done in one");
             }
         }
-        let Some((project, version)) = home else {
+        let Some(home) = home else {
             bail!("name the lines that make it up: `rigger version show` lists their ids");
         };
         let held: Option<i64> = self
             .conn
             .query_row(
-                "SELECT h.id FROM themes h JOIN tasks t ON t.theme_id = h.id WHERE t.version_id = ?1 AND h.title = ?2 ORDER BY h.id LIMIT 1",
-                params![version, title],
+                "SELECT h.id FROM themes h JOIN tasks t ON t.theme_id = h.id WHERE t.version_id IS ?1 AND t.later_id IS ?2 AND h.title = ?3 ORDER BY h.id LIMIT 1",
+                params![home.version, home.later, title],
                 |r| r.get(0),
             )
             .optional()?;
@@ -91,14 +100,14 @@ impl Db {
             Some(id) => id,
             None => {
                 self.conn
-                    .execute("INSERT INTO themes (project_id, title) VALUES (?1, ?2)", params![project, title])?;
+                    .execute("INSERT INTO themes (project_id, title) VALUES (?1, ?2)", params![home.project, title])?;
                 self.conn.last_insert_rowid()
             }
         };
         for task in tasks {
             self.conn.execute("UPDATE tasks SET theme_id = ?1 WHERE id = ?2", params![id, task])?;
         }
-        self.settle_order(version)?;
+        self.settle_order(home)?;
         self.forget_empty_themes()?;
         write.commit()?;
         Ok(Theme { id, title: title.to_string() })
@@ -109,11 +118,11 @@ impl Db {
         let write = self.conn.unchecked_transaction()?;
         let mut taken = 0;
         for &task in tasks {
-            let (_, version, _) = self.plan_line(task)?;
+            let (home, _) = self.plan_line(task)?;
             taken += self
                 .conn
                 .execute("UPDATE tasks SET theme_id = NULL WHERE id = ?1 AND theme_id IS NOT NULL", [task])?;
-            self.settle_order(version)?;
+            self.settle_order(home)?;
         }
         self.forget_empty_themes()?;
         write.commit()?;
@@ -155,17 +164,27 @@ impl Db {
             .with_context(|| format!("no theme {id} in the record; `rigger version show` lists them"))
     }
 
-    /// Which project and version a line of a plan stands in, and its status.
-    fn plan_line(&self, task: i64) -> Result<(i64, i64, String)> {
-        let found: Option<(i64, Option<i64>, String)> = self
+    /// Where a line of a plan stands, and its status.
+    fn plan_line(&self, task: i64) -> Result<(Home, String)> {
+        let found: Option<(Home, String)> = self
             .conn
-            .query_row("SELECT project_id, version_id, status FROM tasks WHERE id = ?1", [task], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            .query_row("SELECT project_id, version_id, later_id, status FROM tasks WHERE id = ?1", [task], |r| {
+                let home = Home {
+                    project: r.get(0)?,
+                    version: r.get(1)?,
+                    later: r.get(2)?,
+                };
+                Ok((home, r.get(3)?))
             })
             .optional()?;
         match found {
-            Some((project, Some(version), status)) => Ok((project, version, status)),
-            Some((_, None, _)) => bail!("[{task}] is a card, not a line of a plan"),
+            Some((
+                Home {
+                    version: None, later: None, ..
+                },
+                _,
+            )) => bail!("[{task}] is a card, not a line of a plan"),
+            Some(found) => Ok(found),
             None => bail!("no task [{task}] in the record; `rigger version show` lists the ids"),
         }
     }
@@ -187,13 +206,13 @@ impl Db {
         Ok(true)
     }
 
-    /// Numbers the lines of a version as they are shown, so that a hub written
+    /// Numbers the lines that stand together as they are shown, so that a hub written
     /// from the record and read back finds each where it left it.
-    fn settle_order(&self, version: i64) -> Result<()> {
+    fn settle_order(&self, home: Home) -> Result<()> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT t.id FROM tasks t WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
+            "SELECT t.id FROM tasks t WHERE t.version_id IS ?1 AND t.later_id IS ?2 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
         ))?;
-        let ids: Vec<i64> = stmt.query_map([version], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let ids: Vec<i64> = stmt.query_map([home.version, home.later], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         for (at, id) in ids.iter().enumerate() {
             self.conn.execute("UPDATE tasks SET position = ?1 WHERE id = ?2", params![at as i64, id])?;
         }

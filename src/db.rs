@@ -14,12 +14,15 @@ use serde::Serialize;
 use crate::blocker::WaitsFor;
 use crate::migrations::MIGRATIONS;
 
+mod later;
 mod leftovers;
 mod milestone;
 mod numbers;
 mod plan;
 mod theme;
 
+pub use later::{Later, LaterCount, LaterKind};
+pub use leftovers::Leftovers;
 pub use milestone::{Condition, Milestone, is_milestone};
 pub use numbers::Renumbered;
 pub use plan::CurrentStage;
@@ -1855,6 +1858,7 @@ impl Db {
                 crate::hub::Stage {
                     version: r.get(1)?,
                     title: r.get(2)?,
+                    later: None,
                     shipped_on: r.get(3)?,
                     promise: None,
                     conditions: Vec::new(),
@@ -3986,7 +3990,7 @@ impl Db {
 
     pub fn count_open_tasks(&self, project_id: i64) -> Result<u64> {
         let n: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM tasks WHERE project_id = ?1 AND status NOT IN ('done', 'dropped')",
+            "SELECT COUNT(*) FROM tasks WHERE project_id = ?1 AND later_id IS NULL AND status NOT IN ('done', 'dropped')",
             [project_id],
             |r| r.get(0),
         )?;

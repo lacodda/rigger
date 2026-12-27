@@ -61,6 +61,7 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger queue`](/rigger/reference/queue/) | v0.35.0 | What comes next, across the line: every project in the order it gets a turn and the reason for its place; `first` and `back` move one; bare `rigger` prints it, and so does the MCP tool |
 | [`rigger priority`](/rigger/reference/priority/) | v0.35.0 | How often a project comes round: show or change its weight, `up`, `down` or a number; 0 leaves the queue |
 | [`rigger theme`](/rigger/reference/theme/) | v0.56.0 | Which tasks of a plan make up one thing, done in one turn |
+| [`rigger later`](/rigger/reference/later/) | v0.56.0 | What waits outside the plan: milestones, events, a reserve |
 | [`rigger milestone`](/rigger/reference/milestone/) | v0.56.0 | What a major version promises and when it is ready; one of them built beside the stable line, as the alpha |
 | [`rigger doc files`](/rigger/reference/doc/#the-files-that-are-not-texts), [`export --all`](/rigger/reference/export/#--all-every-hub-back-where-it-lay), [`doctor --hubs`](/rigger/reference/doctor/#can-the-hubs-go) verdict | v0.33.0 | The record keeps every file of a hub - the files that are not texts byte for byte, a retired project's texts, the line's own files beside the hubs; `doctor --hubs` says whether the hubs may go, and `export --all` writes them back |
 

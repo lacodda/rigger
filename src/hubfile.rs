@@ -134,7 +134,7 @@ pub fn generate(db: &Db, project: &db::Project, name: &str) -> Result<String> {
     let prose = db.hub_prose(project.id, name)?;
     let lists = lists(db, project, name)?;
     Ok(match name {
-        n if n == export::GENERATED[0] => export::plan(&prose, &db.stages(project.id, false)?, &lists.questions),
+        n if n == export::GENERATED[0] => export::plan(&prose, &db.stages(project.id, false)?, &db.later_stages(project.id)?, &lists.questions),
         n if n == export::GENERATED[1] => export::changes(&prose, &db.stages(project.id, true)?),
         n if n == export::GENERATED[3] => export::readme(&prose, &lists.state),
         _ => export::diary(&prose, &db.diary_entries(project.id)?),

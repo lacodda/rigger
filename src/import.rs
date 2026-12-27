@@ -197,6 +197,34 @@ pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
         });
     }
 
+    // What waits outside the plan is known by its title. A hub adds to it and
+    // takes nothing away: one the plan has given a number since is in the plan,
+    // and a file written before that does not call it back.
+    if speaks("План.md") {
+        for waiting in &hub.later {
+            let (Some(kind), Some(title)) = (waiting.later, waiting.title.as_deref()) else {
+                continue;
+            };
+            if db.planned_as(project_id, title)?.is_some() {
+                continue;
+            }
+            let (id, change) = db.add_later(project_id, kind, title)?;
+            let mut said = db.later_as_written(id, &waiting.notes, waiting.promise.as_deref())?;
+            for condition in &waiting.conditions {
+                let (condition_id, added) = db.add_later_condition(id, &condition.text)?;
+                said |= added || (condition.met && db.meet_condition(condition_id, true)?.1);
+            }
+            let change = match change {
+                Change::Unchanged if said => Change::Updated,
+                change => change,
+            };
+            tally(change, &mut report.versions_added, &mut report.versions_updated);
+            for task in &waiting.tasks {
+                tally(db.later_line(id, task)?, &mut report.tasks_added, &mut report.tasks_updated);
+            }
+        }
+    }
+
     // Every line that names a task of its own stage holds it before any line
     // is matched by anything weaker, wherever in the hub that line stands.
     let mut claims = Claims {

@@ -164,6 +164,10 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `state.early.version` | string | Its tag, as `v2.0.0-alpha.1`. |
 | `state.early.shipped_at` | string | The day it went out, `YYYY-MM-DD`. |
 | `state.versions_planned` | integer | How many versions are planned and unshipped. |
+| `state.later` | object | What waits [outside the plan](/rigger/reference/later/). |
+| `state.later.candidates` | integer | Milestones waiting for their turn. |
+| `state.later.events` | integer | Events that have not happened. |
+| `state.later.reserve` | integer | Tasks in reserve, still open. |
 | `state.tail` | string | What a turn should start with when the plan needs something done to it: the [tail](/rigger/reference/tail/) in a few words. Absent otherwise. |
 | `state.tasks_open` | integer | How many tasks are open. |
 | `state.days_quiet` | integer or null | Days since anything was recorded about the project. |

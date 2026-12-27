@@ -48,6 +48,8 @@ pub struct Screen {
     /// The newest early build of a version not out yet.
     pub early: Option<crate::db::EarlyBuild>,
     pub versions_planned: u64,
+    /// What waits outside the plan.
+    pub later: crate::db::LaterCount,
     pub tasks_open: u64,
     pub commits_since_tag: Option<u32>,
     pub stage: Option<Stage>,
@@ -111,6 +113,7 @@ pub fn build(db: &Db, project: &Project, about: Option<String>) -> Result<Screen
         owed: crate::delivery::owed_by_newest(db, project)?,
         early: db.early_ahead(project.id)?,
         versions_planned: db.count_versions(project.id, "planned")?,
+        later: db.later_count(project.id)?,
         tasks_open: db.count_open_tasks(project.id)?,
         commits_since_tag: activity.as_ref().map(|a| a.commits_since_tag),
         stage,
@@ -233,6 +236,9 @@ pub fn render(screen: &Screen) -> String {
         crate::commands::plural(screen.versions_planned as usize, "version", "versions"),
         crate::commands::plural(screen.tasks_open as usize, "task", "tasks")
     );
+    if let Some(later) = screen.later.told() {
+        let _ = writeln!(out, "Later: {later}");
+    }
     if screen.questions > 0 || screen.wishes > 0 {
         let _ = writeln!(
             out,
@@ -401,6 +407,7 @@ mod tests {
             owed: Vec::new(),
             early: None,
             versions_planned: 3,
+            later: Default::default(),
             tasks_open: 4,
             commits_since_tag: Some(2),
             stage: None,

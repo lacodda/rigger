@@ -448,6 +448,12 @@ The whole plan of a project, in order, with the stage it is on marked `>` and th
 | `versions[].alpha` | boolean | It is the milestone [built beside the stable line](/rigger/reference/milestone/#milestone-alpha). |
 | `skipped` | array | Numbers skipped between one version and the next, as `v0.4`. |
 | `skipped[]` | string | One of them. |
+| `later` | array | What waits [outside the plan](/rigger/reference/later/), by kind and then in order. |
+| `later[]` | object | One thing. |
+| `later[].id` | integer | Its id, which the `later` commands take. |
+| `later[].kind` | string | `candidate`, `event` or `reserve`. |
+| `later[].title` | string | Its title. |
+| `later[].open` | integer | Its open tasks. |
 
 ## Related
 

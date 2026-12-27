@@ -65,8 +65,8 @@ use anyhow::{Context, Result, bail};
 use clap::FromArgMatches;
 
 use crate::cli::{
-    Cli, Command, DocCommand, IdeasCommand, LinkCommand, MilestoneCommand, NoteKind, ProfileCommand, ProjectCommand, QueueCommand, RefactorCommand,
-    SessionCommand, TailCommand, TaskCommand, ThemeCommand, TrayCommand, VersionCommand, command_line, full_command_line,
+    Cli, Command, DocCommand, IdeasCommand, LaterCommand, LinkCommand, MilestoneCommand, NoteKind, ProfileCommand, ProjectCommand, QueueCommand,
+    RefactorCommand, SessionCommand, TailCommand, TaskCommand, ThemeCommand, TrayCommand, VersionCommand, command_line, full_command_line,
 };
 use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
@@ -74,6 +74,7 @@ use crate::commands::export::{export_all, export_hub, export_line};
 use crate::commands::find::{find, why};
 use crate::commands::import::{adopt_root, import_answers, import_hub};
 use crate::commands::inbox::{digest, inbox};
+use crate::commands::later::{later_add, later_end, later_list, later_move, later_plan, later_put};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
 use crate::commands::note::{note, note_blocker, note_on_card, note_shipped, resolve, show_event, still_blocked, wish};
@@ -467,6 +468,15 @@ fn run(cli: Cli) -> Result<()> {
             MilestoneCommand::Met { id, not } => milestone_met(id, not, json),
             MilestoneCommand::Drop { id } => milestone_drop(id, json),
             MilestoneCommand::Alpha { project, version, off: _ } => milestone_alpha(&project, version.as_deref(), json),
+        },
+        Command::Later { command } => match command {
+            LaterCommand::List { project, kind } => later_list(project.as_deref(), kind, json),
+            LaterCommand::Add { project, title, kind, tasks } => later_add(&project, &title, kind, &tasks, json),
+            LaterCommand::Put { project, version, kind, title } => later_put(&project, &version, kind, title.as_deref(), json),
+            LaterCommand::Plan { id, into } => later_plan(id, into.as_deref(), json),
+            LaterCommand::Move { id, place } => later_move(id, place as usize, json),
+            LaterCommand::Done { id } => later_end(id, true, json),
+            LaterCommand::Drop { id } => later_end(id, false, json),
         },
         Command::Theme { command } => match command {
             ThemeCommand::Set { title, tasks } => theme_set(&title, &tasks, json),
