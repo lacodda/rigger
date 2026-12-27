@@ -53,6 +53,7 @@ mod releasefile;
 mod repo;
 mod search;
 mod session;
+mod settings;
 mod show;
 mod skill;
 mod sync;
@@ -69,6 +70,7 @@ use crate::cli::{
     RefactorCommand, SessionCommand, TailCommand, TaskCommand, ThemeCommand, TrayCommand, VersionCommand, command_line, full_command_line,
 };
 use crate::commands::ask::ask;
+use crate::commands::connect::connect;
 use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line};
@@ -333,11 +335,7 @@ fn run(cli: Cli) -> Result<()> {
             template,
             print_template,
             line,
-            if_record,
         } => {
-            if if_record && !paths::db_path()?.is_file() {
-                return Ok(());
-            }
             let install = install || dir.is_some();
             if line {
                 write_line_skill(install, dir.as_deref(), replace, template.as_deref(), print_template, json)
@@ -566,6 +564,7 @@ fn run(cli: Cli) -> Result<()> {
                 json,
             ),
         },
+        Command::Connect => connect(json),
         Command::Mcp => mcp::serve(),
         Command::Event { id } => show_event(id, json),
         Command::Resolve { id, still: true, .. } => still_blocked(id, json),

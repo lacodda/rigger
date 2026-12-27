@@ -244,22 +244,15 @@ mod tests {
         }
     }
 
-    /// `claude mcp add` means this directory unless told otherwise: registered
-    /// that way the record is at hand in whichever project the installer ran in,
-    /// and nowhere else.
+    /// Every way of installing ends in the same one step, and an install that
+    /// works does not fail because an assistant could not be connected.
     #[test]
-    fn the_installers_register_for_every_project_and_keep_the_skill() {
-        for file in ["tools/install.ps1", "tools/install.sh"] {
+    fn the_installers_connect_the_assistant() {
+        for (file, step) in [("tools/install.ps1", "\"rigger.exe\") connect"), ("tools/install.sh", "/rigger\" connect ||")] {
             let installer = read(file);
-            assert!(installer.contains("claude mcp add --scope user rigger"), "{file} registers for one directory");
-            assert!(
-                installer.contains("claude mcp remove --scope user rigger"),
-                "{file} is refused when one is registered"
-            );
-            assert!(
-                installer.contains("skill --line --install --if-record"),
-                "{file} leaves the line's skill behind"
-            );
+            assert!(installer.contains(step), "{file} does not connect");
+            assert!(installer.contains("RIGGER_NO_REGISTER"), "{file} cannot be told not to");
+            assert!(!installer.contains("settings.json"), "{file} edits the settings itself");
         }
     }
 
@@ -419,73 +412,6 @@ mod tests {
             assert!(
                 npm.contains(&format!("\"{name}\": \"run.js\"")),
                 "npm/package.json does not expose `{name}`; an npm install would not have it"
-            );
-        }
-    }
-
-    /// Registering the record with the assistant is part of installing it:
-    /// a step the owner would otherwise do by hand, and one - the hook -
-    /// that nobody remembers to do at all. A step that lives only in a
-    /// shell script is a step that rots silently, so both scripts are held
-    /// to it here.
-    #[test]
-    fn every_installer_registers_the_server_and_the_hook() {
-        for (file, wanted) in [
-            (
-                "tools/install.ps1",
-                vec![
-                    "claude mcp add --scope user rigger",
-                    "rigger session end --remind",
-                    "hooks",
-                    "Stop",
-                    "RIGGER_NO_REGISTER",
-                ],
-            ),
-            (
-                "tools/install.sh",
-                vec![
-                    "claude mcp add --scope user rigger",
-                    "rigger session end --remind",
-                    "hooks",
-                    "Stop",
-                    "RIGGER_NO_REGISTER",
-                ],
-            ),
-        ] {
-            let script = read(file);
-            for needle in wanted {
-                assert!(
-                    script.contains(needle),
-                    "{file} does not mention `{needle}`; a fresh install would not be registered"
-                );
-            }
-        }
-
-        // Git Bash rewrites the bare `--` separator and anything shaped
-        // like a path into a Windows one, which registers the server under
-        // the name of a directory. Only the shell installer can meet this.
-        let sh = read("tools/install.sh");
-        assert!(
-            sh.contains("MSYS_NO_PATHCONV=1"),
-            "install.sh registers the server without MSYS_NO_PATHCONV; in Git Bash that registers a directory"
-        );
-
-        // A hook that speaks on every stop is a hook nobody reads, and one
-        // that exits 2 refuses the stop and holds the assistant's turn
-        // open. `--remind` is the form that does neither. What matters is
-        // the command the installer *writes*, so that is what is read -
-        // the script also mentions the bare command when it looks for an
-        // entry already there, and matching on that would be a check that
-        // passes on the wrong line.
-        for file in ["tools/install.ps1", "tools/install.sh"] {
-            let script = read(file);
-            let written = script
-                .lines()
-                .find(|l| l.contains("command") && l.contains("rigger session end"))
-                .unwrap_or_else(|| panic!("{file} never assigns the hook's command"));
-            assert!(
-                written.contains("--remind"),
-                "{file} installs a hook without `--remind`; it would speak on every stop: {written}"
             );
         }
     }

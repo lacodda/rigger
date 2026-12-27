@@ -289,7 +289,7 @@ fn server<'a>() -> Server<&'a Db> {
     at the end. Leave the next session one line with `set_next_step`. Anything only the owner can settle goes \
     to `ask_owner`; anything for the plan later goes to `wish`.",
         )
-        .hint("a coding assistant starts this, not a person: `claude mcp add --scope user rigger -- rigger mcp`; Ctrl+C ends it")
+        .hint("a coding assistant starts this, not a person: `rigger connect` sets it up; Ctrl+C ends it")
         .prompts(|_, _| Ok(json!({ "prompts": prompts() })), |db, params| get_prompt(db, params))
         .on_call(|_| ASKED.store(jiff::Timestamp::now().as_second(), Ordering::Relaxed))
         .resources(|db, _| resources(db), |db, params| read_resource(db, params))

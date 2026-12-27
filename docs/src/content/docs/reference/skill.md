@@ -5,7 +5,7 @@ description: Write a thin project skill from a template and the record.
 
 ```
 rigger skill <PROJECT> [--install] [--dir <DIR>] [--replace] [--template <FILE>]
-rigger skill --line [--install] [--dir <DIR>] [--replace] [--template <FILE>] [--if-record]
+rigger skill --line [--install] [--dir <DIR>] [--replace] [--template <FILE>]
 rigger skill --print-template [<PROJECT>]
 rigger skill --line --print-template
 ```
@@ -105,7 +105,7 @@ The marker after the front matter is how the next run knows the file is rigger's
 
 ## `--line`: one skill instead of one per project
 
-`--if-record` does nothing where there is no record yet: the [installer](/rigger/getting-started/) runs it on every install to keep the skill in step with the release, and a first install has nothing to say.
+[`rigger connect`](/rigger/reference/connect/) writes this one, and so do the installers through it: an update keeps the skill in step with the release.
 
 A skill per project is still a file per project, and a line with seventeen of them has seventeen descriptions in the assistant's catalogue saying nearly the same thing. `--line` writes one:
 

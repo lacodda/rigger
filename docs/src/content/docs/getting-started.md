@@ -61,6 +61,7 @@ Both scripts read these environment variables:
 | `RIGGER_VERSION` | Install this tag (e.g. `v0.1.0`) instead of the newest release |
 | `RIGGER_INSTALL_DIR` | Where the binary lands; defaults to `%LOCALAPPDATA%\Programs\rigger` on Windows and `~/.local/bin` elsewhere |
 | `RIGGER_NO_ALIAS` | Set to `1` to skip the `rgr` alias |
+| `RIGGER_NO_REGISTER` | Set to `1` to leave your coding assistant alone |
 
 ## First run
 
@@ -114,9 +115,10 @@ A project's facts come from git, and `doctor` says which projects it has not rea
 The record is worth keeping only if it is written as the work happens. Connect the [MCP server](/rigger/reference/mcp/), and an assistant reads the packet and records what it decides through tools, instead of leaving it in a transcript:
 
 ```console
-$ claude mcp add --scope user rigger -- rigger mcp
-Added stdio MCP server rigger with command: rigger mcp to local config
+$ rigger connect
 ```
+
+One step does it: the record when there is none yet, the server, the [skill](/rigger/reference/skill/) that tells the assistant when to use it, and a hook that closes a sitting. The PowerShell and shell installers have done it already; after npm or cargo run it once. Then begin a new session and ask for what you want in words - "add this project to rigger", "what is next". See [`connect`](/rigger/reference/connect/).
 
 ## Next steps
 

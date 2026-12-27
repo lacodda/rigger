@@ -18,6 +18,7 @@ mod card_activity;
 mod changes;
 mod cli;
 mod code;
+mod connect;
 mod export;
 mod folder;
 mod gate;

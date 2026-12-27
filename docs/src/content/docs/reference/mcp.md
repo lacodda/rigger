@@ -16,13 +16,10 @@ It answers clients of both kinds there are: those that open with a handshake, in
 ## Connecting
 
 ```console
-$ claude mcp add --scope user rigger -- rigger mcp
-Added stdio MCP server rigger with command: rigger mcp to user config
+$ rigger connect
 ```
 
-`--scope user` makes it available in every project; without it, only in the directory you ran it in. The installer runs this for you, along with writing the line's [skill](/rigger/reference/skill/) when there is a record and adding the [`Stop` hook](/rigger/reference/session/) that closes a sitting. It is skipped when the assistant is not on the PATH, and never fails the install - registration that is tidy is worth less than an install that works. `RIGGER_NO_REGISTER=1` opts out.
-
-In Git Bash the command needs `MSYS_NO_PATHCONV=1` in front of it: otherwise the shell rewrites the bare `--` separator into a Windows path and the server ends up registered under the name of a directory. The installer does this already.
+[`connect`](/rigger/reference/connect/) registers the server with Claude Code for every project, along with the line's skill and the `Stop` hook that closes a sitting; the installers run it for you. For another client, the command to start is `rigger mcp`.
 
 [`doctor`](/rigger/reference/doctor/) says whether the server answers:
 

@@ -100,9 +100,6 @@ pub(crate) enum Command {
         /// Write one skill for the whole line instead of one per project
         #[arg(long, conflicts_with = "project")]
         line: bool,
-        /// Do nothing where there is no record yet, as an installer needs
-        #[arg(long, requires = "line")]
-        if_record: bool,
     },
     /// The project's screen: what it is, where it stands, what it has written
     Show {
@@ -331,6 +328,8 @@ pub(crate) enum Command {
         #[arg(long)]
         docs: bool,
     },
+    /// Connect your coding assistant: the record, the MCP server, the skill, the hook that closes a sitting
+    Connect,
     /// Serve the record over MCP, on stdin and stdout
     Mcp,
     /// Read one recorded event whole: a wish, a question, a decision the packet shortened
@@ -1329,7 +1328,9 @@ pub(crate) enum QueueCommand {
 
 /// The commands a person types. The rest are how an assistant reads and writes
 /// the record: they work the same, and `--help --all` lists them.
-const OWNER_COMMANDS: [&str; 10] = ["go", "queue", "priority", "inbox", "ideas", "config", "init", "project", "doctor", "help"];
+const OWNER_COMMANDS: [&str; 11] = [
+    "go", "queue", "priority", "inbox", "ideas", "config", "init", "connect", "project", "doctor", "help",
+];
 
 /// The names of the values that are somebody's own words: a note, a title,
 /// an answer, a query.

@@ -1,7 +1,7 @@
 //! `rigger skill`: a project's thin skill, and the line's, written from a template and the record.
 
 use anyhow::{Context, Result, bail};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::commands::{open_project, plural, print_json, working_project};
 use crate::db::Db;
@@ -116,24 +116,41 @@ pub(crate) fn write_line_skill(install: bool, dir: Option<&Path>, replace: bool,
         return Ok(());
     }
     let db = Db::open(&paths::db_path()?)?;
-    let line = profile::Config::load()?.current_name().to_string();
-    let (template, source) = skill::load_line_template(template)?;
-    let listed = listed_projects(&db)?;
-    let description = skill::line_description(&line, &listed);
-    let rendered = skill::render_line(&template, &line, &description, &listed)?;
     if !install {
+        let (rendered, ..) = render_line(&db, template)?;
         if json {
-            return print_skill_json(None, "printed", &rendered.text);
+            return print_skill_json(None, "printed", &rendered);
         }
-        print!("{}", rendered.text);
+        print!("{rendered}");
         return Ok(());
     }
+    let written = install_line(&db, template, dir, replace)?;
+    if json {
+        return print_skill_json(Some(&written.path), written.action, &written.text);
+    }
+    println!("{}", written.line);
+    Ok(())
+}
 
+/// The line's skill, as it was put in its place.
+pub(crate) struct Installed {
+    pub(crate) path: PathBuf,
+    /// `wrote`, `rewrote` or `unchanged`.
+    pub(crate) action: &'static str,
+    text: String,
+    /// The same for a person.
+    line: String,
+}
+
+/// Puts the line's skill where the assistant reads it, unless a person wrote
+/// the one that is there.
+pub(crate) fn install_line(db: &Db, template: Option<&Path>, dir: Option<&Path>, replace: bool) -> Result<Installed> {
+    let (text, source, listed, description) = render_line(db, template)?;
     let dir = match dir {
         Some(dir) => dir.to_path_buf(),
         None => skill::skills_dir()?,
     }
-    .join(&line);
+    .join(profile::Config::load()?.current_name());
     let path = dir.join("SKILL.md");
     let before = std::fs::read_to_string(&path).unwrap_or_default();
     if !before.is_empty() && !skill::is_generated(&before) && !replace {
@@ -143,27 +160,36 @@ Move what it says into the record, then run again with `--replace`.",
             path.display()
         );
     }
-    if before == rendered.text {
-        if json {
-            return print_skill_json(Some(&path), "unchanged", &rendered.text);
-        }
-        println!("{} is already what the template says.", path.display());
-        return Ok(());
+    if before == text {
+        let line = format!("{} is already what the template says.", path.display());
+        return Ok(Installed {
+            path,
+            action: "unchanged",
+            text,
+            line,
+        });
     }
     std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
-    std::fs::write(&path, &rendered.text).with_context(|| format!("cannot write {}", path.display()))?;
-    if json {
-        return print_skill_json(Some(&path), if before.is_empty() { "wrote" } else { "rewrote" }, &rendered.text);
-    }
-    let what = if before.is_empty() { "Wrote" } else { "Rewrote" };
-    println!(
-        "{what} {} from {source}: {} projects, description {} of {} characters.",
+    std::fs::write(&path, &text).with_context(|| format!("cannot write {}", path.display()))?;
+    let (action, what) = if before.is_empty() { ("wrote", "Wrote") } else { ("rewrote", "Rewrote") };
+    let line = format!(
+        "{what} {} from {source}: {}, description {description} of {} characters.",
         path.display(),
-        listed.len(),
-        description.chars().count(),
+        plural(listed, "project", "projects"),
         skill::DESCRIPTION_LIMIT
     );
-    Ok(())
+    Ok(Installed { path, action, text, line })
+}
+
+/// The line's skill as text, with where its template came from, how many
+/// projects it lists and how long its description is.
+fn render_line(db: &Db, template: Option<&Path>) -> Result<(String, skill::Source, usize, usize)> {
+    let line = profile::Config::load()?.current_name().to_string();
+    let (template, source) = skill::load_line_template(template)?;
+    let listed = listed_projects(db)?;
+    let description = skill::line_description(&line, &listed);
+    let rendered = skill::render_line(&template, &line, &description, &listed)?;
+    Ok((rendered.text, source, listed.len(), description.chars().count()))
 }
 
 /// Every project the line's skill lists, in the order it lists them.
@@ -209,16 +235,13 @@ pub(crate) fn refresh_line_skill(db: &Db, say: bool) -> Result<()> {
         Ok(text) if skill::is_generated(&text) => text,
         _ => return Ok(()),
     };
-    let (template, _) = skill::load_line_template(None)?;
-    let listed = listed_projects(db)?;
-    let description = skill::line_description(&line, &listed);
-    let rendered = skill::render_line(&template, &line, &description, &listed)?;
-    if rendered.text == before {
+    let (text, _, listed, _) = render_line(db, None)?;
+    if text == before {
         return Ok(());
     }
-    std::fs::write(&path, &rendered.text).with_context(|| format!("cannot write {}", path.display()))?;
+    std::fs::write(&path, &text).with_context(|| format!("cannot write {}", path.display()))?;
     if say {
-        println!("  {} now lists {}", path.display(), plural(listed.len(), "project", "projects"));
+        println!("  {} now lists {}", path.display(), plural(listed, "project", "projects"));
     }
     Ok(())
 }

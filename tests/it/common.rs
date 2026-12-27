@@ -13,6 +13,7 @@ pub fn rigger(data: &Path) -> Command {
     let mut cmd = Command::cargo_bin("rigger").unwrap();
     cmd.env("RIGGER_DATA_DIR", data);
     cmd.env("RIGGER_SKILLS_DIR", data.join("skills"));
+    cmd.env("CLAUDE_CONFIG_DIR", data.join("assistant"));
     for named in ["RIGGER_PROFILE", "RIGGER_INTAKE_DIRS", "RIGGER_KASL", "RIGGER_NOOMA", "RIGGER_GH"] {
         cmd.env_remove(named);
     }

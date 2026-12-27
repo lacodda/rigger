@@ -1,0 +1,184 @@
+//! `rigger connect`: everything an assistant needs to work from the record, in
+//! one step.
+//!
+//! The installers used to do this, each in the language of its shell, and the
+//! two had drifted: one wrote over a settings file it could not read, and
+//! neither could write the skill on a first install, when there was no record.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use anyhow::{Context, Result};
+use serde::Serialize;
+
+use super::print_json;
+use super::profile::make_record;
+use super::skill::install_line;
+use crate::db::Db;
+use crate::{open, paths, settings, skill};
+
+/// What a sitting is closed by when the assistant stops: the form for a hook,
+/// which says nothing unless a sitting was open and lacks something.
+const STOP_HOOK: &str = "rigger session end --remind";
+
+/// What was done with one part, and why not when it was not.
+#[derive(Debug, Serialize)]
+struct Part {
+    /// `added`, `updated`, `unchanged`, or `refused`.
+    state: &'static str,
+    path: Option<PathBuf>,
+    why: Option<String>,
+}
+
+impl Part {
+    fn done(state: &'static str, path: PathBuf) -> Part {
+        Part {
+            state,
+            path: Some(path),
+            why: None,
+        }
+    }
+
+    fn or_refused(done: Result<Part>, path: Option<PathBuf>) -> Part {
+        done.unwrap_or_else(|why| Part {
+            state: "refused",
+            path,
+            why: Some(format!("{why:#}")),
+        })
+    }
+}
+
+pub(crate) fn connect(json: bool) -> Result<()> {
+    let made = make_record()?;
+    let db = Db::open(&paths::db_path()?)?;
+    let (assistant, _) = open::assistant();
+    let found = answers(&assistant);
+    // Nothing is written into the home of a program that is not there.
+    let parts = found.then(|| {
+        let settings = skill::assistant_dir().map(|dir| dir.join("settings.json"));
+        (
+            Part::or_refused(register(&assistant), None),
+            Part::or_refused(write_skill(&db), None),
+            match settings {
+                Ok(path) => Part::or_refused(add_hook(&path), Some(path)),
+                Err(why) => Part::or_refused(Err(why), None),
+            },
+        )
+    });
+    if json {
+        let (server, skill, hook) = match parts {
+            Some((server, skill, hook)) => (Some(server), Some(skill), Some(hook)),
+            None => (None, None, None),
+        };
+        return print_json(&serde_json::json!({
+            "database": db.path(), "created": made.created,
+            "assistant": assistant, "found": found, "server": server, "skill": skill, "hook": hook,
+        }));
+    }
+
+    let created = if made.created { ", new" } else { "" };
+    println!("record     {}{created}", db.path().display());
+    let Some((server, skill, hook)) = parts else {
+        println!("\n`{assistant}` was not found, so nothing was connected to it. Run `rigger connect` again once it is installed.");
+        return Ok(());
+    };
+    say("server", &server, "registered with the assistant, for every project");
+    say("skill", &skill, "");
+    say("hook", &hook, "");
+    println!("\nThe assistant reads these when a session starts, so begin a new one.");
+    if db.projects()?.is_empty() {
+        println!("Next: rigger project add <path>, or ask the assistant to do it.");
+    }
+    Ok(())
+}
+
+fn say(name: &str, part: &Part, words: &str) {
+    let path = part.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+    match &part.why {
+        Some(why) if path.is_empty() => println!("{name:<10} left alone: {why}"),
+        Some(why) => println!("{name:<10} left alone: {path}: {why}"),
+        None => {
+            let what = if words.is_empty() { &path } else { words };
+            println!("{name:<10} {what}{}", if part.state == "unchanged" { ", already there" } else { "" });
+        }
+    }
+}
+
+/// Whether the assistant is there to be asked.
+fn answers(assistant: &str) -> bool {
+    let mut command = Command::new(open::resolve(assistant));
+    command.arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command.status().is_ok_and(|status| status.success())
+}
+
+/// Registers this program as an MCP server of the assistant, for every project
+/// rather than the directory it is run in.
+fn register(assistant: &str) -> Result<Part> {
+    let program = open::resolve(assistant);
+    let ourselves = ourselves()?;
+    let mcp = |args: &[&str]| {
+        let mut command = Command::new(&program);
+        command.args(["mcp", args[0], "--scope", "user", "rigger"]).stdin(Stdio::null());
+        command
+    };
+    // Taken away first: `add` refuses a name that is there, and a registration
+    // follows the install that is asking.
+    let was = mcp(&["remove"]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    let out = mcp(&["add"])
+        .arg("--")
+        .arg(&ourselves)
+        .arg("mcp")
+        .output()
+        .with_context(|| format!("cannot run `{assistant}`"))?;
+    if !out.status.success() {
+        let said = [out.stderr, out.stdout].concat();
+        let said = String::from_utf8_lossy(&said);
+        let line = said.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("it said nothing");
+        anyhow::bail!("`{assistant} mcp add` failed: {line}");
+    }
+    Ok(Part::done(if was { "updated" } else { "added" }, ourselves))
+}
+
+/// This program by the name it is installed under: `rgr` is a second name for
+/// it that an install can leave out.
+fn ourselves() -> Result<PathBuf> {
+    let path = std::env::current_exe().context("cannot tell where this program is")?;
+    if path.file_stem().is_some_and(|name| name == "rgr") {
+        let named = path.with_file_name(format!("rigger{}", std::env::consts::EXE_SUFFIX));
+        if named.is_file() {
+            return Ok(named);
+        }
+    }
+    Ok(path)
+}
+
+fn write_skill(db: &Db) -> Result<Part> {
+    let written = install_line(db, None, None, false)?;
+    let state = match written.action {
+        "wrote" => "added",
+        "rewrote" => "updated",
+        _ => "unchanged",
+    };
+    Ok(Part::done(state, written.path))
+}
+
+fn add_hook(path: &Path) -> Result<Part> {
+    let before = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(why) => return Err(why).context("it cannot be read"),
+    };
+    let Some(after) = settings::with_stop_hook(&before, STOP_HOOK, "rigger session end")? else {
+        return Ok(Part::done("unchanged", path.to_path_buf()));
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    // Beside it and then in its place, so that a file half written is never
+    // the one the assistant reads.
+    let beside = path.with_extension("json.rigger");
+    std::fs::write(&beside, after)
+        .and_then(|()| std::fs::rename(&beside, path))
+        .context("it cannot be written")?;
+    Ok(Part::done(if before.is_empty() { "added" } else { "updated" }, path.to_path_buf()))
+}

@@ -80,42 +80,61 @@ pub(crate) fn backup(keep: usize, list: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn init(json: bool) -> Result<()> {
+/// What was there of a record, and what had to be made.
+pub(crate) struct Made {
+    config: std::path::PathBuf,
+    config_created: bool,
+    /// The database itself is new.
+    pub(crate) created: bool,
+}
+
+/// Makes the record, or as much of it as is not there yet.
+pub(crate) fn make_record() -> Result<Made> {
     // The config first, so that a fresh install has a profile to speak of
     // and the file a person can edit is where `doctor` says it is.
-    let config_path = profile::Config::path()?;
-    let config_created = !config_path.exists();
+    let config = profile::Config::path()?;
+    let config_created = !config.exists();
     if config_created {
         profile::Config::default().save()?;
-        if !json {
-            println!("Created {} with the '{}' profile", config_path.display(), profile::DEFAULT);
-        }
     }
     let path = paths::db_path()?;
-    let answer = |db: &Db, created: bool| -> Result<()> {
-        print_json(&serde_json::json!({
-            "config": config_path,
+    let created = !path.exists();
+    if created {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+        }
+        Db::create(&path)?;
+    }
+    Ok(Made {
+        config,
+        config_created,
+        created,
+    })
+}
+
+pub(crate) fn init(json: bool) -> Result<()> {
+    let Made {
+        config,
+        config_created,
+        created,
+    } = make_record()?;
+    let db = Db::open(&paths::db_path()?)?;
+    if json {
+        return print_json(&serde_json::json!({
+            "config": config,
             "config_created": config_created,
             "profile": profile::Config::load()?.current_name(),
             "database": db.path(),
             "created": created,
             "schema": db.schema_version()?,
-        }))
-    };
-    if path.exists() {
-        let db = Db::open(&path)?;
-        if json {
-            return answer(&db, false);
-        }
-        println!("Already initialised: {}", path.display());
+        }));
+    }
+    if config_created {
+        println!("Created {} with the '{}' profile", config.display(), profile::DEFAULT);
+    }
+    if !created {
+        println!("Already initialised: {}", db.path().display());
         return Ok(());
-    }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-    }
-    let db = Db::create(&path)?;
-    if json {
-        return answer(&db, true);
     }
     println!("Created {} (schema version {})", db.path().display(), db.schema_version()?);
     println!("Next: rigger project add <path>");

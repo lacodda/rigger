@@ -278,7 +278,7 @@ Claude Code fires a `Stop` hook at the end of every turn. Pointing it at `sessio
 
 in `~/.claude/settings.json`. `Stop` takes no `matcher` - it fires every time, and `--remind` tells a pause from an end (see [above](#--remind)).
 
-The installer writes this entry itself, along with registering the [MCP server](/rigger/reference/mcp/), so a fresh install has a record that closes its own sittings. It is skipped when the assistant is not installed, never fails the install, and adds nothing when an entry naming `rigger session end` is already there. `RIGGER_NO_REGISTER=1` opts out.
+[`rigger connect`](/rigger/reference/connect/) writes this entry, and the installers run it, so a fresh install has a record that closes its own sittings. The rest of the file stays as you wrote it, and nothing is added when an entry naming `rigger session end` is already there.
 
 No project is named, because the hook has none to give: it is handed a working directory and nothing else. It runs **in** the project, and the record already knows every project by its path, so the directory is the name. Directories above are searched too, since a session ends wherever the last command left the shell rather than at the checkout's root.
 

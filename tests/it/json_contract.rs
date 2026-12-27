@@ -109,6 +109,8 @@ impl Record {
     fn json(&mut self, leaf: &str, args: &[&str]) -> Value {
         let mut cmd = rigger_bin();
         cmd.env("RIGGER_DATA_DIR", &self.data);
+        cmd.env("RIGGER_SKILLS_DIR", self.data.join("skills"));
+        cmd.env("CLAUDE_CONFIG_DIR", self.data.join("assistant"));
         for (key, value) in &self.env {
             cmd.env(key, value);
         }
@@ -441,6 +443,17 @@ fn fill(r: &mut Record, data: &Path) {
     // ---- the record and its projects ------------------------------------
     r.json("init", &["init"]);
     r.json("init", &["init"]);
+    // An assistant that takes every part, one that finds them, and one that
+    // refuses what it is told.
+    r.json("connect", &["connect"]);
+    r.json("connect", &["connect"]);
+    std::fs::write(data.join("assistant").join("settings.json"), "[]").unwrap();
+    std::fs::write(data.join("skills").join("line").join("SKILL.md"), "by hand").unwrap();
+    let refusing = program(&bin, "refusing", "if \"%1\"==\"--version\" exit /b 0\nexit /b 1", "[ \"$1\" = --version ]");
+    r.with("RIGGER_ASSISTANT", &refusing);
+    r.json("connect", &["connect"]);
+    r.with("RIGGER_ASSISTANT", &assistant);
+    std::fs::remove_dir_all(data.join("skills")).unwrap();
     // Every theme has a mockup, so that each document that names one shows it.
     rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db"))
         .unwrap()
