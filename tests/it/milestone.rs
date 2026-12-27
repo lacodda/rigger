@@ -36,7 +36,7 @@ fn context(data: &Path) -> Value {
     json(data, &["context", "sample"])
 }
 
-fn versions<'a>(list: &'a Value) -> Vec<&'a str> {
+fn versions(list: &Value) -> Vec<&str> {
     list.as_array().unwrap().iter().map(|v| v["version"].as_str().unwrap()).collect()
 }
 
