@@ -1,0 +1,2311 @@
+[
+  {
+    "answer": {
+      "result": {
+        "capabilities": {
+          "prompts": {},
+          "resources": {},
+          "tools": {}
+        },
+        "instructions": "The record of this project: what is done, what is next, what waits for the owner. When the owner names no project, `queue` says which one comes next and why. Start a session with the `context` tool, or the `start session` prompt; it names each question, wish and event in one line, and `event` reads one whole by its id. Record what you decide, find or break with `record_decision`, `record_finding`, `record_pitfall` and `record_change` as it happens, not at the end. Leave the next session one line with `set_next_step`. Anything only the owner can settle goes to `ask_owner`; anything for the plan later goes to `wish`.",
+        "protocolVersion": "<day>",
+        "serverInfo": {
+          "name": "rigger",
+          "version": "<version>"
+        }
+      }
+    },
+    "method": "initialize",
+    "params": {
+      "capabilities": {},
+      "clientInfo": {
+        "name": "sample client",
+        "version": "1.0.0"
+      },
+      "protocolVersion": "2025-06-18"
+    }
+  },
+  {
+    "answer": {
+      "result": {}
+    },
+    "method": "ping",
+    "params": {}
+  },
+  {
+    "answer": {
+      "result": {
+        "tools": [
+          {
+            "description": "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
+            "inputSchema": {
+              "properties": {
+                "budget": {
+                  "description": "Token budget for the packet; the default is 3000",
+                  "type": "integer"
+                },
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project"
+              ],
+              "type": "object"
+            },
+            "name": "context"
+          },
+          {
+            "description": "What comes next across the whole line: every project in the order it gets a turn, with its stage and the reason it comes where it does. Reads git first. Use it when the owner asks to get on with the line without naming a project - then read the first project's `context` and take its stage to a release.",
+            "inputSchema": {
+              "properties": {},
+              "required": [],
+              "type": "object"
+            },
+            "name": "queue"
+          },
+          {
+            "description": "Change how often a project comes round when the owner says so: `up`, `down`, or a weight. 3 comes round three times as often as 1; 0 leaves the queue.",
+            "inputSchema": {
+              "properties": {
+                "change": {
+                  "description": "`up`, `down`, or a whole number",
+                  "type": "string"
+                },
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "change"
+              ],
+              "type": "object"
+            },
+            "name": "set_priority"
+          },
+          {
+            "description": "Raise a big idea for the owner: a new surface, a companion program, a change to the data model or to what the product is. It waits for the next questionnaire across the line, not in the inbox. Small ideas go straight into the plan instead; `rigger tail ritual` says which is which.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "The idea, why, what it would cost, and where it came from",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "raise_idea"
+          },
+          {
+            "description": "Say a project was refactored, or looked at and did not need it, as `rigger refactor ritual` asks. That starts the count to its next one, and takes this week's slot.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "The theme: what was measured, before and after",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "refactor_done"
+          },
+          {
+            "description": "Say the plan has been gone through at the start of a turn, as `rigger tail ritual` asks, so this turn does not ask again.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "What changed: versions added, wishes sorted, ideas raised",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "tail_done"
+          },
+          {
+            "description": "Put a project first in the queue until its next release, when the owner says it cannot wait for its turn.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "why": {
+                  "description": "Why it cannot wait; the owner's words",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project"
+              ],
+              "type": "object"
+            },
+            "name": "move_first"
+          },
+          {
+            "description": "Read one recorded event whole by the [id] the packet or the queue printed: a wish before building it, a question before acting near it, a decision the packet shortened to its first sentence, a neighbour's change the queue says to take up. The id alone names it; what is printed says whose it is.",
+            "inputSchema": {
+              "properties": {
+                "id": {
+                  "description": "Id of the event, as the packet or the queue lists it in brackets",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            },
+            "name": "event"
+          },
+          {
+            "description": "The stage being built and its open tasks, each with the id `close_task` takes.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project"
+              ],
+              "type": "object"
+            },
+            "name": "plan"
+          },
+          {
+            "description": "Record a decision and the reason behind it. Reasons outlive the decision, so write why, not only what. Name the `principle` when the decision is one more instance of something this line already believes - `why_principle` then reads the whole thread.",
+            "inputSchema": {
+              "properties": {
+                "principle": {
+                  "description": "The principle this stands on, in the words the record already uses; `principles` lists them",
+                  "type": "string"
+                },
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "task": {
+                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "What happened, in full sentences",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "record_decision"
+          },
+          {
+            "description": "Record something learnt about the code or the domain that the next session would otherwise learn again.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "task": {
+                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "What happened, in full sentences",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "record_finding"
+          },
+          {
+            "description": "Record a trap worth remembering: what looked right, what actually happened.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "task": {
+                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "What happened, in full sentences",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "record_pitfall"
+          },
+          {
+            "description": "Record what stops this project's tag and is out of your reach: a missing key or access, a pipeline red for reasons outside the project, someone else's broken service. Not for what is hard, long or unclear. The project leaves the queue with this as its reason, so the line goes on, until `resolve` clears it or a later release settles it. One that waits for a service comes back to the queue in a few days to be looked at again; one that waits for the owner stands in their inbox.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "What stops the tag, and what is already checked",
+                  "type": "string"
+                },
+                "waits_for": {
+                  "description": "`owner` when only the owner can put it right; `service` for a pipeline or a service outside",
+                  "enum": [
+                    "owner",
+                    "service"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "text",
+                "waits_for"
+              ],
+              "type": "object"
+            },
+            "name": "record_blocker"
+          },
+          {
+            "description": "Record something that changed in the product.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "task": {
+                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "What happened, in full sentences",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "record_change"
+          },
+          {
+            "description": "Find the card a line of text means - by ticket id, by title, by case number - and say whether to take it, ask, or make a new one. Give the task exactly as it was handed over.",
+            "inputSchema": {
+              "properties": {
+                "query": {
+                  "description": "The task as it was handed over: id, title, numbers, any of them",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ],
+              "type": "object"
+            },
+            "name": "task_find"
+          },
+          {
+            "description": "Where a task stands: what it is, where it is worked, and everything written against it - decisions, findings, pitfalls, the plan of edits, changes, the next step. A session on a card starts here.",
+            "inputSchema": {
+              "properties": {
+                "budget": {
+                  "description": "Token budget for the packet; the default is 3000",
+                  "type": "integer"
+                },
+                "task": {
+                  "description": "Card key, alias or id",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "task"
+              ],
+              "type": "object"
+            },
+            "name": "task_context"
+          },
+          {
+            "description": "A step of the plan of edits for a card: what will be changed, where, in what order. Give `task`.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "task": {
+                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "The step, in full sentences",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "record_plan"
+          },
+          {
+            "description": "Put one line at the top of the hub's state block: where the project stands after this sitting, the way a README's «Состояние» tells it. Only when the state shifted - a release, a block closed, a plan reground.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "One sentence, bold headline first, for the README's state block",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "record_state"
+          },
+          {
+            "description": "Leave the next session one line to start from. The newest one wins; it is not a list. With `task`, the line belongs to the card.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "task": {
+                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "The one line the next session starts from",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "set_next_step"
+          },
+          {
+            "description": "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Give `due` when the answer is needed by a day - a release waiting on it, say - so the inbox and the Monday brief can show it overdue.",
+            "inputSchema": {
+              "properties": {
+                "due": {
+                  "description": "The day the answer is needed by: <day>, tomorrow, +3d, friday",
+                  "type": "string"
+                },
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "The question, with enough context to answer it cold",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "ask_owner"
+          },
+          {
+            "description": "Record a release as the release engine made it: the tag, whether a release with its archives went out, which registries it reached, and whether it was installed for the owner or deployed. The version closes on this word rather than on a guess from the tag, and `sync` does not overwrite what is recorded here.",
+            "inputSchema": {
+              "properties": {
+                "deployed": {
+                  "description": "Whether it was deployed",
+                  "type": "boolean"
+                },
+                "installed": {
+                  "description": "Whether it was installed for the owner",
+                  "type": "boolean"
+                },
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "registries": {
+                  "description": "The registries it reached: crates.io, npm",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "release": {
+                  "description": "Whether a release with its archives was published",
+                  "type": "boolean"
+                },
+                "tag": {
+                  "description": "The tag the release went out under, as v0.23.0",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Anything worth keeping about how it went; optional",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "tag"
+              ],
+              "type": "object"
+            },
+            "name": "record_shipped"
+          },
+          {
+            "description": "Record something to sort into the plan later. Give `from` when one project is asking another for something: the order then shows on the neighbour's packet and in the owner's inbox as theirs.",
+            "inputSchema": {
+              "properties": {
+                "from": {
+                  "description": "The project asking, when a neighbour is placing the order",
+                  "type": "string"
+                },
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "What you want, and why it would help",
+                  "type": "string"
+                },
+                "waits": {
+                  "description": "With `from`: that project's stage cannot go on without this, so this project moves up in the queue",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "project",
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "wish"
+          },
+          {
+            "description": "The principles the record stands on, with how often each has been invoked. Read this before naming one, so a decision joins a thread rather than starting a synonym of it.",
+            "inputSchema": {
+              "properties": {},
+              "required": [],
+              "type": "object"
+            },
+            "name": "principles"
+          },
+          {
+            "description": "Every decision across the line that stands on one principle, oldest first: how the line came to believe it, and what it has cost.",
+            "inputSchema": {
+              "properties": {
+                "principle": {
+                  "description": "The name, as `principles` spells it",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "principle"
+              ],
+              "type": "object"
+            },
+            "name": "why_principle"
+          },
+          {
+            "description": "Tie two projects together so the record can see the line as a graph. `pair` is two halves of one capability and neither ships alone; `consumer` is this project drawing on the other; `donor` is the other drawing on this one. Anchor a version on a side by writing it as `kasl@v1.13.0`. Only pairs are checked for drift - `queue` says when one half shipped without the other. A consumer's tie can say what it reads of the other - its commit scopes, and paths written with a `/` - so that a breaking release moves it only when it reaches one of them, and can say its reading is still to come, so that none moves it yet; a reading a version of the consumer brings is anchored there instead and waits for it. Said of a tie already recorded, `reads` and `waits` replace what it said. A tie the record already holds bare or with other versions is named in the answer: both are kept, and the one not meant is for the owner to remove.",
+            "inputSchema": {
+              "properties": {
+                "from": {
+                  "description": "Project on this side, or `project@version`",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "pair, consumer or donor; pair when omitted",
+                  "type": "string"
+                },
+                "note": {
+                  "description": "A sentence saying what the two share",
+                  "type": "string"
+                },
+                "reads": {
+                  "description": "What the consumer reads of the other: commit scopes such as `version`, and paths of its repository such as `src/line.rs`; all of it when omitted",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "to": {
+                  "description": "Project on the other side, or `project@version`",
+                  "type": "string"
+                },
+                "waits": {
+                  "description": "The consumer reads none of it yet, and no version of it is named for the reading",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "type": "object"
+            },
+            "name": "link"
+          },
+          {
+            "description": "What a project is tied to, read from its side: its pairs, what it draws on, what draws on it, and the orders its neighbours have placed.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project"
+              ],
+              "type": "object"
+            },
+            "name": "links"
+          },
+          {
+            "description": "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
+            "inputSchema": {
+              "properties": {
+                "answer": {
+                  "description": "What the owner decided; recorded as a decision. Omit for a wish.",
+                  "type": "string"
+                },
+                "built": {
+                  "description": "A neighbour's order is built, not only sorted into the plan: the neighbour moves up once this is released and it has waited its share",
+                  "type": "boolean"
+                },
+                "id": {
+                  "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of",
+                  "type": "integer"
+                },
+                "still": {
+                  "description": "A blocker was looked at and still stands: nothing is closed, and the project stays out of the queue for a few more days",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            },
+            "name": "resolve"
+          },
+          {
+            "description": "Give a task of the current stage a status: new, active, waiting-handoff, frozen, done or dropped. Ids come from `plan`. `active` is the one being worked on; `waiting-handoff` is handed to someone else; `frozen` is set aside on purpose; `dropped` strikes it, such as a copy that stands in another stage too.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "One of new, active, waiting-handoff, frozen, done, dropped",
+                  "type": "string"
+                },
+                "task": {
+                  "description": "Task id, as `plan` lists it",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "project",
+                "task",
+                "status"
+              ],
+              "type": "object"
+            },
+            "name": "set_task_status"
+          },
+          {
+            "description": "Put a task out of sight until a day: it leaves the packet and the stage until then, and a stage whose every open task is frozen or asleep stops being the current one. Omit `until` to wake it now. Ids come from `plan`, which lists sleeping tasks too.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "task": {
+                  "description": "Task id, as `plan` lists it",
+                  "type": "integer"
+                },
+                "until": {
+                  "description": "The day it comes back: <day>, monday, +3d, 3d, 2w. Omit to wake it",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "task"
+              ],
+              "type": "object"
+            },
+            "name": "snooze_task"
+          },
+          {
+            "description": "Mark a task of the current stage done. Ids come from `plan`.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "task": {
+                  "description": "Task id, as `plan` lists it",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "project",
+                "task"
+              ],
+              "type": "object"
+            },
+            "name": "close_task"
+          },
+          {
+            "description": "Read a handwritten text of the project: its vision, its rituals, a research note - or a piece of the prose in the files its hub is written from, such as the opening of the plan (`План.md`) or a section of it (`План.md#<heading>`). Without a `slug`, lists what there is.",
+            "inputSchema": {
+              "properties": {
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "slug": {
+                  "description": "Which text; omit to list them. The start of a heading is enough",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project"
+              ],
+              "type": "object"
+            },
+            "name": "doc_show"
+          },
+          {
+            "description": "Write a handwritten text into the record: a research note you were asked to make, or a correction to the vision, or to the prose of a plan or a README. Replaces the whole text at that address, so read it with `doc_show` first and send back the whole of it; a piece of prose opens with its heading, and a heading added below starts a piece of its own.",
+            "inputSchema": {
+              "properties": {
+                "body": {
+                  "description": "The whole text of the document, in markdown",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "vision, decisions, research, rituals or other; only for a new one",
+                  "type": "string"
+                },
+                "project": {
+                  "description": "Project name, as `rigger project list` shows it",
+                  "type": "string"
+                },
+                "slug": {
+                  "description": "Which text, as `doc_show` lists it; a new document is made if there is none",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "What it is called; only needed for a new one",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "slug",
+                "body"
+              ],
+              "type": "object"
+            },
+            "name": "doc_write"
+          }
+        ]
+      }
+    },
+    "method": "tools/list",
+    "params": {}
+  },
+  {
+    "answer": {
+      "result": {
+        "prompts": [
+          {
+            "arguments": [
+              {
+                "description": "Project name, as `rigger project list` shows it",
+                "name": "project",
+                "required": true
+              }
+            ],
+            "description": "Where the project stands, as the first message of a session",
+            "name": "start session"
+          }
+        ]
+      }
+    },
+    "method": "prompts/list",
+    "params": {}
+  },
+  {
+    "answer": {
+      "result": {
+        "resources": [
+          {
+            "description": "Where desk stands: shipped, current stage, open questions, recent events",
+            "mimeType": "text/markdown",
+            "name": "desk context",
+            "uri": "rigger://desk/context"
+          },
+          {
+            "description": "Where sample stands: shipped, current stage, open questions, recent events",
+            "mimeType": "text/markdown",
+            "name": "sample context",
+            "uri": "rigger://sample/context"
+          },
+          {
+            "description": "Where widget stands: shipped, current stage, open questions, recent events",
+            "mimeType": "text/markdown",
+            "name": "widget context",
+            "uri": "rigger://widget/context"
+          }
+        ]
+      }
+    },
+    "method": "resources/list",
+    "params": {}
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 3 tasks open\n\n## Current stage: v0.2.0 · Charts\n- draw a chart\n- name the axis\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample"
+      },
+      "name": "context"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 3 tasks open\n\n## Current stage: v0.2.0 · Charts\n- draw a chart\n- name the axis\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "budget": 200,
+        "project": "sample"
+      },
+      "name": "context"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "sample · v0.2.0 · Charts\n- [1] draw a chart\n- [2] name the axis\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample"
+      },
+      "name": "plan"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a decision for sample, on the principle 'one door'.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "principle": "one door",
+        "project": "sample",
+        "text": "Read sheets with one library, not two."
+      },
+      "name": "record_decision"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a decision for widget.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "widget",
+        "text": "  The record is the database.  "
+      },
+      "name": "record_decision"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a finding for sample.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "A merged cell is read as its first cell."
+      },
+      "name": "record_finding"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a pitfall for sample.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "An empty sheet has one empty row."
+      },
+      "name": "record_pitfall"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a change for sample.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "The report has a heading."
+      },
+      "name": "record_change"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Added a state line for sample; `rigger export` writes it into the README.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "**The first sheet is read.** The report is next."
+      },
+      "name": "record_state"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "The next session for sample starts from this line.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "Draw the first chart."
+      },
+      "name": "set_next_step"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Asked the owner; it waits in sample's packet until they answer, due 2040-01-10.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "due": "2040-01-10",
+        "project": "sample",
+        "text": "Which formats come first?"
+      },
+      "name": "ask_owner"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Asked the owner; it waits in sample's packet until they answer.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "Which colour is the axis?"
+      },
+      "name": "ask_owner"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a wish for sample.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "Count the empty rows."
+      },
+      "name": "wish"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a wish for widget from sample.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "from": "sample",
+        "project": "widget",
+        "text": "Say which sheet failed.",
+        "waits": true
+      },
+      "name": "wish"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Raised a big idea for sample: it waits for the next questionnaire.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "A window that shows the sheet."
+      },
+      "name": "raise_idea"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "sample: 2 versions planned",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "Two wishes sorted."
+      },
+      "name": "tail_done"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "sample starts counting again.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "Looked at the loader; it did not need it."
+      },
+      "name": "refactor_done"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "one door (1)\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {},
+      "name": "principles"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "one door\n\n<day> · sample · decision\nRead sheets with one library, not two.\n\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "principle": "one door"
+      },
+      "name": "why_principle"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "nothing stands on 'two doors'; the record knows one door",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "principle": "two doors"
+      },
+      "name": "why_principle"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[3] finding · sample · <day>\n\nA merged cell is read as its first cell.\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 3
+      },
+      "name": "event"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "there is no [9000] in the record; the packet, the queue and `rigger find` list the ids",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 9000
+      },
+      "name": "event"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Answered [7]: Which formats come first?\nThe answer is recorded as a decision.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "answer": "CSV; the rest later.",
+        "id": 7
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Sorted [9]: Count the empty rows.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 9
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Built [10]: Say which sheet failed.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "built": true,
+        "id": 10
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[11] is a idea, not a question, a wish or a blocker; only those are resolved",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 11
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "no event [9000] in the record; the packet and `rigger inbox` list the ids",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 9000
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "no event [9000] in the record; the packet and `rigger inbox` list the ids",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 9000,
+        "project": "sample"
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "this tool needs an `id`; the packet lists them in brackets",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {},
+      "name": "event"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "no card named '1'; `task_find` looks one up",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "task": "1"
+      },
+      "name": "close_task"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Task 1 is now active (was new): draw a chart",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "status": "active",
+        "task": 1
+      },
+      "name": "set_task_status"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "'asleep' is not a status a task can be given; one of new, active, waiting-handoff, frozen, done, dropped",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "status": "asleep",
+        "task": 1
+      },
+      "name": "set_task_status"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Task 2 sleeps until 2040-01-10: name the axis",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "task": 2,
+        "until": "2040-01-10"
+      },
+      "name": "snooze_task"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "2001-01-10 is not after today; a task sleeps until a day still to come",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "task": 2,
+        "until": "2001-01-10"
+      },
+      "name": "snooze_task"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Task 2 is awake (it slept until 2040-01-10): name the axis",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "task": 2
+      },
+      "name": "snooze_task"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Closed task 1: draw a chart",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "task": 1
+      },
+      "name": "close_task"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Task 1 was already done: draw a chart",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "task": 1
+      },
+      "name": "close_task"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "sample · v0.2.0 · Charts\n- [2] name the axis\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample"
+      },
+      "name": "plan"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[1] sample v0.2.0 -> widget (consumer)\n  waits for sample v0.2.0, which brings the reading of format, src/sheet.rs: no breaking release of widget moves it until that version is out",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "from": "sample@v0.2.0",
+        "kind": "consumer",
+        "note": "one format",
+        "reads": [
+          "format",
+          "src/sheet.rs"
+        ],
+        "to": "widget"
+      },
+      "name": "link"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "a link joins two projects; sample is one",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "from": "sample",
+        "to": "sample"
+      },
+      "name": "link"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "a link is a pair, a consumer or a donor; 'cousin' is none of them",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "from": "sample",
+        "kind": "cousin",
+        "to": "widget"
+      },
+      "name": "link"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[1] consumer  sample v0.2.0 -> widget  [waits; reads format, src/sheet.rs]  one format\nsample uses widget [1] - one format · reads format, src/sheet.rs · waits for sample v0.2.0, which brings the reading\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample"
+      },
+      "name": "links"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[1] donor     widget -> sample v0.2.0  [waits; reads format, src/sheet.rs]  one format\nsample uses widget [1] - one format · reads format, src/sheet.rs · waits for sample v0.2.0, which brings the reading\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "widget"
+      },
+      "name": "links"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "widget v0.2.0 shipped - released and published, installed.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "installed": true,
+        "project": "widget",
+        "registries": [
+          "crates.io",
+          "npm"
+        ],
+        "release": true,
+        "tag": "v0.2.0",
+        "text": "Went out at once."
+      },
+      "name": "record_shipped"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a blocker for widget: it stands in the owner's inbox, and the project stays out of the queue until it is cleared.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "widget",
+        "text": "The signing key has expired.",
+        "waits_for": "owner"
+      },
+      "name": "record_blocker"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "say whom it waits for: `waits_for` is `owner` when only the owner can put it right, `service` for a pipeline or a service outside",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "widget",
+        "text": "The registry is down.",
+        "waits_for": "weather"
+      },
+      "name": "record_blocker"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "sample now has weight 3.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "change": "up",
+        "project": "sample"
+      },
+      "name": "set_priority"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "sample comes first until its next release: it is needed by Monday",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "why": "it is needed by Monday"
+      },
+      "name": "move_first"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Next: sample  v0.2.0 · Charts\n  moved up: it is needed by Monday [17]\n  1 question waits on the owner\n\nLeft out\n  widget  blocked since today, waits for the owner: The signing key has expired. [16]\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {},
+      "name": "queue"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Still blocked [16]: The signing key has expired.\nit stands in the owner's inbox, and the project stays out of the queue until it is cleared.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 16,
+        "still": true
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "План.md (prose, 31 bytes)\nИзменения.md (prose, 20 bytes)\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample"
+      },
+      "name": "doc_show"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Wrote sheets (research), 22 bytes",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "body": "# Sheets\n\nThree kinds.",
+        "kind": "research",
+        "project": "sample",
+        "slug": "sheets",
+        "title": "Sheets"
+      },
+      "name": "doc_write"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Rewrote sheets (research), 21 bytes",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "body": "# Sheets\n\nFour kinds.",
+        "project": "sample",
+        "slug": "sheets"
+      },
+      "name": "doc_write"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "the body is empty; a document is removed with `rigger doc remove`, not by emptying it",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "body": "  ",
+        "project": "sample",
+        "slug": "sheets"
+      },
+      "name": "doc_write"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "# Sheets\n\nFour kinds.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "slug": "sheets"
+      },
+      "name": "doc_show"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "sample has no document at 'nowhere'; it has sheets",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "slug": "nowhere"
+      },
+      "name": "doc_show"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "take ACME-7310: it is the one.\n100  ACME-7310  new  merged cells are lost  (id=ACME-7310)\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "query": "acme-7310 merged cells"
+      },
+      "name": "task_find"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "new: nothing is close; make a card with `rigger task new`.\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "query": "print the report"
+      },
+      "name": "task_find"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a plan on ACME-7310.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "task": "ACME-7310",
+        "text": "Read the span before the cell."
+      },
+      "name": "record_plan"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Recorded a finding on ACME-7310.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "task": "ACME-7310",
+        "text": "The span is in the sheet, not in the cell."
+      },
+      "name": "record_finding"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "The next session on ACME-7310 starts from this line.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "task": "ACME-7310",
+        "text": "Write the test first."
+      },
+      "name": "set_next_step"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "This is where the task stands, from rigger. Pick up from the next step; record against it with the `task` argument of `record_decision`, `record_finding`, `record_pitfall`, `record_plan` and `record_change`, and leave the next line with `set_next_step`.\n\n# ACME-7310 · merged cells are lost\n\nStatus: new\n\n## Worked in\n- sample (<data>/sample)\n\n## Next step\nWrite the test first.\n\n## Findings\n- <day> · The span is in the sheet, not in the cell.\n\n## Plan\n- <day> · Read the span before the cell.\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "task": "ACME-7310"
+      },
+      "name": "task_context"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "no card named 'ACME-0'; `task_find` looks one up",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "task": "ACME-0"
+      },
+      "name": "task_context"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "no project named 'ghost'; the projects are listed by `rigger project list`",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "ghost",
+        "text": "x"
+      },
+      "name": "record_finding"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "this tool needs a `project`, or a `task` to write against",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "text": "x"
+      },
+      "name": "record_finding"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "`text` is empty; a record with nothing in it helps nobody",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "text": "   "
+      },
+      "name": "record_finding"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- name the axis\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n\n## Recent\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample"
+      },
+      "name": "context"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "description": "Where sample stands, from rigger",
+        "messages": [
+          {
+            "content": {
+              "text": "This is where the project stands, from rigger. Pick up from the next step; record what you decide or find with `record_decision` and `record_finding` as it happens, leave the next session a line with `set_next_step`, and send anything only the owner can settle to `ask_owner`.\n\n# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- name the axis\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n\n## Recent\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
+              "type": "text"
+            },
+            "role": "user"
+          }
+        ]
+      }
+    },
+    "method": "prompts/get",
+    "params": {
+      "arguments": {
+        "project": "sample"
+      },
+      "name": "start session"
+    }
+  },
+  {
+    "answer": {
+      "error": {
+        "code": -32602,
+        "message": "the prompt needs a `project` argument"
+      }
+    },
+    "method": "prompts/get",
+    "params": {
+      "name": "start session"
+    }
+  },
+  {
+    "answer": {
+      "error": {
+        "code": -32602,
+        "message": "no project named 'ghost'; the projects are listed by `rigger project list`"
+      }
+    },
+    "method": "prompts/get",
+    "params": {
+      "arguments": {
+        "project": "ghost"
+      },
+      "name": "start session"
+    }
+  },
+  {
+    "answer": {
+      "error": {
+        "code": -32602,
+        "message": "rigger serves no prompt named `end session`"
+      }
+    },
+    "method": "prompts/get",
+    "params": {
+      "name": "end session"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "contents": [
+          {
+            "mimeType": "text/markdown",
+            "text": "# widget\n\n<data>/widget\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.2.0 on <day>\n1 version planned, 3 tasks open\n\n## Current stage: v0.3.0 · Export\n- write a file\n\n## Blocked: out of reach, and the queue has gone on without it\n- [16] (today, waits for the owner) The signing key has expired.\n\n## Recent\n- [16] <day> · blocker · The signing key has expired.\n- [15] <day> · shipped · v0.2.0 went out: the release with its archives, crates.io, npm; installed — Went out at once.\n- [10] <day> · built · Say which sheet failed.\n- [2] <day> · decision · The record is the database.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n",
+            "uri": "rigger://widget/context"
+          }
+        ]
+      }
+    },
+    "method": "resources/read",
+    "params": {
+      "uri": "rigger://widget/context"
+    }
+  },
+  {
+    "answer": {
+      "error": {
+        "code": -32602,
+        "message": "no project named 'ghost'; the projects are listed by `rigger project list`"
+      }
+    },
+    "method": "resources/read",
+    "params": {
+      "uri": "rigger://ghost/context"
+    }
+  },
+  {
+    "answer": {
+      "error": {
+        "code": -32602,
+        "message": "`https://example.com` is not a rigger resource; they are `rigger://<project>/context`"
+      }
+    },
+    "method": "resources/read",
+    "params": {
+      "uri": "https://example.com"
+    }
+  },
+  {
+    "answer": {
+      "error": {
+        "code": -32601,
+        "message": "rigger does not serve `resources/subscribe`"
+      }
+    },
+    "method": "resources/subscribe",
+    "params": {
+      "uri": "rigger://widget/context"
+    }
+  },
+  {
+    "answer": {
+      "error": {
+        "code": -32602,
+        "message": "a tool call needs a `name`"
+      }
+    },
+    "method": "tools/call",
+    "params": {}
+  }
+]
