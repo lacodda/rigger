@@ -24,58 +24,100 @@ pub struct Shared {
     pub projects: Vec<String>,
 }
 
-/// The heading of a question, which is what identifies it in a list.
-///
-/// These are written as `**Subject.** Then the detail`, so the bold opening
-/// is the subject and the rest is argument. Falls back to the first line.
-pub fn subject(body: &str) -> String {
-    let first = body.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+/// What waits, as a list shows it and as it is read once opened.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Said {
+    pub subject: String,
+    /// The rest of the text; empty when the subject is all there is.
+    pub detail: String,
+}
 
-    // Hubs mark a waiting question with a checkbox or a status glyph before
-    // the heading; neither is part of what the question is about.
-    // An opening bracket is kept: stripping every non-alphanumeric leader
-    // turned `(пусто) — ...` into `пусто) — ...`, an orphaned bracket that
-    // sat in the owner's inbox looking like a corrupted record.
-    let first = first
-        .trim_start_matches(|c: char| !c.is_alphanumeric() && !matches!(c, '*' | '`' | '(' | '«' | '"'))
-        .trim_start_matches("[ ]")
-        .trim_start_matches("[x]")
-        .trim();
+impl Said {
+    /// Told from the text alone. These are written as `**Subject.** Then the
+    /// detail`, so a bold opening is the subject and the rest is argument;
+    /// without one it is the first sentence.
+    pub fn of(body: &str) -> Said {
+        let text = body.trim();
+        // Hubs mark a waiting question with a checkbox or a status glyph before
+        // the heading; neither is part of what the question is about.
+        // An opening bracket is kept: stripping every non-alphanumeric leader
+        // turned `(пусто) — ...` into `пусто) — ...`, an orphaned bracket that
+        // sat in the owner's inbox looking like a corrupted record.
+        let text = text
+            .trim_start_matches(|c: char| !c.is_alphanumeric() && !matches!(c, '*' | '`' | '(' | '«' | '"'))
+            .trim_start_matches("[ ]")
+            .trim_start_matches("[x]")
+            .trim_start();
+        let first = text.lines().next().unwrap_or("").trim_end();
 
-    // `**Subject**` or `**Subject:**` - take what is between the markers.
-    if let Some(rest) = first.strip_prefix("**")
-        && let Some(end) = rest.find("**")
-    {
-        let heading = rest[..end].trim().trim_end_matches([':', '.', ',', '—', '-']).trim();
-        if !heading.is_empty() {
-            return heading.to_string();
-        }
-    }
-
-    // Otherwise the first sentence. Counted in characters, because these are
-    // written in Russian as often as English and a byte index lands inside a
-    // dash - which is how this panicked the first time it met a real hub.
-    //
-    // A dot is only an end when a space follows: `crates.io` and `v0.9.0`
-    // are not sentences ending mid-word.
-    let chars: Vec<char> = first.chars().collect();
-    for (i, c) in chars.iter().enumerate() {
-        let ends = match c {
-            '?' | '!' => true,
-            ':' | '—' => true,
-            '.' => chars.get(i + 1).is_none_or(|next| next.is_whitespace()),
-            _ => false,
-        };
-        if ends {
-            let keep = if matches!(c, '?' | '!') { i + 1 } else { i };
-            let cut: String = chars[..keep].iter().collect();
-            let cut = cut.trim().trim_end_matches([':', '—', '-']).trim();
-            if !cut.is_empty() {
-                return cut.to_string();
+        // `**Subject**` or `**Subject:**` - take what is between the markers.
+        if let Some(rest) = first.strip_prefix("**")
+            && let Some(end) = rest.find("**")
+        {
+            let heading = tidy(&rest[..end]);
+            if !heading.is_empty() {
+                return Said::new(heading, &text[end + 4..]);
             }
         }
+        let end = subject_end(first);
+        match tidy(&first[..end]) {
+            "" => Said::new(tidy(first), &text[first.len()..]),
+            subject => Said::new(subject, &text[end..]),
+        }
     }
-    first.trim_end_matches(['.', ':', '—']).trim().to_string()
+
+    fn new(subject: &str, rest: &str) -> Said {
+        Said {
+            subject: subject.to_string(),
+            detail: rest
+                .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '.' | ':' | ',' | '—'))
+                .trim_start_matches("- ")
+                .trim_end()
+                .to_string(),
+        }
+    }
+}
+
+/// A heading without the mark it ends in.
+fn tidy(heading: &str) -> &str {
+    heading.trim().trim_end_matches([':', '.', ',', '—', '-']).trim()
+}
+
+/// How long a first sentence can be and still be read whole in a list.
+const SUBJECT_CHARS: usize = 100;
+
+/// Where the subject ends in a line without a heading: with its first
+/// sentence, or, when that is too long for a list, at the colon or the dash
+/// inside it.
+///
+/// Counted in characters, because these are written in Russian as often as
+/// English and a byte index lands inside a dash - which is how this panicked
+/// the first time it met a real hub. A dot is only an end when a space
+/// follows: `crates.io` and `v0.9.0` are not sentences ending mid-word.
+fn subject_end(line: &str) -> usize {
+    let mut turn = None;
+    let mut chars = line.char_indices().enumerate().peekable();
+    while let Some((count, (at, c))) = chars.next() {
+        if count > SUBJECT_CHARS
+            && let Some(turn) = turn
+        {
+            return turn;
+        }
+        let next = chars.peek().map(|(_, (_, c))| *c);
+        let closes = next.is_none_or(char::is_whitespace);
+        match c {
+            '?' | '!' => return at + c.len_utf8(),
+            '.' if closes => return at,
+            ':' | '—' if closes && at > 0 => turn = turn.or(Some(at)),
+            _ => {}
+        }
+    }
+    line.len()
+}
+
+/// The heading of a question, which is what identifies it in a list.
+pub fn subject(body: &str) -> String {
+    Said::of(body).subject
 }
 
 /// Questions that several projects are asking in the same words.
@@ -283,6 +325,7 @@ mod tests {
             overdue: false,
             ask: Default::default(),
             url: None,
+            said: Said::of(body),
         }
     }
 
@@ -296,6 +339,35 @@ mod tests {
     fn a_question_without_a_heading_still_has_a_subject() {
         assert_eq!(subject("Which tier is this project? It matters for the rhythm."), "Which tier is this project?");
         assert_eq!(subject("Pick the release day"), "Pick the release day");
+    }
+
+    #[test]
+    fn a_first_sentence_is_read_whole_until_it_is_too_long_for_a_list() {
+        let short = "Voice notes: what should write them down? Two ways are free.";
+        assert_eq!(subject(short), "Voice notes: what should write them down?");
+        let long = format!(
+            "Voice notes: {}. Two ways are free.",
+            "what should write them down and where ".repeat(4).trim_end()
+        );
+        assert_eq!(subject(&long), "Voice notes");
+        assert!(Said::of(&long).detail.starts_with("what should write them down"));
+    }
+
+    #[test]
+    fn the_detail_is_all_the_subject_leaves() {
+        let said = |body: &str| {
+            let Said { subject, detail } = Said::of(body);
+            (subject, detail)
+        };
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(said("**Social preview** - upload it by hand."), pair("Social preview", "upload it by hand."));
+        assert_eq!(said("- [ ] **Ключ:** он нужен.\n\nИ второе."), pair("Ключ", "он нужен.\n\nИ второе."));
+        assert_eq!(said("Which day? Any will do."), pair("Which day?", "Any will do."));
+        assert_eq!(said("Pick the release day."), pair("Pick the release day", ""));
+        assert_eq!(said("Pick the day\nand say why"), pair("Pick the day", "and say why"));
+        assert_eq!(said(""), pair("", ""));
+        // What is only marks is still shown as it stands.
+        assert_eq!(said("**").0, "**");
     }
 
     #[test]

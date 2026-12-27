@@ -1,12 +1,13 @@
 //! `rigger inbox` and `rigger digest`: what waits for the owner, and what moved lately.
 
 use anyhow::{Context, Result};
+use serde::Serialize;
 use std::path::Path;
 
 use crate::blocker::age_marked;
 use crate::commands::ask::ask_lines;
 use crate::commands::task::card_of;
-use crate::commands::{days_since_utc, open_project, plural};
+use crate::commands::{days_since_utc, open_project, plural, print_json};
 use crate::db;
 use crate::db::Db;
 use crate::kasl;
@@ -15,67 +16,79 @@ use crate::paint;
 use crate::paths;
 use crate::profile;
 
-/// The questions waiting for the owner, gathered from every project.
+/// What waits for the owner: the document `inbox --json` prints.
+#[derive(Debug, Serialize)]
+pub struct Inbox {
+    /// What only the owner can put right, and holds a tag until they do: ahead
+    /// of the questions, which by the line's rules hold nothing up.
+    pub blocked: Vec<db::HeldTag>,
+    /// The questions, by what they ask of the owner - a choice is made in a
+    /// minute and a week of use is not - and oldest first within a project.
+    pub waiting: Vec<db::Waiting>,
+    /// The ones the owner put off: still open, and out of sight until their day.
+    pub put_off: Vec<db::Waiting>,
+    /// One answer that settles several projects.
+    pub shared: Vec<owner::Shared>,
+    /// The orders neighbours have placed. Not questions - nobody is being
+    /// asked to decide anything - but the inbox is where the owner looks for
+    /// what is waiting.
+    pub asked_by_neighbours: Vec<db::AskedOf>,
+    /// The tickets taken in kasl that have no card; none when kasl was not
+    /// asked, or could not answer.
+    pub taken_without_card: Option<Vec<TakenTicket>>,
+    /// Why kasl did not answer.
+    pub kasl_said: Option<String>,
+}
+
+/// Gathers what waits, of one project or of every one.
+pub fn gather(db: &Db, project: Option<&str>) -> Result<Inbox> {
+    let of = |name: &str| project.is_none_or(|p| p == name);
+    let (put_off, mut waiting): (Vec<_>, Vec<_>) = db
+        .open_questions()?
+        .into_iter()
+        .filter(|q| of(&q.project))
+        .partition(|q| q.ask.put_off_until.is_some());
+    waiting.sort_by_key(|q| q.ask.kind);
+    let (taken_without_card, kasl_said) = match project {
+        Some(_) => (None, None),
+        None => match taken_without_card(db)? {
+            Taken::NotAsked => (None, None),
+            Taken::Read(issues) => (Some(issues.iter().map(TakenTicket::from).collect()), None),
+            Taken::Refused(why) => (None, Some(why)),
+        },
+    };
+    Ok(Inbox {
+        blocked: db.blocked_on_owner()?.into_iter().filter(|b| of(&b.project)).collect(),
+        shared: owner::shared_subjects(&waiting),
+        waiting,
+        put_off,
+        asked_by_neighbours: db.all_asked_wishes()?.into_iter().filter(|a| of(&a.project)).collect(),
+        taken_without_card,
+        kasl_said,
+    })
+}
+
+/// What waits for the owner, gathered from every project.
 pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     if let Some(name) = project {
         open_project(&db, name)?;
     }
-    let mut waiting = db.open_questions()?;
-    if let Some(name) = project {
-        waiting.retain(|q| q.project == name);
-    }
-    // One the owner put off is still open, and out of their sight until its day.
-    let (put_off, mut waiting): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|q| q.ask.put_off_until.is_some());
-    // By what they ask of the owner, because a choice is made in a minute and
-    // a week of use is not; oldest first within a project, since that is what
-    // has waited longest.
-    waiting.sort_by_key(|q| q.ask.kind);
-    // What only the owner can put right, and holds a tag until they do: ahead
-    // of the questions, which by the line's rules hold nothing up.
-    let mut blocked = db.blocked_on_owner()?;
-    if let Some(name) = project {
-        blocked.retain(|b| b.project == name);
-    }
-    // A neighbour's order is not a question for the owner - nobody is being
-    // asked to decide anything - but it is the other thing that sits in a
-    // project waiting on someone else, and the inbox is where the owner
-    // looks for what is waiting. Kept as its own group rather than mixed in
-    // with the questions, because answering one and doing the other are not
-    // the same job.
-    let mut asked = db.all_asked_wishes()?;
-    if let Some(name) = project {
-        asked.retain(|a| a.project == name);
-    }
-
-    let tickets = match project {
-        Some(_) => Taken::NotAsked,
-        None => taken_without_card(&db)?,
-    };
-
+    let found = gather(&db, project)?;
     if json {
-        let (taken, said) = match &tickets {
-            Taken::Read(issues) => (Some(issues.iter().map(TakenTicket::from).collect::<Vec<_>>()), None),
-            Taken::Refused(why) => (None, Some(why.clone())),
-            Taken::NotAsked => (None, None),
-        };
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&serde_json::json!({
-                "blocked": blocked,
-                "waiting": waiting,
-                "put_off": put_off,
-                "shared": owner::shared_subjects(&waiting),
-                "asked_by_neighbours": asked,
-                "taken_without_card": taken,
-                "kasl_said": said,
-            }))?
-        );
-        return Ok(());
+        return print_json(&found);
     }
+    let ticket_line = taken_line(&found);
+    let Inbox {
+        blocked,
+        waiting,
+        put_off,
+        shared,
+        asked_by_neighbours: asked,
+        ..
+    } = found;
 
     print_blocked(&blocked);
-    let ticket_line = taken_line(&tickets);
     if waiting.is_empty() && asked.is_empty() {
         match (&ticket_line, project) {
             (Some(line), _) => println!("{line}"),
@@ -133,7 +146,7 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
             "{name:<12} [{:>3}] {}  {}{}",
             question.id,
             question.date,
-            owner::subject(&question.body),
+            question.said.subject,
             due_mark(question)
         );
         for line in ask_lines(&question.ask) {
@@ -146,7 +159,6 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
 
     // One answer that settles three projects is the most valuable thing on
     // this screen, and without saying so it looks like three separate jobs.
-    let shared = owner::shared_subjects(&waiting);
     if !shared.is_empty() {
         println!(
             "
@@ -203,7 +215,7 @@ fn print_blocked(blocked: &[db::HeldTag]) {
             item.project,
             item.id,
             item.date,
-            owner::subject(&item.body),
+            item.said.subject,
             age_marked(item.days)
         );
     }
@@ -217,7 +229,7 @@ fn print_blocked(blocked: &[db::HeldTag]) {
 /// the whole inbox: a ticket is the desk's, not one project's. kasl is not
 /// needed for the questions, so a kasl that is not here is silence, and one
 /// that cannot answer is a line - never the inbox failing.
-pub(crate) enum Taken {
+enum Taken {
     NotAsked,
     Read(Vec<kasl::Issue>),
     Refused(String),
@@ -244,13 +256,13 @@ fn taken_without_card(db: &Db) -> Result<Taken> {
     Ok(Taken::Read(taken))
 }
 
-/// A ticket taken in kasl without a card, as `inbox --json` prints it.
-#[derive(serde::Serialize)]
-struct TakenTicket {
-    key: String,
-    summary: String,
-    status: Option<String>,
-    taken_at: Option<String>,
+/// A ticket taken in kasl without a card.
+#[derive(Debug, Serialize)]
+pub struct TakenTicket {
+    pub key: String,
+    pub summary: String,
+    pub status: Option<String>,
+    pub taken_at: Option<String>,
 }
 
 impl From<&kasl::Issue> for TakenTicket {
@@ -269,24 +281,21 @@ const TAKEN_NAMED: usize = 5;
 
 /// The tickets taken in kasl without a card, in one line; nothing when
 /// there are none or kasl was not asked.
-fn taken_line(tickets: &Taken) -> Option<String> {
-    match tickets {
-        Taken::NotAsked => None,
-        Taken::Refused(why) => Some(format!("kasl did not list its inbox ({why}): the tickets taken there are not counted")),
-        Taken::Read(issues) if issues.is_empty() => None,
-        Taken::Read(issues) => {
-            let named = issues.iter().take(TAKEN_NAMED).map(|i| i.key.as_str()).collect::<Vec<_>>().join(", ");
-            let more = match issues.len().saturating_sub(TAKEN_NAMED) {
-                0 => String::new(),
-                n => format!(" and {n} more"),
-            };
-            Some(format!(
-                "{} taken in kasl {} no card: {named}{more} - rigger task incoming",
-                plural(issues.len(), "ticket", "tickets"),
-                if issues.len() == 1 { "has" } else { "have" }
-            ))
-        }
+fn taken_line(found: &Inbox) -> Option<String> {
+    if let Some(why) = &found.kasl_said {
+        return Some(format!("kasl did not list its inbox ({why}): the tickets taken there are not counted"));
     }
+    let tickets = found.taken_without_card.as_ref().filter(|t| !t.is_empty())?;
+    let named = tickets.iter().take(TAKEN_NAMED).map(|t| t.key.as_str()).collect::<Vec<_>>().join(", ");
+    let more = match tickets.len().saturating_sub(TAKEN_NAMED) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    Some(format!(
+        "{} taken in kasl {} no card: {named}{more} - rigger task incoming",
+        plural(tickets.len(), "ticket", "tickets"),
+        if tickets.len() == 1 { "has" } else { "have" }
+    ))
 }
 
 fn print_tickets_line(line: Option<&str>) {
@@ -331,8 +340,7 @@ fn print_asked(asked: &[db::AskedOf], one_project: bool) {
             _ => wish.project.clone(),
         };
         last = Some(&wish.project);
-        let first = wish.body.lines().next().unwrap_or("").trim();
-        println!("{name:<12} [{:>3}] {}  {} — {}", wish.id, wish.date, owner::subject(first), wish.asked_by);
+        println!("{name:<12} [{:>3}] {}  {} — {}", wish.id, wish.date, wish.said.subject, wish.asked_by);
     }
     println!();
     println!("Sort one with: rigger resolve <id>");

@@ -2,6 +2,41 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.56.0] - 2026-12-27
+
+### Breaking Changes
+
+- **Ask with a kind, options and a mockup to say yes to**
+a question is asked with `rigger ask`; `rigger note`
+no longer takes `--kind question` or `--due`.
+
+### Bug Fixes
+- Fold what doctor says to fold
+- Say what an answer can be, and only of a question
+
+### Features
+- Name the theme a task belongs to
+- Promise a milestone and build one beside the stable line
+- Number a plan by its order and fold what went out together
+- Date a piece of prose by its last change
+- Search the prose of the hubs' own files
+- Keep what has no place in the plan outside of it
+- Ask with a kind, options and a mockup to say yes to
+- Connect the assistant in one step
+- Keep and show what is written about a version
+
+### Performance
+- Found a record in one transaction
+- Find a sitting without reading its diary
+
+### Refactoring
+- Make rigger a library with a thin program in front
+
+### Testing
+- Run the program's tests as one program
+- Elide a lifetime clippy names
+- Compare against a slice, not a clone
+
 ## [0.55.0] - 2026-12-27
 
 ### Bug Fixes

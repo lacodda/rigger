@@ -135,6 +135,8 @@ Under `--json` it prints the groups of the screen.
 | `blocked[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
 | `blocked[].days` | integer | How many days it has stood. |
 | `blocked[].body` | string | Its text. |
+| `blocked[].subject` | string | It in one line: its bold heading, or its first sentence. |
+| `blocked[].detail` | string | The rest of its text; empty when one line says it all. |
 | `blocked[].holds` | string or null | The version whose tag it holds: the stage the project is on; null when none is planned. |
 | `waiting` | array | The open questions, by kind and then oldest first. |
 | `waiting[]` | object | One question. |
@@ -142,6 +144,8 @@ Under `--json` it prints the groups of the screen.
 | `waiting[].id` | integer | The question's id, for `rigger resolve`. |
 | `waiting[].date` | string | The day it was asked, `YYYY-MM-DD`. |
 | `waiting[].body` | string | The question's text. |
+| `waiting[].subject` | string | It in one line: its bold heading, or its first sentence. |
+| `waiting[].detail` | string | The rest of its text; empty when one line says it all. |
 | `waiting[].due` | string or null | The day an answer is needed by, `YYYY-MM-DD`; null when it has none. |
 | `waiting[].overdue` | boolean | Whether that day has gone by, read against today. |
 | `waiting[].kind` | string | What it asks: `decide`, `look`, `give` or `check`. |
@@ -158,6 +162,8 @@ Under `--json` it prints the groups of the screen.
 | `put_off[].id` | integer | The question's id, for `rigger resolve`. |
 | `put_off[].date` | string | The day it was asked, `YYYY-MM-DD`. |
 | `put_off[].body` | string | The question's text. |
+| `put_off[].subject` | string | It in one line: its bold heading, or its first sentence. |
+| `put_off[].detail` | string | The rest of its text; empty when one line says it all. |
 | `put_off[].due` | string or null | The day an answer is needed by, `YYYY-MM-DD`; null when it has none. |
 | `put_off[].overdue` | boolean | Whether that day has gone by, read against today. |
 | `put_off[].kind` | string | What it asks: `decide`, `look`, `give` or `check`. |
@@ -177,6 +183,8 @@ Under `--json` it prints the groups of the screen.
 | `asked_by_neighbours[]` | object | One order. |
 | `asked_by_neighbours[].id` | integer | The wish's id, for `rigger resolve`. |
 | `asked_by_neighbours[].body` | string | What is asked for. |
+| `asked_by_neighbours[].subject` | string | It in one line: its bold heading, or its first sentence. |
+| `asked_by_neighbours[].detail` | string | The rest of its text; empty when one line says it all. |
 | `asked_by_neighbours[].asked_by` | string | The project that asked. |
 | `asked_by_neighbours[].project` | string | The project being asked. |
 | `asked_by_neighbours[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
