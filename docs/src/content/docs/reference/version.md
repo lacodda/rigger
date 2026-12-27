@@ -8,7 +8,7 @@ A version is a stage of a project's plan. `version add` plans one, `import` read
 ## `version add`
 
 ```
-rigger version add <PROJECT> [VERSION] [--title <TEXT>] [--milestone] [--task <TEXT>]... [--theme <TEXT>] [--json]
+rigger version add <PROJECT> [VERSION] [--title <TEXT>] [--milestone] [--notes <TEXT>] [--task <TEXT>]... [--theme <TEXT>] [--json]
 ```
 
 Plans a stage: its number, what it is about, and its tasks. No hub is needed - this is how a project with no notes of its own gets a plan.
@@ -37,6 +37,13 @@ v0.1.0 was in the plan already; 1 task added
 ```console
 $ rigger version add sample v0.2.0 --theme "Export" --task "to a sheet" --task "to a page"
 Added v0.2.0 to sample, with 2 tasks
+```
+
+`--notes` keeps what there is to know about the version beyond its tasks: where it begins, what it waits for, what was decided about it. [`version show`](#version-show) prints it, and the [packet](/rigger/reference/context/) says that it is there. A text given again replaces the one before, and an empty one takes it away.
+
+```console
+$ rigger version add sample v0.2.0 --notes "Begins when the format is settled."
+v0.2.0 was in the plan already; 0 tasks added
 ```
 
 A stage that shipped takes no new tasks - a task for it is a task for the next one - and a number the plan struck is free to plan again. Text that is not a version (`next`, `0.3`) is refused: a version is written the way a tag would be. A new stage goes last in the plan, and an [export](/rigger/reference/export/) to a hub writes it there; read back, the hub changes nothing. Under `--json` it answers with the version as `version show` prints it.
@@ -352,6 +359,7 @@ $ rigger version show sample --json
   "project": "sample",
   "version": "v0.3.0",
   "title": "Search",
+  "notes": null,
   "status": "planned",
   "shipped_at": null,
   "delivery": null,
@@ -378,6 +386,7 @@ $ rigger version show sample --json
 | `project` | string | The project, as the record names it. |
 | `version` | string | The version's number as the record spells it. |
 | `title` | string or null | The stage's title, or `null`. |
+| `notes` | string or null | What was written about it, or `null`. |
 | `status` | string | `planned` or `shipped`. |
 | `shipped_at` | string or null | The day it shipped, as `YYYY-MM-DD`, or `null`. |
 | `shipped_in` | string or null | The version whose [release it went out in](#version-fold), when it had none of its own. |

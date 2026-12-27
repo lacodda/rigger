@@ -747,7 +747,18 @@ fn fill(r: &mut Record, data: &Path) {
 
     r.json(
         "version add",
-        &["version", "add", "beta", "v0.2.0", "--title", "The writer", "--task", "write the sheet"],
+        &[
+            "version",
+            "add",
+            "beta",
+            "v0.2.0",
+            "--title",
+            "The writer",
+            "--notes",
+            "After the reader.",
+            "--task",
+            "write the sheet",
+        ],
     );
     r.json(
         "version add",

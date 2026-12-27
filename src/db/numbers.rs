@@ -130,6 +130,15 @@ impl Db {
         }
     }
 
+    /// Says what there is to know about a version beyond its tasks, in place
+    /// of what was said before. Nothing, when the text is empty.
+    pub fn note_version(&self, version: i64, notes: &str) -> Result<()> {
+        let notes = Some(notes.trim()).filter(|notes| !notes.is_empty());
+        self.conn
+            .execute("UPDATE versions SET notes = ?2 WHERE id = ?1 AND notes IS NOT ?2", params![version, notes])?;
+        Ok(())
+    }
+
     /// Gives a stage still to come another number, in the record.
     ///
     /// The row keeps its id, so its tasks, their history and the links anchored

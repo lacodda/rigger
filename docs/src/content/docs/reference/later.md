@@ -7,7 +7,7 @@ A version of the plan says what goes out next, and after it. Some things have no
 
 ```
 rigger later list [PROJECT] [--kind <KIND>] [--json]
-rigger later add <PROJECT> <TITLE> --kind <KIND> [--task <TEXT>]... [--json]
+rigger later add <PROJECT> <TITLE> --kind <KIND> [--notes <TEXT>] [--task <TEXT>]... [--json]
 rigger later put <PROJECT> <VERSION> --kind <KIND> [--title <TEXT>] [--json]
 rigger later plan <ID> [--into <VERSION>] [--json]
 rigger later move <ID> <PLACE> [--json]
@@ -43,7 +43,7 @@ sample
 
 ## `later add`
 
-Keeps something for later. The same title again is the same thing: new tasks are added to it, and another `--kind` changes what it waits as.
+Keeps something for later. The same title again is the same thing: new tasks are added to it, another `--kind` changes what it waits as, and `--notes` replaces what is written about it.
 
 ```console
 $ rigger later add sample "Small things" --kind reserve --task "a shortcut"

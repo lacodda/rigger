@@ -1032,6 +1032,9 @@ pub(crate) enum VersionCommand {
         /// What the stage is about, in a few words
         #[arg(long)]
         title: Option<String>,
+        /// What there is to know about it beyond its tasks; an empty text takes it away
+        #[arg(long, value_name = "TEXT")]
+        notes: Option<String>,
         /// A task of the stage; may be given more than once
         #[arg(long = "task", value_name = "TEXT")]
         tasks: Vec<String>,
@@ -1157,6 +1160,9 @@ pub(crate) enum LaterCommand {
         /// What it waits as
         #[arg(long, value_enum)]
         kind: LaterKind,
+        /// What there is to know about it beyond its tasks; an empty text takes it away
+        #[arg(long, value_name = "TEXT")]
+        notes: Option<String>,
         /// A task of it; may be given more than once
         #[arg(long = "task", value_name = "TEXT")]
         tasks: Vec<String>,

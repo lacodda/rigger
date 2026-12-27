@@ -417,6 +417,7 @@ fn run(cli: Cli) -> Result<()> {
                 version,
                 milestone,
                 title,
+                notes,
                 tasks,
                 theme,
             } => version_add(
@@ -425,6 +426,7 @@ fn run(cli: Cli) -> Result<()> {
                     version: version.as_deref(),
                     milestone,
                     title: title.as_deref(),
+                    notes: notes.as_deref(),
                     theme: theme.as_deref(),
                     tasks: &tasks,
                 },
@@ -468,7 +470,13 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Later { command } => match command {
             LaterCommand::List { project, kind } => later_list(project.as_deref(), kind, json),
-            LaterCommand::Add { project, title, kind, tasks } => later_add(&project, &title, kind, &tasks, json),
+            LaterCommand::Add {
+                project,
+                title,
+                kind,
+                notes,
+                tasks,
+            } => later_add(&project, &title, kind, notes.as_deref(), &tasks, json),
             LaterCommand::Put { project, version, kind, title } => later_put(&project, &version, kind, title.as_deref(), json),
             LaterCommand::Plan { id, into } => later_plan(id, into.as_deref(), json),
             LaterCommand::Move { id, place } => later_move(id, place as usize, json),

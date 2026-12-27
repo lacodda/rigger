@@ -108,6 +108,8 @@ pub(crate) struct NewVersion<'a> {
     /// The number is to be a milestone's.
     pub milestone: bool,
     pub title: Option<&'a str>,
+    /// What there is to know about it beyond its tasks.
+    pub notes: Option<&'a str>,
     pub theme: Option<&'a str>,
     pub tasks: &'a [String],
 }
@@ -137,6 +139,9 @@ pub(crate) fn version_add(project: &str, new: &NewVersion, json: bool) -> Result
     }
     refuse_early(&version)?;
     let (version_id, name, change) = db.add_version(project.id, &version, title)?;
+    if let Some(notes) = new.notes {
+        db.note_version(version_id, notes)?;
+    }
     let mut added = 0;
     let mut named = Vec::new();
     for task in tasks.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
@@ -402,6 +407,7 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
                 "project": project.name,
                 "version": card.version,
                 "title": card.title,
+                "notes": card.notes,
                 "status": card.status,
                 "shipped_at": card.shipped_at,
                 "shipped_in": card.shipped_in,
@@ -427,6 +433,9 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
         None => println!("{} {}", project.name, card.version),
     }
     println!();
+    if let Some(notes) = &card.notes {
+        println!("{notes}\n");
+    }
     if card.status == "shipped" {
         let on = card.shipped_at.as_deref().unwrap_or("an unknown day");
         match card.delivery {

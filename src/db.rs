@@ -674,6 +674,8 @@ pub struct EarlyBuild {
 pub struct VersionCard {
     pub version: String,
     pub title: Option<String>,
+    /// What was written about it.
+    pub notes: Option<String>,
     pub status: String,
     pub shipped_at: Option<String>,
     /// The version whose release it went out in, when it had none of its own.
@@ -1976,13 +1978,17 @@ impl Db {
         };
         let mut card = self.conn.query_row(
             "SELECT name, title, status, shipped_at, delivery, registries, installed_at, deployed_at, \
-                    (SELECT name FROM versions c WHERE c.id = versions.shipped_in) FROM versions WHERE id = ?1",
+                    (SELECT name FROM versions c WHERE c.id = versions.shipped_in), notes FROM versions WHERE id = ?1",
             [id],
             |r| {
                 let registries: Option<String> = r.get(5)?;
                 Ok(VersionCard {
                     version: r.get(0)?,
                     title: r.get(1)?,
+                    notes: r
+                        .get::<_, Option<String>>(9)?
+                        .map(|notes| notes.trim().to_string())
+                        .filter(|notes| !notes.is_empty()),
                     status: r.get(2)?,
                     shipped_at: r.get(3)?,
                     shipped_in: r.get(8)?,

@@ -48,10 +48,13 @@ pub(crate) fn later_list(project: Option<&str>, kind: Option<LaterKind>, json: b
 }
 
 /// Adds a thing for later, or tasks to one that waits already.
-pub(crate) fn later_add(project: &str, title: &str, kind: LaterKind, tasks: &[String], json: bool) -> Result<()> {
+pub(crate) fn later_add(project: &str, title: &str, kind: LaterKind, notes: Option<&str>, tasks: &[String], json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = working_project(&db, project)?;
     let (id, change) = db.add_later(project.id, kind, title)?;
+    if let Some(notes) = notes {
+        db.later_as_written(id, notes, None)?;
+    }
     let mut added = 0;
     for task in tasks.iter().map(|task| task.trim()).filter(|task| !task.is_empty()) {
         added += usize::from(db.add_later_task(id, task)?.1 == Change::Added);
@@ -157,6 +160,9 @@ fn block(one: &Later) -> String {
     }
     for condition in &one.conditions {
         out.push_str(&format!("            {}\n", condition_state(condition)));
+    }
+    for line in one.notes.iter().flat_map(|notes| notes.lines()).filter(|line| !line.trim().is_empty()) {
+        out.push_str(&format!("            {line}\n"));
     }
     for task in one.tasks.iter().filter(|task| db::is_open_status(&task.status)) {
         out.push_str(&format!("            [{}] {}\n", task.id, context::headline(&task.title)));

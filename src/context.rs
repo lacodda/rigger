@@ -237,6 +237,9 @@ impl From<crate::db::CurrentStage> for Assembled {
 pub struct Alpha {
     pub version: String,
     pub title: Option<String>,
+    /// Something is written about it: `version show` has it.
+    #[serde(skip)]
+    pub noted: bool,
     pub milestone: Milestone,
     pub tasks: Vec<Task>,
     /// Open tasks asleep until a day; counted in the packet, not listed.
@@ -251,6 +254,7 @@ impl From<crate::db::CurrentStage> for Alpha {
             ready: s.is_assembled(),
             version: s.version,
             title: s.title,
+            noted: s.noted,
             milestone: s.milestone.unwrap_or_default(),
             tasks: s.tasks,
             asleep: s.asleep,
@@ -262,6 +266,9 @@ impl From<crate::db::CurrentStage> for Alpha {
 pub struct Stage {
     pub version: String,
     pub title: Option<String>,
+    /// Something is written about it: `version show` has it.
+    #[serde(skip)]
+    pub noted: bool,
     /// What it promises, when it is a milestone.
     pub milestone: Option<Milestone>,
     pub tasks: Vec<Task>,
@@ -276,6 +283,7 @@ impl From<crate::db::CurrentStage> for Stage {
         Stage {
             version: s.version,
             title: s.title,
+            noted: s.noted,
             milestone: s.milestone,
             tasks: s.tasks,
             asleep: s.asleep,
@@ -1005,11 +1013,21 @@ fn render_stage(stage: &Stage) -> String {
     if let Some(milestone) = &stage.milestone {
         out.push_str(&render_milestone(milestone));
     }
+    out.push_str(&notes_line(stage.noted, &stage.version));
     out.push_str(&render_tasks(&stage.tasks));
     for line in put_down_lines(&stage.asleep, &stage.set_aside) {
         out.push_str(&format!("({line})\n"));
     }
     out
+}
+
+/// Where to read what is written about a version: it can be long, and the
+/// packet is held to a budget.
+fn notes_line(noted: bool, version: &str) -> String {
+    match noted {
+        true => format!("(More is written about it: `rigger version show <project> {version}`)\n"),
+        false => String::new(),
+    }
 }
 
 fn render_alpha(alpha: &Alpha) -> String {
@@ -1018,6 +1036,7 @@ fn render_alpha(alpha: &Alpha) -> String {
     if alpha.ready {
         out.push_str(&format!("Everything it promised is there: {} can go out.\n", alpha.version));
     }
+    out.push_str(&notes_line(alpha.noted, &alpha.version));
     out.push_str(&render_tasks(&alpha.tasks));
     for line in put_down_lines(&alpha.asleep, &[]) {
         out.push_str(&format!("({line})\n"));

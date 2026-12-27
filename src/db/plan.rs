@@ -10,6 +10,8 @@ use super::{Db, Kind, Milestone, PLAN_ORDER, SetAside, Task, row_to_task, task_c
 pub struct CurrentStage {
     pub version: String,
     pub title: Option<String>,
+    /// Something is written about it beyond its tasks.
+    pub noted: bool,
     /// What it promises, when it is a milestone.
     pub milestone: Option<Milestone>,
     /// The open tasks that are awake.
@@ -140,6 +142,9 @@ impl Db {
         Ok(CurrentStage {
             version,
             title,
+            noted: self
+                .conn
+                .query_row("SELECT trim(COALESCE(notes, '')) <> '' FROM versions WHERE id = ?1", [id], |r| r.get(0))?,
             milestone: self.milestone(id)?,
             tasks,
             asleep,

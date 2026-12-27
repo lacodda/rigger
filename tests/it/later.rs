@@ -238,3 +238,48 @@ fn a_hub_keeps_what_waits_after_the_plan() {
     assert_eq!(waiting(data), pairs(&[("event", "Going public")]));
     assert_eq!(plan(data), pairs(&[("v0.2.0", "Search"), ("v1.0.0", "The window")]));
 }
+
+#[test]
+fn what_is_written_about_a_version_is_shown_and_goes_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    project(data);
+    run(
+        data,
+        &[
+            "version",
+            "add",
+            "sample",
+            "v2.0.0",
+            "--title",
+            "The window",
+            "--notes",
+            "First.",
+            "--task",
+            "it opens",
+        ],
+    );
+    run(
+        data,
+        &["version", "add", "sample", "v2.0", "--notes", " Begins with a mockup.\nSmall screens too. "],
+    );
+    let words = "Begins with a mockup.\nSmall screens too.";
+    let shown = json(data, &["version", "show", "sample", "v2.0.0"]);
+    assert_eq!((text(&shown["title"]), text(&shown["notes"])), ("The window".to_string(), words.to_string()));
+    let shown = output(data, &["version", "show", "sample", "v2.0.0"]);
+    assert!(shown.contains("The window\n\nBegins with a mockup.\nSmall screens too.\n\n"), "{shown}");
+    let packet = output(data, &["context", "sample"]);
+    assert!(packet.contains("rigger version show <project> v2.0.0"), "{packet}");
+
+    let put = json(data, &["later", "put", "sample", "v2.0.0", "--kind", "candidate"]);
+    assert_eq!(text(&put["later"]["notes"]), words);
+    let listed = output(data, &["later", "list", "sample"]);
+    assert!(listed.contains("            Small screens too.\n"), "{listed}");
+
+    let again = json(data, &["later", "add", "sample", "The window", "--kind", "candidate", "--notes", ""]);
+    assert!(again["later"]["notes"].is_null(), "{again}");
+    let id = again["later"]["id"].to_string();
+    run(data, &["later", "plan", &id]);
+    let packet = output(data, &["context", "sample"]);
+    assert!(!packet.contains("version show"), "{packet}");
+}
