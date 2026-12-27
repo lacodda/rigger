@@ -310,8 +310,10 @@ pub struct Recorded {
     pub installed_at: Option<String>,
     pub deployed_at: Option<String>,
     /// Whether this is what closed the version; `false` when a tag had
-    /// already done so.
+    /// already done so, and for an early build, which closes none.
     pub closed: bool,
+    /// Whether it is an early build of a version still being built.
+    pub early: bool,
 }
 
 impl Recorded {
@@ -325,6 +327,10 @@ impl Recorded {
             known.push("deployed");
         }
         let known = known.join(", ");
+        if self.early {
+            let said = if known.is_empty() { String::new() } else { format!(" - {known}") };
+            return format!("{project} {} went out early{said}", self.version);
+        }
         match (self.closed, known.is_empty()) {
             (true, true) => format!("{project} {} shipped", self.version),
             (true, false) => format!("{project} {} shipped - {known}", self.version),
@@ -349,13 +355,22 @@ pub fn record(db: &crate::db::Db, project: &crate::db::Project, word: &Word) -> 
     let registries = word.registries.iter().map(|r| registry(r)).collect::<Result<Vec<_>>>()?;
     let moment = crate::db::now();
     let day = moment.split('T').next().unwrap_or_default().to_string();
-    let (name, change) = db.mark_released(project.id, &version, &day, &moment)?;
+    // An early build closes no version, and how far it got is not kept: nothing
+    // waits for it, and the event below says what the engine did.
+    let early = crate::db::is_early(&version);
+    let (name, change) = match early {
+        true => {
+            db.mark_early(project.id, &version, &day, &moment, "release")?;
+            (version, crate::db::Change::Unchanged)
+        }
+        false => db.mark_released(project.id, &version, &day, &moment)?,
+    };
     let closed = change != crate::db::Change::Unchanged;
     let past_publish = word.installed || word.deployed;
     let only_past_publish = past_publish && !word.release && registries.is_empty();
     // Exactly the words whose event below begins "<version> went out".
     let went_out = !only_past_publish || closed;
-    if let Some(id) = db.version_id(project.id, Some(&name))? {
+    if !early && let Some(id) = db.version_id(project.id, Some(&name))? {
         if !only_past_publish {
             db.set_delivery(id, Delivery::from_engine(word.release, &registries), &registries, "engine")?;
         }
@@ -393,6 +408,17 @@ pub fn record(db: &crate::db::Db, project: &crate::db::Project, word: &Word) -> 
         None => composed,
     };
     db.record_event(project.id, "shipped", &body, &moment, "engine")?;
+    if early {
+        return Ok(Recorded {
+            version: name,
+            delivery: (!only_past_publish).then(|| Delivery::from_engine(word.release, &registries)),
+            registries,
+            installed_at: word.installed.then(|| moment.clone()),
+            deployed_at: word.deployed.then(|| moment.clone()),
+            closed,
+            early,
+        });
+    }
     let card = db
         .version_card(project.id, Some(&name))?
         .context("the version just recorded is not in the record")?;
@@ -403,6 +429,7 @@ pub fn record(db: &crate::db::Db, project: &crate::db::Project, word: &Word) -> 
         installed_at: card.installed_at,
         deployed_at: card.deployed_at,
         closed,
+        early,
     })
 }
 

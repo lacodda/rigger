@@ -44,6 +44,8 @@ pub struct Screen {
     /// What the newest version's release promised for after the publish and
     /// nobody has said was done.
     pub owed: Vec<crate::delivery::Owed>,
+    /// The newest early build of a version not out yet.
+    pub early: Option<crate::db::EarlyBuild>,
     pub versions_planned: u64,
     pub tasks_open: u64,
     pub commits_since_tag: Option<u32>,
@@ -99,6 +101,7 @@ pub fn build(db: &Db, project: &Project, about: Option<String>) -> Result<Screen
         last_shipped: db.last_shipped_version(project.id)?,
         delivery: db.latest_delivery(project.id)?.and_then(|d| d.delivery),
         owed: crate::delivery::owed_by_newest(db, project)?,
+        early: db.early_ahead(project.id)?,
         versions_planned: db.count_versions(project.id, "planned")?,
         tasks_open: db.count_open_tasks(project.id)?,
         commits_since_tag: activity.as_ref().map(|a| a.commits_since_tag),
@@ -175,6 +178,9 @@ pub fn render(screen: &Screen) -> String {
             }
         }
         None => out.push_str("Nothing shipped yet\n"),
+    }
+    if let Some(early) = &screen.early {
+        let _ = writeln!(out, "Early build {} on {}", early.version, early.shipped_at);
     }
     let _ = writeln!(
         out,
@@ -359,6 +365,7 @@ mod tests {
             last_shipped: Some(("v0.2.0".into(), "2026-09-10".into())),
             delivery: None,
             owed: Vec::new(),
+            early: None,
             versions_planned: 3,
             tasks_open: 4,
             commits_since_tag: Some(2),

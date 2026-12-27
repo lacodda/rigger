@@ -22,7 +22,7 @@ use serde::Serialize;
 
 use crate::git::{day, moment};
 
-use crate::db::{Change, Db, Project, version_order};
+use crate::db::{Change, Db, Project, is_early, version_order};
 use crate::delivery::{Delivery, Unread};
 
 /// What one project's repository says, and what changed in the record.
@@ -31,6 +31,9 @@ pub struct Report {
     pub project: String,
     /// Versions the record now knows shipped, because a tag proves it.
     pub shipped: Vec<Shipped>,
+    /// Early builds of a version still being built, as `v2.0.0-alpha.1`: they
+    /// went out, and the version is not closed by them.
+    pub early: Vec<Shipped>,
     /// Tags whose version the plan never mentioned.
     pub unplanned: Vec<String>,
     /// Versions the plan closed without a tag to show for it.
@@ -70,7 +73,7 @@ pub struct Shipped {
 
 impl Report {
     pub fn changed(&self) -> bool {
-        self.shipped.iter().any(|s| s.newly)
+        self.shipped.iter().chain(&self.early).any(|s| s.newly)
             || !self.unplanned.is_empty()
             || self.changes_recorded > 0
             || self.delivery.as_ref().is_some_and(|d| d.newly)
@@ -167,6 +170,18 @@ pub fn sync(db: &Db, project: &Project) -> Result<Report> {
             return Ok(report);
         }
     };
+    // An early build has the numbers of the version it leads to. Everything
+    // below matches by numbers, so it is told apart here, once: it closes
+    // nothing, and the commits since a release are not counted from it.
+    let (early, tags): (Vec<Tag>, Vec<Tag>) = tags.into_iter().partition(|tag| is_early(&tag.version));
+    for tag in early {
+        let change = db.mark_early(project.id, &tag.version, &tag.date, &tag.moment, "tag")?;
+        report.early.push(Shipped {
+            version: tag.version,
+            date: tag.date,
+            newly: change != Change::Unchanged,
+        });
+    }
     for tag in &tags {
         // A tag is proof the version shipped; the plan does not get a vote.
         let change = db.mark_shipped(project.id, &tag.version, &tag.date, &tag.moment)?;

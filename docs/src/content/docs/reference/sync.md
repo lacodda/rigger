@@ -69,6 +69,18 @@ A tag is a release when it is `v` followed by a digit - `v0.5.0`, `v1.9`. Everyt
 
 A release the plan never mentioned is reported as `(not in the plan)` - but only when it is above the oldest version the plan knows. Every hub starts somewhere, and a repository usually reaches further back than the notes about it; naming twenty releases from two years ago buries the patch that shipped yesterday without a stage.
 
+### Early builds
+
+A tag with a word after its numbers - `v2.0.0-alpha.1`, `v1.0.0-rc1` - is an early build of the version it leads to, and closes nothing (v0.55.0): the version stays in the plan with its tasks, and the commits since the last release are still counted from the release ([ADR 0012](https://github.com/lacodda/rigger/blob/main/docs/adr/0012-an-early-build-closes-no-version.md)). It is recorded and said once:
+
+```console
+$ rigger sync sample
+sample:
+  early      v2.0.0-alpha.1 on 2026-12-27
+```
+
+[`version show`](/rigger/reference/version/) names the newest early build of a version, and [`context`](/rigger/reference/context/) and [`show`](/rigger/reference/show/) the newest one of a version not out yet. GitHub is not asked about early builds.
+
 Annotated and lightweight tags both work. The date is always the commit's, because a lightweight tag - what `git tag v0.5.0` makes - has no date of its own.
 
 ## Cards in git
@@ -152,6 +164,11 @@ Under `--json` it prints an array with one report per project read.
 | `[].shipped[].version` | string | The version, as the tag spells it. |
 | `[].shipped[].date` | string | The day the tag's commit was made, `YYYY-MM-DD`. |
 | `[].shipped[].newly` | boolean | Whether this run is what closed the version. |
+| `[].early` | array | Early builds the tags name, as `v2.0.0-alpha.1`. |
+| `[].early[]` | object | One early build. |
+| `[].early[].version` | string | Its tag. |
+| `[].early[].date` | string | The day the tag's commit was made, `YYYY-MM-DD`. |
+| `[].early[].newly` | boolean | Whether this run is what recorded it. |
 | `[].unplanned` | array | Tags whose version the plan never mentioned. |
 | `[].unplanned[]` | string | A version. |
 | `[].untagged` | array | Versions the plan closed with no tag to show for it. |

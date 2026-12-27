@@ -104,6 +104,13 @@ sample v0.2.0 shipped - released and published
 
 The version closes on this word, without waiting for [`sync`](/rigger/reference/sync/) to read the tag. When `sync` does read it, the tag's day and moment replace the engine's - the tag is the proof - but what the engine said about delivery stays: `sync`'s own look at GitHub never overwrites it. The same release recorded from an assistant is [`record_shipped`](/rigger/reference/mcp/).
 
+The tag of an [early build](/rigger/reference/sync/#early-builds) closes no version: `v2.0.0-alpha.1` is recorded as gone out, and v2.0.0 stays in the plan (v0.55.0).
+
+```console
+$ rigger note sample --kind shipped --tag v2.0.0-alpha.1 --release
+sample v2.0.0-alpha.1 went out early - released, no publish run
+```
+
 What "delivery" means, and the states it has, is on the [`sync`](/rigger/reference/sync/#releases-and-publishing) page.
 
 ### Installed, deployed
@@ -195,6 +202,7 @@ With `--kind shipped` it prints the release.
 | `shipped.installed_at` | string or null | When it was first said to be installed, in RFC 3339 UTC. |
 | `shipped.deployed_at` | string or null | When it was first said to be deployed, in RFC 3339 UTC. |
 | `shipped.closed` | boolean | Whether the version was closed by this call. |
+| `shipped.early` | boolean | Whether it is an [early build](/rigger/reference/sync/#early-builds), which closes no version. |
 
 ## Related
 

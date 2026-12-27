@@ -79,7 +79,12 @@ pub fn held(repo: &Repository) -> Result<Held, String> {
 /// projects' remotes are made up or borrowed.
 pub fn tag_on_remote(repo: &Repository, version: &str) -> Option<bool> {
     let wanted = crate::db::version_order(version);
-    let tag = repo.refs().ok()?.tags.into_iter().find(|t| crate::db::version_order(&t.name) == wanted)?;
+    let tag = repo
+        .refs()
+        .ok()?
+        .tags
+        .into_iter()
+        .find(|t| crate::db::version_order(&t.name) == wanted && !crate::db::is_early(&t.name))?;
     let upstream = repo.upstream().ok().flatten().map(|u| u.remote);
     let remote = match upstream {
         Some(name) => name,

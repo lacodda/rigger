@@ -780,4 +780,30 @@ pub const MIGRATIONS: &[&str] = &[
         SELECT RAISE(ABORT, 'only a consumer reads what it draws on: a pair is two halves of one capability');
     END;
     ",
+    // v40: the early builds of a version that is not out yet.
+    //
+    // `v2.0.0-alpha.1` has the numbers of `v2.0.0`, and versions are matched
+    // by their numbers, so its tag shipped the milestone it was a step
+    // towards. An early build is a fact of its own: it went out, on a day, and
+    // the version it leads to goes on being built.
+    //
+    // A table of its own rather than a row among the versions, with a status
+    // every reader of a version would have to remember to leave out. Which
+    // version it leads to is what its name says, so no column repeats it.
+    "
+    CREATE TABLE early_builds (
+        id         INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name       TEXT NOT NULL,
+        shipped_at TEXT NOT NULL,
+        shipped_ts TEXT NOT NULL,
+        source     TEXT NOT NULL CHECK (source IN ('tag', 'release')),
+        UNIQUE (project_id, name)
+    );
+    CREATE TRIGGER early_builds_not_into_retired BEFORE INSERT ON early_builds
+    WHEN (SELECT retired_at FROM projects WHERE id = NEW.project_id) IS NOT NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'the project is retired: its history reads, but nothing new is recorded against it - `rigger project unretire` brings it back');
+    END;
+    ",
 ];

@@ -142,6 +142,9 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `state.delivery_short` | string | How far the newest version got past its tag, when that falls short of installable: `tag-only`, `no-assets`, `released`, `publish-running` or `publish-failed`. Absent when delivery is complete. |
 | `state.owed` | array | What the newest version's `release.toml` promises for after the publish and nobody has [said was done](/rigger/reference/note/#installed-deployed). Absent when it owes nothing. |
 | `state.owed[]` | string | `install` or `deploy`. |
+| `state.early` | object | The newest [early build](/rigger/reference/sync/#early-builds) of a version not out yet. Absent when there is none. |
+| `state.early.version` | string | Its tag, as `v2.0.0-alpha.1`. |
+| `state.early.shipped_at` | string | The day it went out, `YYYY-MM-DD`. |
 | `state.versions_planned` | integer | How many versions are planned and unshipped. |
 | `state.tail` | string | What a turn should start with when the plan needs something done to it: the [tail](/rigger/reference/tail/) in a few words. Absent otherwise. |
 | `state.tasks_open` | integer | How many tasks are open. |

@@ -123,6 +123,9 @@ pub struct State {
     /// and nobody has said was done. Only the debt is carried, as above.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub owed: Vec<crate::delivery::Owed>,
+    /// The newest early build of a version not out yet, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub early: Option<crate::db::EarlyBuild>,
     pub versions_planned: u64,
     /// What a turn should start with, when the plan needs something done to it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -305,6 +308,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
             .filter(|d| d.is_short())
             .map(|d| d.describe().to_string()),
         owed: crate::delivery::owed_by_newest(db, project)?,
+        early: db.early_ahead(project.id)?,
         versions_planned: db.count_versions(project.id, "planned")?,
         tail: crate::tail::of(db, project)?
             .due
@@ -804,6 +808,9 @@ fn render_state(p: &Packet) -> String {
             }
         }
         _ => out.push_str("Nothing shipped yet\n"),
+    }
+    if let Some(early) = &p.state.early {
+        out.push_str(&format!("Early build: {} on {}\n", early.version, early.shipped_at));
     }
     out.push_str(&format!(
         "{} planned, {} open\n",

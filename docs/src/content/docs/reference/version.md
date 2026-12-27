@@ -116,6 +116,17 @@ tasks      0 open of 2
 
 `installed` and `deployed` show what the [release engine said](/rigger/reference/note/#installed-deployed); `not yet` is what the newest version still owes by its project's `release.toml`, and a step the file does not promise is not shown.
 
+A version still being built whose [early builds](/rigger/reference/sync/#early-builds) have gone out names the newest of them (v0.55.0):
+
+```console
+$ rigger version show sample v2.0.0
+sample v2.0.0 · The window
+
+early      v2.0.0-alpha.2 on 2026-12-27, 1 before it
+tasks      1 open of 4
+...
+```
+
 A version the record does not have is refused, like everywhere else a version is named; one written `v1.13` finds `v1.13.0`.
 
 ### The JSON is a contract
@@ -134,6 +145,7 @@ $ rigger version show sample --json
   "registries": [],
   "installed_at": null,
   "deployed_at": null,
+  "early": [],
   "owed": [],
   "tasks": [
     { "id": 4, "title": "full-text index", "status": "done" },
@@ -156,6 +168,10 @@ $ rigger version show sample --json
 | `registries[]` | string | One registry's name. |
 | `installed_at` | string or null | When the release engine first said it was installed for the owner, in RFC 3339 UTC. |
 | `deployed_at` | string or null | When the release engine first said it was deployed, in RFC 3339 UTC. |
+| `early` | array | The [early builds](/rigger/reference/sync/#early-builds) that went out on the way to it, oldest first. |
+| `early[]` | object | One of them. |
+| `early[].version` | string | Its tag, as `v2.0.0-alpha.1`. |
+| `early[].shipped_at` | string | The day it went out, as `YYYY-MM-DD`. |
 | `owed` | array | What the newest shipped version's `release.toml` promises for after the publish and nobody has said was done; empty for any other version. |
 | `owed[]` | string | `install` or `deploy`. |
 | `tasks` | array | The version's tasks, in plan order. |

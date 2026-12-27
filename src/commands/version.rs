@@ -88,6 +88,7 @@ pub(crate) fn version_add(project: &str, version: &str, title: Option<&str>, tas
     if !names_a_version(version) {
         bail!("'{version}' is not a version; write it as a tag would be, such as v0.3.0");
     }
+    refuse_early(version)?;
     let title = title.map(str::trim).filter(|t| !t.is_empty());
     let (version_id, name, change) = db.add_version(project.id, version, title)?;
     let mut added = 0;
@@ -114,6 +115,7 @@ pub(crate) fn version_move(project: &str, from: &str, to: &str, shift: bool, jso
     if !names_a_version(to) {
         bail!("'{to}' is not a version; write it as a tag would be, such as v0.3.0");
     }
+    refuse_early(to)?;
     let moved = db.move_version(project.id, from, to, shift)?;
     if json {
         let (versions, skipped) = plan_lines(&db, project.id, false)?;
@@ -124,6 +126,16 @@ pub(crate) fn version_move(project: &str, from: &str, to: &str, shift: bool, jso
     }
     for step in &moved {
         println!("{} is now {}", step.from, step.to);
+    }
+    Ok(())
+}
+
+/// A stage is a version, never an early build of one: by its numbers the early
+/// build is that version, and a stage asked for under its name was that stage.
+fn refuse_early(version: &str) -> Result<()> {
+    if db::is_early(version) {
+        let (numbers, _) = version.split_once('-').unwrap_or((version, ""));
+        bail!("{version} is an early build, not a stage: plan {numbers}, and its early builds are read from their tags");
     }
     Ok(())
 }
@@ -169,6 +181,7 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
                 "registries": card.registries,
                 "installed_at": card.installed_at,
                 "deployed_at": card.deployed_at,
+                "early": card.early,
                 "owed": owed,
                 "tasks": card.tasks,
                 "open_tasks": open.len(),
@@ -201,6 +214,13 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
                 None => {}
             }
         }
+    }
+    if let Some(newest) = card.early.last() {
+        let before = match card.early.len() - 1 {
+            0 => String::new(),
+            n => format!(", {n} before it"),
+        };
+        println!("early      {} on {}{before}", newest.version, newest.shipped_at);
     }
     println!("tasks      {} open of {}", open.len(), card.tasks.len());
     for task in &card.tasks {

@@ -67,6 +67,9 @@ The screen as data: the same facts, without the text form's sentences.
 | `delivery` | string or null | How far the newest version got past its tag: `tag-only`, `no-assets`, `released`, `publish-running`, `publish-failed` or `published`. |
 | `owed` | array | What the newest version's `release.toml` promises for after the publish and nobody has [said was done](/rigger/reference/note/#installed-deployed). |
 | `owed[]` | string | `install` or `deploy`. |
+| `early` | object or null | The newest [early build](/rigger/reference/sync/#early-builds) of a version not out yet; `null` when there is none. |
+| `early.version` | string | Its tag, as `v2.0.0-alpha.1`. |
+| `early.shipped_at` | string | The day it went out, `YYYY-MM-DD`. |
 | `versions_planned` | integer | How many versions are planned and unshipped. |
 | `tasks_open` | integer | How many tasks are open. |
 | `commits_since_tag` | integer or null | Commits since the newest tag, as the last `sync` read them. |

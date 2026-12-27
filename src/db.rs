@@ -557,6 +557,14 @@ pub struct Asked {
     pub asked_by: String,
 }
 
+/// An early build of a version still being built: `v2.0.0-alpha.1`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EarlyBuild {
+    pub version: String,
+    /// The day it went out.
+    pub shipped_at: String,
+}
+
 /// One version, whole: what `version show` prints and a release engine reads.
 #[derive(Debug, Clone, Serialize)]
 pub struct VersionCard {
@@ -570,6 +578,8 @@ pub struct VersionCard {
     pub installed_at: Option<String>,
     /// When the release engine said it was deployed.
     pub deployed_at: Option<String>,
+    /// The early builds that went out on the way to it, oldest first.
+    pub early: Vec<EarlyBuild>,
     pub tasks: Vec<Task>,
 }
 
@@ -1788,10 +1798,14 @@ impl Db {
                         .unwrap_or_default(),
                     installed_at: r.get(6)?,
                     deployed_at: r.get(7)?,
+                    early: Vec::new(),
                     tasks: Vec::new(),
                 })
             },
         )?;
+        let wanted = version_order(&card.version);
+        card.early = self.early_builds(project_id)?;
+        card.early.retain(|build| version_order(&build.version) == wanted);
         let mut stmt = self
             .conn
             .prepare("SELECT id, title, status, snoozed_until FROM tasks WHERE version_id = ?1 AND status <> 'dropped' ORDER BY COALESCE(position, id), id")?;
@@ -2818,6 +2832,7 @@ impl Db {
     /// whether or not anyone wrote it down - and reported as `Added` so the
     /// caller can say so.
     pub fn mark_shipped(&self, project_id: i64, version: &str, date: &str, moment: &str) -> Result<Change> {
+        refuse_early(version)?;
         // Matched by number, not by text: hubs spell one version several
         // ways (`v1.9` for the stage, `v1.9.0` for the release), and a tag
         // must land on the row that already exists rather than beside it.
@@ -2891,6 +2906,7 @@ impl Db {
     /// commit it tagged. When `sync` reads the tag later, the tag's facts
     /// replace these, as they replace anything written by hand.
     pub fn mark_released(&self, project_id: i64, version: &str, date: &str, moment: &str) -> Result<(String, Change)> {
+        refuse_early(version)?;
         let existing: Option<(i64, String, String)> = self
             .conn
             .query_row(
@@ -2928,6 +2944,65 @@ impl Db {
                 Ok((version.to_string(), Change::Added))
             }
         }
+    }
+
+    /// Records that an early build went out. The version it leads to stays
+    /// where the plan has it.
+    ///
+    /// `source` is `tag` or `release`, and the tag outranks the engine as it
+    /// does for a version: its day and moment are the commit's.
+    pub fn mark_early(&self, project_id: i64, name: &str, date: &str, moment: &str, source: &str) -> Result<Change> {
+        if !is_early(name) {
+            bail!("{name} is not an early build; it is a version");
+        }
+        let had: Option<(String, String)> = self
+            .conn
+            .query_row(
+                "SELECT shipped_ts, source FROM early_builds WHERE project_id = ?1 AND name = ?2",
+                params![project_id, name],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        match had {
+            None => {
+                self.conn.execute(
+                    "INSERT INTO early_builds (project_id, name, shipped_at, shipped_ts, source) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![project_id, name, date, moment, source],
+                )?;
+                Ok(Change::Added)
+            }
+            Some((had_moment, had_source)) if had_moment == moment && had_source == source => Ok(Change::Unchanged),
+            Some((_, had_source)) if had_source == "tag" && source != "tag" => Ok(Change::Unchanged),
+            Some(_) => {
+                self.conn.execute(
+                    "UPDATE early_builds SET shipped_at = ?3, shipped_ts = ?4, source = ?5 WHERE project_id = ?1 AND name = ?2",
+                    params![project_id, name, date, moment, source],
+                )?;
+                Ok(Change::Updated)
+            }
+        }
+    }
+
+    /// Every early build of a project, in the order they went out.
+    pub fn early_builds(&self, project_id: i64) -> Result<Vec<EarlyBuild>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT name, shipped_at FROM early_builds WHERE project_id = ?1 ORDER BY shipped_ts, id")?;
+        let rows = stmt.query_map([project_id], |r| {
+            Ok(EarlyBuild {
+                version: r.get(0)?,
+                shipped_at: r.get(1)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The newest early build of a version that has not shipped. Once the
+    /// version itself is out, what led to it is history.
+    pub fn early_ahead(&self, project_id: i64) -> Result<Option<EarlyBuild>> {
+        let out = self.last_shipped_version(project_id)?.map(|(name, _)| version_order(&name));
+        let ahead = |build: &EarlyBuild| out.is_none_or(|out| version_order(&build.version) > out);
+        Ok(self.early_builds(project_id)?.into_iter().rfind(ahead))
     }
 
     /// Records how far a shipped version got past its tag.
@@ -5257,6 +5332,24 @@ pub fn version_order(name: &str) -> (u32, u32, u32) {
     (parts.next().unwrap_or(0), parts.next().unwrap_or(0), parts.next().unwrap_or(0))
 }
 
+/// Whether a name is that of an early build: a version's numbers with a
+/// hyphen and a word after them, as `v2.0.0-alpha.1` and `v1.0.0-rc1`.
+///
+/// `version_order` reads the numbers alone, and by them an early build is the
+/// version it leads to. So whatever takes a tag for a version asks this first.
+pub fn is_early(name: &str) -> bool {
+    let after = name.trim_start_matches(['v', 'V']).trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+    after.len() < name.len() && after.strip_prefix('-').is_some_and(|word| !word.is_empty())
+}
+
+/// An early build ships no version, whoever says it went out.
+fn refuse_early(version: &str) -> Result<()> {
+    if is_early(version) {
+        bail!("{version} is an early build: the version it leads to is still being built");
+    }
+    Ok(())
+}
+
 /// The moment a backup name carries, back as an RFC 3339 timestamp.
 ///
 /// `rigger.v23-20260915-080501.bak` was taken at `2026-09-15T08:05:01Z`.
@@ -5438,7 +5531,7 @@ fn weekday(word: &str) -> Option<jiff::civil::Weekday> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Db, Kind, is_past, parse_day, parse_since, slugify, stamp, stamp_of, version_order, woke_on};
+    use super::{Db, Kind, is_early, is_past, parse_day, parse_since, slugify, stamp, stamp_of, version_order, woke_on};
 
     /// Back on the day the sleep ends and the day after, across a month and
     /// a year; not before, not later, and not without a day.
@@ -5596,6 +5689,33 @@ mod tests {
     #[test]
     fn an_unparseable_name_sorts_lowest_rather_than_panicking() {
         assert_eq!(version_order("draft"), (0, 0, 0));
+    }
+
+    #[test]
+    fn an_early_build_is_told_from_the_version_it_leads_to() {
+        assert_eq!(version_order("v2.0.0-alpha.1"), version_order("v2.0.0"));
+        for early in ["v2.0.0-alpha.1", "v1.0.0-rc1", "2.0-beta"] {
+            assert!(is_early(early), "{early}");
+        }
+        // `+` is how a hub writes a stage that shipped as two releases, and how
+        // the record puts a struck stage aside.
+        for version in ["v2.0.0", "v1.9", "v0.19.0+", "v0.5.0+struck-12", "v1.0.0-", "alpha-1", "-1"] {
+            assert!(!is_early(version), "{version}");
+        }
+    }
+
+    #[test]
+    fn an_early_build_never_closes_a_version() {
+        let (_dir, db, project) = scratch();
+        db.add_version(project, "v2.0.0", Some("The window")).unwrap();
+        for refused in [
+            db.mark_shipped(project, "v2.0.0-alpha.1", "2026-12-27", "2026-12-27T10:00:00Z").err(),
+            db.mark_released(project, "v2.0.0-alpha.1", "2026-12-27", "2026-12-27T10:00:00Z").err(),
+        ] {
+            assert!(refused.unwrap().to_string().contains("is an early build"));
+        }
+        assert!(db.mark_early(project, "v2.0.0", "2026-12-27", "2026-12-27T10:00:00Z", "tag").is_err());
+        assert_eq!(db.count_versions(project, "shipped").unwrap(), 0);
     }
 
     #[test]

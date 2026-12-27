@@ -82,6 +82,9 @@ fn print_sync(report: &sync::Report, many: bool) {
         let note = if unplanned { "  (not in the plan)" } else { "" };
         println!("  shipped    {} on {}{note}", shipped.version, shipped.date);
     }
+    for early in report.early.iter().filter(|e| e.newly) {
+        println!("  early      {} on {}", early.version, early.date);
+    }
     if report.changes_recorded > 0 {
         let n = report.changes_recorded;
         let plural = if n == 1 { "change" } else { "changes" };

@@ -92,6 +92,110 @@ fn a_tag_closes_the_version_whatever_the_plan_says() {
         .stdout(predicate::str::contains("Last shipped: v0.2.0").and(predicate::str::contains("Current stage").not()));
 }
 
+/// `v2.0.0-alpha.1` has the numbers of `v2.0.0`. Matched by them, the first
+/// early build shipped the milestone, and the plan lost everything still to do.
+#[test]
+fn an_early_build_does_not_close_the_version_it_leads_to() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("proj");
+    repo_with_history(
+        &root,
+        &[
+            ("feat: first", "v1.0.0"),
+            ("feat: window", "v2.0.0-alpha.1"),
+            ("fix: window", "v2.0.0-alpha.2"),
+            ("feat: more", ""),
+        ],
+    );
+    hub(
+        &root.join("hub"),
+        "# План\n\n## v2.0.0 · The window\n\n- [ ] draw the frame\n",
+        "# Изменения\n\n## v1.0.0 · First — выпущен 2026-01-01\n",
+    );
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    rigger(data.path()).args(["import", "proj", "--hub"]).arg(root.join("hub")).assert().success();
+
+    rigger(data.path()).args(["sync", "proj"]).assert().success().stdout(
+        predicate::str::contains("early      v2.0.0-alpha.1 on ")
+            .and(predicate::str::contains("early      v2.0.0-alpha.2 on "))
+            .and(predicate::str::contains("shipped    v2.0.0").not())
+            .and(predicate::str::contains("not in the plan").not())
+            // Counted from the release, not from the newest early build.
+            .and(predicate::str::contains("3 commits since v1.0.0")),
+    );
+    // Known the second time, so it is not news.
+    rigger(data.path())
+        .args(["sync", "proj"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("nothing changed"));
+
+    rigger(data.path()).args(["context", "proj"]).assert().success().stdout(
+        predicate::str::contains("Last shipped: v1.0.0")
+            .and(predicate::str::contains("Early build: v2.0.0-alpha.2 on "))
+            .and(predicate::str::contains("Current stage: v2.0.0 · The window"))
+            .and(predicate::str::contains("draw the frame")),
+    );
+    rigger(data.path())
+        .args(["version", "show", "proj", "v2.0.0"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("early      v2.0.0-alpha.2 on ").and(predicate::str::contains(", 1 before it")));
+
+    // The version itself: it ships, and what led to it is no longer ahead.
+    git(&root, &["tag", "v2.0.0"]);
+    rigger(data.path())
+        .args(["sync", "proj"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("shipped    v2.0.0 on "));
+    rigger(data.path())
+        .args(["context", "proj"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Last shipped: v2.0.0").and(predicate::str::contains("Early build").not()));
+}
+
+/// The release engine reports an early build by the same word as a release.
+#[test]
+fn an_early_build_the_engine_made_closes_nothing_either() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("proj");
+    repo_with_history(&root, &[("feat: first", "v1.0.0")]);
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    rigger(data.path())
+        .args(["version", "add", "proj", "v2.0.0", "--title", "The window", "--task", "draw the frame"])
+        .assert()
+        .success();
+    rigger(data.path())
+        .args(["note", "proj", "--kind", "shipped", "--tag", "v2.0.0-alpha.1", "--release"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("proj v2.0.0-alpha.1 went out early"));
+    rigger(data.path())
+        .args(["version", "show", "proj", "v2.0.0"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("tasks      1 open of 1").and(predicate::str::contains("shipped ").not()));
+    // The tag's facts replace the engine's, and there is still one build.
+    git(&root, &["tag", "v2.0.0-alpha.1"]);
+    rigger(data.path()).args(["sync", "proj"]).assert().success();
+    rigger(data.path())
+        .args(["version", "show", "proj", "v2.0.0"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("before it").not());
+
+    // Nor is it planned as a stage: by its numbers that is the version.
+    rigger(data.path())
+        .args(["version", "add", "proj", "v2.0.0-alpha.2", "--task", "draw it again"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("is an early build, not a stage: plan v2.0.0"));
+}
+
 #[test]
 fn a_version_closed_without_a_tag_is_reported_not_corrected() {
     let data = tempfile::tempdir().unwrap();

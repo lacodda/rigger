@@ -820,7 +820,11 @@ fn heading(line: &str) -> Option<(usize, &str)> {
     Some((hashes, rest.trim()))
 }
 
-/// A version at the start of a heading: `v0.4.0`, `v1.0`, `v0.4.0-rc1`.
+/// A version at the start of a heading: `v0.4.0`, `v1.0`.
+///
+/// Not `v0.4.0-rc1`: an early build is no stage. By its numbers it is the
+/// version it leads to, so a heading about one closed that stage. It stays
+/// what it is in the file, a heading of its prose.
 fn leading_version(text: &str) -> Option<&str> {
     let word = text.split_whitespace().next()?;
     let rest = word.strip_prefix('v')?;
@@ -831,6 +835,9 @@ fn leading_version(text: &str) -> Option<&str> {
     }
     // At least one dot, so a bare `v2` in prose is not mistaken for a version.
     parts.next()?;
+    if crate::db::is_early(word) {
+        return None;
+    }
     Some(word)
 }
 
@@ -1486,6 +1493,15 @@ mod tests {
         // atlas numbers its sessions S118 and has no versions at all.
         let stages = parse_stages("## S118 · Транскрипт (2026-08-06)\n- [ ] a\n## Блок «Читаю»\n");
         assert!(stages.is_empty());
+    }
+
+    /// By its numbers `v2.0.0-alpha.1` is `v2.0.0`: a changelog that wrote the
+    /// early build up closed the milestone.
+    #[test]
+    fn an_early_build_is_not_a_stage() {
+        assert_eq!(leading_version("v2.0.0-alpha.1 - out 2026-12-27"), None);
+        assert_eq!(leading_version("v2.0.0 · The window"), Some("v2.0.0"));
+        assert_eq!(leading_version("v0.19.0+ · Two releases"), Some("v0.19.0+"));
     }
 
     #[test]

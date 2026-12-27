@@ -485,6 +485,10 @@ fn fill(r: &mut Record, data: &Path) {
     git(&alpha, &["tag", "v0.1.0"]);
     commit(&alpha, "b.txt", "fix: keep the footer");
     git(&alpha, &["tag", "v0.2.0"]);
+    // An early build of the stage being built, and one of a version still to
+    // come when that stage has shipped.
+    git(&alpha, &["tag", "v0.3.0-alpha.1"]);
+    git(&alpha, &["tag", "v1.0.0-alpha.1"]);
     commit(&alpha, "c.txt", "feat(ACME-7310): export the footer");
     git(&alpha, &["branch", "fix/ACME-7310-footer"]);
     git(&alpha, &["update-ref", "refs/remotes/origin/feat/ACME-7311-sheet", "HEAD"]);
