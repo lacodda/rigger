@@ -26,7 +26,7 @@
 
 use anyhow::{Context, Result, bail};
 
-use crate::db::{self, Db, Project, ProseFrom};
+use crate::db::{self, ComposedTexts, Db, FoundDoc, Narrow, Project, ProseFrom};
 use crate::hub::{self, DiaryEntry, Prose, Stage};
 use crate::{export, hubfile};
 
@@ -60,6 +60,23 @@ impl Piece {
     /// Whether the record holds anything at this address.
     pub fn is_written(&self) -> bool {
         self.run.is_some()
+    }
+
+    /// The words a search reads: the text without the mark that stands for
+    /// the open questions. The mark is rigger's own line, and a search for
+    /// a word of it would answer with the plan of every project.
+    fn words(&self) -> String {
+        self.text.replace(export::QUESTIONS_HERE, "")
+    }
+
+    /// The heading's words, and none when the piece has no heading: the name
+    /// of the file, which `title` gives then, is nothing anybody wrote.
+    fn heading(&self) -> &str {
+        self.run
+            .as_ref()
+            .and_then(|run| run.heading.as_deref())
+            .map(hub::heading_text)
+            .unwrap_or_default()
     }
 
     /// The piece in the shape `doc` prints a document in. What a piece does
@@ -144,6 +161,59 @@ fn pieces_of(db: &Db, project: &Project, file: &'static str) -> Result<Vec<Piece
             position,
             run: Some(run),
         });
+    }
+    Ok(out)
+}
+
+/// What a search of the prose turned up.
+pub struct Matches {
+    /// The pieces, best first, in the shape a document is found in.
+    pub found: Vec<FoundDoc>,
+    /// How many more matched and were left out by a day to read from,
+    /// because the record does not know theirs.
+    pub undated: usize,
+}
+
+/// The pieces of prose that match a query, over every project or one.
+///
+/// Searched as they are composed now, and not where they are kept. The rows
+/// of the prose hold a copy of the lists the record writes among it - the
+/// questions, the state lines - as the last import read them, and an index
+/// over the rows would go on finding a question answered a year before. An
+/// index over the composed text would have to be told of every question
+/// asked and every state line written, and be wrong wherever that was
+/// forgotten. The pieces are few: three hundred of them, half a megabyte over
+/// twenty projects, took FTS5 some sixty milliseconds to index for one search.
+pub fn search(db: &Db, query: &str, narrow: &Narrow, limit: u32) -> Result<Matches> {
+    let mut all: Vec<(String, Piece)> = Vec::new();
+    for project in db.all_projects()? {
+        if narrow.project.is_none_or(|name| name == project.name) {
+            all.extend(pieces(db, &project)?.into_iter().map(|piece| (project.name.clone(), piece)));
+        }
+    }
+    // Compared as text, as the day of a document is: a bare day sorts before
+    // every moment of itself.
+    if let Some(since) = narrow.since {
+        all.retain(|(_, piece)| piece.updated_at.as_deref().is_none_or(|at| at >= since));
+    }
+    let words: Vec<String> = all.iter().map(|(_, piece)| piece.words()).collect();
+    let texts = ComposedTexts::index(all.iter().map(|(_, piece)| piece.heading()).zip(words.iter().map(String::as_str)))?;
+
+    let mut out = Matches { found: Vec::new(), undated: 0 };
+    for at in texts.matching(query)? {
+        let (project, piece) = &all[at];
+        if narrow.since.is_some() && piece.updated_at.is_none() {
+            out.undated += 1;
+        } else if out.found.len() < limit as usize {
+            out.found.push(FoundDoc {
+                project: project.clone(),
+                kind: KIND.to_string(),
+                slug: piece.address.clone(),
+                title: piece.title.clone(),
+                updated_at: piece.updated_at.clone(),
+                snippet: texts.around(query, at)?,
+            });
+        }
     }
     Ok(out)
 }

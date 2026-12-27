@@ -14,6 +14,7 @@ use anyhow::{Result, bail};
 use serde::Serialize;
 
 use crate::db::{Db, Found, FoundDoc, Narrow, VersionFacts};
+use crate::prose;
 
 /// Where a search gets its answers.
 ///
@@ -34,6 +35,8 @@ pub trait Provider {
     fn name(&self) -> &'static str;
     fn events(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<Found>>;
     fn documents(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<FoundDoc>>;
+    /// The prose of the files a hub is written from.
+    fn prose(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<prose::Matches>;
 }
 
 /// The provider that ships: SQLite's own full-text index.
@@ -51,13 +54,25 @@ impl Provider for Fts<'_> {
     fn documents(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<FoundDoc>> {
         self.0.find_documents(&as_fts_query(query), narrow.project, narrow.since, limit)
     }
+
+    fn prose(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<prose::Matches> {
+        prose::search(self.0, &as_fts_query(query), narrow, limit)
+    }
 }
 
 /// Everything one search turned up.
 #[derive(Debug, Serialize)]
 pub struct Hits {
     pub events: Vec<Found>,
+    /// The documents, best first, and after them the pieces of prose, best
+    /// first: the order `doc list` has them in. The two are weighed over
+    /// different texts, so a score of one says nothing beside a score of the
+    /// other, and shuffling them together would be a ranking nobody made.
     pub documents: Vec<FoundDoc>,
+    /// How many pieces of prose matched and are left out by the day asked
+    /// for, because the record does not know theirs. An answer that kept
+    /// quiet about them would read as "nothing there changed".
+    pub undated: usize,
     /// The phrase the query was read as, when FTS5 could not parse it as
     /// it was written; absent when it could.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -67,6 +82,11 @@ pub struct Hits {
 impl Hits {
     pub fn is_empty(&self) -> bool {
         self.events.is_empty() && self.documents.is_empty()
+    }
+
+    /// The documents and the pieces of prose, apart.
+    pub fn texts(&self) -> (Vec<&FoundDoc>, Vec<&FoundDoc>) {
+        self.documents.iter().partition(|doc| doc.kind != prose::KIND)
     }
 }
 
@@ -80,15 +100,16 @@ pub fn latest(db: &Db, narrow: &Narrow, limit: u32) -> Result<Hits> {
     Ok(Hits {
         events: db.latest_events(narrow, limit)?,
         documents: Vec::new(),
+        undated: 0,
         read_as: None,
     })
 }
 
-/// Asks a provider both questions.
+/// Asks a provider for everything that answers.
 ///
-/// Documents are asked for only when no kind was named: `--kind pitfall`
-/// is a question about events, and a vision matching the word would be an
-/// answer to a question nobody asked.
+/// Documents and prose are asked for only when no kind was named: `--kind
+/// pitfall` is a question about events, and a vision matching the word would
+/// be an answer to a question nobody asked.
 ///
 /// A query FTS5 cannot parse as written - `budget AND`, a stray quote - is
 /// asked again as one exact phrase, and the answer says so. The person was
@@ -96,16 +117,19 @@ pub fn latest(db: &Db, narrow: &Narrow, limit: u32) -> Result<Hits> {
 /// language is an answer to a question they did not ask.
 pub fn look(provider: &dyn Provider, query: &str, narrow: &Narrow, limit: u32) -> Result<Hits> {
     let ask = |query: &str| -> Result<Hits> {
-        let events = provider.events(query, narrow, limit)?;
-        let documents = match narrow.kinds.is_empty() {
-            false => Vec::new(),
-            true => provider.documents(query, narrow, limit)?,
-        };
-        Ok(Hits {
-            events,
-            documents,
+        let mut hits = Hits {
+            events: provider.events(query, narrow, limit)?,
+            documents: Vec::new(),
+            undated: 0,
             read_as: None,
-        })
+        };
+        if narrow.kinds.is_empty() {
+            hits.documents = provider.documents(query, narrow, limit)?;
+            let prose = provider.prose(query, narrow, limit)?;
+            hits.documents.extend(prose.found);
+            hits.undated = prose.undated;
+        }
+        Ok(hits)
     };
     match ask(query) {
         Ok(hits) => Ok(hits),
@@ -119,26 +143,55 @@ pub fn look(provider: &dyn Provider, query: &str, narrow: &Narrow, limit: u32) -
     }
 }
 
-/// One document, as `find` prints it.
+/// One document or piece of prose, as `find` prints it: its day, its kind and
+/// the words around the match, with what addresses it left to the command
+/// printed below.
 ///
-/// The slug rather than the title in the left column, because it is what
-/// the command to open it takes, and a title of these hubs is Russian
-/// prose while a slug is a word.
+/// The words on one line whatever lines they stood on. A match a paragraph
+/// below its heading is found with the heading in front of it, and the first
+/// line alone would show the heading and not the reason.
 pub fn render_document(doc: &FoundDoc, show_project: bool) -> String {
     let mut out = String::new();
     if show_project {
         out.push_str(&format!("{:<12} ", truncate(&doc.project, 12)));
     }
-    let day = doc.updated_at.split('T').next().unwrap_or(&doc.updated_at);
-    out.push_str(&format!("{day}  {:<9} ", truncate(&doc.kind, 9)));
-    out.push_str(&one_line(&doc.snippet));
+    let day = doc.updated_at.as_deref().map_or("unknown", |at| at.split('T').next().unwrap_or(at));
+    out.push_str(&format!("{day:<10}  {:<9} ", truncate(&doc.kind, 9)));
+    out.push_str(&truncate(&doc.snippet.split_whitespace().collect::<Vec<_>>().join(" "), 90));
     out.push('\n');
     out
 }
 
-/// The command that opens a document a search found.
+/// The command that opens a document or a piece of prose a search found.
 pub fn open_command(doc: &FoundDoc) -> String {
-    format!("rigger doc show {} {}", doc.project, doc.slug)
+    format!("rigger doc show {} {}", doc.project, as_typed(&doc.slug))
+}
+
+/// An address the way it goes on a command line.
+///
+/// A piece of prose is addressed by its heading, and a heading has spaces in
+/// it: printed bare, the command would open something else or nothing. In
+/// double quotes, or in single ones where a shell would read something inside
+/// the double.
+fn as_typed(address: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || "-_./#".contains(c);
+    if !address.is_empty() && !address.starts_with('#') && address.chars().all(plain) {
+        return address.to_string();
+    }
+    match address.contains(['"', '$', '`', '\\', '!']) && !address.contains('\'') {
+        true => format!("'{address}'"),
+        false => format!("\"{address}\""),
+    }
+}
+
+/// Said under a search narrowed by a day, when prose with no known day
+/// matched it.
+pub fn left_out(undated: usize) -> String {
+    let (pieces, unknown, shows) = match undated {
+        1 => ("piece", "the day it last changed", "it shows"),
+        _ => ("pieces", "the days they last changed", "they show"),
+    };
+    format!("(`--since` left out {undated} matching {pieces} of prose: the record does not know {unknown}. Without `--since` {shows}.)")
 }
 
 /// A version, the release it followed, and the work between them.
@@ -398,6 +451,50 @@ mod tests {
         let line = render_event(&event("finding", "The thing that was learnt."), true);
         assert!(line.contains("[4321] The thing that was learnt."), "{line}");
         assert!(read_whole().contains("`rigger event <id>`"));
+    }
+
+    fn text(slug: &str, snippet: &str) -> FoundDoc {
+        FoundDoc {
+            project: "sample".into(),
+            kind: "prose".into(),
+            slug: slug.into(),
+            title: "a title".into(),
+            updated_at: None,
+            snippet: snippet.into(),
+        }
+    }
+
+    /// A match below a heading comes with the heading in front of it, on a
+    /// line of its own: shown by its first line, the hit had no reason.
+    #[test]
+    fn the_words_around_a_match_are_shown_on_one_line() {
+        let line = render_document(&text("План.md", "## The core\n\nSheets are read"), true);
+        assert_eq!(line, "sample       unknown     prose     ## The core Sheets are read\n");
+    }
+
+    #[test]
+    fn what_a_day_left_out_is_counted_in_words_that_agree() {
+        assert_eq!(
+            left_out(1),
+            "(`--since` left out 1 matching piece of prose: the record does not know the day it last changed. Without `--since` it shows.)"
+        );
+        assert!(left_out(2).contains("2 matching pieces of prose") && left_out(2).contains("they show"));
+    }
+
+    #[test]
+    fn the_command_that_opens_a_text_can_be_typed() {
+        for (address, typed) in [
+            ("vision", "vision"),
+            ("2026-09-04-the-tool", "2026-09-04-the-tool"),
+            ("План.md", "План.md"),
+            ("План.md#Бэклог", "План.md#Бэклог"),
+            ("План.md#Блок «Ядро»", "\"План.md#Блок «Ядро»\""),
+            ("План.md#What's next", "\"План.md#What's next\""),
+            ("План.md#The \"core\"", "'План.md#The \"core\"'"),
+            ("План.md#Cost in $", "'План.md#Cost in $'"),
+        ] {
+            assert_eq!(open_command(&text(address, "")), format!("rigger doc show sample {typed}"));
+        }
     }
 
     #[test]

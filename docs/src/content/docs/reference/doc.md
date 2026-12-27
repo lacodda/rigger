@@ -137,6 +137,8 @@ Wrote План.md#Мажорная карта (prose, 2048 bytes)
 `rigger export sample` writes it into the hub
 ```
 
+[`find`](/rigger/reference/find/#the-prose-of-the-hubs-own-files) searches the prose, and prints the address of each piece it found.
+
 A heading written into the text starts a piece of its own. That is how a section is added - below the one it was written into - and how one is renamed. The versions keep the blocks they stood in. `doc remove` takes a piece out; the versions under it come to stand under the piece above. A project that never had a hub gets its first words by `doc edit <project> План.md`.
 
 Two sections hold a list besides the prose, and the list is the record's own:
@@ -155,7 +157,7 @@ So after an `export`, an import finds nothing to take in. A heading that opens w
 
 ### The day of a piece
 
-Since v0.56.0 a piece knows when it last changed: `doc list` shows it beside the address. A preamble can state a cancelled rule for a year, and its age is the first thing that says so.
+Since v0.56.0 a piece knows when it last changed: `doc list` shows it beside the address, and [`find --since`](/rigger/reference/find/#narrowing) narrows by it. A preamble can state a cancelled rule for a year, and its age is the first thing that says so.
 
 The day is the piece's own and not its file's. An edit dates the piece it was made in; a section added above it, or one taken out, does not. An edit made in the hub's file is dated by the `import` that takes it in. A question asked or answered is no change to the words around it, and a state line written is one to the section that shows it.
 

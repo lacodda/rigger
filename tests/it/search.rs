@@ -11,7 +11,7 @@ use std::process::Command;
 
 use predicates::prelude::*;
 
-use crate::common::{git, git_at, output, rigger};
+use crate::common::{git, git_at, json, output, rigger};
 
 /// A project with two releases an hour apart on one day - the shape this
 /// line actually has, where several versions ship in an afternoon.
@@ -474,4 +474,223 @@ fn a_change_read_from_git_names_its_commit() {
     let out = rigger(data.path()).args(["event", &id, "--json"]).assert().success();
     let read: serde_json::Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     assert_eq!(read["event"]["commit_hash"], hash.as_str(), "{read}");
+}
+
+/// A project with a hub, whose files have prose in them and the record's own
+/// lists among the prose.
+fn with_prose(data: &Path, name: &str) {
+    if !data.join("profiles").exists() {
+        rigger(data).arg("init").assert().success();
+    }
+    let root = data.join(name);
+    let hub = data.join(format!("{name}-hub"));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&hub).unwrap();
+    std::fs::write(
+        hub.join("План.md"),
+        format!(
+            "# План разработки\n\nA milestone of {name} is agreed a season ahead.\n\n## Ждёт решения владельца\n\n1. Which axis comes first?\n\n\
+             ## The core of it\n\nSheets are read before they are drawn.\n\n## v0.2.0 · Charts\n\n- [ ] draw a chart\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        hub.join("README.md"),
+        format!("# {name}\n\nWhat it is.\n\n## Состояние\n\n- **2026-09-01** — the loader reads sheets\n"),
+    )
+    .unwrap();
+    rigger(data).args(["project", "add"]).arg(&root).assert().success();
+    rigger(data).args(["import", name, "--hub"]).arg(&hub).assert().success();
+}
+
+/// The addresses of the prose a search found, each with its project.
+fn prose_found(data: &Path, args: &[&str]) -> Vec<(String, String)> {
+    let hits = json(data, &[&["find"], args].concat());
+    hits["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|doc| doc["kind"] == "prose")
+        .map(|doc| (doc["project"].as_str().unwrap().to_string(), doc["slug"].as_str().unwrap().to_string()))
+        .collect()
+}
+
+/// A phrase of a plan's preface was found with grep over the exported file or
+/// not at all. It is found by the address `doc` opens and edits it at.
+#[test]
+fn a_phrase_of_a_plan_is_found_at_the_address_that_opens_it() {
+    let data = tempfile::tempdir().unwrap();
+    with_prose(data.path(), "sample");
+    with_prose(data.path(), "widget");
+
+    let out = output(data.path(), &["find", "season"]);
+    assert!(out.contains("Prose in the hubs' own files\n"), "{out}");
+    // The words that matched stand a paragraph below the heading, and are
+    // shown all the same.
+    assert!(
+        out.contains("prose     # План разработки A milestone of sample is agreed a season ahead."),
+        "{out}"
+    );
+    assert!(
+        out.contains("rigger doc show sample План.md\n") && out.contains("rigger doc show widget План.md\n"),
+        "{out}"
+    );
+    // A heading has spaces in it, and the command printed can be typed.
+    let out = output(data.path(), &["find", "drawn", "--project", "sample"]);
+    assert!(out.contains("rigger doc show sample \"План.md#The core of it\"\n"), "{out}");
+    assert!(!out.contains("widget"), "{out}");
+
+    let found = prose_found(data.path(), &["drawn", "--project", "widget"]);
+    assert_eq!(found, [("widget".to_string(), "План.md#The core of it".to_string())]);
+    let text = output(data.path(), &["doc", "show", "widget", &found[0].1]);
+    assert!(text.contains("Sheets are read before they are drawn."), "{text}");
+
+    // What is found is what stands there now.
+    output(
+        data.path(),
+        &["doc", "edit", "widget", &found[0].1, "--body", &text.replace("drawn", "painted")],
+    );
+    assert_eq!(
+        prose_found(data.path(), &["drawn"]),
+        [("sample".to_string(), "План.md#The core of it".to_string())]
+    );
+    assert_eq!(prose_found(data.path(), &["painted"]), found);
+
+    // By the words of a heading before the same words in a text.
+    output(
+        data.path(),
+        &[
+            "doc",
+            "edit",
+            "sample",
+            "README.md",
+            "--body",
+            "# sample\n\nWhat it is, and the core of the loader in it.",
+        ],
+    );
+    let found = prose_found(data.path(), &["core", "--project", "sample"]);
+    let addresses: Vec<&str> = found.iter().map(|(_, address)| address.as_str()).collect();
+    assert_eq!(addresses, ["План.md#The core of it", "README.md"]);
+}
+
+/// Beside the events and the documents, and only where they are asked for.
+#[test]
+fn prose_stands_after_the_documents_and_is_no_event() {
+    let data = tempfile::tempdir().unwrap();
+    with_prose(data.path(), "sample");
+    rigger(data.path())
+        .args(["note", "sample", "The season has thirteen weeks.", "--kind", "decision"])
+        .assert()
+        .success();
+    rigger(data.path())
+        .args(["doc", "add", "sample", "Vision", "--kind", "vision", "--body", "# Vision\n\nA season is short."])
+        .assert()
+        .success();
+    let out = output(data.path(), &["find", "season"]);
+    let places: Vec<usize> = [
+        "thirteen weeks",
+        "\nDocuments\n",
+        "A season is short.",
+        "\nProse in the hubs' own files\n",
+        "agreed a season",
+    ]
+    .iter()
+    .map(|words| out.find(words).unwrap_or_else(|| panic!("{words}: {out}")))
+    .collect();
+    assert!(places.is_sorted(), "{out}");
+    let hits = json(data.path(), &["find", "season"]);
+    let kinds: Vec<&str> = hits["documents"].as_array().unwrap().iter().map(|doc| doc["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["vision", "prose"], "{hits}");
+
+    assert!(prose_found(data.path(), &["season", "--kind", "decision"]).is_empty());
+    assert!(
+        prose_found(data.path(), &["--project", "sample"]).is_empty(),
+        "with no word there is nothing to match"
+    );
+    // A list cut short says so by itself.
+    let cut = output(data.path(), &["find", "sheets OR season", "--limit", "1"]);
+    assert_eq!(cut.matches("(1 shown; --limit for more)").count(), 3, "{cut}");
+    // A query the index cannot parse is a phrase to the prose as well.
+    let read_as = output(data.path(), &["find", "agreed a season AND"]);
+    assert!(read_as.contains("read as the phrase"), "{read_as}");
+}
+
+/// The rows of the prose hold the questions and the state lines as the last
+/// import read them. An answered question must not come back as a line of the
+/// plan, and a state line recorded since must be found.
+#[test]
+fn the_lists_among_the_prose_are_searched_as_they_stand_now() {
+    let data = tempfile::tempdir().unwrap();
+    with_prose(data.path(), "sample");
+    let hits = json(data.path(), &["find", "axis"]);
+    let events: Vec<&str> = hits["events"].as_array().unwrap().iter().map(|e| e["kind"].as_str().unwrap()).collect();
+    assert_eq!(events, ["question"], "{hits}");
+    assert_eq!(hits["documents"], serde_json::json!([]), "a question was found as prose: {hits}");
+    let id = hits["events"][0]["id"].as_i64().unwrap().to_string();
+    output(data.path(), &["resolve", &id, "The one with the dates."]);
+    assert!(prose_found(data.path(), &["axis"]).is_empty(), "an answered question was found in the plan");
+
+    // The line that stands for the questions is rigger's, and is in the plan
+    // of every project that asks any.
+    for word in ["resolve", "\"open questions\""] {
+        assert!(prose_found(data.path(), &[word]).is_empty(), "{word} found the mark");
+    }
+
+    let state = ("sample".to_string(), "README.md#Состояние".to_string());
+    assert_eq!(prose_found(data.path(), &["loader"]), [state.clone()]);
+    output(data.path(), &["note", "sample", "--kind", "state", "the chart has a legend"]);
+    assert_eq!(prose_found(data.path(), &["legend"]), [state]);
+}
+
+/// `--since` narrows the prose by the day a piece last changed. One whose day
+/// the record does not know cannot be placed, and the answer says there was
+/// one rather than that nothing matched.
+#[test]
+fn a_day_narrows_the_prose_by_when_it_changed() {
+    let data = tempfile::tempdir().unwrap();
+    with_prose(data.path(), "sample");
+    let whole = json(data.path(), &["find", "season"]);
+    assert_eq!(whole["documents"][0]["updated_at"], serde_json::Value::Null, "{whole}");
+    assert_eq!(whole["undated"], 0, "nothing was left out: {whole}");
+    let out = output(data.path(), &["find", "season"]);
+    assert!(out.contains("sample       unknown     prose     "), "{out}");
+    assert!(!out.contains("left out"), "{out}");
+
+    let recent = json(data.path(), &["find", "season", "--since", "30d"]);
+    assert_eq!(
+        (&recent["documents"], &recent["undated"]),
+        (&serde_json::json!([]), &serde_json::json!(1)),
+        "{recent}"
+    );
+    let out = output(data.path(), &["find", "season", "--since", "30d"]);
+    assert!(
+        out.contains("Nothing matches") && out.contains("`--since` left out 1 matching piece of prose"),
+        "{out}"
+    );
+
+    output(
+        data.path(),
+        &[
+            "doc",
+            "edit",
+            "sample",
+            "План.md",
+            "--body",
+            "# План разработки\n\nA milestone is agreed a season behind.",
+        ],
+    );
+    let recent = json(data.path(), &["find", "season", "--since", "2d"]);
+    assert_eq!(recent["documents"][0]["slug"], "План.md", "{recent}");
+    assert_eq!(recent["undated"], 0, "{recent}");
+    let day = recent["documents"][0]["updated_at"].as_str().unwrap().split('T').next().unwrap().to_string();
+    let out = output(data.path(), &["find", "season", "--since", "2d"]);
+    assert!(out.contains(&format!("sample       {day}  prose     ")), "{out}");
+
+    let record = rusqlite::Connection::open(data.path().join("profiles/line/rigger.db")).unwrap();
+    record.execute("UPDATE hub_prose SET updated_at = '2025-12-01T10:00:00Z'", []).unwrap();
+    let old = json(data.path(), &["find", "season", "--since", "2025-12-02"]);
+    assert_eq!((&old["documents"], &old["undated"]), (&serde_json::json!([]), &serde_json::json!(0)), "{old}");
+    // The whole of the day asked for is in.
+    let old = json(data.path(), &["find", "season", "--since", "2025-12-01"]);
+    assert_eq!(old["documents"][0]["slug"], "План.md", "{old}");
 }

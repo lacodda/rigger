@@ -44,29 +44,47 @@ pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String],
     }
     if hits.is_empty() {
         println!("{}", search::nothing_found(query, &narrow));
+        if hits.undated > 0 {
+            println!("{}", search::left_out(hits.undated));
+        }
         return Ok(());
     }
+    // Each list is cut at the limit by itself, so each says so where it ends.
+    let cut = |shown: usize| {
+        if shown as u32 == limit {
+            println!("({limit} shown; --limit for more)");
+        }
+    };
     // The project column is dead weight when the search was for one project.
     let show_project = project.is_none();
     for event in &hits.events {
         print!("{}", search::render_event(event, show_project));
     }
+    cut(hits.events.len());
     // Documents under the events, and named: a vision and a decision are
     // different kinds of answer, and one that has to be opened with a
     // second command should say so rather than look like a line of the
-    // list above it.
-    if !hits.documents.is_empty() {
-        if !hits.events.is_empty() {
+    // list above it. The prose of a plan is a third: it is a place in a
+    // file and not a document, though the same command opens it.
+    let (documents, prose) = hits.texts();
+    let mut above = !hits.events.is_empty();
+    for (name, docs) in [("Documents", documents), ("Prose in the hubs' own files", prose)] {
+        if docs.is_empty() {
+            continue;
+        }
+        if above {
             println!();
         }
-        println!("Documents");
-        for doc in &hits.documents {
+        println!("{name}");
+        for doc in &docs {
             print!("{}", search::render_document(doc, show_project));
             println!("             {}", search::open_command(doc));
         }
+        cut(docs.len());
+        above = true;
     }
-    if hits.events.len() as u32 == limit {
-        println!("({limit} shown; --limit for more)");
+    if hits.undated > 0 {
+        println!("{}", search::left_out(hits.undated));
     }
     if !hits.events.is_empty() {
         println!("{}", search::read_whole());

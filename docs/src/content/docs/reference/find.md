@@ -7,7 +7,7 @@ description: Search the record across every project at once.
 rigger find [QUERY] [--project <NAME>] [--kind <KIND>]... [--since <DAY>] [--limit <N>] [--json]
 ```
 
-Searches every event of every project - decisions, findings, pitfalls, and the changes read out of commit messages - and every [document](/rigger/reference/doc/): the visions, the rituals, the research notes. It exists because a record that has been accumulating for a year is past the point where anyone remembers where a thing was settled, and re-deciding something already argued through is the expensive kind of forgetting.
+Searches every event of every project - decisions, findings, pitfalls, and the changes read out of commit messages - every [document](/rigger/reference/doc/): the visions, the rituals, the research notes - and the [prose of the hubs' own files](#the-prose-of-the-hubs-own-files): the preamble of a plan, its map, the sections of a README. It exists because a record that has been accumulating for a year is past the point where anyone remembers where a thing was settled, and re-deciding something already argued through is the expensive kind of forgetting.
 
 ```console
 $ rigger find budget
@@ -20,7 +20,7 @@ Each line carries the id that [`event`](/rigger/reference/event/) reads it whole
 
 ## JSON
 
-Under `--json` it prints the events and the documents that matched. `documents` is empty when `--kind` is given, and when there is no word.
+Under `--json` it prints the events and the texts that matched. `documents` is empty when `--kind` is given, and when there is no word.
 
 <!-- json: find -->
 | Field | Type | Meaning |
@@ -34,14 +34,15 @@ Under `--json` it prints the events and the documents that matched. `documents` 
 | `events[].body` | string | The text around the match; with no word, the whole text. |
 | `events[].from_git` | boolean | Whether it was read from a commit message. |
 | `events[].commit_hash` | string or null | The commit it came from; null for what a person wrote. |
-| `documents` | array | Matching documents. |
-| `documents[]` | object | One document. |
+| `documents` | array | Matching texts: the documents, best match first, and after them the pieces of the hubs' own prose, best match first. |
+| `documents[]` | object | One text. |
 | `documents[].project` | string | The project it belongs to. |
-| `documents[].kind` | string | The document's kind, such as `vision` or `rituals`. |
-| `documents[].slug` | string | What addresses it in `rigger doc show`. |
-| `documents[].title` | string | Its title. |
-| `documents[].updated_at` | string | When it last changed, RFC 3339 UTC. |
+| `documents[].kind` | string | The document's kind, such as `vision` or `rituals`; `prose` for a piece of the hub's own files. |
+| `documents[].slug` | string | What addresses it in `rigger doc show` and `rigger doc edit`. |
+| `documents[].title` | string | Its title; a piece of prose is called by its heading. |
+| `documents[].updated_at` | string or null | When it last changed, RFC 3339 UTC; null for a piece of prose whose day the record [does not know](/rigger/reference/doc/#the-day-of-a-piece). |
 | `documents[].snippet` | string | The text around the match. |
+| `undated` | integer | How many pieces of prose matched and were left out by `--since`, because the record does not know when they last changed; 0 without `--since`. |
 | `read_as` | string | The phrase the query was asked as, when FTS5 could not parse it as written; absent when it could. |
 
 ## What a query means
@@ -75,7 +76,16 @@ $ rigger find budget --project sample --kind decision
 
 The project column disappears when the search is for one project. `--kind` takes any kind an event can have - `decision`, `finding`, `pitfall`, `change`, `question`, `wish` - and may be given more than once: `--kind finding --kind pitfall` is either.
 
-`--since` keeps what was recorded on that day or after it. It takes a day, `2026-11-06`, or a span back from today - `30d`, `4w`, a bare `30` - or `today`. A span is what a ritual can write once and mean every month; a day is what you copy out of a release note. A document is kept when it last changed on or after the day.
+`--since` keeps what was recorded on that day or after it. It takes a day, `2026-11-06`, or a span back from today - `30d`, `4w`, a bare `30` - or `today`. A span is what a ritual can write once and mean every month; a day is what you copy out of a release note. A document or a piece of prose is kept when it last changed on or after the day.
+
+A piece of prose whose day the record [does not know](/rigger/reference/doc/#the-day-of-a-piece) cannot be placed, so it is left out - and counted, because an answer that kept quiet about it would read as "nothing there changed":
+
+```console
+$ rigger find season --since 30d
+Nothing matches "season" since 2026-11-27.
+A bare word is searched as a prefix: try a shorter one, or FTS5 syntax - "exact phrase", `one OR two`.
+(`--since` left out 1 matching piece of prose: the record does not know the day it last changed. Without `--since` it shows.)
+```
 
 A project name that does not exist is refused rather than answered with nothing - an empty result would send you looking for the wrong thing. So is a day that is not one.
 
@@ -123,7 +133,7 @@ A bare word is searched as a prefix: try a shorter one, or FTS5 syntax - "exact 
 
 ## Documents
 
-A search answers over two kinds of thing, and says which is which. Documents come under the events, each with the command that opens it:
+A search answers over three kinds of thing, and says which is which. Documents come under the events, each with the command that opens it:
 
 ```console
 $ rigger find "the record is the truth"
@@ -137,13 +147,39 @@ sample       2026-09-15  rituals   …the record is the truth for everything a h
 
 A decision and a vision are different kinds of answer, and one that has to be opened with a second command should say so rather than look like another line of the list above it. A title match outranks a body match of equal relevance: someone searching for `vision` means the document called that, not the sentence in the middle of a research note that uses the word.
 
-`--kind` is a question about events, so it leaves documents out - a vision matching the word would be an answer to a question nobody asked.
+`--kind` is a question about events, so it leaves documents and prose out - a vision matching the word would be an answer to a question nobody asked.
+
+`--limit` is for each of the three lists by itself, and a list it cut says so where it ends.
+
+## The prose of the hubs' own files
+
+The plan, the changelog, the diary and the README of a hub are written out of the record, and the [prose in them](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) is the record's too. Since v0.56.0 it is searched, and each hit comes with the address that `doc show` reads it at and `doc edit` changes it at:
+
+```console
+$ rigger find season
+sample       2026-09-04  decision  [1] The season has thirteen weeks.
+
+Prose in the hubs' own files
+sample       2026-12-20  prose     # План разработки A milestone is agreed a season ahead.
+             rigger doc show sample План.md
+sample       unknown     prose     ## The map of the majors 1.0 takes a season
+             rigger doc show sample "План.md#The map of the majors"
+(Any [id] above reads whole with `rigger event <id>`.)
+```
+
+Until then a phrase from the preface of a plan was found with `grep` over the exported file, or not at all - and the preface is where a rule stands.
+
+What is searched is each piece as `doc show` gives it at that moment, so two lists that stand in the prose and are the record's own are searched as they are now, not as an import last read them. The state lines of a README are found where they stand. The open questions are events, and are found among the events - an answered one does not come back as a line of the plan.
+
+A piece is dated by its [last change](/rigger/reference/doc/#the-day-of-a-piece); `unknown` is one the record has no day for.
 
 ## Where the answers come from
 
 FTS5 matches words. The question a person actually asks the record - "where did we settle this?" - is about meaning, and the decision that answers it may not contain the word that was typed.
 
-So the search is written against a provider rather than against SQLite, and the semantic index the line is building will drop in behind the same commands. FTS5 stays whatever else arrives: it is exact where meaning is fuzzy, and a search for an error message or a version number wants exactly that.
+The events and the documents have an index of their own, kept in step as they are written. The prose has none: a piece is composed out of the record when it is read, so it is composed and indexed in memory for each search, and nothing is kept that could go stale. The pieces are few enough for that not to be felt - some fifteen to a project.
+
+The search is written against a provider rather than against SQLite, and the semantic index the line is building will drop in behind the same commands. FTS5 stays whatever else arrives: it is exact where meaning is fuzzy, and a search for an error message or a version number wants exactly that.
 
 ## Related
 
@@ -151,4 +187,4 @@ So the search is written against a provider rather than against SQLite, and the 
 - [`why`](/rigger/reference/why/) - the events behind one version, rather than one word.
 - [`context`](/rigger/reference/context/) - the recent events, without searching.
 - [`note`](/rigger/reference/note/) - how the searchable events get there.
-- [`doc`](/rigger/reference/doc/) - the documents a search now reaches.
+- [`doc`](/rigger/reference/doc/) - the documents and the prose a search reaches.

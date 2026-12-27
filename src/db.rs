@@ -458,16 +458,63 @@ impl Narrow<'_> {
     }
 }
 
-/// A document a search matched.
+/// A text a search matched: a document, or a piece of the prose in a hub's
+/// own files, which is addressed and read the same way.
 #[derive(Debug, Clone, Serialize)]
 pub struct FoundDoc {
     pub project: String,
     pub kind: String,
     pub slug: String,
     pub title: String,
-    pub updated_at: String,
+    /// Nothing for a piece of prose whose day the record does not know.
+    pub updated_at: Option<String>,
     /// The text around the match, so a result says why it is one.
     pub snippet: String,
+}
+
+/// Texts that are composed when they are read, and so have no table an index
+/// could follow, indexed for one question and forgotten.
+///
+/// In memory, and by the same FTS5 with the same columns as the documents
+/// have, so that a query means one thing whatever it is asked of.
+pub struct ComposedTexts(Connection);
+
+impl ComposedTexts {
+    /// Takes the texts in, each a title and a body; the place of a text among
+    /// them is what the answers name it by.
+    pub fn index<'t>(texts: impl IntoIterator<Item = (&'t str, &'t str)>) -> Result<ComposedTexts> {
+        let conn = Connection::open_in_memory()?;
+        conn.execute_batch("CREATE VIRTUAL TABLE texts USING fts5(title, body); BEGIN;")?;
+        let mut insert = conn.prepare("INSERT INTO texts (rowid, title, body) VALUES (?1, ?2, ?3)")?;
+        for (at, (title, body)) in texts.into_iter().enumerate() {
+            insert.execute(params![at as i64, title, body])?;
+        }
+        drop(insert);
+        conn.execute_batch("COMMIT;")?;
+        Ok(ComposedTexts(conn))
+    }
+
+    /// The texts that match, best first: weighed as the documents are, and in
+    /// the order they were given where two match alike, so that a question
+    /// asked twice is answered the same.
+    pub fn matching(&self, query: &str) -> Result<Vec<usize>> {
+        let mut stmt = self
+            .0
+            .prepare("SELECT rowid FROM texts WHERE texts MATCH ?1 ORDER BY bm25(texts, 2.0, 1.0), rowid")?;
+        let rows = stmt.query_map([query], |r| Ok(r.get::<_, i64>(0)? as usize))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The words around the match in one of them. Asked apart from the match
+    /// itself: it reads the whole text again, and a common word matches many
+    /// times what is shown.
+    pub fn around(&self, query: &str, at: usize) -> Result<String> {
+        Ok(self.0.query_row(
+            "SELECT snippet(texts, 1, '', '', '…', 12) FROM texts WHERE texts MATCH ?1 AND rowid = ?2",
+            params![query, at as i64],
+            |r| r.get(0),
+        )?)
+    }
 }
 
 /// How a product looks from outside: its mark, its colours, its shape.
