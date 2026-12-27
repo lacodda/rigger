@@ -1,0 +1,114 @@
+//! What the tests of the program share: rigger on a record of its own, and git
+//! in the hands of nobody in particular.
+
+use std::path::{Path, PathBuf};
+
+use assert_cmd::Command;
+use serde_json::Value;
+
+/// Rigger on the record in `data`, and on nothing else of this machine: skills
+/// are written beside the record, and no neighbour is asked. A test that wants
+/// one of these names its own over them.
+pub fn rigger(data: &Path) -> Command {
+    let mut cmd = Command::cargo_bin("rigger").unwrap();
+    cmd.env("RIGGER_DATA_DIR", data);
+    cmd.env("RIGGER_SKILLS_DIR", data.join("skills"));
+    for named in ["RIGGER_PROFILE", "RIGGER_INTAKE_DIRS", "RIGGER_KASL", "RIGGER_NOOMA", "RIGGER_GH"] {
+        cmd.env_remove(named);
+    }
+    cmd
+}
+
+/// A new record in `data`.
+pub fn init(data: &Path) {
+    rigger(data).arg("init").assert().success();
+}
+
+/// What a command that succeeds prints.
+pub fn output(data: &Path, args: &[&str]) -> String {
+    let out = rigger(data).args(args).assert().success();
+    String::from_utf8(out.get_output().stdout.clone()).unwrap()
+}
+
+/// What a command that is refused says.
+pub fn refusal(data: &Path, args: &[&str]) -> String {
+    let out = rigger(data).args(args).assert().failure();
+    String::from_utf8(out.get_output().stderr.clone()).unwrap()
+}
+
+/// The document a command prints with `--json`.
+pub fn json(data: &Path, args: &[&str]) -> Value {
+    let out = rigger(data).args(args).arg("--json").assert().success();
+    serde_json::from_slice(&out.get_output().stdout).unwrap_or_else(|e| panic!("rigger {args:?} --json: {e}"))
+}
+
+pub fn queue(data: &Path) -> Value {
+    json(data, &["queue"])
+}
+
+/// Runs git in `dir`, and gives back what it printed.
+pub fn git(dir: &Path, args: &[&str]) -> String {
+    run_git(dir, args, None)
+}
+
+/// The same at a moment of its own: the author's date and the committer's.
+pub fn git_at(dir: &Path, args: &[&str], at: &str) -> String {
+    run_git(dir, args, Some(at))
+}
+
+fn run_git(dir: &Path, args: &[&str], at: Option<&str>) -> String {
+    let mut cmd = std::process::Command::new("git");
+    cmd.args(args)
+        .current_dir(dir)
+        .env("GIT_AUTHOR_NAME", "Fixture")
+        .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
+        .env("GIT_COMMITTER_NAME", "Fixture")
+        .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null");
+    if let Some(at) = at {
+        cmd.env("GIT_AUTHOR_DATE", at).env("GIT_COMMITTER_DATE", at);
+    }
+    let out = cmd.output().unwrap_or_else(|e| panic!("git {args:?}: {e}"));
+    assert!(out.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// Commits `file` with the message as its text, which makes every commit of a
+/// test a change.
+pub fn commit(root: &Path, file: &str, message: &str) {
+    write_message(root, file, message);
+    git(root, &["add", "."]);
+    git(root, &["commit", "--quiet", "-m", message]);
+}
+
+pub fn commit_at(root: &Path, file: &str, message: &str, at: &str) {
+    write_message(root, file, message);
+    git(root, &["add", "."]);
+    git_at(root, &["commit", "--quiet", "-m", message], at);
+}
+
+fn write_message(root: &Path, file: &str, message: &str) {
+    let path = root.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, message).unwrap();
+}
+
+/// A program that stands in for a neighbour: a batch file on Windows, a shell
+/// script elsewhere.
+pub fn program(dir: &Path, name: &str, windows: &str, unix: &str) -> PathBuf {
+    if cfg!(windows) {
+        let path = dir.join(format!("{name}.cmd"));
+        std::fs::write(&path, format!("@echo off\r\n{}\r\n", windows.replace('\n', "\r\n"))).unwrap();
+        path
+    } else {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{unix}\n")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        path
+    }
+}

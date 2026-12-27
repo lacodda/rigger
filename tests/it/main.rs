@@ -1,0 +1,53 @@
+//! The tests of the built program, all in one of their own.
+//!
+//! Each file here was once a program of its own: linked apart, and run after
+//! the one before it had finished, however few of the machine's cores that one
+//! kept busy at its end. In one program they are linked once and share the
+//! cores to the last test. One file of them runs with
+//! `cargo test --test it queue::`.
+
+mod common;
+mod old_record;
+
+mod adopt;
+mod answers;
+mod card;
+mod card_activity;
+mod changes;
+mod cli;
+mod code;
+mod export;
+mod folder;
+mod gate;
+mod go;
+mod handoff;
+mod hubview;
+mod incoming;
+mod json_contract;
+mod line;
+mod links;
+mod mcp;
+mod moves;
+mod one_skill;
+mod owner;
+mod plan;
+mod profile;
+mod prose;
+mod queue;
+mod refactor;
+mod reimport;
+mod release_consistency;
+mod renumber;
+mod retire;
+mod rules;
+mod search;
+mod session;
+mod shipped;
+mod skill;
+mod snooze;
+mod status;
+mod sync;
+mod tail;
+mod tray;
+mod whole_hub;
+mod wishes;
