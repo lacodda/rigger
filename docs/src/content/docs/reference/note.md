@@ -5,7 +5,6 @@ description: Record a decision, a finding, a pitfall, a change or the next step.
 
 ```
 rigger note <PROJECT> <TEXT> [--kind <KIND>] [--principle <NAME>]
-rigger note <PROJECT> <TEXT> --kind question [--due <DAY>]
 rigger note <PROJECT> [<TEXT>] --kind shipped --tag <TAG> [--release] [--registry <NAME>]... [--installed] [--deployed]
 rigger wish <PROJECT> <TEXT> [--from <PROJECT>]
 ```
@@ -38,11 +37,12 @@ Recorded a decision for sample
 | `next` | the one line the next session starts from |
 | `state` | one line for the hub's state block: where things stand after this sitting |
 | `plan` | a step of the plan of edits, for a [card](/rigger/reference/task/) |
-| `question` | something only the owner can settle; it waits in the [inbox](/rigger/reference/inbox/) (v0.23.0) |
 | `blocker` | what stops the tag and is out of reach: the [queue goes on without the project](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) until it is cleared (v0.34.0); `--waits-for owner` or `service` says who ends it (v0.55.0) |
 | `shipped` | a release, as the release engine made it (v0.23.0) |
 
 An event against a [card](/rigger/reference/task/) rather than a project is `rigger task note <CARD> <TEXT> [--kind <KIND>]` - by the card's key, an alias or its id; cards live in the desk, so no project is named. A card's packet reads these back by kind.
+
+What only the owner can settle is not a note: it is asked with [`rigger ask`](/rigger/reference/ask/).
 
 `finding` is the default. Decisions, findings, pitfalls and changes appear under **Recent** in the [context packet](/rigger/reference/context/); the newest `next` becomes its **Next step** and is not repeated among the events.
 
@@ -71,20 +71,6 @@ Recorded a decision for sample
 The vocabulary is whatever has been used. There is no list to keep: a principle has no properties beyond its name, and a list kept beside the decisions would be a second truth. `rigger why --principles` prints the names with how often each has been invoked, which is what to read before naming one - so a decision joins a thread rather than starting a synonym of it.
 
 Only a decision can carry one. A finding or a change is something that happened, not something believed, and asking for a principle on one is refused rather than quietly dropped.
-
-## A question, with the day it is due
-
-A question is addressed to the owner, and waits in the [inbox](/rigger/reference/inbox/) and in the packet until [`rigger resolve`](/rigger/reference/resolve/) answers it. Until v0.23.0 only an assistant could ask one, through [`ask_owner`](/rigger/reference/mcp/); a script, or the owner at a terminal, had no door to the inbox that `rigger inbox` reads.
-
-```console
-$ rigger note sample "Which registry goes first?" --kind question --due friday
-Asked the owner about sample; it waits in the inbox until answered
-  due 2026-09-25
-```
-
-`--due` is the day the answer is needed by - a release waiting on it, say. It takes a date, `today`, `tomorrow`, `+3d`, or a weekday meaning the coming one (today included). Once the day has gone by, the question is called **overdue** wherever it is shown: first in its line of the [inbox](/rigger/reference/inbox/), and in the packet as `(overdue since 2026-09-25)`. For a person at a terminal the word is also red; in a pipe it is just the word. The day itself is not overdue: a question due today can still be answered on time.
-
-Asking the same question again with `--due` gives the one already waiting a day, rather than a second copy. `--due` on anything but a question, or a day that is not a day, is refused before anything is written.
 
 ## A release, as the engine made it
 
@@ -170,14 +156,15 @@ A name the record does not have is refused: a wish recorded from a neighbour tha
 | `event.id` | integer | The id of the event, as `resolve` takes it. |
 | `event.project` | string | The name of the project it was recorded against. |
 | `event.card` | string or null | The key of the card it was written against; null for a project. |
-| `event.kind` | string | The kind of the event, for example `finding`, `decision`, `question` or `blocker`; a wish is `wish`. |
+| `event.kind` | string | The kind of the event, for example `finding`, `decision` or `blocker`; a wish is `wish`. |
 | `event.body` | string | The text. |
 | `event.created_at` | string | The moment it was recorded, in RFC 3339 UTC. |
 | `event.principle` | string or null | The principle a decision stands on. |
 | `event.asked_by` | string or null | The project that asked for a wish with `--from`. |
-| `event.due` | string or null | The day a question is due, as `YYYY-MM-DD`. |
+| `event.due` | null | Always null here: only a question has a day it is due. |
 | `event.commit_hash` | string or null | The commit a change was read from; null for what a person wrote. |
 | `event.waits_for` | string or null | Whom a blocker waits for, `owner` or `service`; null for anything else. |
+| `event.ask` | null | Always null here: a question is asked with [`rigger ask`](/rigger/reference/ask/). |
 
 With `--kind state` it prints the state line instead.
 

@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 use std::path::Path;
 
 use crate::blocker::age_marked;
+use crate::commands::ask::ask_lines;
 use crate::commands::task::card_of;
 use crate::commands::{days_since_utc, open_project, plural};
 use crate::db;
@@ -24,6 +25,12 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
     if let Some(name) = project {
         waiting.retain(|q| q.project == name);
     }
+    // One the owner put off is still open, and out of their sight until its day.
+    let (put_off, mut waiting): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|q| q.ask.put_off_until.is_some());
+    // By what they ask of the owner, because a choice is made in a minute and
+    // a week of use is not; oldest first within a project, since that is what
+    // has waited longest.
+    waiting.sort_by_key(|q| q.ask.kind);
     // What only the owner can put right, and holds a tag until they do: ahead
     // of the questions, which by the line's rules hold nothing up.
     let mut blocked = db.blocked_on_owner()?;
@@ -57,6 +64,7 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
             serde_json::to_string_pretty(&serde_json::json!({
                 "blocked": blocked,
                 "waiting": waiting,
+                "put_off": put_off,
                 "shared": owner::shared_subjects(&waiting),
                 "asked_by_neighbours": asked,
                 "taken_without_card": taken,
@@ -75,6 +83,7 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
             (None, Some(name)) => println!("{name} is waiting on nothing."),
             (None, None) => println!("Nothing is waiting on you."),
         }
+        print_put_off(&put_off);
         return Ok(());
     }
 
@@ -82,6 +91,7 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
     if waiting.is_empty() {
         print_asked(&asked, project.is_some());
         print_tickets_line(ticket_line.as_deref());
+        print_put_off(&put_off);
         return Ok(());
     }
     let late = waiting.iter().filter(|q| q.overdue).count();
@@ -103,16 +113,22 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
         ),
     }
 
-    // Grouped by project, because answering is done a project at a time -
-    // and within one, oldest first, since that is what has waited longest.
-    let mut last: Option<&str> = None;
+    // One kind alone needs no heading to be told from the others.
+    let headed = waiting.iter().any(|q| q.ask.kind != waiting[0].ask.kind) || waiting[0].ask.kind != db::AskKind::Decide;
+    let mut last: Option<(db::AskKind, &str)> = None;
     for question in &waiting {
-        let name = if last == Some(question.project.as_str()) {
-            String::new()
-        } else {
-            question.project.clone()
+        let kind = question.ask.kind;
+        if headed && last.is_none_or(|(of, _)| of != kind) {
+            if last.is_some() {
+                println!();
+            }
+            println!("{}", kind.heading());
+        }
+        let name = match last == Some((kind, question.project.as_str())) {
+            true => "",
+            false => question.project.as_str(),
         };
-        last = Some(&question.project);
+        last = Some((kind, &question.project));
         println!(
             "{name:<12} [{:>3}] {}  {}{}",
             question.id,
@@ -120,6 +136,12 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
             owner::subject(&question.body),
             due_mark(question)
         );
+        for line in ask_lines(&question.ask) {
+            println!("{:<18} {line}", "");
+        }
+        if let Some(url) = &question.url {
+            println!("{:<18} {url}", "");
+        }
     }
 
     // One answer that settles three projects is the most valuable thing on
@@ -136,11 +158,23 @@ Asked by several projects - one answer settles each group:"
     }
     print_asked(&asked, project.is_some());
     print_tickets_line(ticket_line.as_deref());
+    print_put_off(&put_off);
     println!(
         "
-Answer one with: rigger resolve <id> \"<answer>\""
+Answer one with: rigger resolve <id> \"<answer>\"{}",
+        match waiting.iter().any(|q| !q.ask.options.is_empty()) {
+            true => ", or --option <n>",
+            false => "",
+        }
     );
     Ok(())
+}
+
+/// How many questions the owner put off, and when the first of them is back.
+fn print_put_off(put_off: &[db::Waiting]) {
+    if let Some(first) = put_off.iter().filter_map(|q| q.ask.put_off_until.as_deref()).min() {
+        println!("\n{} put off, the first back {first}", plural(put_off.len(), "question", "questions"));
+    }
 }
 
 /// What waits for the owner and holds a tag, longest first.

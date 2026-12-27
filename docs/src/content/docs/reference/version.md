@@ -284,6 +284,9 @@ A verdict needs a project; one task alone is settled by [`task status`](/rigger/
 | `projects[].versions[].tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`. |
 | `projects[].versions[].tasks[].theme.id` | integer | The theme's id. |
 | `projects[].versions[].tasks[].theme.title` | string | Its title. |
+| `projects[].versions[].tasks[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `projects[].versions[].tasks[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `projects[].versions[].tasks[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `tasks` | integer | How many tasks that is. |
 | `settled` | string or null | What became of them: `done`, `dropped` or the version they went to; `null` when they were only listed. |
 
@@ -407,6 +410,9 @@ $ rigger version show sample --json
 | `tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
 | `tasks[].theme.id` | integer | The theme's id. |
 | `tasks[].theme.title` | string | Its title. |
+| `tasks[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `tasks[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `tasks[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `open_tasks` | integer | How many of the tasks are still work to do. |
 | `themes` | integer | How many [themes](/rigger/reference/theme/) the tasks make up; a task in none is one. |
 | `open_themes` | integer | How many of them have a task still open. |

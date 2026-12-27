@@ -149,7 +149,7 @@ fn render_stage(milestone: Option<&crate::db::Milestone>, tasks: &[Task], asleep
     }
     for (theme, tasks) in crate::db::by_theme(tasks) {
         if let Some(theme) = theme {
-            let _ = writeln!(out, "  {}", theme.title);
+            let _ = writeln!(out, "  {}", theme.marked());
         }
         let indent = if theme.is_some() { "  " } else { "" };
         for task in tasks {

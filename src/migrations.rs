@@ -937,4 +937,38 @@ pub const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE hub_prose ADD COLUMN updated_at TEXT;
     ",
+    // v46: what a question asks of the owner, and the mockups they look at.
+    //
+    // A question was a paragraph: the choices, the advice and what an answer
+    // lets through were somewhere in it, and a list of questions could be read
+    // but not answered from.
+    //
+    // A theme with a screen in it begins with a mockup and goes into code on
+    // the owner's word. Whether it is still to be drawn, waits or was approved
+    // is not kept: it follows from the picture, the question about it and the
+    // answer, and a state beside them would be a second account of the same.
+    "
+    CREATE TABLE asks (
+        event_id      INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+        kind          TEXT NOT NULL CHECK (kind IN ('decide', 'look', 'give', 'check')),
+        advice        TEXT CHECK (trim(advice) <> ''),
+        put_off_until TEXT
+    );
+    CREATE TABLE ask_lines (
+        event_id INTEGER NOT NULL REFERENCES asks(event_id) ON DELETE CASCADE,
+        what     TEXT NOT NULL CHECK (what IN ('option', 'opens')),
+        position INTEGER NOT NULL,
+        body     TEXT NOT NULL CHECK (trim(body) <> ''),
+        PRIMARY KEY (event_id, what, position),
+        UNIQUE (event_id, what, body)
+    );
+    CREATE TABLE mockups (
+        theme_id    INTEGER PRIMARY KEY REFERENCES themes(id) ON DELETE CASCADE,
+        url         TEXT CHECK (trim(url) <> ''),
+        asked       INTEGER REFERENCES events(id) ON DELETE SET NULL,
+        approved_at TEXT,
+        CHECK (url IS NOT NULL OR (asked IS NULL AND approved_at IS NULL))
+    );
+    CREATE INDEX mockups_by_question ON mockups(asked) WHERE asked IS NOT NULL;
+    ",
 ];

@@ -11,7 +11,7 @@ use anyhow::{Result, bail};
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
 
-use super::{Change, Condition, Db, PLAN_ORDER, Renumbered, TASK_COLUMNS, Task, now, row_to_task, today};
+use super::{Change, Condition, Db, PLAN_ORDER, Renumbered, Task, now, row_to_task, task_columns, today};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, clap::ValueEnum)]
 #[serde(rename_all = "kebab-case")]
@@ -161,7 +161,8 @@ impl Db {
         one.tasks = self
             .conn
             .prepare(&format!(
-                "SELECT {TASK_COLUMNS} WHERE t.later_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
+                "SELECT {} WHERE t.later_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}",
+                task_columns()
             ))?
             .query_map([one.id], |r| row_to_task(r, &today))?
             .collect::<rusqlite::Result<_>>()?;

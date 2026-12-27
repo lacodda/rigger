@@ -68,6 +68,7 @@ use crate::cli::{
     Cli, Command, DocCommand, IdeasCommand, LaterCommand, LinkCommand, MilestoneCommand, NoteKind, ProfileCommand, ProjectCommand, QueueCommand,
     RefactorCommand, SessionCommand, TailCommand, TaskCommand, ThemeCommand, TrayCommand, VersionCommand, command_line, full_command_line,
 };
+use crate::commands::ask::ask;
 use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line};
@@ -77,7 +78,7 @@ use crate::commands::inbox::{digest, inbox};
 use crate::commands::later::{later_add, later_end, later_list, later_move, later_plan, later_put};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
-use crate::commands::note::{note, note_blocker, note_on_card, note_shipped, resolve, show_event, still_blocked, wish};
+use crate::commands::note::{note, note_blocker, note_on_card, note_shipped, put_off, resolve, show_event, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{backup, init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -95,7 +96,9 @@ use crate::commands::task::{
     task_active, task_alias, task_close, task_context, task_find, task_freeze, task_handoff, task_incoming, task_link, task_list, task_new, task_open,
     task_rename, task_show, task_snooze, task_status, task_summary, task_take,
 };
-use crate::commands::theme::{theme_clear, theme_close, theme_rename, theme_set};
+use crate::commands::theme::{
+    theme_clear, theme_close, theme_mockup_approved, theme_mockup_none, theme_mockup_shown, theme_mockup_wanted, theme_rename, theme_set,
+};
 use crate::commands::tray::{tray_done, tray_edit, tray_fetch, tray_intake, tray_list, tray_rules, tray_show};
 use crate::commands::version::{
     Leftover, NewVersion, version_add, version_drop, version_fold, version_leftovers, version_list, version_move, version_renumber, version_show,
@@ -350,7 +353,6 @@ fn run(cli: Cli) -> Result<()> {
             text,
             kind,
             principle,
-            due,
             tag,
             release,
             registries,
@@ -359,11 +361,8 @@ fn run(cli: Cli) -> Result<()> {
             waits_for,
         } => {
             // The flags that belong to one kind are refused on the others,
-            // so that a `--due` on a finding is a mistake said out loud
-            // rather than a deadline silently dropped.
-            if due.is_some() && kind != NoteKind::Question {
-                bail!("--due belongs to a question; this is a {}", kind.as_str());
-            }
+            // so that a `--tag` on a finding is a mistake said out loud
+            // rather than a release silently dropped.
             if kind != NoteKind::Shipped && (tag.is_some() || release || !registries.is_empty() || installed || deployed) {
                 bail!("--tag, --release, --registry, --installed and --deployed describe a release; write --kind shipped");
             }
@@ -392,7 +391,7 @@ fn run(cli: Cli) -> Result<()> {
                 }
                 _ => {
                     let text = text.with_context(|| format!("say what the {} is", kind.as_str()))?;
-                    note(&project, kind.as_str(), &event_text(&text)?, principle.as_deref(), None, due.as_deref(), json)
+                    note(&project, kind.as_str(), &event_text(&text)?, principle.as_deref(), None, json)
                 }
             }
         }
@@ -482,6 +481,18 @@ fn run(cli: Cli) -> Result<()> {
             ThemeCommand::Set { title, tasks } => theme_set(&title, &tasks, json),
             ThemeCommand::Clear { tasks } => theme_clear(&tasks, json),
             ThemeCommand::Rename { id, title } => theme_rename(id, &title, json),
+            ThemeCommand::Mockup {
+                themes,
+                url,
+                text,
+                approved,
+                none,
+            } => match (none, approved, url) {
+                (true, ..) => theme_mockup_none(&themes, json),
+                (_, true, url) => theme_mockup_approved(&themes, url.as_deref(), json),
+                (_, _, Some(url)) => theme_mockup_shown(&themes, &url, text.as_deref(), json),
+                (_, _, None) => theme_mockup_wanted(&themes, json),
+            },
             ThemeCommand::Close { id } => theme_close(id, json),
         },
         Command::Queue { command, ahead } => match command {
@@ -558,9 +569,35 @@ fn run(cli: Cli) -> Result<()> {
         Command::Mcp => mcp::serve(),
         Command::Event { id } => show_event(id, json),
         Command::Resolve { id, still: true, .. } => still_blocked(id, json),
-        Command::Resolve { id, answer, built, .. } => {
+        Command::Resolve { id, later: Some(day), .. } => put_off(id, &day, json),
+        Command::Resolve {
+            id,
+            answer,
+            built,
+            option,
+            approve,
+            ..
+        } => {
             let answer = answer.as_deref().map(event_text).transpose()?;
-            resolve(id, answer.as_deref(), built, json)
+            resolve(id, answer.as_deref(), option, approve, built, json)
+        }
+        Command::Ask {
+            project,
+            text,
+            kind,
+            options,
+            advice,
+            opens,
+            due,
+        } => {
+            let shape = db::Asking {
+                kind,
+                options: &options,
+                advice: advice.as_deref(),
+                opens: &opens,
+                due: None,
+            };
+            ask(&project, &event_text(&text)?, shape, due.as_deref(), json)
         }
         Command::Wish {
             project,

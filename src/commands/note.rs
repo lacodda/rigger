@@ -17,7 +17,6 @@ pub(crate) fn note_on_card(task: &str, kind: &str, text: &str, json: bool) -> Re
     match kind {
         "state" => bail!("a state line belongs to a project's README, not to a card"),
         "blocker" => bail!("a blocker stops a project's tag, and a card has none; write `rigger note <project> --kind blocker`"),
-        "question" => bail!("a question waits in a project's inbox, not on a card; write `rigger note <project> --kind question`"),
         "shipped" => bail!("a release belongs to a project's versions, not to a card; write `rigger note <project> --kind shipped`"),
         _ => {}
     }
@@ -84,12 +83,9 @@ pub(crate) fn note_shipped(project: &str, word: &delivery::Word, json: bool) -> 
     Ok(())
 }
 
-pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str>, asked_by: Option<&str>, due: Option<&str>, json: bool) -> Result<()> {
+pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str>, asked_by: Option<&str>, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = working_project(&db, project)?;
-    // Read before anything is written, so that a day that is not a day
-    // refuses the question rather than leaving it recorded without one.
-    let due = due.map(|d| db::parse_day(d, &db::today())).transpose()?;
     // A state line is not an event: it is the top of the README's state
     // block, which an export writes from the record.
     if kind == "state" {
@@ -127,26 +123,14 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
             db.name_asker(id, asker.id)?;
         }
     }
-    // Found by its text rather than as the newest question: asking the same
-    // question again is how a day is given to one already waiting, and the
-    // newest question may be another one entirely.
-    if let Some(due) = &due
-        && let Some(id) = db.question_by_text(project.id, text)?
-    {
-        db.set_due(id, Some(due))?;
-    }
     if json {
         let id = db.event_id_by_body(project.id, None, kind, text)?;
         return print_event_json(&db, id, change != db::Change::Unchanged);
     }
     match (kind, &asker) {
         ("wish", Some(asker)) => println!("Recorded a wish for {} from {}", project.name, asker.name),
-        ("question", _) => println!("Asked the owner about {}; it waits in the inbox until answered", project.name),
         ("next", _) => println!("Set the next step for {}; the next session starts from it", project.name),
         _ => println!("Recorded a {kind} for {}", project.name),
-    }
-    if let Some(due) = &due {
-        println!("  due {due}");
     }
     if let Some(principle) = principle {
         println!("  on the principle {principle:?}");
@@ -171,7 +155,7 @@ pub(crate) fn show_event(id: i64, json: bool) -> Result<()> {
 
 /// Records a wish, and says when the neighbour's stage is waiting for it.
 pub(crate) fn wish(project: &str, text: &str, from: Option<&str>, waits: bool, json: bool) -> Result<()> {
-    note(project, "wish", text, None, from, None, json)?;
+    note(project, "wish", text, None, from, json)?;
     if waits {
         let db = Db::open(&paths::db_path()?)?;
         let project = working_project(&db, project)?;
@@ -182,16 +166,17 @@ pub(crate) fn wish(project: &str, text: &str, from: Option<&str>, waits: bool, j
     Ok(())
 }
 
-pub(crate) fn resolve(id: i64, answer: Option<&str>, built: bool, json: bool) -> Result<()> {
+pub(crate) fn resolve(id: i64, answer: Option<&str>, option: Option<usize>, approve: bool, built: bool, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
-    let db::Resolved { project, kind, body } = db.resolve_event(id, answer, built)?;
+    let (db::Resolved { project, kind, body }, answer) = settle(&db, id, answer, option, approve, built)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": answer, "still": false }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": answer, "still": false, "put_off_until": null }
         }));
     }
     let head = context::headline(&body);
     match kind.as_str() {
+        "question" if approve => println!("Approved [{id}]: {head}"),
         "question" => println!("Answered [{id}]: {head}"),
         "blocker" => println!("Cleared [{id}]: {head}"),
         _ if built => println!("Built [{id}]: {head}"),
@@ -203,13 +188,44 @@ pub(crate) fn resolve(id: i64, answer: Option<&str>, built: bool, json: bool) ->
     Ok(())
 }
 
+/// Settles what waits: in words, by an option of the question, or by a yes to
+/// the mockup it asks about. Returns the answer as it was recorded.
+pub(crate) fn settle(db: &Db, id: i64, words: Option<&str>, option: Option<usize>, approve: bool, built: bool) -> Result<(db::Resolved, Option<String>)> {
+    let words = words.map(str::trim).filter(|w| !w.is_empty());
+    if approve {
+        let words = words.unwrap_or("Approved.");
+        let (resolved, _) = db.approve_asked(id, words)?;
+        return Ok((resolved, Some(words.to_string())));
+    }
+    let answer = match (option, words) {
+        (Some(number), Some(words)) => Some(format!("{}\n\n{words}", db.option_of(id, number)?)),
+        (Some(number), None) => Some(db.option_of(id, number)?),
+        (None, words) => words.map(str::to_string),
+    };
+    Ok((db.resolve_event(id, answer.as_deref(), built)?, answer))
+}
+
+/// Puts a question out of the inbox until a day.
+pub(crate) fn put_off(id: i64, day: &str, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let day = db::parse_day(day, &db::today())?;
+    let db::Resolved { project, kind, body } = db.put_off(id, &day)?;
+    if json {
+        return print_json(&serde_json::json!({
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": false, "put_off_until": day }
+        }));
+    }
+    println!("Put off [{id}] until {day}: {}", context::headline(&body));
+    Ok(())
+}
+
 /// Says a blocker was looked at and still stands.
 pub(crate) fn still_blocked(id: i64, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let (db::Resolved { project, kind, body }, whom) = db.still_blocked(id)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": true }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": true, "put_off_until": null }
         }));
     }
     println!("Still blocked [{id}]: {}", context::headline(&body));

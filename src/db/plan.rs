@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 
-use super::{Db, Kind, Milestone, PLAN_ORDER, SetAside, TASK_COLUMNS, Task, row_to_task, today, version_order};
+use super::{Db, Kind, Milestone, PLAN_ORDER, SetAside, Task, row_to_task, task_columns, today, version_order};
 
 /// A version being built and the tasks still open under it.
 #[derive(Debug)]
@@ -101,7 +101,8 @@ impl Db {
                     version: stage.version.clone(),
                     title: stage.title.clone(),
                     frozen: open().filter(|t| t.status == "frozen").count() as u32,
-                    asleep: open().filter(|t| t.status != "frozen").count() as u32,
+                    asleep: open().filter(|t| t.status != "frozen" && t.snoozed_until.is_some()).count() as u32,
+                    unseen: open().filter(|t| t.status != "frozen" && t.snoozed_until.is_none()).count() as u32,
                 });
                 first_put_down.get_or_insert(stage);
             } else if !folder && stage.is_assembled() {
@@ -130,7 +131,8 @@ impl Db {
     fn stage(&self, id: i64, version: String, title: Option<String>) -> Result<CurrentStage> {
         let today = today();
         let mut stmt = self.conn.prepare_cached(&format!(
-            "SELECT {TASK_COLUMNS} WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
+            "SELECT {} WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}",
+            task_columns()
         ))?;
         let all: Vec<Task> = stmt.query_map([id], |r| row_to_task(r, &today))?.collect::<rusqlite::Result<_>>()?;
         let (closed, open): (Vec<Task>, Vec<Task>) = all.into_iter().partition(|t| t.status == "done");

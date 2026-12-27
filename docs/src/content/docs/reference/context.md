@@ -202,6 +202,9 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `current.tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
 | `current.tasks[].theme.id` | integer | The theme's id. |
 | `current.tasks[].theme.title` | string | Its title. |
+| `current.tasks[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `current.tasks[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `current.tasks[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `current.asleep` | array | Open tasks asleep until a day; counted in the text packet, listed here. |
 | `current.asleep[]` | object | One sleeping task. |
 | `current.asleep[].id` | integer | The task's id. |
@@ -212,12 +215,16 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `current.asleep[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
 | `current.asleep[].theme.id` | integer | The theme's id. |
 | `current.asleep[].theme.title` | string | Its title. |
+| `current.asleep[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `current.asleep[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `current.asleep[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `current.set_aside` | array | Earlier versions whose open work is all frozen or asleep. |
 | `current.set_aside[]` | object | One version set aside. |
 | `current.set_aside[].version` | string | The version. |
 | `current.set_aside[].title` | string or null | The version's title. |
 | `current.set_aside[].frozen` | integer | How many of its open tasks are frozen. |
 | `current.set_aside[].asleep` | integer | How many of its open tasks are asleep. |
+| `current.set_aside[].unseen` | integer | How many wait for the owner to look at a mockup. |
 | `assembled` | array | Versions with nothing left but their release, the first to go out first. |
 | `assembled[]` | object | One of them. |
 | `assembled[].version` | string | The version. |
@@ -242,6 +249,9 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `alpha.tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
 | `alpha.tasks[].theme.id` | integer | The theme's id. |
 | `alpha.tasks[].theme.title` | string | Its title. |
+| `alpha.tasks[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `alpha.tasks[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `alpha.tasks[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `alpha.asleep` | array | Its open tasks asleep until a day. |
 | `alpha.asleep[]` | object | One sleeping task. |
 | `alpha.asleep[].id` | integer | The task's id. |
@@ -252,6 +262,9 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `alpha.asleep[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
 | `alpha.asleep[].theme.id` | integer | The theme's id. |
 | `alpha.asleep[].theme.title` | string | Its title. |
+| `alpha.asleep[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `alpha.asleep[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `alpha.asleep[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `alpha.ready` | boolean | Its tasks are done and its conditions met: its release is left. |
 | `blockers` | array | What stops this project's tag and is out of reach, oldest first; never left out by the budget. |
 | `blockers[]` | object | One [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag). |

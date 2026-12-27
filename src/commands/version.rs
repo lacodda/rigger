@@ -482,7 +482,8 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
     println!("tasks      {} open of {}", open.len(), card.tasks.len());
     for (theme, tasks) in &themes {
         if let Some(theme) = theme {
-            println!("  {} [theme {}]", theme.title, theme.id);
+            let mark = theme.mockup_mark().map(|mark| format!("  ({mark})")).unwrap_or_default();
+            println!("  {} [theme {}]{mark}", theme.title, theme.id);
         }
         let indent = if theme.is_some() { "  " } else { "" };
         for task in tasks {

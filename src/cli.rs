@@ -132,9 +132,6 @@ pub(crate) enum Command {
         /// The principle this decision stands on
         #[arg(long, value_name = "NAME")]
         principle: Option<String>,
-        /// The day a question needs its answer by: 2026-09-25, tomorrow, +3d, friday
-        #[arg(long, value_name = "DAY")]
-        due: Option<String>,
         /// The tag a release went out under
         #[arg(long, value_name = "TAG")]
         tag: Option<String>,
@@ -153,6 +150,28 @@ pub(crate) enum Command {
         /// Whom a blocker waits for; one that waits for a service comes back to the queue in a few days to be looked at again
         #[arg(long, value_name = "WHOM")]
         waits_for: Option<crate::blocker::WaitsFor>,
+    },
+    /// Ask the owner something only they can settle; it waits in the inbox until answered
+    Ask {
+        /// Project name
+        project: String,
+        /// The question, with enough around it to be answered cold, or `-` to read it from standard input
+        text: String,
+        /// What it asks of the owner; a choice unless said otherwise
+        #[arg(long, value_name = "KIND")]
+        kind: Option<crate::db::AskKind>,
+        /// An answer to choose from; repeat for each
+        #[arg(long = "option", value_name = "ANSWER")]
+        options: Vec<String>,
+        /// Which answer you would take, and why
+        #[arg(long, value_name = "TEXT")]
+        advice: Option<String>,
+        /// What an answer lets through; repeat for each
+        #[arg(long, value_name = "TEXT")]
+        opens: Vec<String>,
+        /// The day the answer is needed by: 2026-09-25, tomorrow, +3d, friday
+        #[arg(long, value_name = "DAY")]
+        due: Option<String>,
     },
     /// Work on what comes next: the project, its stage, your assistant started on it
     Go {
@@ -333,6 +352,15 @@ pub(crate) enum Command {
         /// The blocker was looked at and still stands: it stays open, and its project out of the queue
         #[arg(long, conflicts_with_all = ["answer", "built"])]
         still: bool,
+        /// Answer with an option of the question, by its number; words beside it are added to it
+        #[arg(long, value_name = "N", conflicts_with_all = ["built", "still"])]
+        option: Option<usize>,
+        /// The mockup the question asks about will do: its themes may go into code
+        #[arg(long, conflicts_with_all = ["built", "still", "option"])]
+        approve: bool,
+        /// Not now: the question is out of the inbox until this day
+        #[arg(long, value_name = "DAY", conflicts_with_all = ["answer", "built", "still", "option", "approve"])]
+        later: Option<String>,
     },
     /// Record a wish: something to sort into the plan later
     Wish {
@@ -410,8 +438,6 @@ pub(crate) enum NoteKind {
     State,
     /// A step of the plan of edits, for a card
     Plan,
-    /// A question only the owner can settle; it waits in the inbox
-    Question,
     /// What stops the tag and is out of reach: the queue goes on without the project until it is cleared
     Blocker,
     /// A release that went out, as the release engine saw it
@@ -428,7 +454,6 @@ impl NoteKind {
             NoteKind::Next => "next",
             NoteKind::State => "state",
             NoteKind::Plan => "plan",
-            NoteKind::Question => "question",
             NoteKind::Blocker => "blocker",
             NoteKind::Shipped => "shipped",
         }
@@ -1202,6 +1227,24 @@ pub(crate) enum ThemeCommand {
         /// What it is called from now on
         #[arg(value_name = "TITLE")]
         title: String,
+    },
+    /// Say that themes begin with a mockup, show the owner one, or say they approved it
+    Mockup {
+        /// The themes it is of, by the ids `version show` prints after their titles
+        #[arg(value_name = "ID", required = true)]
+        themes: Vec<i64>,
+        /// Where the mockup is: the owner is asked to look at it, and the work waits for their word
+        #[arg(long, value_name = "URL")]
+        url: Option<String>,
+        /// What to ask of them, in your own words
+        #[arg(long, value_name = "TEXT", requires = "url", conflicts_with = "approved")]
+        text: Option<String>,
+        /// The owner has said yes already: the work may begin
+        #[arg(long)]
+        approved: bool,
+        /// These themes need no mockup after all
+        #[arg(long, conflicts_with_all = ["url", "approved"])]
+        none: bool,
     },
     /// Mark every open task of a theme done
     Close {

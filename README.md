@@ -23,8 +23,8 @@ Plan a stage, and write down what was decided and what only you can answer:
 $ rigger version add sample v0.1.0 --title "First light" --task "read a sheet" --task "write the report"
 Added v0.1.0 to sample, with 2 tasks
 
-$ rigger note sample "Which file formats come first?" --kind question
-Asked the owner about sample; it waits in the inbox until answered
+$ rigger ask sample "Which file formats come first?"
+Asked the owner about sample [2]; it waits in the inbox until answered
 ```
 
 A session starts from the packet - a few hundred tokens, whatever the size of the history behind it - rather than from the notes:

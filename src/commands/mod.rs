@@ -1,5 +1,6 @@
 //! What each command does: one module per family of commands, called by `run` in main.rs.
 
+pub(crate) mod ask;
 pub(crate) mod card;
 pub(crate) mod doc;
 pub(crate) mod doctor;

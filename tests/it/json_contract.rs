@@ -441,6 +441,15 @@ fn fill(r: &mut Record, data: &Path) {
     // ---- the record and its projects ------------------------------------
     r.json("init", &["init"]);
     r.json("init", &["init"]);
+    // Every theme has a mockup, so that each document that names one shows it.
+    rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER themes_are_drawn AFTER INSERT ON themes BEGIN
+                 INSERT INTO mockups (theme_id, url, approved_at) VALUES (NEW.id, 'https://example.com/drawn', '2026-09-01T00:00:00Z');
+             END;",
+        )
+        .unwrap();
 
     let repos = data.join("repos");
     let alpha = repos.join("alpha");
@@ -567,8 +576,30 @@ fn fill(r: &mut Record, data: &Path) {
         ],
     );
     r.json("note", &["note", "alpha", "The footer is drawn twice", "--kind", "finding"]);
-    r.json("note", &["note", "alpha", "Which registry first?", "--kind", "question", "--due", "+3d"]);
-    r.json("note", &["note", "beta", "Which registry first?", "--kind", "question"]);
+    r.json("ask", &["ask", "alpha", "Which registry first?", "--due", "+3d"]);
+    r.json("ask", &["ask", "beta", "Which registry first?"]);
+    // What there is to choose, asked and then said of a question put off.
+    let choice = [
+        "ask",
+        "beta",
+        "Which paper?",
+        "--option",
+        "White",
+        "--option",
+        "Grey",
+        "--advice",
+        "grey",
+        "--opens",
+        "the page",
+    ];
+    let choice = r.json("ask", &choice)["event"]["id"].to_string();
+    let icon = r.json(
+        "ask",
+        &["ask", "beta", "Which icon?", "--option", "A", "--opens", "it", "--advice", "a", "--due", "+9d"],
+    );
+    let icon = icon["event"]["id"].to_string();
+    r.json("resolve", &["resolve", &icon, "--later", "+7d"]);
+    r.json("event", &["event", &icon]);
     r.json("note", &["note", "alpha", "Export works, import next", "--kind", "state"]);
     r.json(
         "note",
@@ -582,10 +613,10 @@ fn fill(r: &mut Record, data: &Path) {
     let wish_id = wish["event"]["id"].as_i64().unwrap_or_default().to_string();
     r.json("event", &["event", &wish_id]);
     r.json("resolve", &["resolve", &wish_id]);
-    let question = r.json("note", &["note", "beta", "Is the reader public?", "--kind", "question"]);
+    let question = r.json("ask", &["ask", "beta", "Is the reader public?"]);
     let question_id = question["event"]["id"].as_i64().unwrap_or_default().to_string();
     r.json("resolve", &["resolve", &question_id, "Yes, from the start"]);
-    r.json("note", &["note", "beta", "Which colour?", "--kind", "question", "--due", "2026-01-01"]);
+    r.json("ask", &["ask", "beta", "Which colour?", "--due", "2026-01-01"]);
 
     r.json("link add", &["link", "add", "alpha@v0.3.0", "beta@v0.1.0", "--note", "the shared reader"]);
     let uses = r.json("link add", &["link", "add", "beta", "alpha", "--kind", "consumer"]);
@@ -723,7 +754,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("note", &["note", "alpha", "Draw the footer once", "--kind", "decision"]);
     r.json("note", &["note", "alpha", "The template owns the footer", "--kind", "finding"]);
     r.json("note", &["note", "alpha", "A footer drawn twice looks right in print", "--kind", "pitfall"]);
-    r.json("note", &["note", "alpha", "Should the header move too?", "--kind", "question"]);
+    r.json("ask", &["ask", "alpha", "Should the header move too?"]);
     r.json("note", &["note", "alpha", "The reader stands apart from the writer", "--kind", "state"]);
     r.json("task status", &["task", "status", &task_id(0), "done"]);
     commit(&alpha, "d.txt", "fix: draw the footer once");
@@ -768,8 +799,16 @@ fn fill(r: &mut Record, data: &Path) {
     // What it owed, paid: said after the screens above have shown the debt.
     r.json("note", &["note", "alpha", "--kind", "shipped", "--tag", "v0.2.0", "--installed", "--deployed"]);
     r.json("version show", &["version", "show", "alpha", "v0.2.0"]);
+    r.json("version add", &["version", "add", "beta", "v0.9.0", "--theme", "A screen", "--task", "rows"]);
+    let screens = r.json("version show", &["version", "show", "beta", "v0.9.0"]);
+    let screen = screens["tasks"][0]["theme"]["id"].to_string();
+    r.json("theme mockup", &["theme", "mockup", &screen]);
+    r.json("theme mockup", &["theme", "mockup", &screen, "--url", "https://example.com/m"]);
     r.json("inbox", &["inbox"]);
     r.json("inbox", &["inbox", "--project", "alpha"]);
+    r.json("theme mockup", &["theme", "mockup", &screen, "--none"]);
+    r.json("version drop", &["version", "drop", "beta", "v0.9.0"]);
+    r.json("resolve", &["resolve", &choice, "--option", "2"]);
     r.json("digest", &["digest", "--since", "3650d"]);
     r.json(
         "digest",

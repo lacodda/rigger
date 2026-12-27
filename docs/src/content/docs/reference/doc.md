@@ -143,7 +143,7 @@ A heading written into the text starts a piece of its own. That is how a section
 
 Two sections hold a list besides the prose, and the list is the record's own:
 
-- **The open questions**, under `Ждёт решения владельца` in the plan. They are asked with [`note --kind question`](/rigger/reference/note/) and answered with [`resolve`](/rigger/reference/resolve/), so the text has one line in their place, `<!-- the open questions stand here; … -->`. Keep it where the list goes; the words above and below it are yours.
+- **The open questions**, under `Ждёт решения владельца` in the plan. They are asked with [`rigger ask`](/rigger/reference/ask/) and answered with [`resolve`](/rigger/reference/resolve/), so the text has one line in their place, `<!-- the open questions stand here; … -->`. Keep it where the list goes; the words above and below it are yours.
 - **The state lines**, under `Состояние` in the README. They are text with no id to address them by, so they are edited here, one line each: `- **2026-12-10** — what happened`. [`note --kind state`](/rigger/reference/note/) adds the newest.
 
 An edit is kept only if the file it makes reads back as what was written. The record writes the file, reads it the way an [import](/rigger/reference/import/) would, and refuses a text the file could not hold - with nothing changed:

@@ -308,6 +308,9 @@ pub fn put_down_lines(asleep: &[Task], set_aside: &[crate::db::SetAside]) -> Vec
         if v.asleep > 0 {
             why.push(format!("{} asleep", v.asleep));
         }
+        if v.unseen > 0 {
+            why.push(format!("{} waiting for the owner to look at a mockup", v.unseen));
+        }
         let title = v.title.as_deref().map(|t| format!(" · {t}")).unwrap_or_default();
         out.push(format!("set aside: {}{title} ({})", v.version, why.join(", ")));
     }
@@ -1081,7 +1084,8 @@ fn render_tasks(tasks: &[Task]) -> String {
     let mut out = String::new();
     for (theme, tasks) in crate::db::by_theme(tasks) {
         if let Some(theme) = theme {
-            out.push_str(&format!("- **{}**\n", theme.title));
+            let mark = theme.mockup_mark().map(|mark| format!(" ({mark})")).unwrap_or_default();
+            out.push_str(&format!("- **{}**{mark}\n", theme.title));
         }
         let indent = if theme.is_some() { "  " } else { "" };
         for task in tasks {
@@ -1312,6 +1316,17 @@ pub fn render_whole(event: &EventWritten) -> String {
     }
     if let Some(principle) = &event.principle {
         out.push_str(&format!("on the principle {principle:?}\n"));
+    }
+    if let Some(ask) = &event.ask {
+        if ask.kind != crate::db::AskKind::Decide {
+            out.push_str(&format!("{}\n", ask.kind.heading().to_lowercase()));
+        }
+        for line in crate::commands::ask::ask_lines(ask) {
+            out.push_str(&format!("{line}\n"));
+        }
+        if let Some(day) = &ask.put_off_until {
+            out.push_str(&format!("put off until {day}\n"));
+        }
     }
     out.push('\n');
     out.push_str(event.body.trim_end());

@@ -30,14 +30,14 @@ $ rigger version add sample v0.2.0 --title "Charts" --task "draw a chart"
 Added v0.2.0 to sample, with 1 task
 ```
 
-What you decide and what only you can answer go into the record as you go, not into a notes file afterwards. [`note`](/rigger/reference/note/) takes a kind - a decision, a finding, a pitfall, a question for the owner:
+What you decide and what only you can answer go into the record as you go, not into a notes file afterwards. [`note`](/rigger/reference/note/) takes a kind - a decision, a finding, a pitfall - and [`ask`](/rigger/reference/ask/) puts a question to the owner:
 
 ```console
 $ rigger note sample "Read sheets with one library, not two" --kind decision
 Recorded a decision for sample
 
-$ rigger note sample "Which file formats come first?" --kind question
-Asked the owner about sample; it waits in the inbox until answered
+$ rigger ask sample "Which file formats come first?"
+Asked the owner about sample [2]; it waits in the inbox until answered
 ```
 
 ## Day two: a sitting

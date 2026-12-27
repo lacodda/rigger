@@ -281,6 +281,8 @@ mod tests {
             body: body.into(),
             due: None,
             overdue: false,
+            ask: Default::default(),
+            url: None,
         }
     }
 

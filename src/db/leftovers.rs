@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 use rusqlite::params;
 use serde::Serialize;
 
-use super::{Db, PLAN_ORDER, TASK_COLUMNS, Task, row_to_task, today, version_order};
+use super::{Db, PLAN_ORDER, Task, row_to_task, task_columns, today, version_order};
 
 /// A version that went out, and its lines still open.
 #[derive(Debug, Serialize)]
@@ -33,7 +33,8 @@ impl Db {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         versions.sort_by_key(|(_, name, ..)| version_order(name));
         let mut open = self.conn.prepare(&format!(
-            "SELECT {TASK_COLUMNS} WHERE t.version_id = ?1 AND t.status NOT IN ('done', 'dropped') ORDER BY {PLAN_ORDER}"
+            "SELECT {} WHERE t.version_id = ?1 AND t.status NOT IN ('done', 'dropped') ORDER BY {PLAN_ORDER}",
+            task_columns()
         ))?;
         let today = today();
         versions

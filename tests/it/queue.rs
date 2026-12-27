@@ -685,7 +685,7 @@ fn today_is_the_day_where_the_owner_is() {
     let due = |zone: &str, question: &str| {
         let out = rigger(data.path())
             .env("TZ", zone)
-            .args(["note", "alpha", question, "--kind", "question", "--due", "today", "--json"])
+            .args(["ask", "alpha", question, "--due", "today", "--json"])
             .assert()
             .success();
         let said: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();

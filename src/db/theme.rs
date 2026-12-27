@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
-use super::{Db, now};
+use super::{Db, MOCKUP_COLUMNS, MOCKUP_JOIN, mockup_from, now};
 
 /// The order lines stand in, for a query that calls the tasks `t`: a theme
 /// where its first line is, its lines together.
@@ -29,6 +29,8 @@ pub const THEME_OF: &str = "COALESCE(t.theme_id, -t.id)";
 pub struct Theme {
     pub id: i64,
     pub title: String,
+    /// The mockup it begins with, when there is a screen in it.
+    pub mockup: Option<super::Mockup>,
 }
 
 /// A title as it is kept: one line, and without the marks a hub sets it off
@@ -110,7 +112,7 @@ impl Db {
         self.settle_order(home)?;
         self.forget_empty_themes()?;
         write.commit()?;
-        Ok(Theme { id, title: title.to_string() })
+        self.theme(id)
     }
 
     /// Takes lines out of their themes. Says how many were in one.
@@ -142,6 +144,7 @@ impl Db {
     /// their ids: none, when it was done already.
     pub fn close_theme(&self, id: i64) -> Result<(Theme, Vec<i64>)> {
         let theme = self.theme(id)?;
+        theme.ensure_drawn()?;
         let mut stmt = self.conn.prepare(
             "UPDATE tasks SET status = 'done', closed_at = ?2
               WHERE theme_id = ?1 AND status NOT IN ('done', 'dropped')
@@ -154,12 +157,17 @@ impl Db {
 
     pub fn theme(&self, id: i64) -> Result<Theme> {
         self.conn
-            .query_row("SELECT id, title FROM themes WHERE id = ?1", [id], |r| {
-                Ok(Theme {
-                    id: r.get(0)?,
-                    title: r.get(1)?,
-                })
-            })
+            .query_row(
+                &format!("SELECT h.id, h.title, {MOCKUP_COLUMNS} FROM themes h {MOCKUP_JOIN} WHERE h.id = ?1"),
+                [id],
+                |r| {
+                    Ok(Theme {
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        mockup: mockup_from(r, 2)?,
+                    })
+                },
+            )
             .optional()?
             .with_context(|| format!("no theme {id} in the record; `rigger version show` lists them"))
     }

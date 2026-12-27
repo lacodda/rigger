@@ -455,7 +455,7 @@ fn around_questions(project: &Project, body: &str, old: Option<&str>) -> Result<
     let after = lines[at + 1..].join("\n");
     if export::has_items(&before) || export::has_items(&after) {
         bail!(
-            "a list in this section reads as questions: ask one with `rigger note {} --kind question`, answer one with `rigger resolve`",
+            "a list in this section reads as questions: ask one with `rigger ask {}`, answer one with `rigger resolve`",
             project.name
         );
     }

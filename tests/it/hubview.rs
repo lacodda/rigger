@@ -98,10 +98,7 @@ fn doctor_tells_a_file_behind_the_record_from_one_written_in() {
     );
 
     // The record moves on: a question for the owner lands in the plan.
-    rigger(data.path())
-        .args(["note", "alpha", "Второй вопрос?", "--kind", "question"])
-        .assert()
-        .success();
+    rigger(data.path()).args(["ask", "alpha", "Второй вопрос?"]).assert().success();
     let behind = output(data.path(), &["doctor", "--hubs"]);
     assert!(!behind.contains("cannot vouch"), "a file the record moved past is no fault: {behind}");
     assert!(behind.contains("behind the record (1 file in 1 hub): alpha"), "{behind}");

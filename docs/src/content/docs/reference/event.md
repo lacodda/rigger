@@ -72,6 +72,14 @@ The event in the form a write prints it - [`note`](/rigger/reference/note/) and 
 | `event.due` | string or null | The day a question is due, as `YYYY-MM-DD`. |
 | `event.commit_hash` | string or null | The commit a change was read from, whole; null for what a person wrote. |
 | `event.waits_for` | string or null | Whom a [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) waits for, `owner` or `service`; null for anything else. |
+| `event.ask` | object or null | What a [question](/rigger/reference/ask/) asks of the owner, open or answered; null for anything else. |
+| `event.ask.kind` | string | What it asks: `decide`, `look`, `give` or `check`. |
+| `event.ask.options` | array | The answers to choose from; empty when it is answered in words. |
+| `event.ask.options[]` | string | One answer. Its number is its place, counted from 1. |
+| `event.ask.advice` | string or null | Which answer the assistant would take, and why. |
+| `event.ask.opens` | array | What an answer lets through. |
+| `event.ask.opens[]` | string | One thing. |
+| `event.ask.put_off_until` | string or null | The day it comes back, as `YYYY-MM-DD`, while the owner has put it off. |
 
 ## Related
 

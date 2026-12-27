@@ -70,12 +70,13 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `raise_idea` | A big idea for the owner, to wait for the next questionnaire |
 | `tail_done`, `refactor_done` | Say the plan was gone through, or the project was refactored, as those rituals ask |
 | `set_next_step` | The one line the next session starts from; the newest wins |
-| `ask_owner` | A question only the owner can settle; it waits in the packet, with a `due` day when the answer is needed by one |
+| `ask_owner` | A question only the owner can settle; it waits in the packet. `kind`, `options`, `advice` and `opens` are the parts it is [answered from](/rigger/reference/ask/), `due` the day the answer is needed by |
 | `record_shipped` | A release as the release engine made it: `tag`, `release`, `registries`, `installed`, `deployed` |
 | `wish` | Something to sort into the plan later; `from` makes it a neighbour's order, and `waits` says that neighbour's stage cannot go on without it |
-| `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands |
+| `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands; `option`, `approve` and `later` are the owner's [pick, their yes to a mockup, and their not now](/rigger/reference/resolve/) |
 | `close_task` | Marks a task of the current stage done |
 | `meet_condition` | Says a condition of a [milestone](/rigger/reference/milestone/) is met, by the condition's id alone; `not` takes it back |
+| `theme_mockup` | Shows the owner the [mockup](/rigger/reference/theme/#theme-mockup) of one or more themes, by its `url`; without one, says they begin with a mockup |
 | `close_theme` | Marks every open task of a [theme](/rigger/reference/theme/) done, by the theme's id alone |
 | `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug, each with the day it last changed |
 | `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision, to the plan's preamble, to a README section |
@@ -96,8 +97,6 @@ This is what lets an assistant write a research note or fix a vision into the re
 `record_decision` also takes a `principle`: the name of the thing this line already believes that the decision is one more instance of. Read `principles` before naming one, so that a decision joins a thread rather than starting a synonym of it; `why_principle` reads the whole thread back, across every project. See [`note`](/rigger/reference/note/) and [`why`](/rigger/reference/why/).
 
 `wish` takes a `from`, naming the project that is asking, when one product needs something of another. The order then shows on the neighbour's packet and in the owner's [inbox](/rigger/reference/inbox/) as theirs - it is still an ordinary wish, sorted by the same `resolve`.
-
-`ask_owner` takes a `due` - a date, `tomorrow`, `+3d`, `friday` - when the answer is needed by a day; past it, the question is shown as overdue in the inbox, the queue and the packet. See [`note`](/rigger/reference/note/#a-question-with-the-day-it-is-due).
 
 `record_shipped` is what a release engine calls when it has made a release: the `tag`, whether a `release` with its archives went out, the `registries` it reached, and whether it was `installed` for the owner or `deployed`. The version closes on it, and `sync`'s own look at GitHub does not overwrite it. See [`note --kind shipped`](/rigger/reference/note/#a-release-as-the-engine-made-it).
 

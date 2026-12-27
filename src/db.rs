@@ -14,16 +14,21 @@ use serde::Serialize;
 use crate::blocker::WaitsFor;
 use crate::migrations::MIGRATIONS;
 
+mod asks;
 mod later;
 mod leftovers;
 mod milestone;
+mod mockups;
 mod numbers;
 mod plan;
 mod theme;
 
+pub use asks::{Ask, AskKind, Asking};
 pub use later::{Later, LaterCount, LaterKind};
 pub use leftovers::Leftovers;
 pub use milestone::{Condition, Milestone, is_milestone};
+use mockups::{MOCKUP_COLUMNS, MOCKUP_JOIN, mockup_from};
+pub use mockups::{Mockup, names as theme_names};
 pub use numbers::Renumbered;
 pub use plan::CurrentStage;
 use theme::{PLAN_ORDER, THEME_OF};
@@ -303,6 +308,8 @@ pub struct SetAside {
     pub title: Option<String>,
     pub frozen: u32,
     pub asleep: u32,
+    /// Tasks whose theme's mockup waits for the owner.
+    pub unseen: u32,
 }
 
 /// A task as the plan holds it. The id travels with the title because an
@@ -324,9 +331,10 @@ pub struct Task {
 }
 
 impl Task {
-    /// Whether the task is out of the way: frozen on purpose, or asleep.
+    /// Whether the task is out of the way: frozen on purpose, asleep, or
+    /// waiting for the owner to look at its mockup.
     pub fn is_put_down(&self) -> bool {
-        self.status == "frozen" || self.snoozed_until.is_some()
+        self.status == "frozen" || self.snoozed_until.is_some() || self.theme.as_ref().is_some_and(Theme::waits_for_a_look)
     }
 }
 
@@ -360,6 +368,10 @@ pub struct Waiting {
     /// Whether that day has gone by. Read against today when the question
     /// is fetched, so every screen that shows it agrees on the answer.
     pub overdue: bool,
+    #[serde(flatten)]
+    pub ask: Ask,
+    /// Where the mockup is that it asks about.
+    pub url: Option<String>,
 }
 
 /// What a window holds for one project.
@@ -398,6 +410,8 @@ pub struct EventWritten {
     pub commit_hash: Option<String>,
     /// Whom a blocker waits for.
     pub waits_for: Option<WaitsFor>,
+    /// What a question asks of the owner, open or answered.
+    pub ask: Option<Ask>,
 }
 
 /// A task as a write that changed it reports it: a card (with its key) or
@@ -1991,7 +2005,8 @@ impl Db {
         card.early = self.early_builds(project_id)?;
         card.early.retain(|build| version_order(&build.version) == wanted);
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {TASK_COLUMNS} WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
+            "SELECT {} WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}",
+            task_columns()
         ))?;
         let today = today();
         card.tasks = stmt.query_map([id], |r| row_to_task(r, &today))?.collect::<rusqlite::Result<_>>()?;
@@ -2001,7 +2016,8 @@ impl Db {
     /// The tasks of one version, in the order the plan lists them.
     fn tasks_of_version(&self, version_id: i64) -> Result<Vec<crate::hub::Task>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {TASK_COLUMNS} WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
+            "SELECT {} WHERE t.version_id = ?1 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}",
+            task_columns()
         ))?;
         let rows = stmt.query_map([version_id], |r| {
             Ok(crate::hub::Task {
@@ -2783,9 +2799,16 @@ impl Db {
                 body: r.get(3)?,
                 overdue: due.as_deref().is_some_and(|d| is_past(d, &today)),
                 due,
+                ask: Ask::default(),
+                url: None,
             })
         })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let mut waiting: Vec<Waiting> = rows.collect::<rusqlite::Result<_>>()?;
+        for question in &mut waiting {
+            question.ask = self.ask_of(question.id)?;
+            question.url = self.asked_url(question.id)?;
+        }
+        Ok(waiting)
     }
 
     /// What happened to one project inside a window: releases, the events
@@ -2938,6 +2961,9 @@ impl Db {
         let Some((title, was)) = found else {
             bail!("no task [{task_id}] in this project; `plan` lists the ids");
         };
+        if matches!(status, "active" | "done") && was != "done" {
+            self.ensure_drawn(task_id)?;
+        }
         // Only a task done is closed at a moment: what was done in a week is
         // read from it, and a struck copy was never done.
         let closed_at = (status == "done").then(now);
@@ -2966,6 +2992,7 @@ impl Db {
         if status == "done" {
             return Ok((title, Change::Unchanged));
         }
+        self.ensure_drawn(task_id)?;
         self.conn
             .execute("UPDATE tasks SET status = 'done', closed_at = ?1 WHERE id = ?2", params![now(), task_id])?;
         Ok((title, Change::Updated))
@@ -5202,6 +5229,7 @@ impl Db {
                             due: r.get(8)?,
                             commit_hash: r.get(9)?,
                             waits_for: waits_for(r, 10)?,
+                            ask: None,
                         },
                         r.get::<_, Option<i64>>(2)?,
                     ))
@@ -5211,6 +5239,9 @@ impl Db {
         let Some((mut event, task_id)) = row else { return Ok(None) };
         if let Some(task_id) = task_id {
             event.card = self.card(task_id)?.map(|c| c.key);
+        }
+        if matches!(event.kind.as_str(), "question" | "answered") {
+            event.ask = Some(self.ask_of(event.id)?);
         }
         Ok(Some(event))
     }
@@ -5374,7 +5405,9 @@ fn areas_from(joined: Option<String>) -> Vec<String> {
 /// A task from `id, title, status, snoozed_until`, its sleep read against
 /// `today`.
 /// What `row_to_task` reads, in the order it reads it.
-const TASK_COLUMNS: &str = "t.id, t.title, t.status, t.snoozed_until, h.id, h.title FROM tasks t LEFT JOIN themes h ON h.id = t.theme_id";
+fn task_columns() -> String {
+    format!("t.id, t.title, t.status, t.snoozed_until, h.id, h.title, {MOCKUP_COLUMNS} FROM tasks t LEFT JOIN themes h ON h.id = t.theme_id {MOCKUP_JOIN}")
+}
 
 fn row_to_task(r: &rusqlite::Row, today: &str) -> rusqlite::Result<Task> {
     let until: Option<String> = r.get(3)?;
@@ -5385,7 +5418,11 @@ fn row_to_task(r: &rusqlite::Row, today: &str) -> rusqlite::Result<Task> {
         woke: woke_on(until.as_deref(), today),
         snoozed_until: asleep_until(until, today),
         theme: match r.get::<_, Option<i64>>(4)? {
-            Some(id) => Some(Theme { id, title: r.get(5)? }),
+            Some(id) => Some(Theme {
+                id,
+                title: r.get(5)?,
+                mockup: mockup_from(r, 6)?,
+            }),
             None => None,
         },
     })

@@ -282,7 +282,7 @@ fn a_ticket_profiles_inbox_names_the_tickets_taken_in_kasl_without_a_card() {
     let root = data.path().join("alpha");
     std::fs::create_dir_all(&root).unwrap();
     rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
-    output(rigger(data.path()), &["note", "alpha", "Which sheet comes first?", "--kind", "question"]);
+    output(rigger(data.path()), &["ask", "alpha", "Which sheet comes first?"]);
     let out = output(with_kasl(data.path(), &kasl), &["inbox"]);
     let question = out.find("Which sheet comes first?").expect("the question");
     let ticket = out.find("1 ticket taken in kasl").expect("the ticket line");

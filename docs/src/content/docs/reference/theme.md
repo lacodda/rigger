@@ -12,6 +12,7 @@ rigger theme set <TITLE> <ID>... [--json]
 rigger theme clear <ID>... [--json]
 rigger theme rename <ID> <TITLE> [--json]
 rigger theme close <ID> [--json]
+rigger theme mockup <ID>... [--url <URL> [--text <TEXT>]] [--approved] [--none] [--json]
 ```
 
 ## `theme set`
@@ -72,6 +73,30 @@ Closed Full-text search: 1 task
 
 A theme is done when all its tasks are; there is no word of its own to set, so the two can never disagree. Part of a theme is closed task by task, with [`task status`](/rigger/reference/task/#task-status).
 
+## `theme mockup`
+
+A screen is cheap to change while it is a picture and dear once it is code. A theme that adds one begins with a mockup, and goes into code on the owner's word (v0.56.0).
+
+```console
+$ rigger theme mockup 3
+Search (mockup first)
+
+$ rigger theme mockup 3 --url https://example.com/m
+The mockup of 'Search' waits in the owner's inbox [12]; its code waits for their word
+```
+
+Showing it asks the owner a question of the kind [`look`](/rigger/reference/ask/#kinds), in your words with `--text`. One mockup can be of several themes: name them all, and one answer settles them.
+
+| State | What it means | What happens to the theme |
+| --- | --- | --- |
+| `needed` | Still to be drawn, or to be drawn again after what the owner said. | It is worked on, and its tasks cannot be started or closed. |
+| `waits` | The owner is asked to look at it. | Work goes on past it. A version with nothing else open is set aside, and the project is on the next one. |
+| `approved` | [`rigger resolve <ID> --approve`](/rigger/reference/resolve/#a-mockup) | It is code like any other, with the link beside its title. |
+
+The state is not set: it follows from the picture, the question about it and the answer. A new picture takes back the question about the one before it.
+
+`--approved` is for a yes the owner gave somewhere else; it is recorded as their decision. `--none` says a theme needs no mockup after all.
+
 ## In a hub
 
 An [export](/rigger/reference/export/) writes a theme as a bold line of the list, its tasks indented beneath it:
@@ -95,6 +120,9 @@ An [export](/rigger/reference/export/) writes a theme as a bold line of the list
 | `theme` | object | The theme the tasks are in now. |
 | `theme.id` | integer | Its id. |
 | `theme.title` | string | Its title. |
+| `theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `theme.mockup.url` | string or null | Where it is, once there is one. |
 | `tasks` | array | The tasks asked for. |
 | `tasks[]` | integer | One task's id. |
 
@@ -111,6 +139,9 @@ An [export](/rigger/reference/export/) writes a theme as a bold line of the list
 | `theme` | object | The theme. |
 | `theme.id` | integer | Its id. |
 | `theme.title` | string | Its title now. |
+| `theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `theme.mockup.url` | string or null | Where it is, once there is one. |
 | `was` | string | The title it had. |
 
 <!-- json: theme close -->
@@ -119,8 +150,23 @@ An [export](/rigger/reference/export/) writes a theme as a bold line of the list
 | `theme` | object | The theme. |
 | `theme.id` | integer | Its id. |
 | `theme.title` | string | Its title. |
+| `theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `theme.mockup.url` | string or null | Where it is, once there is one. |
 | `closed` | array | The tasks this closed; empty when it was done already. |
 | `closed[]` | integer | One task's id. |
+
+<!-- json: theme mockup -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `themes` | array | The themes, as they stand now. |
+| `themes[]` | object | One theme. |
+| `themes[].id` | integer | Its id. |
+| `themes[].title` | string | Its title. |
+| `themes[].mockup` | object or null | Its mockup; null after `--none`. |
+| `themes[].mockup.state` | string | `needed`, `waits` or `approved`. |
+| `themes[].mockup.url` | string or null | Where it is, once there is one. |
+| `question` | integer or null | With `--url`, the question the owner was asked; null otherwise. |
 
 ## Related
 

@@ -581,10 +581,7 @@ Second paragraph.";
     let wish = piped(&["wish", "proj", "-"]);
     assert_eq!(wish["event"]["body"], text);
 
-    rigger(data.path())
-        .args(["note", "proj", "Which one?", "--kind", "question"])
-        .assert()
-        .success();
+    rigger(data.path()).args(["ask", "proj", "Which one?"]).assert().success();
     let inbox = rigger(data.path()).args(["inbox", "--json"]).assert().success();
     let inbox: serde_json::Value = serde_json::from_slice(&inbox.get_output().stdout).unwrap();
     let id = inbox["waiting"][0]["id"].to_string();

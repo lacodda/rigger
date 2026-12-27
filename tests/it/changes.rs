@@ -291,10 +291,7 @@ fn an_answer_goes_to_the_project_whose_question_it_is() {
         let root = data.path().join(name);
         std::fs::create_dir_all(&root).unwrap();
         rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
-        rigger(data.path())
-            .args(["note", name, "Which registry goes first?", "--kind", "question"])
-            .assert()
-            .success();
+        rigger(data.path()).args(["ask", name, "Which registry goes first?"]).assert().success();
     }
     rigger(data.path()).args(["resolve", "2", "npm, then the rest."]).assert().success();
     assert!(recorded(data.path(), "second").contains("npm, then the rest."));

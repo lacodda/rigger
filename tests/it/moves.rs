@@ -465,10 +465,7 @@ fn an_order_built_moves_up_who_asked() {
     assert_eq!(entry(&found, "app")["moved"], serde_json::json!([]), "{found:#}");
 
     // Only a wish is built.
-    let question = rigger(data.path())
-        .args(["note", "library", "Which colour?", "--kind", "question", "--json"])
-        .assert()
-        .success();
+    let question = rigger(data.path()).args(["ask", "library", "Which colour?", "--json"]).assert().success();
     let question: Value = serde_json::from_slice(&question.get_output().stdout).unwrap();
     let id = question["event"]["id"].as_i64().unwrap().to_string();
     rigger(data.path())

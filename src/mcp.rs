@@ -18,7 +18,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use lacodda_mcp::{PROTOCOL_VERSIONS, ProtocolError, Server, Tool};
 use serde_json::{Map, Value, json};
 
@@ -472,10 +472,14 @@ fn tools() -> Vec<Tool> {
         ),
         adds(
             "ask_owner",
-            "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Give `due` when the answer is needed by a day - a release waiting on it, say - so the inbox and the Monday brief can show it overdue.",
+            "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Say what it asks of them with `kind`; offer the answers there are as `options`, which they pick from without opening the question; say in `advice` which you would take and in `opens` what an answer lets through. Asking the same text again adds to the question. Give `due` when the answer is needed by a day. A mockup is shown with `theme_mockup`.",
             json!({
                 "project": project_arg(),
                 "text": text_arg("The question, with enough context to answer it cold"),
+                "kind": { "type": "string", "enum": ["decide", "look", "give", "check"], "description": "decide: choose or say what they think; look: look at something and say whether it will do; give: a key, an account, money, a file; check: try something by hand that no check can" },
+                "options": { "type": "array", "items": { "type": "string" }, "description": "The answers to choose from, a few words each" },
+                "advice": text_arg("Which answer you would take, and why, in one sentence"),
+                "opens": { "type": "array", "items": { "type": "string" }, "description": "What an answer lets through: a version, a theme, a step of the work" },
                 "due": { "type": "string", "description": "The day the answer is needed by: 2026-09-25, tomorrow, +3d, friday" },
             }),
             &["project", "text"],
@@ -543,6 +547,9 @@ fn tools() -> Vec<Tool> {
                 "id": { "type": "integer", "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of" },
                 "answer": text_arg("What the owner decided; recorded as a decision. Omit for a wish."),
                 "built": { "type": "boolean", "description": "A neighbour's order is built, not only sorted into the plan: the neighbour moves up once this is released and it has waited its share" },
+                "option": { "type": "integer", "description": "The number of the option the owner picked; `answer` then holds what they said beside it" },
+                "approve": { "type": "boolean", "description": "The owner said the mockup this question asks about will do: its themes may go into code" },
+                "later": { "type": "string", "description": "The owner said not now: the day the question comes back to their inbox, as 2026-09-25, +7d, monday" },
                 "still": { "type": "boolean", "description": "A blocker was looked at and still stands: nothing is closed, and the project stays out of the queue for a few more days" },
             }),
             &["id"],
@@ -575,6 +582,16 @@ fn tools() -> Vec<Tool> {
                 "task": { "type": "integer", "description": "Task id, as `plan` lists it" },
             }),
             &["project", "task"],
+        ),
+        changes(
+            "theme_mockup",
+            "Say where the mockup of one or more themes is, so the owner is asked to look at it: the code of those themes waits for their yes. Without `url` it says they begin with a mockup still to be drawn. A theme that adds or visibly changes a screen begins with one. Ids come from `plan`.",
+            json!({
+                "themes": { "type": "array", "items": { "type": "integer" }, "description": "Theme ids, as `plan` lists them; one mockup can be of several" },
+                "url": { "type": "string", "description": "Where the mockup is" },
+                "text": text_arg("What to ask of the owner, in your own words; optional"),
+            }),
+            &["themes"],
         ),
         changes(
             "close_theme",
@@ -802,11 +819,24 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 let head = crate::context::headline(&stands.body);
                 return Ok(format!("Still blocked [{id}]: {head}\n{}.", crate::commands::note::what_follows(whom)));
             }
-            let answer = args.get("answer").and_then(Value::as_str).map(str::trim).filter(|a| !a.is_empty());
+            if let Some(day) = args.get("later").and_then(Value::as_str).map(str::trim).filter(|d| !d.is_empty()) {
+                let day = crate::db::parse_day(day, &crate::db::today())?;
+                let question = db.put_off(id, &day)?;
+                return Ok(format!("Put off [{id}] until {day}: {}", crate::context::headline(&question.body)));
+            }
+            let words = args.get("answer").and_then(Value::as_str);
             let built = args.get("built").and_then(Value::as_bool).unwrap_or(false);
-            let crate::db::Resolved { kind, body, .. } = db.resolve_event(id, answer, built)?;
+            let approve = args.get("approve").and_then(Value::as_bool).unwrap_or(false);
+            let option = args
+                .get("option")
+                .and_then(Value::as_i64)
+                .map(usize::try_from)
+                .transpose()
+                .context("options are numbered from 1")?;
+            let (crate::db::Resolved { kind, body, .. }, answer) = crate::commands::note::settle(db, id, words, option, approve, built)?;
             let first_line = body.lines().next().unwrap_or(&body);
             Ok(match (kind.as_str(), answer) {
+                ("question", _) if approve => format!("Approved [{id}]: {first_line}\nIts themes may go into code."),
                 ("question", Some(_)) => format!("Answered [{id}]: {first_line}\nThe answer is recorded as a decision."),
                 ("question", None) => format!("Closed question [{id}]: {first_line}"),
                 ("blocker", _) => format!("Cleared [{id}]: {first_line}"),
@@ -960,6 +990,26 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             Ok(match change {
                 crate::db::Change::Unchanged => format!("Task {task} was already done: {title}"),
                 _ => format!("Closed task {task}: {title}"),
+            })
+        }
+        "theme_mockup" => {
+            let themes: Vec<i64> = args
+                .get("themes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_i64)
+                .collect();
+            let word = |key: &str| args.get(key).and_then(Value::as_str).map(str::trim).filter(|w| !w.is_empty());
+            Ok(match word("url") {
+                Some(url) => {
+                    let (themes, question) = db.show_mockup(&themes, url, word("text"))?;
+                    format!("{}.", crate::commands::theme::shown_line(&themes, question))
+                }
+                None => {
+                    let themes = db.want_mockup(&themes)?;
+                    themes.iter().map(crate::db::Theme::marked).collect::<Vec<_>>().join("\n")
+                }
             })
         }
         "close_theme" => {
@@ -1149,19 +1199,10 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             {
                 bail!("{} cannot be the neighbour asking itself for something", asker.name);
             }
-            // Read before the question is written, like the principle and
-            // the asker: a day that is not a day refuses the whole call.
-            let due = match (kind, args.get("due").and_then(Value::as_str).map(str::trim).filter(|d| !d.is_empty())) {
-                ("question", Some(day)) => Some(crate::db::parse_day(day, &crate::db::today())?),
-                (_, Some(_)) => bail!("`due` belongs to a question"),
-                (_, None) => None,
-            };
-            db.record_event(project.id, kind, text, &crate::db::now(), "assistant")?;
-            if let Some(due) = &due
-                && let Some(id) = db.question_by_text(project.id, text)?
-            {
-                db.set_due(id, Some(due))?;
+            if kind == "question" {
+                return ask_owner(db, &project, text, args);
             }
+            db.record_event(project.id, kind, text, &crate::db::now(), "assistant")?;
             if let Some(id) = db.latest_event_id(project.id, kind)? {
                 if let Some(principle) = principle {
                     db.name_principle(id, principle)?;
@@ -1175,10 +1216,6 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             }
             Ok(match (kind, &asker) {
                 ("next", _) => format!("The next session for {} starts from this line.", project.name),
-                ("question", _) => match &due {
-                    Some(due) => format!("Asked the owner; it waits in {}'s packet until they answer, due {due}.", project.name),
-                    None => format!("Asked the owner; it waits in {}'s packet until they answer.", project.name),
-                },
                 ("wish", Some(asker)) => format!("Recorded a wish for {} from {}.", project.name, asker.name),
                 ("wish", None) => format!("Recorded a wish for {}.", project.name),
                 _ => match principle {
@@ -1201,6 +1238,32 @@ fn named_project(db: &Db, name: &str) -> Result<Project> {
         Some(project) => Ok(project),
         None => bail!("no project named '{name}'; the projects are listed by `rigger project list`"),
     }
+}
+
+/// Asks the owner a question, with the parts of it a tool was given.
+fn ask_owner(db: &Db, project: &Project, text: &str, args: &serde_json::Map<String, Value>) -> Result<String> {
+    let word = |key: &str| args.get(key).and_then(Value::as_str).map(str::trim).filter(|w| !w.is_empty());
+    let lines = |key: &str| -> Vec<String> {
+        let given = args.get(key).and_then(Value::as_array);
+        given.into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
+    };
+    // Read before the question is written: a word that is no kind, or a day
+    // that is not a day, refuses the whole call.
+    let kind = match word("kind") {
+        Some(word) => Some(crate::db::AskKind::parse(word).with_context(|| format!("'{word}' is no kind of question: decide, look, give or check"))?),
+        None => None,
+    };
+    let due = word("due").map(|day| crate::db::parse_day(day, &crate::db::today())).transpose()?;
+    let shape = crate::db::Asking {
+        kind,
+        options: &lines("options"),
+        advice: word("advice"),
+        opens: &lines("opens"),
+        due: due.as_deref(),
+    };
+    let (id, _) = db.ask(project.id, text, &shape, "assistant")?;
+    let due = due.map(|day| format!(", due {day}")).unwrap_or_default();
+    Ok(format!("Asked the owner [{id}]; it waits in {}'s packet until they answer{due}.", project.name))
 }
 
 /// The stage and its tasks, with the ids `close_task` takes.
@@ -1243,7 +1306,8 @@ fn render_stage(project: &str, stage: &crate::db::CurrentStage) -> String {
     tasks = placed.into_iter().map(|(_, task)| task).collect();
     for (theme, tasks) in crate::db::by_theme(tasks) {
         if let Some(theme) = theme {
-            out.push_str(&format!("- {} [theme {}]\n", theme.title, theme.id));
+            let mark = theme.mockup_mark().map(|mark| format!(" ({mark})")).unwrap_or_default();
+            out.push_str(&format!("- {} [theme {}]{mark}\n", theme.title, theme.id));
         }
         let indent = if theme.is_some() { "  " } else { "" };
         for task in tasks {

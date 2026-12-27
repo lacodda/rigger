@@ -135,6 +135,9 @@ An [export](/rigger/reference/export/) writes what waits after the last version 
 | `projects[].later[].tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`. |
 | `projects[].later[].tasks[].theme.id` | integer | The theme's id. |
 | `projects[].later[].tasks[].theme.title` | string | Its title. |
+| `projects[].later[].tasks[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `projects[].later[].tasks[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `projects[].later[].tasks[].theme.mockup.url` | string or null | Where it is, once there is one. |
 
 `later add` and `later put` answer with the one thing they were about:
 
@@ -163,6 +166,9 @@ An [export](/rigger/reference/export/) writes what waits after the last version 
 | `later.tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`. |
 | `later.tasks[].theme.id` | integer | The theme's id. |
 | `later.tasks[].theme.title` | string | Its title. |
+| `later.tasks[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `later.tasks[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `later.tasks[].theme.mockup.url` | string or null | Where it is, once there is one. |
 
 <!-- json: later plan -->
 | Field | Type | Meaning |

@@ -96,6 +96,9 @@ The screen as data: the same facts, without the text form's sentences.
 | `stage.tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
 | `stage.tasks[].theme.id` | integer | The theme's id. |
 | `stage.tasks[].theme.title` | string | Its title. |
+| `stage.tasks[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `stage.tasks[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `stage.tasks[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `stage.asleep` | array | Open tasks asleep until a day. |
 | `stage.asleep[]` | object | One sleeping task. |
 | `stage.asleep[].id` | integer | The task's id. |
@@ -106,12 +109,16 @@ The screen as data: the same facts, without the text form's sentences.
 | `stage.asleep[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
 | `stage.asleep[].theme.id` | integer | The theme's id. |
 | `stage.asleep[].theme.title` | string | Its title. |
+| `stage.asleep[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `stage.asleep[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `stage.asleep[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `stage.set_aside` | array | Earlier versions whose open work is all frozen or asleep. |
 | `stage.set_aside[]` | object | One version set aside. |
 | `stage.set_aside[].version` | string | The version. |
 | `stage.set_aside[].title` | string or null | The version's title. |
 | `stage.set_aside[].frozen` | integer | How many of its open tasks are frozen. |
 | `stage.set_aside[].asleep` | integer | How many of its open tasks are asleep. |
+| `stage.set_aside[].unseen` | integer | How many wait for the owner to look at a mockup. |
 | `assembled` | array | Versions with nothing left but their release, the first to go out first. |
 | `assembled[]` | object | One of them. |
 | `assembled[].version` | string | The version. |
@@ -135,6 +142,9 @@ The screen as data: the same facts, without the text form's sentences.
 | `alpha.tasks[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
 | `alpha.tasks[].theme.id` | integer | The theme's id. |
 | `alpha.tasks[].theme.title` | string | Its title. |
+| `alpha.tasks[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `alpha.tasks[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `alpha.tasks[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `alpha.asleep` | array | Its open tasks asleep until a day. |
 | `alpha.asleep[]` | object | One sleeping task. |
 | `alpha.asleep[].id` | integer | The task's id. |
@@ -145,6 +155,9 @@ The screen as data: the same facts, without the text form's sentences.
 | `alpha.asleep[].theme` | object or null | The [theme](/rigger/reference/theme/) it is a task of, or `null`: then it is one of its own. |
 | `alpha.asleep[].theme.id` | integer | The theme's id. |
 | `alpha.asleep[].theme.title` | string | Its title. |
+| `alpha.asleep[].theme.mockup` | object or null | The [mockup](/rigger/reference/theme/#theme-mockup) it begins with; null when it needs none. |
+| `alpha.asleep[].theme.mockup.state` | string | `needed`, `waits` for the owner, or `approved`. |
+| `alpha.asleep[].theme.mockup.url` | string or null | Where it is, once there is one. |
 | `alpha.ready` | boolean | Its tasks are done and its conditions met: its release is left. |
 | `documents` | array | The handwritten texts the project has. |
 | `documents[]` | object | One document. |

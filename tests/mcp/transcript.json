@@ -576,13 +576,41 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Give `due` when the answer is needed by a day - a release waiting on it, say - so the inbox and the Monday brief can show it overdue.",
+            "description": "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Say what it asks of them with `kind`; offer the answers there are as `options`, which they pick from without opening the question; say in `advice` which you would take and in `opens` what an answer lets through. Asking the same text again adds to the question. Give `due` when the answer is needed by a day. A mockup is shown with `theme_mockup`.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
+                "advice": {
+                  "description": "Which answer you would take, and why, in one sentence",
+                  "type": "string"
+                },
                 "due": {
                   "description": "The day the answer is needed by: <day>, tomorrow, +3d, friday",
                   "type": "string"
+                },
+                "kind": {
+                  "description": "decide: choose or say what they think; look: look at something and say whether it will do; give: a key, an account, money, a file; check: try something by hand that no check can",
+                  "enum": [
+                    "decide",
+                    "look",
+                    "give",
+                    "check"
+                  ],
+                  "type": "string"
+                },
+                "opens": {
+                  "description": "What an answer lets through: a version, a theme, a step of the work",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "options": {
+                  "description": "The answers to choose from, a few words each",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
                 },
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
@@ -812,12 +840,24 @@
                   "description": "What the owner decided; recorded as a decision. Omit for a wish.",
                   "type": "string"
                 },
+                "approve": {
+                  "description": "The owner said the mockup this question asks about will do: its themes may go into code",
+                  "type": "boolean"
+                },
                 "built": {
                   "description": "A neighbour's order is built, not only sorted into the plan: the neighbour moves up once this is released and it has waited its share",
                   "type": "boolean"
                 },
                 "id": {
                   "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of",
+                  "type": "integer"
+                },
+                "later": {
+                  "description": "The owner said not now: the day the question comes back to their inbox, as <day>, +7d, monday",
+                  "type": "string"
+                },
+                "option": {
+                  "description": "The number of the option the owner picked; `answer` then holds what they said beside it",
                   "type": "integer"
                 },
                 "still": {
@@ -924,6 +964,40 @@
               "type": "object"
             },
             "name": "close_task"
+          },
+          {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
+            "description": "Say where the mockup of one or more themes is, so the owner is asked to look at it: the code of those themes waits for their yes. Without `url` it says they begin with a mockup still to be drawn. A theme that adds or visibly changes a screen begins with one. Ids come from `plan`.",
+            "inputSchema": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "description": "What to ask of the owner, in your own words; optional",
+                  "type": "string"
+                },
+                "themes": {
+                  "description": "Theme ids, as `plan` lists them; one mockup can be of several",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "url": {
+                  "description": "Where the mockup is",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "themes"
+              ],
+              "type": "object"
+            },
+            "name": "theme_mockup"
           },
           {
             "annotations": {
@@ -1302,7 +1376,7 @@
       "result": {
         "content": [
           {
-            "text": "Asked the owner; it waits in sample's packet until they answer, due 2040-01-10.",
+            "text": "Asked the owner [7]; it waits in sample's packet until they answer, due 2040-01-10.",
             "type": "text"
           }
         ]
@@ -1323,7 +1397,7 @@
       "result": {
         "content": [
           {
-            "text": "Asked the owner; it waits in sample's packet until they answer.",
+            "text": "Asked the owner [8]; it waits in sample's packet until they answer.",
             "type": "text"
           }
         ]
@@ -1639,7 +1713,7 @@
       "result": {
         "content": [
           {
-            "text": "`resolve` takes `answer`, `built`, `id`, `still`; it does not know `project`",
+            "text": "`resolve` takes `answer`, `approve`, `built`, `id`, `later`, `option`, `still`; it does not know `project`",
             "type": "text"
           }
         ],
@@ -2615,11 +2689,306 @@
   {
     "answer": {
       "result": {
+        "content": [
+          {
+            "text": "Asked the owner [21]; it waits in sample's packet until they answer.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "advice": "The warning, until people come.",
+        "opens": [
+          "the installer"
+        ],
+        "options": [
+          "Pay for a key",
+          "Live with the warning"
+        ],
+        "project": "sample",
+        "text": "Sign the archives?"
+      },
+      "name": "ask_owner"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Asked the owner [22]; it waits in sample's packet until they answer.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "kind": "give",
+        "project": "sample",
+        "text": "The key of the registry"
+      },
+      "name": "ask_owner"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "`kind` is one of decide, look, give, check; got \"guess\"",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "kind": "guess",
+        "project": "sample",
+        "text": "Which icon?"
+      },
+      "name": "ask_owner"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[21] question · sample · <day>\n1. Pay for a key  2. Live with the warning\nadvice: The warning, until people come.\nopens: the installer\n\nSign the archives?\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 21
+      },
+      "name": "event"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[21] has no option 3; there are 2",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 21,
+        "option": 3
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Answered [21]: Sign the archives?\nThe answer is recorded as a decision.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "answer": "Ask again in spring.",
+        "id": 21,
+        "option": 2
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Put off [22] until 2040-01-10: The key of the registry",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 22,
+        "later": "2040-01-10"
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[22] asks about no mockup, so there is nothing to approve; answer it in words",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "approve": true,
+        "id": 22
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "The first chart (mockup first)",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "themes": [
+          1
+        ]
+      },
+      "name": "theme_mockup"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "'The first chart' begins with a mockup: draw it, then show it with `rigger theme mockup 1 --url <URL>`",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample",
+        "task": 2
+      },
+      "name": "close_task"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "The mockup of 'The first chart' waits in the owner's inbox [24]; its code waits for their word.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "themes": [
+          1
+        ],
+        "url": "https://example.com/m"
+      },
+      "name": "theme_mockup"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "sample · v0.3.0 · Export\n- [3] write a file\n(set aside: v0.2.0 · Charts (1 waiting for the owner to look at a mockup))\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample"
+      },
+      "name": "plan"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Approved [24]: The mockup of 'The first chart': https://example.com/m\nIts themes may go into code.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "approve": true,
+        "id": 24
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "sample · v0.2.0 · Charts\n- The first chart [theme 1] (mockup approved: https://example.com/m)\n  - [2] name the axis\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "project": "sample"
+      },
+      "name": "plan"
+    }
+  },
+  {
+    "answer": {
+      "result": {
         "description": "Where sample stands, from rigger",
         "messages": [
           {
             "content": {
-              "text": "This is where the project stands, from rigger. Pick up from the next step; record what you decide or find with `record_decision` and `record_finding` as it happens, leave the next session a line with `set_next_step`, and send anything only the owner can settle to `ask_owner`.\n\n# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart**\n  - name the axis\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n\n## Recent\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
+              "text": "This is where the project stands, from rigger. Pick up from the next step; record what you decide or find with `record_decision` and `record_finding` as it happens, leave the next session a line with `set_next_step`, and send anything only the owner can settle to `ask_owner`.\n\n# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** (mockup approved: https://example.com/m)\n  - name the axis\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n- [22] The key of the registry\n\n## Recent\n- [25] <day> · decision · The mockup of 'The first chart': https://example.com/m — Approved.\n- [24] <day> · answered · The mockup of 'The first chart': https://example.com/m\n- [23] <day> · decision · Sign the archives? — Live with the warning\n- [21] <day> · answered · Sign the archives?\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
               "type": "text"
             },
             "role": "user"

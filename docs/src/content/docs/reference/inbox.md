@@ -27,7 +27,33 @@ Asked by several projects - one answer settles each group:
 Answer one with: rigger resolve <id> "<answer>"
 ```
 
-Grouped by project, because answering is done a project at a time, and oldest first within one - what has waited longest is what is most overdue.
+Oldest first: what has waited longest is what is most overdue. Questions of one project in a row share its name.
+
+## By what is asked
+
+A choice takes a minute and a week of use does not, so questions of different [kinds](/rigger/reference/ask/#kinds) stand apart, and each shows what it was asked with: the answers to choose from, the advice, what an answer opens, where the mockup is (v0.56.0).
+
+```console
+$ rigger inbox
+3 questions in 2 projects
+
+To decide
+sample       [  7] 2026-09-22  Sign the archives?  due 2026-09-25
+                   1. Pay for a key  2. Live with the warning
+                   advice: the warning, until people come
+                   opens: the installer of v0.9.0
+
+To look at
+widget       [ 12] 2026-09-23  The mockup of 'The inbox'
+                   https://example.com/m
+
+To give
+sample       [  9] 2026-09-22  The key of the registry
+
+Answer one with: rigger resolve <id> "<answer>", or --option <n>
+```
+
+A question the owner [put off](/rigger/reference/resolve/#not-now) is not in the list until its day; the last line counts those.
 
 ## What waits for you and holds a tag
 
@@ -47,7 +73,7 @@ The number of days is red from the third, for a person at a terminal. A blocker 
 
 ## A question past its day
 
-A question asked with a day ([`note --kind question --due`](/rigger/reference/note/#a-question-with-the-day-it-is-due), or `ask_owner` with `due`) carries it at the end of its line, and once the day has gone the line says so - in red, for a person at a terminal:
+A question asked with a day ([`ask --due`](/rigger/reference/ask/#the-day-it-is-due)) carries it at the end of its line, and once the day has gone the line says so - in red, for a person at a terminal:
 
 ```console
 $ rigger inbox
@@ -69,7 +95,7 @@ A question only one project asks is not a group, and neither are two questions i
 
 ## Questions come from two places
 
-A hub's "waiting for the owner" section becomes questions when it is [imported](/rigger/reference/import/), and an assistant adds one with the `ask_owner` tool over [MCP](/rigger/reference/mcp/). Both land in the same queue.
+A hub's "waiting for the owner" section becomes questions when it is [imported](/rigger/reference/import/), and [`rigger ask`](/rigger/reference/ask/) adds one - for an assistant, the `ask_owner` tool over [MCP](/rigger/reference/mcp/). Both land in the same queue.
 
 ## What the neighbours are asking for
 
@@ -110,7 +136,7 @@ Under `--json` it prints the groups of the screen.
 | `blocked[].days` | integer | How many days it has stood. |
 | `blocked[].body` | string | Its text. |
 | `blocked[].holds` | string or null | The version whose tag it holds: the stage the project is on; null when none is planned. |
-| `waiting` | array | The open questions, oldest first within a project. |
+| `waiting` | array | The open questions, by kind and then oldest first. |
 | `waiting[]` | object | One question. |
 | `waiting[].project` | string | The project asked. |
 | `waiting[].id` | integer | The question's id, for `rigger resolve`. |
@@ -118,6 +144,30 @@ Under `--json` it prints the groups of the screen.
 | `waiting[].body` | string | The question's text. |
 | `waiting[].due` | string or null | The day an answer is needed by, `YYYY-MM-DD`; null when it has none. |
 | `waiting[].overdue` | boolean | Whether that day has gone by, read against today. |
+| `waiting[].kind` | string | What it asks: `decide`, `look`, `give` or `check`. |
+| `waiting[].options` | array | The answers to choose from; empty when it is answered in words. |
+| `waiting[].options[]` | string | One answer. Its number is its place, counted from 1. |
+| `waiting[].advice` | string or null | Which answer the assistant would take, and why. |
+| `waiting[].opens` | array | What an answer lets through. |
+| `waiting[].opens[]` | string | One thing. |
+| `waiting[].put_off_until` | string or null | The day it comes back, as `YYYY-MM-DD`, while the owner has put it off. |
+| `waiting[].url` | string or null | Where the mockup is that it asks about; null when it asks about none. |
+| `put_off` | array | The questions the owner put off, not counted among the waiting. |
+| `put_off[]` | object | One question, as one of `waiting`. |
+| `put_off[].project` | string | The project asked. |
+| `put_off[].id` | integer | The question's id, for `rigger resolve`. |
+| `put_off[].date` | string | The day it was asked, `YYYY-MM-DD`. |
+| `put_off[].body` | string | The question's text. |
+| `put_off[].due` | string or null | The day an answer is needed by, `YYYY-MM-DD`; null when it has none. |
+| `put_off[].overdue` | boolean | Whether that day has gone by, read against today. |
+| `put_off[].kind` | string | What it asks: `decide`, `look`, `give` or `check`. |
+| `put_off[].options` | array | The answers to choose from; empty when it is answered in words. |
+| `put_off[].options[]` | string | One answer. Its number is its place, counted from 1. |
+| `put_off[].advice` | string or null | Which answer the assistant would take, and why. |
+| `put_off[].opens` | array | What an answer lets through. |
+| `put_off[].opens[]` | string | One thing. |
+| `put_off[].put_off_until` | string or null | The day it comes back, as `YYYY-MM-DD`, while the owner has put it off. |
+| `put_off[].url` | string or null | Where the mockup is that it asks about; null when it asks about none. |
 | `shared` | array | Questions spelt alike in several projects. |
 | `shared[]` | object | One group of alike questions. |
 | `shared[].subject` | string | The heading the questions share. |

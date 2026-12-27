@@ -4,7 +4,9 @@ description: Answer a question, sort a wish or clear a blocker, so it leaves the
 ---
 
 ```
-rigger resolve <ID> [ANSWER] [--built | --still]
+rigger resolve <ID> [ANSWER] [--option <N>] [--built | --still] [--json]
+rigger resolve <ID> --approve [ANSWER]
+rigger resolve <ID> --later <DAY>
 ```
 
 Closes a question waiting for you, or a wish that has found its place in the plan. Both are recorded easily and, until this, could not be closed at all - so a wish you had already built went on appearing in every packet, suggesting work that was done.
@@ -37,6 +39,33 @@ Answered [1]: Pick the release day.
 ```
 
 The decision keeps the question above it, so the reasoning reads as a whole later.
+
+A question asked with [options](/rigger/reference/ask/) is answered by the number of one (v0.56.0). Words beside it are kept with it:
+
+```console
+$ rigger resolve 7 --option 2 "Ask again in spring."
+Answered [7]: Sign the archives?
+  the answer is recorded as a decision
+```
+
+### A mockup
+
+A question about a [mockup](/rigger/reference/theme/#theme-mockup) is answered with `--approve` when it will do, and its themes may go into code. Any other answer is what is to be changed: the mockup is to be drawn again.
+
+```console
+$ rigger resolve 12 --approve
+Approved [12]: The mockup of 'The inbox': https://example.com/m
+  the answer is recorded as a decision
+```
+
+### Not now
+
+`--later` puts a question out of the inbox until a day. It stays open, as old as it was, and the packet still names it, so that nobody asks the same again.
+
+```console
+$ rigger resolve 9 --later +7d
+Put off [9] until 2026-09-29: The key of the registry
+```
 
 A wish a neighbour placed can be more than sorted. `--built` says it is done, not only given a place in the plan, and once that is released the neighbour [moves up](/rigger/reference/queue/#moved-up) to take it, as soon as it has waited its share:
 
@@ -96,6 +125,7 @@ The MCP server offers the same as a `resolve` tool. An assistant should use it f
 | `resolved.body` | string | Its text. |
 | `resolved.answer` | string or null | The answer recorded as a decision; null for a wish. |
 | `resolved.still` | boolean | Whether this was `--still`: a blocker looked at, and nothing closed. |
+| `resolved.put_off_until` | string or null | With `--later`, the day the question comes back; nothing is closed. |
 
 ## Related
 

@@ -364,7 +364,7 @@ fn the_questions_keep_their_place_and_are_not_edited_as_text() {
     let no_mark = refusal(data.path(), &["doc", "edit", "sample", address, "--body", &around.replace(&mark, "")]);
     assert!(no_mark.contains(&mark), "{no_mark}");
     let item = refusal(data.path(), &["doc", "edit", "sample", address, "--body", &format!("{around}\n- Ещё вопрос?")]);
-    assert!(item.contains("--kind question"), "{item}");
+    assert!(item.contains("rigger ask "), "{item}");
     let renamed = refusal(
         data.path(),
         &["doc", "edit", "sample", address, "--body", &around.replace("Ждёт решения владельца", "Вопросы")],

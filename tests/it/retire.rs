@@ -33,10 +33,7 @@ fn line(data: &Path) {
         .args(["version", "add", "attic", "v0.2.0", "--title", "Shelves", "--task", "build the shelves"])
         .assert()
         .success();
-    rigger(data)
-        .args(["note", "attic", "--kind", "question", "Which wood for the shelves?"])
-        .assert()
-        .success();
+    rigger(data).args(["ask", "attic", "Which wood for the shelves?"]).assert().success();
     rigger(data).args(["wish", "attic", "A ladder to the top shelf"]).assert().success();
     rigger(data).args(["version", "add", "sample", "v0.1.0"]).assert().success();
     rigger(data).args(["link", "add", "sample@v0.1.0", "attic@v0.2.0"]).assert().success();

@@ -12,6 +12,7 @@ mod old_record;
 
 mod adopt;
 mod answers;
+mod asks;
 mod card;
 mod card_activity;
 mod changes;
