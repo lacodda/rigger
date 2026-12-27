@@ -2425,14 +2425,17 @@ impl Db {
         // asked for it.
         let built_after_sorting = built && kind == "sorted";
         if !built_after_sorting && !matches!(kind.as_str(), "question" | "wish" | "blocker" | "moved") {
-            bail!("[{id}] is a {kind}, not a question, a wish or a blocker; only those are resolved");
+            if let Some(settled) = settled(&kind) {
+                bail!("[{id}] is {settled} already; there is nothing left to resolve");
+            }
+            bail!("[{id}] is {}, not a question, a wish or a blocker; only those are resolved", a(&kind));
         }
 
         // `answered`, `sorted` and `cleared` keep the kind readable in the
         // record: the owner replied, a wish found its place in the plan, what
         // stopped the tag stopped stopping it.
         if built && !matches!(kind.as_str(), "wish" | "sorted") {
-            bail!("[{id}] is a {kind}; only a wish is built");
+            bail!("[{id}] is {}; only a wish is built", a(&kind));
         }
         let resolved = match kind.as_str() {
             "question" => "answered",
@@ -4124,7 +4127,7 @@ impl Db {
             .optional()?;
         match kind.as_deref() {
             Some("question") => {}
-            Some(other) => bail!("[{event_id}] is a {other}; only a question has a day it is due"),
+            Some(other) => bail!("[{event_id}] is {}; only a question has a day it is due", what_it_is(other)),
             None => bail!("there is no event [{event_id}]"),
         }
         self.conn.execute("UPDATE events SET due = ?2 WHERE id = ?1", params![event_id, due])?;
@@ -4436,7 +4439,7 @@ impl Db {
     pub fn answer_idea(&self, project: &Project, id: i64, take: bool, note: Option<&str>) -> Result<String> {
         let (kind, body) = self.kind_and_body(id)?;
         if kind != "idea" {
-            bail!("[{id}] is a {kind}, not an idea; `rigger ideas` lists them");
+            bail!("[{id}] is {}, not an idea; `rigger ideas` lists them", what_it_is(&kind));
         }
         let (to, verdict) = if take { ("wish", "Taken") } else { ("declined", "Declined") };
         self.conn
@@ -4508,7 +4511,7 @@ impl Db {
         let project = self.project_of_event(id)?;
         let (kind, body) = self.kind_and_body(id)?;
         if kind != "blocker" {
-            bail!("[{id}] is a {kind}, not a blocker; only a blocker still stands");
+            bail!("[{id}] is {}, not a blocker; only a blocker still stands", what_it_is(&kind));
         }
         self.conn.execute("UPDATE events SET looked_at = ?1 WHERE id = ?2", params![now(), id])?;
         let whom = self
@@ -5739,6 +5742,35 @@ fn weekday(word: &str) -> Option<jiff::civil::Weekday> {
         "sunday" | "sun" => Sunday,
         _ => return None,
     })
+}
+
+/// An event of this kind in a sentence: "a decision", "an idea".
+fn a(kind: &str) -> String {
+    match kind {
+        "next" => "a next step".into(),
+        "moved" => "a project put first".into(),
+        kind if kind.starts_with(['a', 'e', 'i', 'o', 'u']) => format!("an {kind}"),
+        kind => format!("a {kind}"),
+    }
+}
+
+/// What an event that waited for somebody has become. Its kind is one word in
+/// the record - `sorted` - and says nothing on its own to whoever names the id
+/// of something settled last week.
+fn settled(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "answered" => "a question answered",
+        "sorted" => "a wish sorted into the plan",
+        "built" => "a wish built",
+        "cleared" => "a blocker cleared",
+        "returned" => "a project put first and returned to its place",
+        "declined" => "an idea declined",
+        _ => return None,
+    })
+}
+
+fn what_it_is(kind: &str) -> String {
+    settled(kind).map_or_else(|| a(kind), |settled| format!("{settled} already"))
 }
 
 #[cfg(test)]

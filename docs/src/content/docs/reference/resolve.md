@@ -73,6 +73,13 @@ $ rigger resolve 7
 error: [7] is a decision, not a question, a wish or a blocker; only those are resolved
 ```
 
+One that is settled already says so, and what became of it:
+
+```console
+$ rigger resolve 11
+error: [11] is a wish sorted into the plan already; there is nothing left to resolve
+```
+
 ## From an assistant
 
 The MCP server offers the same as a `resolve` tool. An assistant should use it for a wish it has just implemented, and for a question **only when you have actually answered it** - the tool records your decision, not a guess at it.
