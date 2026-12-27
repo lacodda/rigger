@@ -171,7 +171,7 @@ v0.6.0 · Export is part of v0.5.0 now, with 2 tasks
 v0.7.0 is now v0.6.0
 ```
 
-Refused: a version that had a release of its own, one with tasks still open that is said to have gone out, and a [milestone](/rigger/reference/milestone/) with a promise to keep - the other is folded into it instead. A tag for a folded version, should `sync` find one, is what it went out in after all.
+Refused: a version that had a release of its own - a tag git has, or a release the [engine](/rigger/reference/note/) said it made - one with tasks still open that is said to have gone out, and a [milestone](/rigger/reference/milestone/) with a promise to keep - the other is folded into it instead. A tag for a folded version, should `sync` find one, is what it went out in after all.
 
 <!-- json: version fold -->
 | Field | Type | Meaning |

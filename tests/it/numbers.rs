@@ -206,6 +206,37 @@ fn a_version_that_went_out_in_another_is_not_asked_for_its_tag() {
     assert!(refusal(data, &["version", "fold", "sample", "v0.4.0", "--into", "v0.2.0"]).contains("release of its own"));
 }
 
+/// What `doctor` advises, `version fold` does: a version the engine tagged and
+/// released no further, whose tag is no more, went out in the next one. One it
+/// released is advised nothing, whatever git says of its tag.
+#[test]
+fn a_tag_taken_back_is_no_release_of_its_own() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    project(data);
+    for (version, task, more) in [("v0.2.0", "the second", None), ("v0.3.0", "the third", Some("--release"))] {
+        add(data, &[version, "--task", task]);
+        let said = ["note", "sample", "--kind", "shipped", "--tag", version];
+        rigger(data).args(said).args(more).assert().success();
+    }
+    let doctor = json(data, &["doctor"]);
+    let untagged: Vec<(&str, &str)> = doctor["closed_without_a_tag"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| (one["version"].as_str().unwrap(), one["next_tag"].as_str().unwrap_or("-")))
+        .collect();
+    assert_eq!(untagged, [("v0.3.0", "-"), ("v0.2.0", "v0.4.0")]);
+    assert!(refusal(data, &["version", "fold", "sample", "v0.3.0", "--into", "v0.4.0"]).contains("release of its own"));
+
+    rigger(data)
+        .args(["version", "fold", "sample", "v0.2.0", "--into", "v0.4.0"])
+        .assert()
+        .success();
+    let shown = json(data, &["version", "show", "sample", "v0.2.0"]);
+    assert_eq!((&shown["shipped_in"], &shown["delivery"]), (&Value::from("v0.4.0"), &Value::Null));
+}
+
 #[test]
 fn a_version_still_open_did_not_go_out_whole() {
     let data = tempfile::tempdir().unwrap();

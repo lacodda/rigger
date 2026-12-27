@@ -9,7 +9,7 @@ use anyhow::{Result, bail};
 use rusqlite::{Transaction, params};
 use serde::Serialize;
 
-use super::{Change, Db, is_milestone, version_order};
+use super::{Change, Db, OWN_RELEASE, is_milestone, version_order};
 
 /// A number a stage gave up for another, as `version move` left it.
 #[derive(Debug, Clone, Serialize)]
@@ -37,7 +37,8 @@ struct Row {
     title: Option<String>,
     heading: Option<String>,
     status: String,
-    source: Option<String>,
+    /// It went out by itself: a tag says so, or the engine that released it.
+    own_release: bool,
     shipped_in: Option<i64>,
 }
 
@@ -293,7 +294,7 @@ impl Db {
         if from.id == to.id {
             bail!("{} is the version to fold and the one to fold it into", from.name);
         }
-        if from.is_shipped() && from.source.is_some() {
+        if from.is_shipped() && from.own_release {
             bail!("{} had a release of its own, and it is not part of another", from.name);
         }
         if let Some(carrier) = to.shipped_in {
@@ -324,7 +325,10 @@ impl Db {
         let tx = self.conn.unchecked_transaction()?;
         if to.is_shipped() && from.order() < to.order() {
             tx.execute(
-                "UPDATE versions SET shipped_in = ?2, shipped_at = (SELECT shipped_at FROM versions WHERE id = ?2) WHERE id = ?1",
+                "UPDATE versions SET shipped_in = ?2, shipped_at = (SELECT shipped_at FROM versions WHERE id = ?2),
+                        shipped_ts = NULL, shipped_source = NULL, went_out_at = NULL, delivery = NULL, delivered_by = NULL,
+                        registries = NULL, installed_at = NULL, deployed_at = NULL
+                  WHERE id = ?1",
                 params![from.id, to.id],
             )?;
             // It leaves the plan as a release does, with nothing of its shape
@@ -396,9 +400,9 @@ impl Db {
 
     /// Every version the plan and the changelog hold.
     fn numbered(&self, project_id: i64) -> Result<Vec<Row>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, name, title, heading, status, shipped_source, shipped_in FROM versions WHERE project_id = ?1 AND status <> 'dropped'")?;
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT id, name, title, heading, status, {OWN_RELEASE}, shipped_in FROM versions WHERE project_id = ?1 AND status <> 'dropped'"
+        ))?;
         let rows = stmt.query_map([project_id], |r| {
             Ok(Row {
                 id: r.get(0)?,
@@ -406,7 +410,7 @@ impl Db {
                 title: r.get(2)?,
                 heading: r.get(3)?,
                 status: r.get(4)?,
-                source: r.get(5)?,
+                own_release: r.get(5)?,
                 shipped_in: r.get(6)?,
             })
         })?;

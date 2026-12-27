@@ -78,7 +78,7 @@ Before `init`, only `profile`, `database` and `initialised` (false) are printed.
 | `closed_without_a_tag[]` | object | One such version. |
 | `closed_without_a_tag[].project` | string | The project's name. |
 | `closed_without_a_tag[].version` | string | The version. |
-| `closed_without_a_tag[].next_tag` | string or null | The first tag after it, the release it most likely [went out in](/rigger/reference/version/#version-fold); `null` when there is none. |
+| `closed_without_a_tag[].next_tag` | string or null | The first tag after it, the release it most likely [went out in](/rigger/reference/version/#version-fold); `null` when there is none, or the engine that released it said it had a release of its own. |
 | `left_open` | array | Projects with tasks open in versions that shipped. |
 | `left_open[]` | object | One such project. |
 | `left_open[].project` | string | The project's name. |

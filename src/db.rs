@@ -695,6 +695,11 @@ pub struct VersionCard {
     pub tasks: Vec<Task>,
 }
 
+/// Whether a version went out by itself, as against in another's release: a tag
+/// says so, or an engine that took it further than a tag. A tag the engine
+/// spoke of and `sync` has never seen was taken back, or never left.
+const OWN_RELEASE: &str = "(shipped_source IS 'tag' OR COALESCE(delivery, 'tag-only') <> 'tag-only')";
+
 /// Every turn of the projects in the work: see [`Db::turns`].
 const TURNS: &str = "WITH done AS (
          SELECT project_id, closed_at AS at FROM tasks
@@ -3500,23 +3505,23 @@ impl Db {
     ///
     /// A version that went out in another is not one of them: the other's tag
     /// is its own. Each comes with the tag after it, the release it most likely
-    /// went out in.
+    /// went out in - unless it had one, which the engine that made it said.
     pub fn shipped_without_a_tag(&self, project_id: i64) -> Result<Vec<Untagged>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT name, shipped_source IS 'tag' FROM versions
-             WHERE project_id = ?1 AND status = 'shipped' AND shipped_in IS NULL",
-        )?;
-        let rows = stmt.query_map([project_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))?;
-        let mut shipped: Vec<(String, bool)> = rows.collect::<rusqlite::Result<_>>()?;
-        shipped.sort_by_key(|(name, _)| std::cmp::Reverse(version_order(name)));
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT name, shipped_source IS 'tag', {OWN_RELEASE} FROM versions
+             WHERE project_id = ?1 AND status = 'shipped' AND shipped_in IS NULL"
+        ))?;
+        let rows = stmt.query_map([project_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let mut shipped: Vec<(String, bool, bool)> = rows.collect::<rusqlite::Result<_>>()?;
+        shipped.sort_by_key(|(name, ..)| std::cmp::Reverse(version_order(name)));
         let mut next_tag = None;
         let mut untagged = Vec::new();
-        for (version, tagged) in shipped {
+        for (version, tagged, own_release) in shipped {
             match tagged {
                 true => next_tag = Some(version),
                 false => untagged.push(Untagged {
                     version,
-                    next_tag: next_tag.clone(),
+                    next_tag: next_tag.clone().filter(|_| !own_release),
                 }),
             }
         }
