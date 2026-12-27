@@ -1,0 +1,33 @@
+[package]
+name = "lacodda-mcp"
+# Its own version, not rigger's: a crate the line's other products take must
+# not make them move because rigger shipped
+# (docs/adr/0013-one-mcp-server-for-the-line.md).
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "An MCP server over stdio for a command-line program: give it a name and a list of tools, and it speaks the protocol, holds arguments to their schemas and survives a tool that fails"
+authors = ["Kirill Lakhtachev <lahtachev@gmail.com>"]
+license = "MIT"
+repository = "https://github.com/lacodda/rigger"
+homepage = "https://github.com/lacodda/rigger/tree/main/crates/lacodda-mcp"
+documentation = "https://docs.rs/lacodda-mcp"
+readme = "README.md"
+keywords = ["mcp", "json-rpc", "stdio", "cli", "assistant"]
+categories = ["command-line-interface", "development-tools"]
+
+[dependencies]
+serde = "1"
+serde_json = "1"
+
+[dev-dependencies]
+# The README says how a program on tokio hands its runtime over; a test holds
+# that to be true. The crate itself needs no runtime.
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+# The process test is a server as well as its client: it starts itself again
+# to have a real process with real pipes, and what a test harness prints on
+# stdout would stand among the answers.
+[[test]]
+name = "process"
+harness = false
