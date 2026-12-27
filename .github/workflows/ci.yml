@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # `next` holds the next major version, and its early builds go out from it.
+    branches: [main, next]
     paths-ignore: ['docs/**']
   pull_request:
     paths-ignore: ['docs/**']
@@ -10,7 +11,27 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: read
+
 jobs:
+  # Whether this commit is an early build to put out; every other one is only
+  # checked.
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    outputs:
+      due: ${{ steps.due.outputs.due || 'false' }}
+      version: ${{ steps.due.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 100
+      - name: Is an early build due
+        id: due
+        if: github.event_name == 'push' && github.repository == 'lacodda/rigger'
+        run: node desktop/tools/early-due.mjs
+
   check:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -37,9 +58,9 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude rigger-desktop --all-targets -- -D warnings
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --exclude rigger-desktop
       - name: Build
         run: cargo build --release
 
@@ -59,4 +80,199 @@ jobs:
           toolchain: ${{ steps.msrv.outputs.version }}
       - uses: Swatinem/rust-cache@v2
       - name: Build on the declared MSRV
-        run: cargo check --workspace --all-targets
+        run: cargo check --workspace --exclude rigger-desktop --all-targets
+
+  # The page of the window: its layout, its types, its words in every language,
+  # its copies of the design system, its tests.
+  page:
+    name: page
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: desktop/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Lint and test
+        run: pnpm lint
+      - name: Build
+        run: pnpm build
+
+  # The window itself: a workspace member of its own job, because it needs a
+  # webview's headers and a built page where the command line needs neither.
+  window:
+    name: window (${{ matrix.os }})
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux build deps (webkit2gtk for Tauri)
+        if: runner.os == 'Linux'
+        run: |
+          # Nothing is installed from Microsoft's package source; a refusal there
+          # must not stop the build.
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f || true
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: desktop/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+        working-directory: desktop
+      - run: pnpm build
+        working-directory: desktop
+      - name: Lint
+        run: cargo clippy -p rigger-desktop --all-targets -- -D warnings
+      - name: Test
+        run: cargo test -p rigger-desktop
+      - name: Build the application
+        if: needs.plan.outputs.due != 'true'
+        working-directory: desktop
+        run: pnpm tauri build --no-bundle
+      # The program itself, to walk through what was just pushed on a copy of a
+      # real record without building it again at a desk.
+      - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.due != 'true' && github.event_name == 'push' && runner.os == 'Windows'
+        with:
+          name: rigger-window
+          path: target/release/rigger-window.exe
+          if-no-files-found: error
+          retention-days: 5
+      - name: Build the bundles
+        if: needs.plan.outputs.due == 'true'
+        working-directory: desktop
+        run: pnpm tauri build
+      # By their whole names, not by a pattern: one that was not built stops the
+      # release here.
+      - name: Gather the bundles
+        if: needs.plan.outputs.due == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          mkdir bundles
+          from=target/release/bundle
+          case "$RUNNER_OS" in
+            Windows)
+              cp "$from/nsis/rigger_${VERSION}_x64-setup.exe" bundles/
+              ;;
+            Linux)
+              cp "$from/appimage/rigger_${VERSION}_amd64.AppImage" bundles/
+              cp "$from/deb/rigger_${VERSION}_amd64.deb" bundles/
+              cp "$from/rpm/rigger-${VERSION}-1.x86_64.rpm" bundles/
+              ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.due == 'true'
+        with:
+          name: bundles-${{ matrix.os }}
+          path: bundles
+          if-no-files-found: error
+          retention-days: 7
+          # Installers are compressed already.
+          compression-level: 0
+
+  # An early build goes out in one pass from its commit: the tag is set here,
+  # so it only ever names a commit this run found green.
+  publish:
+    name: publish an early build
+    needs: [plan, check, msrv, page, window]
+    if: needs.plan.outputs.due == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: v${{ needs.plan.outputs.version }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      # A fix pushed while the release commit was still being built is a release
+      # of the same number: whichever is green first goes out.
+      - name: Is it still due
+        id: still
+        run: |
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
+            echo "::notice::$TAG went out from another run"
+          else
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v8
+        if: steps.still.outputs.due == 'true'
+        with:
+          pattern: bundles-*
+          path: page
+          merge-multiple: true
+      # An installed window takes an update only with this signature on it. Made
+      # here and not by the bundler: the key is in one job, and a build at
+      # anybody's desk needs none.
+      - name: Sign the updates and say where they are
+        if: steps.still.outputs.due == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          (cd page && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          for file in page/*-setup.exe page/*.AppImage page/*.deb page/*.rpm; do
+            npx --yes @tauri-apps/cli@2 signer sign "$file" > /dev/null
+          done
+          node desktop/tools/latest-json.mjs "$VERSION" page
+      - name: Write the release notes
+        if: steps.still.outputs.due == 'true'
+        run: |
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { inside = 1; next }
+            inside && /^## \[/ { exit }
+            inside { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "CHANGELOG.md has no section for $VERSION" >&2
+            exit 1
+          fi
+      # A draft until every file is on it, whole. A draft an earlier attempt
+      # left is not a release, and goes. Marked as a pre-release, it is never
+      # "the latest", which is what the installers and the stable channel take.
+      - name: Lay out the release page
+        if: steps.still.outputs.due == 'true'
+        run: |
+          gh release delete "$TAG" --yes 2> /dev/null || true
+          gh release create "$TAG" page/* --draft --prerelease --target "$GITHUB_SHA" \
+            --title "$TAG" --notes-file release-notes.md
+          (cd page && sha256sum -- *) | sort > built.txt
+          gh release view "$TAG" --json assets \
+            --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | sort > shown.txt
+          diff built.txt shown.txt
+      # Pushed with the workflow's own token, the tag starts no other workflow:
+      # release.yml and publish.yml are the stable line's.
+      - name: Tag the commit and put the release out
+        if: steps.still.outputs.due == 'true'
+        run: |
+          git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" \
+            tag -a "$TAG" -m "$TAG"
+          git push origin "refs/tags/$TAG"
+          gh release edit "$TAG" --draft=false --prerelease

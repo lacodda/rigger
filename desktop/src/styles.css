@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+
+/*
+ * The theme is dowel's: the tokens of the lacodda line in dark and light, with
+ * everything that follows an accent worked out from one colour. What is here
+ * belongs to this window alone.
+ */
+@import 'dowel-ui/theme.css';
+@import 'dowel-ui/accents/rigger.css';
+/* Rendered markdown - documents, answers, the changelog - through one sheet. */
+@import 'dowel-ui/prose.css';
+
+/*
+ * One height for every button and for the fields that stand in a row with
+ * them. What stands inside a card or a cell keeps the 24 pixels of `xs`.
+ */
+:root {
+  --row-control: 32px;
+  --row-control-sm: 28px;
+}
+
+/*
+ * The window is a window, not a page: nothing scrolls but the box that means
+ * to. Left scrollable, a trackpad finds the stray pixel of a focus ring and
+ * slides the whole shell out from under the title bar.
+ */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en" data-density="compact">
+  <!--
+    The whole window is compact: controls stand on 32px rows, 28 for the
+    small size, rather than 36. On <html> rather than the app's root, because
+    dialogs, menus and popovers portal to the body and are part of the window.
+  -->
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>rigger</title>
+    <!--
+      The first thing the window shows: the mark, the name, the promise, the
+      version, what rigger is doing and one thing worth knowing. It is here and
+      not in React because React is what is still starting; `Splash` in React
+      draws the same picture over it, line for line and pixel for pixel, so
+      nobody sees one take over from the other.
+
+      The words in the person's language are put in by `paintSplash` before
+      the window is shown. The colours are the theme's own, and written out
+      beside them for a page whose stylesheet is not there yet.
+    -->
+    <style>
+      html {
+        background: #191821;
+        color: #e5e1f0;
+      }
+      @media (prefers-color-scheme: light) {
+        html {
+          background: #efedf8;
+          color: #282432;
+        }
+      }
+      html.dark {
+        background: #191821;
+        color: #e5e1f0;
+      }
+      html.light {
+        background: #efedf8;
+        color: #282432;
+      }
+      #splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        font-family:
+          'Segoe UI Variable Text',
+          'Segoe UI',
+          system-ui,
+          -apple-system,
+          sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #splash .mark {
+        width: 56px;
+        height: 56px;
+        margin-bottom: 6px;
+      }
+      #splash .name {
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        line-height: 1;
+      }
+      #splash .tagline {
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--dim, #8d8894);
+      }
+      #splash .version {
+        margin-top: 6px;
+        font-family: var(--font-mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
+        font-size: 10px;
+        line-height: 14px;
+        color: var(--faint, #827d8a);
+      }
+      #splash .bar {
+        position: relative;
+        width: 160px;
+        height: 2px;
+        margin-top: 16px;
+        border-radius: 999px;
+        background: var(--line, rgba(128, 128, 128, 0.18));
+        overflow: hidden;
+      }
+      #splash .bar::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: -40%;
+        width: 40%;
+        height: 100%;
+        border-radius: 999px;
+        background: var(--accent, #8a62f0);
+        animation: splash-sweep 1.1s ease-in-out infinite;
+      }
+      #splash p {
+        margin: 0;
+      }
+      #splash .status {
+        margin-top: 12px;
+        min-height: 15px;
+        font-size: 11px;
+        line-height: 15px;
+        color: var(--dim, #8d8894);
+      }
+      #splash .tip {
+        min-height: 14px;
+        font-size: 10px;
+        line-height: 14px;
+        color: var(--faint, #827d8a);
+      }
+      @keyframes splash-sweep {
+        to {
+          left: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash .bar::after {
+          animation: none;
+          left: 0;
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="splash" aria-hidden="true">
+      <!-- rigger's mark at the M level, as dowel ships it (dowel-ui/marks):
+           the same picture the splash in React draws with ProductMark. -->
+      <svg class="mark" viewBox="0 0 100 100">
+        <defs>
+          <linearGradient id="pair" gradientUnits="userSpaceOnUse" x1="11" y1="5" x2="89" y2="95">
+            <stop offset="0" stop-color="#8A62F0" />
+            <stop offset="1" stop-color="#2FB3C6" />
+          </linearGradient>
+        </defs>
+        <polygon
+          points="50,5 89,27.5 89,72.5 50,95 11,72.5 11,27.5"
+          fill="#1B2126"
+          stroke="#1B2126"
+          stroke-width="9"
+          stroke-linejoin="round"
+        />
+        <polygon
+          points="50,5 89,27.5 89,72.5 50,95 11,72.5 11,27.5"
+          fill="none"
+          stroke="url(#pair)"
+          stroke-opacity="0.75"
+          stroke-width="3.5"
+          stroke-linejoin="round"
+        />
+        <text
+          x="50"
+          y="64"
+          text-anchor="middle"
+          font-family='"Cascadia Code","JetBrains Mono",Consolas,ui-monospace,monospace'
+          font-weight="700"
+          font-size="40"
+          fill="url(#pair)"
+        >
+          rr
+        </text>
+      </svg>
+      <div class="name">rigger</div>
+      <div class="tagline">One seat for all your projects and tasks</div>
+      <div class="version">v__APP_VERSION__</div>
+      <div class="bar"></div>
+      <p class="status"></p>
+      <p class="tip"></p>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

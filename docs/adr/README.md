@@ -18,3 +18,4 @@ Technical decisions that shape rigger, in the order they were made. Format: Cont
 | [0012](0012-an-early-build-closes-no-version.md) | An early build closes no version | accepted |
 | [0013](0013-one-mcp-server-for-the-line.md) | One MCP server for the line, spoken by hand | accepted |
 | [0014](0014-the-command-line-and-the-window-are-one-library.md) | The command line and the window are one library | accepted |
+| [0015](0015-the-window-is-installed-and-updated-by-itself.md) | The window is installed and updated by itself | accepted |

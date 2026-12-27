@@ -1017,6 +1017,16 @@ impl Db {
         Ok(db)
     }
 
+    /// The schema a record is at, read without opening it to work on: nothing
+    /// is migrated and no file is made. None when there is no record.
+    pub fn schema_at(path: &Path) -> Result<Option<u32>> {
+        if !path.exists() {
+            return Ok(None);
+        }
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).with_context(|| format!("cannot open {}", path.display()))?;
+        Ok(Some(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+    }
+
     fn connect(path: &Path) -> Result<Db> {
         let conn = Connection::open(path).with_context(|| format!("cannot open {}", path.display()))?;
         conn.pragma_update(None, "foreign_keys", "ON")?;

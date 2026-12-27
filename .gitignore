@@ -23,3 +23,8 @@ GEMINI.md
 .windsurfrules
 .github/copilot-instructions.md
 openspec/
+
+# The window: what its tools fetch and build
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/gen/

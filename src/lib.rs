@@ -59,6 +59,7 @@ mod skill;
 mod sync;
 mod tail;
 mod tray;
+pub mod window;
 
 use std::process::ExitCode;
 

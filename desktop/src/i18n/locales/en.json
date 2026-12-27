@@ -1,0 +1,97 @@
+{
+  "app": {
+    "name": "rigger",
+    "tagline": "One seat for all your projects and tasks"
+  },
+  "splash": {
+    "opening": "Opening the record…",
+    "tip": "Ctrl+K opens any screen and does anything the window can."
+  },
+  "screen": {
+    "inbox": "Inbox",
+    "today": "Today",
+    "plan": "Plan",
+    "documents": "Documents",
+    "calendar": "Calendar",
+    "soon": "This screen comes with one of the next early builds."
+  },
+  "shell": {
+    "menu": "Menu",
+    "screens": "Screens",
+    "look": "How the window looks",
+    "fold": "Fold the menu",
+    "unfold": "Unfold the menu",
+    "toggle": "Fold or unfold the menu",
+    "back": "Back",
+    "forward": "Forward"
+  },
+  "theme": {
+    "system": "System theme",
+    "light": "Light theme",
+    "dark": "Dark theme"
+  },
+  "language": {
+    "system": "System language",
+    "en": "English",
+    "ru": "Русский"
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
+  },
+  "palette": {
+    "open": "Search and commands",
+    "screens": "Screens",
+    "actions": "Actions",
+    "theme": "Change the theme",
+    "language": "Change the language",
+    "nothing": "Nothing matches “{{query}}”."
+  },
+  "about": {
+    "open": "About rigger {{version}}",
+    "early": "early build",
+    "channel": "Update channel",
+    "stable": "Stable",
+    "alpha": "Alpha",
+    "stableIs": "Releases checked as a whole.",
+    "alphaIs": "Early builds of the next big version: what is new comes sooner, and breaks more often. Your record is the same in both.",
+    "stays": "This early build stays as it is until the big version itself is out.",
+    "looking": "Asking GitHub for a newer version…",
+    "newest": "This is the newest version of the channel.",
+    "newer": "Version {{version}} is out",
+    "how": "rigger closes, updates and opens again.",
+    "look": "Check for updates",
+    "install": "Update and restart",
+    "updating": "Updating…",
+    "page": "Open its page",
+    "close": "Close"
+  },
+  "record": {
+    "unread": "The record could not be read",
+    "missing": "Nothing is recorded yet",
+    "missingIs": "The record is one file on this machine, and the window, the command line and your assistant work on it together. It is made here:",
+    "make": "Make the record",
+    "older": "An older rigger wrote this record",
+    "olderIs": "It has to be brought up to this version first; a copy is put beside it. The command line on this machine will not open it after that until it is updated too, so update that one first.",
+    "bringUp": "Copy it and bring it up",
+    "newer": "A newer rigger wrote this record",
+    "newerIs": "This window cannot read it. Update the window: press the version in the title bar.",
+    "again": "Look again"
+  },
+  "problem": {
+    "noAnswer": "GitHub did not answer: {{cause}}",
+    "askedTooOften": "GitHub takes no more questions from your network for now. Try again within the hour.",
+    "notSigned": "The update is not signed with rigger’s key and was not installed.",
+    "notInstalled": "This copy was not put here by an installer, so it does not replace itself: take the new one from its page.",
+    "nothingNewer": "There is nothing newer to install.",
+    "notPutInPlace": "The update came down and could not be installed: {{cause}}"
+  },
+  "crash": {
+    "title": "This screen stopped working",
+    "body": "The rest of the window is fine. Try again; if it keeps happening, the detail below is worth reporting.",
+    "details": "Technical detail",
+    "retry": "Try again"
+  }
+}

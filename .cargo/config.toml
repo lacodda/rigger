@@ -1,0 +1,4 @@
+# The window reads plain JSON numbers: i64 and u64 would otherwise generate
+# TypeScript `bigint`. Read by ts-rs when desktop's `bindings` test runs.
+[env]
+TS_RS_LARGE_INT = "number"

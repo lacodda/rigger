@@ -1,7 +1,13 @@
 # rigger, and the line's MCP server at a version of its own
-# (docs/adr/0013-one-mcp-server-for-the-line.md).
+# (docs/adr/0013-one-mcp-server-for-the-line.md); and the window on the record,
+# built from the same library
+# (docs/adr/0014-the-command-line-and-the-window-are-one-library.md).
 [workspace]
-members = ["crates/lacodda-mcp"]
+members = ["crates/lacodda-mcp", "desktop/src-tauri"]
+# The window brings a webview and a frontend to build it with: `cargo build` in
+# this repository goes on meaning the command line. `-p rigger-desktop` is the
+# window.
+default-members = [".", "crates/lacodda-mcp"]
 
 # rigger's own version. A member that writes its own instead keeps it: the
 # release moves this one alone.
@@ -25,6 +31,7 @@ authors = ["Kirill Lakhtachev <lahtachev@gmail.com>"]
 # artwork only serves GitHub and the docs site.
 exclude = [
     "docs/",
+    "desktop/",
     ".github/",
     "cliff.toml",
     "rustfmt.toml",
@@ -63,6 +70,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 # The profile config is a file a person edits, so it is TOML rather than JSON.
 toml = "1"
+# The window's own copy of the shapes it reads is generated from the types that
+# are printed. Nobody building the command line has it.
+ts-rs = { version = "12", optional = true, features = ["no-serde-warnings"] }
+
+[features]
+ts = ["dep:ts-rs"]
 
 [dev-dependencies]
 assert_cmd = "2"

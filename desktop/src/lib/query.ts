@@ -1,0 +1,48 @@
+import { focusManager, QueryClient, queryOptions } from '@tanstack/react-query'
+import * as api from '@/lib/api'
+
+/** A client with the window's defaults: one for the window, a fresh one for
+ *  every test. */
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        // The record is written by others all the time - the command line and
+        // the assistant's sessions - so what is shown is asked for again
+        // whenever the person comes back to the window.
+        staleTime: 0,
+        refetchOnWindowFocus: true,
+        // A refusal says something now, not after three silent tries.
+        retry: false,
+      },
+      mutations: { retry: false },
+    },
+  })
+}
+
+// Coming back to a window is its focus: switching to another program leaves a
+// desktop window visible, and `visibilitychange` is never sent.
+focusManager.setEventListener((handleFocus) => {
+  const focused = () => handleFocus(true)
+  const blurred = () => handleFocus(false)
+  window.addEventListener('focus', focused)
+  window.addEventListener('blur', blurred)
+  return () => {
+    window.removeEventListener('focus', focused)
+    window.removeEventListener('blur', blurred)
+  }
+})
+
+/** Every question the window asks, with the key its answer is kept under. */
+export const queries = {
+  record: () => queryOptions({ queryKey: ['record'], queryFn: api.record }),
+  channel: () => queryOptions({ queryKey: ['channel'], queryFn: api.updateChannel }),
+  /** Asked of GitHub: once a window and by a press, not on every focus. */
+  update: () =>
+    queryOptions({
+      queryKey: ['update'],
+      queryFn: api.newRigger,
+      staleTime: Infinity,
+      refetchOnWindowFocus: false,
+    }),
+}
