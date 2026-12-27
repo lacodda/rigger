@@ -65,12 +65,14 @@ impl Tail {
 
     /// The tail in a few words.
     pub fn line(&self) -> String {
-        let planned = plural(self.planned, "version", "versions");
+        // Not "planned": the alpha is, and so is a version that waits for its
+        // release, and neither is work this plan has left for the next turns.
+        let left = format!("{} still to build", plural(self.planned, "version", "versions"));
         match self.due {
-            Some(Due::Grow) => format!("{planned} planned, at or under {} - grow it", self.floor),
-            Some(Due::Sort) => format!("{planned} planned - sort what has piled up ({})", plural(self.unsorted, "wish", "wishes")),
-            None if self.planned as i64 >= self.cap => format!("{planned} planned, at the cap of {}: small ideas wait", self.cap),
-            None => format!("{planned} planned"),
+            Some(Due::Grow) => format!("{left}, at or under {} - grow it", self.floor),
+            Some(Due::Sort) => format!("{left} - sort what has piled up ({})", plural(self.unsorted, "wish", "wishes")),
+            None if self.planned as i64 >= self.cap => format!("{left}, at the cap of {}: small ideas wait", self.cap),
+            None => left,
         }
     }
 }

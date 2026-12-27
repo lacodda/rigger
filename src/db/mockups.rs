@@ -158,6 +158,7 @@ impl Db {
     /// The owner's yes in answer to the question about a mockup: every theme it
     /// was asked about may go into code.
     pub fn approve_asked(&self, question: i64, words: &str) -> Result<(Resolved, Vec<Theme>)> {
+        self.waits_for_an_answer(question)?;
         let mut stmt = self.conn.prepare("SELECT theme_id FROM mockups WHERE asked = ?1 ORDER BY theme_id")?;
         let themes: Vec<i64> = stmt.query_map([question], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         if themes.is_empty() {

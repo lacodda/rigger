@@ -162,6 +162,7 @@ impl Db {
 
     /// The words of the option of this number.
     pub fn option_of(&self, id: i64, number: usize) -> Result<String> {
+        self.waits_for_an_answer(id)?;
         let options = self.ask_of(id)?.options;
         if options.is_empty() {
             bail!("[{id}] offers no options; answer it in words");
@@ -175,11 +176,7 @@ impl Db {
     /// Puts a question out of the owner's sight until a day. It stays open,
     /// and as old as it was.
     pub fn put_off(&self, id: i64, until: &str) -> Result<Resolved> {
-        let project = self.project_of_event(id)?.name;
-        let (kind, body) = self.kind_and_body(id)?;
-        if kind != "question" {
-            bail!("[{id}] is no open question; only one that waits for an answer is put off");
-        }
+        let (project, body) = self.waits_for_an_answer(id)?;
         if until <= today().as_str() {
             bail!("{until} has come already; name a day still to come");
         }
@@ -188,6 +185,20 @@ impl Db {
              ON CONFLICT (event_id) DO UPDATE SET put_off_until = ?2",
             params![id, until],
         )?;
-        Ok(Resolved { project, kind, body })
+        Ok(Resolved {
+            project,
+            kind: "question".to_string(),
+            body,
+        })
+    }
+
+    /// The project and the words of a question still open. Said of anything
+    /// else, what follows from a question would be said of the wrong thing.
+    pub(super) fn waits_for_an_answer(&self, id: i64) -> Result<(String, String)> {
+        let project = self.project_of_event(id)?.name;
+        match self.kind_and_body(id)? {
+            (kind, body) if kind == "question" => Ok((project, body)),
+            _ => bail!("[{id}] is no open question; `rigger inbox` lists what waits for an answer"),
+        }
     }
 }

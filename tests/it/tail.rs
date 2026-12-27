@@ -39,7 +39,7 @@ fn a_short_tail_asks_to_be_grown_once_a_turn() {
     assert_eq!(tail(data.path(), "short")["due"], "grow");
     assert_eq!(tail(data.path(), "short")["planned"], 3);
     assert!(tail(data.path(), "long")["due"].is_null());
-    assert!(output(data.path(), &["tail"]).contains("3 versions planned, at or under 3 - grow it"));
+    assert!(output(data.path(), &["tail"]).contains("3 versions still to build, at or under 3 - grow it"));
 
     let message = json(data.path(), &["go", "short"])["message"].as_str().unwrap().to_string();
     assert!(
@@ -52,7 +52,7 @@ fn a_short_tail_asks_to_be_grown_once_a_turn() {
     let message = json(data.path(), &["go", "long"])["message"].as_str().unwrap().to_string();
     assert!(!message.contains("First the plan"), "{message}");
 
-    assert!(output(data.path(), &["tail", "done", "short", "Nothing good to add yet"]).contains("short: 3 versions planned"));
+    assert!(output(data.path(), &["tail", "done", "short", "Nothing good to add yet"]).contains("short: 3 versions still to build"));
     assert!(tail(data.path(), "short")["due"].is_null());
     assert!(!json(data.path(), &["go", "short"])["message"].as_str().unwrap().contains("First the plan"));
 

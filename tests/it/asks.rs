@@ -46,6 +46,13 @@ fn a_question_offers_what_there_is_to_choose() {
     let id = more["event"]["id"].to_string();
     refused(data.path(), &["resolve", &id, "--option", "3"], "has no option 3; there are 2");
     output(data.path(), &["resolve", &id, "--option", "2", "Ask again in spring."]);
+    // Of one answered already, and of one nobody asked, nothing is said that is
+    // true only of a question.
+    for answer in [["--option", "2"], ["--later", "+7d"]] {
+        refused(data.path(), &["resolve", &id, answer[0], answer[1]], "is no open question");
+        refused(data.path(), &["resolve", "999", answer[0], answer[1]], "no event [999]");
+    }
+    refused(data.path(), &["resolve", "999", "--approve"], "no event [999]");
     let decisions = json(data.path(), &["find", "warning", "--kind", "decision"]);
     let decided = decisions["events"][0]["body"].as_str().unwrap_or_default();
     assert!(decided.starts_with(question), "{decisions}");
@@ -139,7 +146,10 @@ fn a_yes_given_elsewhere_takes_the_question_back() {
 
     // One picture of both, one question about it.
     let shown = json(data.path(), &["theme", "mockup", &ids[0], &ids[1], "--url", "C:/m.html"]);
-    refused(data.path(), &["resolve", "999", "--approve"], "asks about no mockup");
+    let other = json(data.path(), &["ask", "sample", "Which icon?"])["event"]["id"].to_string();
+    refused(data.path(), &["resolve", &other, "--approve"], "asks about no mockup");
+    let told = output(data.path(), &["inbox"]);
+    assert!(told.contains("--approve for a mockup"), "{told}");
     output(data.path(), &["theme", "mockup", &ids[0], "--approved"]);
     let waits = |id: &serde_json::Value| {
         let inbox = json(data.path(), &["inbox"]);

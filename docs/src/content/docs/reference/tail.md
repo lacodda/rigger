@@ -13,9 +13,9 @@ A plan nobody adds to is a product that stops the day it runs out. So the record
 
 ```console
 $ rigger tail
-widget   2 versions planned, at or under 3 - grow it
-gadget   12 versions planned - sort what has piled up (9 wishes)
-sample   44 versions planned, at the cap of 30: small ideas wait
+widget   2 versions still to build, at or under 3 - grow it
+gadget   12 versions still to build - sort what has piled up (9 wishes)
+sample   44 versions still to build, at the cap of 30: small ideas wait
 ```
 
 Name a project, `rigger tail widget`, for its line alone - the way every other command takes one; until v0.50.0 it took `--project`, which the ritual's own text never used.
@@ -26,7 +26,7 @@ rigger has no ideas of its own. It says when; [`rigger tail ritual`](#the-ritual
 
 | Due | When | What the turn starts with |
 | --- | --- | --- |
-| `grow` | `tail.floor` versions planned or fewer | Sorting what piled up, then new versions: small ideas straight into the plan, big ones raised with [`rigger ideas add`](/rigger/reference/ideas/) |
+| `grow` | `tail.floor` versions still to build or fewer | Sorting what piled up, then new versions: small ideas straight into the plan, big ones raised with [`rigger ideas add`](/rigger/reference/ideas/) |
 | `sort` | `tail.sort_days` days since the plan was last gone through, or since the project was added | Only sorting the wishes and orders waiting |
 
 The stage still goes to a release in the same sitting. A project with nothing planned at all stays in the [queue](/rigger/reference/queue/): its turn is what plans it. A folder has no such plan, and a project at weight 0 is not asked about.

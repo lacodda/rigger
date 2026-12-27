@@ -852,7 +852,7 @@ pub fn costs(packet: &Packet) -> Vec<Cost> {
         },
         Cost {
             section: "current stage",
-            tokens: packet.current.as_ref().map(|s| estimate_tokens(&render_stage(s))).unwrap_or(0),
+            tokens: packet.current.as_ref().map(|s| estimate_tokens(&render_stage(s, &packet.project))).unwrap_or(0),
         },
         Cost {
             section: "blockers",
@@ -1008,12 +1008,12 @@ fn render_state(p: &Packet) -> String {
     out
 }
 
-fn render_stage(stage: &Stage) -> String {
+fn render_stage(stage: &Stage, project: &str) -> String {
     let mut out = format!("\n## Current stage: {}\n", named(&stage.version, stage.title.as_deref()));
     if let Some(milestone) = &stage.milestone {
         out.push_str(&render_milestone(milestone));
     }
-    out.push_str(&notes_line(stage.noted, &stage.version));
+    out.push_str(&notes_line(stage.noted, project, &stage.version));
     out.push_str(&render_tasks(&stage.tasks));
     for line in put_down_lines(&stage.asleep, &stage.set_aside) {
         out.push_str(&format!("({line})\n"));
@@ -1023,20 +1023,20 @@ fn render_stage(stage: &Stage) -> String {
 
 /// Where to read what is written about a version: it can be long, and the
 /// packet is held to a budget.
-fn notes_line(noted: bool, version: &str) -> String {
+fn notes_line(noted: bool, project: &str, version: &str) -> String {
     match noted {
-        true => format!("(More is written about it: `rigger version show <project> {version}`)\n"),
+        true => format!("(More is written about it: `rigger version show {project} {version}`)\n"),
         false => String::new(),
     }
 }
 
-fn render_alpha(alpha: &Alpha) -> String {
+fn render_alpha(alpha: &Alpha, project: &str) -> String {
     let mut out = format!("\n## Alpha, beside the stable line: {}\n", named(&alpha.version, alpha.title.as_deref()));
     out.push_str(&render_milestone(&alpha.milestone));
     if alpha.ready {
         out.push_str(&format!("Everything it promised is there: {} can go out.\n", alpha.version));
     }
-    out.push_str(&notes_line(alpha.noted, &alpha.version));
+    out.push_str(&notes_line(alpha.noted, project, &alpha.version));
     out.push_str(&render_tasks(&alpha.tasks));
     for line in put_down_lines(&alpha.asleep, &[]) {
         out.push_str(&format!("({line})\n"));
@@ -1217,10 +1217,10 @@ pub fn render(packet: &Packet) -> String {
         out.push_str(&format!("{NO_OTHER_BEGINS} Meanwhile, in this order: {MEANWHILE}.\n"));
     }
     if let Some(stage) = &packet.current {
-        out.push_str(&render_stage(stage));
+        out.push_str(&render_stage(stage, &packet.project));
     }
     if let Some(alpha) = &packet.alpha {
-        out.push_str(&render_alpha(alpha));
+        out.push_str(&render_alpha(alpha, &packet.project));
     }
     out.push_str(&render_blockers(&packet.blockers));
     out.push_str(&render_questions(packet));

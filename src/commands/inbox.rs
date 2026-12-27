@@ -161,9 +161,14 @@ Asked by several projects - one answer settles each group:"
     print_put_off(&put_off);
     println!(
         "
-Answer one with: rigger resolve <id> \"<answer>\"{}",
+Answer one with: rigger resolve <id> \"<answer>\"{}{}",
         match waiting.iter().any(|q| !q.ask.options.is_empty()) {
             true => ", or --option <n>",
+            false => "",
+        },
+        // Only a mockup has an address to show.
+        match waiting.iter().any(|q| q.url.is_some()) {
+            true => ", or --approve for a mockup",
             false => "",
         }
     );
