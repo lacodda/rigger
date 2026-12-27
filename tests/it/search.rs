@@ -637,7 +637,7 @@ fn the_lists_among_the_prose_are_searched_as_they_stand_now() {
     }
 
     let state = ("sample".to_string(), "README.md#Состояние".to_string());
-    assert_eq!(prose_found(data.path(), &["loader"]), [state.clone()]);
+    assert_eq!(prose_found(data.path(), &["loader"]), std::slice::from_ref(&state));
     output(data.path(), &["note", "sample", "--kind", "state", "the chart has a legend"]);
     assert_eq!(prose_found(data.path(), &["legend"]), [state]);
 }
