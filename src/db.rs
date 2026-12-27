@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::Serialize;
 
 use crate::blocker::WaitsFor;
@@ -955,13 +955,36 @@ impl Db {
                 backup.display()
             );
         }
-        for (i, sql) in MIGRATIONS.iter().enumerate().skip(current as usize) {
-            let target = i as u32 + 1;
-            self.conn
-                .execute_batch(&format!("BEGIN; {sql} PRAGMA user_version = {target}; COMMIT;"))
-                .with_context(|| format!("migration to schema version {target} failed"))?;
+        if current == 0 {
+            // A record that does not exist yet comes to be whole or not at all,
+            // and in one write to the disk rather than one a migration.
+            self.apply(MIGRATIONS, 0)?;
+        } else {
+            // One that holds something goes a version at a time: whatever stops
+            // it, it stands at a version some rigger wrote.
+            for next in current as usize + 1..=MIGRATIONS.len() {
+                self.apply(&MIGRATIONS[..next], next as u32 - 1)?;
+            }
         }
         self.repair()?;
+        Ok(())
+    }
+
+    /// Brings a record at the version `from` to the last of `migrations`, in one
+    /// transaction. Does nothing to a record another process has moved on in
+    /// the meantime: two commands may well open it at once after an update.
+    fn apply(&self, migrations: &[&str], from: u32) -> Result<()> {
+        let write = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        if self.schema_version()? != from {
+            return Ok(());
+        }
+        for (i, sql) in migrations.iter().enumerate().skip(from as usize) {
+            self.conn
+                .execute_batch(sql)
+                .with_context(|| format!("migration to schema version {} failed", i + 1))?;
+        }
+        self.conn.pragma_update(None, "user_version", migrations.len() as u32)?;
+        write.commit()?;
         Ok(())
     }
 
@@ -5779,6 +5802,30 @@ mod tests {
 
     /// Back on the day the sleep ends and the day after, across a month and
     /// a year; not before, not later, and not without a day.
+    /// A migration that fails takes the ones before it with it, so a record
+    /// that could not be made is not there - rather than there by half, which
+    /// the next command would open and take for whole.
+    #[test]
+    fn a_record_is_founded_whole_or_not_at_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::connect(&dir.path().join("rigger.db")).unwrap();
+        let broken = [
+            "CREATE TABLE first (id INTEGER);",
+            "CREATE TABLE second (id INTEGER); INSERT INTO nowhere VALUES (1);",
+        ];
+        let failed = format!("{:#}", db.apply(&broken, 0).unwrap_err());
+        assert!(failed.contains("migration to schema version 2 failed"), "{failed}");
+        let tables: i64 = db.conn.query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get(0)).unwrap();
+        assert_eq!((tables, db.schema_version().unwrap()), (0, 0));
+
+        // And the connection is fit to go on with.
+        db.apply(&["CREATE TABLE first (id INTEGER);"], 0).unwrap();
+        assert_eq!(db.schema_version().unwrap(), 1);
+        // One that another process has moved on is left as it stands.
+        db.apply(&["CREATE TABLE first (id INTEGER);"], 0).unwrap();
+        assert_eq!(db.schema_version().unwrap(), 1);
+    }
+
     #[test]
     fn a_task_is_back_from_sleep_on_its_day_and_the_next() {
         assert_eq!(woke_on(Some("2026-03-01"), "2026-03-01").as_deref(), Some("2026-03-01"));
