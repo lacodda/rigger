@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use crate::blocker::WaitsFor;
 use crate::migrations::MIGRATIONS;
+use crate::owner::Said;
 
 mod asks;
 mod later;
@@ -372,6 +373,8 @@ pub struct Waiting {
     pub ask: Ask,
     /// Where the mockup is that it asks about.
     pub url: Option<String>,
+    #[serde(flatten)]
+    pub said: Said,
 }
 
 /// What a window holds for one project.
@@ -750,6 +753,8 @@ pub struct AskedOf {
     /// The project being asked.
     pub project: String,
     pub date: String,
+    #[serde(flatten)]
+    pub said: Said,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -787,6 +792,8 @@ pub struct HeldTag {
     pub body: String,
     /// The version whose tag it holds: the stage the project is on.
     pub holds: Option<String>,
+    #[serde(flatten)]
+    pub said: Said,
 }
 
 /// A question or a wish still open.
@@ -2824,12 +2831,14 @@ impl Db {
         )?;
         let rows = stmt.query_map([], |r| {
             let date: String = r.get(2)?;
+            let body: String = r.get(3)?;
             let due: Option<String> = r.get(4)?;
             Ok(Waiting {
                 project: r.get(0)?,
                 id: r.get(1)?,
                 date: date.split('T').next().unwrap_or(&date).to_string(),
-                body: r.get(3)?,
+                said: Said::of(&body),
+                body,
                 overdue: due.as_deref().is_some_and(|d| is_past(d, &today)),
                 due,
                 ask: Ask::default(),
@@ -4486,6 +4495,7 @@ impl Db {
                         id: blocker.id,
                         date: day,
                         days: crate::commands::days_since_utc(&blocker.created_at).unwrap_or(0),
+                        said: Said::of(&blocker.body),
                         body: blocker.body,
                         holds: self.current_stage(project.id)?.map(|stage| stage.version),
                     },
@@ -5358,9 +5368,11 @@ impl Db {
            ORDER BY target.name, e.created_at, e.id",
         )?;
         let rows = stmt.query_map([], |r| {
+            let body: String = r.get(1)?;
             Ok(AskedOf {
                 id: r.get(0)?,
-                body: r.get(1)?,
+                said: Said::of(&body),
+                body,
                 asked_by: r.get(2)?,
                 project: r.get(3)?,
                 date: r.get(4)?,

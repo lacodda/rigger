@@ -146,7 +146,7 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
             "{name:<12} [{:>3}] {}  {}{}",
             question.id,
             question.date,
-            owner::subject(&question.body),
+            question.said.subject,
             due_mark(question)
         );
         for line in ask_lines(&question.ask) {
@@ -215,7 +215,7 @@ fn print_blocked(blocked: &[db::HeldTag]) {
             item.project,
             item.id,
             item.date,
-            owner::subject(&item.body),
+            item.said.subject,
             age_marked(item.days)
         );
     }
@@ -340,8 +340,7 @@ fn print_asked(asked: &[db::AskedOf], one_project: bool) {
             _ => wish.project.clone(),
         };
         last = Some(&wish.project);
-        let first = wish.body.lines().next().unwrap_or("").trim();
-        println!("{name:<12} [{:>3}] {}  {} — {}", wish.id, wish.date, owner::subject(first), wish.asked_by);
+        println!("{name:<12} [{:>3}] {}  {} — {}", wish.id, wish.date, wish.said.subject, wish.asked_by);
     }
     println!();
     println!("Sort one with: rigger resolve <id>");
