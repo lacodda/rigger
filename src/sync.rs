@@ -177,17 +177,57 @@ pub fn read_remote(db: &Db, project: &mut Project) -> Result<Option<String>> {
 }
 
 pub fn sync(db: &Db, project: &Project) -> Result<Report> {
+    write(db, project, read(project))
+}
+
+/// Several projects at once: their repositories are read side by side, and
+/// what they say is written down one after another, in the order given.
+pub fn sync_all(db: &Db, projects: &[&Project]) -> Result<Vec<Report>> {
+    let read: Vec<_> = std::thread::scope(|scope| {
+        let readers: Vec<_> = projects.iter().map(|project| scope.spawn(|| read(project))).collect();
+        readers
+            .into_iter()
+            .map(|reader| reader.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            .collect()
+    });
+    projects.iter().zip(read).map(|(project, said)| write(db, project, said)).collect()
+}
+
+/// What a repository says, or why it says nothing.
+type Said = std::result::Result<Read, String>;
+
+struct Read {
+    repo: Repository,
+    early: Vec<Tag>,
+    tags: Vec<Tag>,
+    history: Result<History>,
+}
+
+/// Reads a repository, and nothing else: what it takes most of the time for.
+fn read(project: &Project) -> Said {
+    let repo = crate::git::open(&project.path).map_err(|why| format!("{} is not a git repository rigger can read ({why})", project.path))?;
+    // A reference that does not read fails the listing of all of them; the
+    // sync says so rather than failing, as it does for a missing repository.
+    let tags = read_tags(&repo).map_err(|err| format!("the tags of {} do not read ({err:#})", project.path))?;
+    // An early build has the numbers of the version it leads to. Everything
+    // below matches by numbers, so it is told apart here, once: it closes
+    // nothing, and the commits since a release are not counted from it.
+    let (early, tags): (Vec<Tag>, Vec<Tag>) = tags.into_iter().partition(|tag| is_early(&tag.version));
+    let newest = tags.iter().max_by_key(|tag| version_order(&tag.version));
+    let history = read_history(&repo, newest.map(|tag| tag.version.as_str()));
+    Ok(Read { repo, early, tags, history })
+}
+
+fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
     let mut report = Report {
         project: project.name.clone(),
         ..Report::default()
     };
 
-    let repo = match crate::git::open(&project.path) {
-        Ok(repo) => repo,
+    let Read { repo, early, tags, history } = match said {
+        Ok(read) => read,
         Err(why) => {
-            report
-                .warnings
-                .push(format!("{} is not a git repository rigger can read ({why})", project.path));
+            report.warnings.push(why);
             return Ok(report);
         }
     };
@@ -198,19 +238,6 @@ pub fn sync(db: &Db, project: &Project) -> Result<Report> {
     let known_before = db.version_names(project.id)?;
     let sitting = db.commit_sitting(project.id)?;
 
-    // A reference that does not read fails the listing of all of them; the
-    // sync says so rather than failing, as it does for a missing repository.
-    let tags = match read_tags(&repo) {
-        Ok(tags) => tags,
-        Err(err) => {
-            report.warnings.push(format!("the tags of {} do not read ({err:#})", project.path));
-            return Ok(report);
-        }
-    };
-    // An early build has the numbers of the version it leads to. Everything
-    // below matches by numbers, so it is told apart here, once: it closes
-    // nothing, and the commits since a release are not counted from it.
-    let (early, tags): (Vec<Tag>, Vec<Tag>) = tags.into_iter().partition(|tag| is_early(&tag.version));
     for tag in early {
         let change = db.mark_early(project.id, &tag.version, &tag.date, &tag.moment, "tag")?;
         report.early.push(Shipped {
@@ -267,8 +294,7 @@ pub fn sync(db: &Db, project: &Project) -> Result<Report> {
         }
     }
 
-    let newest = tags.iter().max_by_key(|t| version_order(&t.version));
-    let history = read_history(&repo, newest.map(|t| t.version.as_str()))?;
+    let history = history?;
     report.commits_since_tag = history.commits_since_tag;
     report.last_commit_at = history.last_commit_at.clone();
     db.record_activity(project.id, history.commits_since_tag, history.last_commit_at.as_deref())?;

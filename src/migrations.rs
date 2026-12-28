@@ -1085,4 +1085,7 @@ pub const MIGRATIONS: &[&str] = &[
     DROP TABLE failed_checks;
     DROP TABLE checks;
     ",
+    // Every list of a project's versions counts the tasks of each: without
+    // this the whole table was read twice for every version.
+    "CREATE INDEX tasks_by_version ON tasks(version_id) WHERE version_id IS NOT NULL;",
 ];

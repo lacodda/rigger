@@ -388,16 +388,14 @@ pub fn now(db: &Db) -> Result<Queue> {
 /// exactly what the record would otherwise not know. Returns the projects
 /// whose git did not read.
 pub fn read_git(db: &Db) -> Result<Vec<String>> {
-    let mut unread = Vec::new();
-    for project in db.projects()? {
-        if !project.kind.reads_git() {
-            continue;
-        }
-        if !crate::sync::sync(db, &project)?.warnings.is_empty() {
-            unread.push(project.name);
-        }
-    }
-    Ok(unread)
+    let projects = db.projects()?;
+    let read: Vec<_> = projects.iter().filter(|project| project.kind.reads_git()).collect();
+    let reports = crate::sync::sync_all(db, &read)?;
+    Ok(reports
+        .into_iter()
+        .filter(|report| !report.warnings.is_empty())
+        .map(|report| report.project)
+        .collect())
 }
 
 /// What keeps a project's turn from being over that the record alone does not

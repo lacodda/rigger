@@ -170,3 +170,30 @@ fn a_rebased_branch_has_the_commits_it_had() {
     assert!(out.contains("ACME-7310: 1 new commit"), "{out}");
     assert_eq!(show(data, "ACME-7310")["activity"][0]["commits"], 2);
 }
+
+/// Whoever watches the record for a change asks again at each one, and asking
+/// reads git: a look that wrote down that it had looked was a change, and so
+/// there was no end to it.
+#[test]
+fn a_look_that_hears_nothing_new_changes_nothing_in_the_record() {
+    let data = tempfile::tempdir().unwrap();
+    let repo = desk(data.path());
+    git(&repo, &["tag", "v0.1.0"]);
+    output(data.path(), &["sync"]);
+    output(data.path(), &["today"]);
+    let record = || std::fs::read(data.path().join("profiles/line/rigger.db")).unwrap();
+    let stands = record();
+    for look in ["sync", "queue", "today"] {
+        output(data.path(), &[look]);
+        assert!(record() == stands, "`{look}` wrote, with nothing to write");
+    }
+
+    git(&repo, &["checkout", "--quiet", "fix/ACME-7310-rtf"]);
+    commit(&repo, "e.txt", "fix: keep the rtf footer");
+    output(data.path(), &["queue"]);
+    assert!(record() != stands, "news is written");
+    assert_eq!(
+        show(data.path(), "ACME-7310")["activity"][0]["last_commit"]["subject"],
+        "fix: keep the rtf footer"
+    );
+}

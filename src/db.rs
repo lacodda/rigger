@@ -946,7 +946,6 @@ pub struct Session {
 pub struct Activity {
     pub commits_since_tag: u32,
     pub last_commit_at: Option<String>,
-    pub synced_at: String,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -3442,9 +3441,13 @@ impl Db {
     }
 
     /// What git said about the project's activity when it was last read.
+    /// Reading it again and hearing the same is no change of the record:
+    /// whoever watches the record for one would look again, read git again,
+    /// and never be done.
     pub fn record_activity(&self, project_id: i64, commits: u32, last_commit_at: Option<&str>) -> Result<()> {
         self.conn.execute(
-            "UPDATE projects SET commits_since_tag = ?1, last_commit_at = ?2, synced_at = ?3 WHERE id = ?4",
+            "UPDATE projects SET commits_since_tag = ?1, last_commit_at = ?2, synced_at = ?3 \
+             WHERE id = ?4 AND (synced_at IS NULL OR commits_since_tag IS NOT ?1 OR last_commit_at IS NOT ?2)",
             params![commits, last_commit_at, now(), project_id],
         )?;
         Ok(())
@@ -3455,13 +3458,12 @@ impl Db {
         Ok(self
             .conn
             .query_row(
-                "SELECT commits_since_tag, last_commit_at, synced_at FROM projects WHERE id = ?1 AND synced_at IS NOT NULL",
+                "SELECT commits_since_tag, last_commit_at FROM projects WHERE id = ?1 AND synced_at IS NOT NULL",
                 [project_id],
                 |r| {
                     Ok(Activity {
                         commits_since_tag: r.get(0)?,
                         last_commit_at: r.get(1)?,
-                        synced_at: r.get(2)?,
                     })
                 },
             )
@@ -3681,14 +3683,34 @@ impl Db {
             out.last_mut().expect("just pushed")
         }
         let tx = self.conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM task_branches WHERE project_id = ?1", [project_id])?;
         let mut out: Vec<CardRead> = Vec::new();
         for b in &seen.branches {
-            tx.execute(
-                "INSERT OR IGNORE INTO task_branches (task_id, project_id, name, remote, tip, tip_at, subject) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![b.task_id, project_id, b.name, b.remote, b.tip, b.tip_at, b.subject],
-            )?;
             entry(&mut out, b.task_id).branches += 1;
+        }
+        // One name of a card's branch, however many remotes have it: the
+        // first seen.
+        let branches: std::collections::BTreeMap<_, _> = seen.branches.iter().rev().map(|b| ((b.task_id, b.name.clone()), b.clone())).collect();
+        let known = tx
+            .prepare("SELECT task_id, name, remote, tip, tip_at, subject FROM task_branches WHERE project_id = ?1 ORDER BY task_id, name")?
+            .query_map([project_id], |r| {
+                Ok(crate::activity::BranchSeen {
+                    task_id: r.get(0)?,
+                    name: r.get(1)?,
+                    remote: r.get(2)?,
+                    tip: r.get(3)?,
+                    tip_at: r.get(4)?,
+                    subject: r.get(5)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if !known.iter().eq(branches.values()) {
+            tx.execute("DELETE FROM task_branches WHERE project_id = ?1", [project_id])?;
+            for b in branches.values() {
+                tx.execute(
+                    "INSERT INTO task_branches (task_id, project_id, name, remote, tip, tip_at, subject) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![b.task_id, project_id, b.name, b.remote, b.tip, b.tip_at, b.subject],
+                )?;
+            }
         }
         for c in &seen.commits {
             let added = tx.execute(
@@ -3711,7 +3733,8 @@ impl Db {
             )?;
             tx.execute(
                 "INSERT INTO task_projects (task_id, project_id, branch) VALUES (?1, ?2, ?3) \
-                 ON CONFLICT (task_id, project_id) DO UPDATE SET branch = COALESCE(branch, excluded.branch)",
+                 ON CONFLICT (task_id, project_id) DO UPDATE SET branch = excluded.branch \
+                 WHERE branch IS NULL AND excluded.branch IS NOT NULL",
                 params![read.task_id, project_id, branch],
             )?;
             read.linked_now = !linked;
