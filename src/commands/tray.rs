@@ -8,7 +8,6 @@ use crate::commands::task::card_or_in_hand;
 use crate::commands::{plural, print_json};
 use crate::db::Db;
 use crate::doc;
-use crate::paths;
 use crate::recording;
 use crate::tray;
 
@@ -21,7 +20,7 @@ pub(crate) fn tray_rules(max_mb: u64, video: bool) -> tray::Rules {
 
 /// The card, and its tray made if it is not there yet.
 fn open_tray(task: Option<&str>, command: &str) -> Result<(card::Card, PathBuf, bool)> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = card_or_in_hand(&db, task, command)?;
     let dir = tray::locate(&tray::root()?, &card)?;
     let made = tray::ensure(&dir, &card)?;
@@ -220,7 +219,7 @@ pub(crate) fn tray_video(file: &Path, task: Option<&str>, at: &[f64], json: bool
 }
 
 pub(crate) fn tray_done(task: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = card_or_in_hand(&db, task, "tray done")?;
     let dir = tray::locate(&tray::root()?, &card)?;
     let Some(before) = tray::read(&dir)? else {
@@ -259,7 +258,7 @@ pub(crate) fn tray_done(task: Option<&str>, json: bool) -> Result<()> {
 }
 
 pub(crate) fn tray_list(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let root = tray::root()?;
     let mut rows = Vec::new();
     for (name, tray) in tray::all(&root)? {

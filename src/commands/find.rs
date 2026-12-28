@@ -4,12 +4,11 @@ use anyhow::{Context, Result};
 
 use crate::commands::open_project;
 use crate::db::{self, Db, Narrow};
-use crate::paths;
 use crate::search;
 
 /// Searches every project's events at once; with no word, lists the newest.
 pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String], since: Option<&str>, limit: u32, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     // A project that does not exist is a typo, not an empty result: saying
     // "nothing found" would send someone looking for the wrong thing.
     if let Some(name) = project {

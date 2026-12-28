@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use crate::commands::{plural, print_json};
 use crate::db::Db;
-use crate::paths;
 use crate::profile;
 use crate::repo;
 use crate::skill;
@@ -29,7 +28,7 @@ pub(crate) fn write_skill(install: bool, dir: Option<&Path>, replace: bool, temp
         print!("{}", skill::DEFAULT_TEMPLATE);
         return Ok(());
     }
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if !install {
         let (text, ..) = render(&db, template)?;
         if json {

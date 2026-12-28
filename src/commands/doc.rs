@@ -7,7 +7,6 @@ use crate::db;
 use crate::db::{Db, NewText, Writer};
 use crate::doc;
 use crate::history::{self, Edit, How};
-use crate::paths;
 use crate::profile;
 use crate::prose;
 
@@ -73,7 +72,7 @@ pub(crate) fn doc_list(project: &str, kind: Option<&str>, json: bool) -> Result<
     {
         bail!("{e}, and {} in a list", prose::KIND);
     }
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     let docs = match prose_alone {
         true => Vec::new(),
@@ -164,7 +163,7 @@ fn last_changed(moment: Option<&str>) -> String {
 }
 
 pub(crate) fn doc_show(project: &str, slug: &str, at: Option<usize>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     if let Some(piece) = open_piece(&db, &project, slug)? {
         if at.is_some() {
@@ -206,7 +205,7 @@ pub(crate) fn doc_show(project: &str, slug: &str, at: Option<usize>, json: bool)
 const NO_HISTORY: &str = "the record keeps the earlier texts of documents, and not of the prose in the hub's own files";
 
 pub(crate) fn doc_history(project: &str, slug: &str, number: Option<usize>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     if open_piece(&db, &project, slug)?.is_some() {
         bail!("{NO_HISTORY}");
@@ -288,7 +287,7 @@ fn what_changed(edit: &Edit) -> String {
 
 pub(crate) fn doc_add(project: &str, title: &str, kind: &str, slug: Option<&str>, body: Option<&str>, json: bool) -> Result<()> {
     doc::check_kind(kind)?;
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
 
     // A vision written twice is a vision nobody reads, so the second one is
@@ -360,7 +359,7 @@ pub(crate) fn doc_add(project: &str, title: &str, kind: &str, slug: Option<&str>
 }
 
 pub(crate) fn doc_edit(project: &str, slug: &str, title: Option<&str>, body: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     if let Some(piece) = open_piece(&db, &project, slug)? {
         if title.is_some() {
@@ -432,7 +431,7 @@ fn edit_piece(db: &Db, project: &db::Project, piece: &prose::Piece, body: Option
 }
 
 pub(crate) fn doc_remove(project: &str, slug: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     // A kept file is named by its path, which no address can be: an
     // address has no `/` and no extension of a file that is not a text.
@@ -466,7 +465,7 @@ pub(crate) fn doc_remove(project: &str, slug: &str, json: bool) -> Result<()> {
 
 /// The files a hub keeps that are not texts, as the record holds them.
 pub(crate) fn doc_files(project: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     let files = db.attachments(project.id)?;
     if json {
@@ -560,7 +559,7 @@ pub(crate) fn doc_template(kind: &str, write: bool, json: bool) -> Result<()> {
 /// Read by an assistant at the start of a sitting, which is why it prints
 /// a document and nothing around it: no counts, no timestamps, no advice.
 pub(crate) fn rules(project: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let line = db.service_project()?;
     let line_rules = match &line {
         Some(p) => db.singular_document(p.id, db::RULES_KIND)?,

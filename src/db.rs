@@ -122,6 +122,11 @@ impl Db {
         Ok(db)
     }
 
+    /// The record of the profile in use: where every command begins.
+    pub fn current() -> Result<Db> {
+        Db::open(&crate::paths::db_path()?)
+    }
+
     /// Opens an existing database; a missing file is the "run `rigger init`
     /// first" case, reported as such rather than as a fresh empty database.
     pub fn open(path: &Path) -> Result<Db> {

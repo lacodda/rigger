@@ -8,7 +8,6 @@ use crate::context;
 use crate::db;
 use crate::db::Db;
 use crate::delivery;
-use crate::paths;
 use crate::show::trim_to;
 
 /// Numbers skipped between one version and the next planned one: after 1.0 comes
@@ -50,7 +49,7 @@ fn plan_lines(db: &Db, project_id: i64, all: bool) -> Result<(Vec<db::VersionLin
 
 /// The whole plan of a project.
 pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     let (lines, skipped) = plan_lines(&db, project.id, all)?;
     let later = db.later(project.id)?;
@@ -122,7 +121,7 @@ pub(crate) struct NewVersion<'a> {
 /// anyone but the line it was built in - had no way to say what comes next.
 pub(crate) fn version_add(project: &str, new: &NewVersion, json: bool) -> Result<()> {
     let NewVersion { theme, tasks, .. } = *new;
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let title = new.title.map(str::trim).filter(|t| !t.is_empty());
     let version = match (new.version, title) {
@@ -167,7 +166,7 @@ pub(crate) fn version_add(project: &str, new: &NewVersion, json: bool) -> Result
 
 /// Gives a stage of the plan another number.
 pub(crate) fn version_move(project: &str, from: &str, to: &str, shift: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     if !names_a_version(to) {
         bail!("'{to}' is not a version; write it as a tag would be, such as v0.3.0");
@@ -189,7 +188,7 @@ pub(crate) fn version_move(project: &str, from: &str, to: &str, shift: bool, jso
 
 /// Closes the gaps in the numbers of a plan.
 pub(crate) fn version_renumber(project: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let moved = db.close_ranks(project.id)?;
     if json {
@@ -204,7 +203,7 @@ pub(crate) fn version_renumber(project: &str, json: bool) -> Result<()> {
 
 /// Says that versions went out in another's release, or will.
 pub(crate) fn version_fold(project: &str, versions: &[String], into: &str, title: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let mut folded = Vec::new();
     for version in versions {
@@ -236,7 +235,7 @@ pub(crate) fn version_fold(project: &str, versions: &[String], into: &str, title
 
 /// Brings themes into a version, and to their place in it.
 pub(crate) fn version_take(project: &str, version: &str, tasks: &[i64], at: Option<u32>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let (version, taken) = db.take_into(project.id, version, tasks, at.map(|at| at as usize))?;
     let card = db.version_card(project.id, Some(&version))?;
@@ -262,7 +261,7 @@ pub(crate) fn version_take(project: &str, version: &str, tasks: &[i64], at: Opti
 
 /// Strikes a version nobody will build.
 pub(crate) fn version_drop(project: &str, version: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let (dropped, tasks) = db.drop_version(project.id, version)?;
     let moved = db.close_ranks(project.id)?;
@@ -286,7 +285,7 @@ pub(crate) enum Leftover<'a> {
 
 /// Lists the lines releases left open, or settles them in one go.
 pub(crate) fn version_leftovers(project: Option<&str>, versions: &[String], verdict: Option<&Leftover>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let projects = match project {
         Some(name) => vec![open_project(&db, name)?],
         None => db.projects()?,
@@ -403,7 +402,7 @@ pub(crate) fn names_a_version(text: &str) -> bool {
 /// learn which number goes out on Friday and under what title, so every
 /// field is named on the reference page and a test holds the two together.
 pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     let Some(card) = db.version_card(project.id, version)? else {
         // Only reachable without a version named: a named one that is not

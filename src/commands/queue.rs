@@ -34,7 +34,7 @@ fn first_order(db: &Db, project: &db::Project) -> Result<Option<String>> {
 /// One turn, and then it stops: the next project is another `go`, so the
 /// owner sees each one end before the next begins.
 pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     // A name that is no project is a typo, and must not read as "left out".
     if let Some(name) = named {
         working_project(&db, name)?;
@@ -177,7 +177,7 @@ fn holder_of(db: &Db, project: &str) -> Result<Option<hold::Holder>> {
 
 /// What comes next, across the line.
 pub(crate) fn show_queue(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let found = queue::now(&db)?;
     if json {
         return print_json(&found);
@@ -196,7 +196,7 @@ pub(crate) fn show_queue(json: bool) -> Result<()> {
 
 /// The queue played forward.
 pub(crate) fn show_ahead(turns: usize, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let found = queue::now(&db)?;
     let mut plans = std::collections::HashMap::new();
     for project in db.projects()? {
@@ -235,7 +235,7 @@ pub(crate) fn bare(json: bool) -> Result<()> {
 /// it stays in the record with its reason, and being settled by a release
 /// needs nobody to remember it.
 pub(crate) fn queue_first(project: &str, why: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     if !project.kind.has_a_place() {
         bail!("{} is a place the record keeps for itself: it has no turn to move", project.name);
@@ -251,7 +251,7 @@ pub(crate) fn queue_first(project: &str, why: Option<&str>, json: bool) -> Resul
 
 /// Puts a project back in its turn.
 pub(crate) fn queue_back(project: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let settled = queue::settled_by(&db, &project)?;
     let open = db.moves(project.id, settled.as_deref())?;
@@ -279,7 +279,7 @@ pub(crate) fn queue_back(project: &str, json: bool) -> Result<()> {
 
 /// Shows the weights, or changes one.
 pub(crate) fn priority(name: Option<&str>, change: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let Some(name) = name else {
         return show_weights(&db, json);
     };
@@ -323,7 +323,7 @@ fn show_weights(db: &Db, json: bool) -> Result<()> {
 
 /// Whose turn it is to be refactored.
 pub(crate) fn show_refactor(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let rota = refactor::rota(&db)?;
     if json {
         return print_json(&rota);
@@ -334,7 +334,7 @@ pub(crate) fn show_refactor(json: bool) -> Result<()> {
 
 /// Says a project was refactored.
 pub(crate) fn refactor_done(project: &str, text: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     refactor::done(&db, &project, text)?;
     if json {
@@ -346,7 +346,7 @@ pub(crate) fn refactor_done(project: &str, text: &str, json: bool) -> Result<()>
 
 /// How much of each plan is left.
 pub(crate) fn show_tail(project: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let projects = match project {
         Some(name) => vec![working_project(&db, name)?],
         None => db.projects()?.into_iter().filter(|p| p.kind.has_a_place()).collect(),
@@ -364,7 +364,7 @@ pub(crate) fn show_tail(project: Option<&str>, json: bool) -> Result<()> {
 
 /// Says the plan has been gone through.
 pub(crate) fn tail_done(project: &str, text: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     db.record_event(project.id, "tail", text, &db::now(), "assistant")?;
     let now = tail::of(&db, &project)?;
@@ -390,7 +390,7 @@ fn ideas_due(db: &Db) -> Result<bool> {
 
 /// The big ideas waiting for an answer, across the line.
 pub(crate) fn show_ideas(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let ideas = db.open_ideas()?;
     let due = ideas_due(&db)?;
     if json {
@@ -417,7 +417,7 @@ pub(crate) fn show_ideas(json: bool) -> Result<()> {
 }
 
 pub(crate) fn idea_add(project: &str, text: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     db.record_event(project.id, "idea", text, &db::now(), "assistant")?;
     if json {
@@ -428,7 +428,7 @@ pub(crate) fn idea_add(project: &str, text: &str, json: bool) -> Result<()> {
 }
 
 pub(crate) fn idea_answer(id: i64, take: bool, note: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = db.project_of_event(id)?;
     project.ensure_working()?;
     let body = db.answer_idea(&project, id, take, note)?;
@@ -444,7 +444,7 @@ pub(crate) fn idea_answer(id: i64, take: bool, note: Option<&str>, json: bool) -
 }
 
 pub(crate) fn ideas_asked(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     db.set_setting("ideas.asked_at", Some(&db::now()))?;
     if json {
         return show_ideas(true);
@@ -459,7 +459,7 @@ pub(crate) fn ideas_asked(json: bool) -> Result<()> {
 
 /// Shows the settings, or changes one.
 pub(crate) fn config_command(key: Option<&str>, value: Option<i64>, project: Option<&str>, clear: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = project.map(|name| working_project(&db, name)).transpose()?;
     if let Some(key) = key
         && (value.is_some() || clear)

@@ -11,7 +11,6 @@ use crate::db::Db;
 use crate::hub;
 use crate::hubfile;
 use crate::import;
-use crate::paths;
 use crate::profile;
 
 /// Reads a questionnaire the owner answered into the record.
@@ -21,7 +20,7 @@ use crate::profile;
 /// decided against - which is the half that answers "why this and not that"
 /// a year later.
 pub(crate) fn import_answers(project: &str, path: &Path, check: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let answers = answers::read(path)?;
     let entries = answers.entries();
@@ -93,7 +92,7 @@ pub(crate) fn recorded_hub(project: &db::Project) -> Result<PathBuf> {
 }
 
 pub(crate) fn import_hub(project: &str, hub_dir: Option<&Path>, check: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     let hub_dir = match hub_dir {
         Some(dir) => dir.to_path_buf(),
@@ -216,7 +215,7 @@ pub(crate) fn import_hub(project: &str, hub_dir: Option<&Path>, check: bool, jso
 /// hubs: a line that has said once where it keeps things need not say so
 /// again every time it has grown.
 pub(crate) fn adopt_root(root: Option<&Path>, hubs: Option<&Path>, check: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let config = profile::Config::load()?;
     let (name, current) = config.current()?;
     let roots: Vec<PathBuf> = match root {

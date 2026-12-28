@@ -7,12 +7,11 @@ use crate::commands::{first_line, plural, working_project};
 use crate::db;
 use crate::db::Db;
 use crate::github::Unread;
-use crate::paths;
 use crate::sync;
 
 /// Reads git for one project, or for every recorded project.
 pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let mut projects = match project {
         Some(name) => vec![working_project(&db, name)?],
         None => db.projects()?,

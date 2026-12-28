@@ -7,11 +7,10 @@ use crate::commands::version::names_a_version;
 use crate::commands::{open_project, plural, print_json, working_project};
 use crate::context;
 use crate::db::{self, Change, Db, Later, LaterKind};
-use crate::paths;
 
 /// What waits outside the plan, for one project or for all.
 pub(crate) fn later_list(project: Option<&str>, kind: Option<LaterKind>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let projects = match project {
         Some(name) => vec![open_project(&db, name)?],
         None => db.projects()?,
@@ -49,7 +48,7 @@ pub(crate) fn later_list(project: Option<&str>, kind: Option<LaterKind>, json: b
 
 /// Adds a thing for later, or tasks to one that waits already.
 pub(crate) fn later_add(project: &str, title: &str, kind: LaterKind, notes: Option<&str>, tasks: &[String], json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let (id, change) = db.add_later(project.id, kind, title)?;
     if let Some(notes) = notes {
@@ -74,7 +73,7 @@ pub(crate) fn later_add(project: &str, title: &str, kind: LaterKind, notes: Opti
 
 /// Takes a version out of the plan, to wait.
 pub(crate) fn later_put(project: &str, version: &str, kind: LaterKind, title: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let (id, moved) = db.set_aside(project.id, version, kind, title)?;
     if json {
@@ -96,7 +95,7 @@ pub(crate) fn later_put(project: &str, version: &str, kind: LaterKind, title: Op
 
 /// Gives a thing that waits its place in the plan.
 pub(crate) fn later_plan(id: i64, into: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let one = db.later_by_id(id)?;
     if one.done_at.is_some() {
         bail!("'{}' happened already", one.title);
@@ -119,7 +118,7 @@ pub(crate) fn later_plan(id: i64, into: Option<&str>, json: bool) -> Result<()> 
 
 /// Puts it at another place among its kind.
 pub(crate) fn later_move(id: i64, place: usize, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let one = db.later_by_id(id)?;
     db.move_later(&one, place)?;
     let order: Vec<Later> = db.later(one.project_id)?.into_iter().filter(|other| other.kind == one.kind).collect();
@@ -135,7 +134,7 @@ pub(crate) fn later_move(id: i64, place: usize, json: bool) -> Result<()> {
 
 /// Says that an event happened, or strikes what nobody will do.
 pub(crate) fn later_end(id: i64, happened: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let one = db.later_by_id(id)?;
     let tasks = match happened {
         true => db.later_happened(&one)?,

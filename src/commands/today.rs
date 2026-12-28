@@ -6,7 +6,6 @@ use serde::Serialize;
 use crate::checks::{self, Standing};
 use crate::commands::{plural, print_json};
 use crate::db::{self, Db};
-use crate::paths;
 use crate::queue;
 use crate::show::trim_to;
 use crate::today::{self, Out, Release, Row, Step, Stretch, Turn};
@@ -23,7 +22,7 @@ struct Today {
 }
 
 pub(crate) fn today_across_the_line(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if !json && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
         eprintln!("Asking GitHub and reading git across the line...");
     }

@@ -7,7 +7,6 @@ use crate::commands::{open_project, plural, print_json, working_project};
 use crate::db;
 use crate::db::Db;
 use crate::link;
-use crate::paths;
 use crate::queue;
 
 /// One side of a link as it is written on a command line: `sample@v1.13.0`,
@@ -49,7 +48,7 @@ pub(crate) fn check_reading(kind: link::Kind, from: (&str, Option<&str>), to: (&
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn link_add(from: &str, to: &str, kind: LinkKind, note: Option<&str>, reads: &[String], waits: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (from_name, from_version) = link_side(from);
     let (to_name, to_version) = link_side(to);
     let from_project = working_project(&db, from_name)?;
@@ -102,7 +101,7 @@ pub(crate) fn link_add(from: &str, to: &str, kind: LinkKind, note: Option<&str>,
 
 /// Says what the consumer of a tie reads, and so what moves it.
 pub(crate) fn link_reads(id: i64, areas: &[String], waits: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let areas = link_areas(areas)?;
     let link = db.set_link_reads(id, &areas, waits)?;
     if json {
@@ -164,7 +163,7 @@ pub(crate) fn render_alike(alike: &[link::Link]) -> String {
 }
 
 pub(crate) fn link_list(project: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let links = match project {
         Some(name) => {
             let project = open_project(&db, name)?;
@@ -233,7 +232,7 @@ pub(crate) fn render_link(found: &link::Link) -> String {
 }
 
 pub(crate) fn link_remove(id: i64, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     match db.remove_link(id)? {
         true if json => print_json(&serde_json::json!({ "removed": id }))?,
         true => println!("Forgot link [{id}]"),
@@ -244,7 +243,7 @@ pub(crate) fn link_remove(id: i64, json: bool) -> Result<()> {
 
 /// What the projects build against, from their manifests and the record's ties.
 pub(crate) fn link_uses(project: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if let Some(name) = project {
         open_project(&db, name)?;
     }
@@ -266,7 +265,7 @@ pub(crate) fn link_uses(project: Option<&str>, json: bool) -> Result<()> {
 }
 
 pub(crate) fn link_drift(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let parted = link::parted(&db.pairs()?);
     if json {
         println!("{}", serde_json::to_string_pretty(&parted)?);

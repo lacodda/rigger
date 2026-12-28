@@ -8,7 +8,6 @@ use crate::commands::{as_it_stands, open_project, plural, print_json, print_proj
 use crate::db;
 use crate::db::Db;
 use crate::line;
-use crate::paths;
 use crate::releasefile;
 use crate::repo;
 
@@ -17,7 +16,7 @@ pub(crate) fn project_add(path: PathBuf, name: Option<String>, json: bool) -> Re
     if !root.is_dir() {
         bail!("{} is not a directory", root.display());
     }
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let kind = db::Kind::of_directory(&root);
     let remote = repo::detect_remote(&root);
     // A folder recorded before git arrived in it. The path is the project,
@@ -72,7 +71,7 @@ pub(crate) fn project_add(path: PathBuf, name: Option<String>, json: bool) -> Re
 /// never will, so it is recorded as what it is: `sync` does not ask git
 /// about it and `doctor` does not list it as waiting to be synced.
 pub(crate) fn project_service(name: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     // The path is a name, not a location: the column is unique and every
     // other project fills it with a directory, so a marker keeps the two
     // apart without pretending there is a directory to look in.
@@ -89,7 +88,7 @@ pub(crate) fn project_service(name: &str, json: bool) -> Result<()> {
 /// Every project recorded, the retired among them: this is the index of
 /// the record, and a project taken out of the work is still in it.
 pub(crate) fn project_list(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let projects = db.all_projects()?;
     if json {
         let projects: Vec<db::Project> = projects.into_iter().map(as_it_stands).collect();
@@ -123,7 +122,7 @@ fn where_it_lives(project: &db::Project) -> String {
 }
 
 pub(crate) fn project_show(name: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let Some(project) = db.project_by_name(name)? else {
         bail!("no project named '{name}'; see `rigger project list`");
     };
@@ -165,7 +164,7 @@ pub(crate) fn project_show(name: &str, json: bool) -> Result<()> {
 /// before a commit" has one spelling per project instead of a copy in the
 /// skill file, the README and whatever an assistant remembers.
 pub(crate) fn project_set(name: &str, set: &Settings, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, name)?;
     if json {
         // Checked and written exactly as below, then answered as the project
@@ -309,7 +308,7 @@ fn checked_about(project: &db::Project, about: &str) -> Result<String> {
 /// the gate goes straight to the terminal, because a gate is watched while
 /// it runs; what the record keeps is the verdict and how long it took.
 pub(crate) fn gate(project: Option<&str>, check: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = project_here(&db, project)?;
     // Refused before the command runs rather than after: a gate is a run
     // and a record of it, and the record would be refused anyway.
@@ -378,7 +377,7 @@ pub(crate) fn project_mark(name: &str, given: db::Mark, clear: bool, json: bool)
         given.form.as_deref(),
         given.docs_url.as_deref(),
     );
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, name)?;
 
     if clear {
@@ -501,7 +500,7 @@ fn project_set_quietly(db: &Db, project: &db::Project, set: &Settings) -> Result
 /// What it leaves open is left as it was and counted, not closed on its
 /// behalf: a wish nobody sorted is part of the history too.
 pub(crate) fn project_retire(name: &str, why: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, name)?;
     let why = why.trim();
     if why.is_empty() {
@@ -558,7 +557,7 @@ pub(crate) fn project_retire(name: &str, why: &str, json: bool) -> Result<()> {
 /// Brings a retired project back into the work: the lists that left it
 /// out take it in again, with the weight it had.
 pub(crate) fn project_unretire(name: &str, why: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, name)?;
     let why = why.map(str::trim).filter(|w| !w.is_empty());
     let change = db.unretire(project.id, why)?;
