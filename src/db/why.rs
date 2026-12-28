@@ -6,7 +6,9 @@ use anyhow::Result;
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
 
-use super::{Db, Found, PROJECT_COLUMNS, Project, THEME_OF, VersionFacts, is_open_status, row_to_project};
+use super::projects::{PROJECT_COLUMNS, row_to_project};
+use super::theme::THEME_OF;
+use super::{Db, Found, Project, VersionFacts, is_open_status};
 
 /// A task as an answer about it says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

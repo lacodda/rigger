@@ -12,7 +12,8 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
-use super::{Db, MOCKUP_COLUMNS, MOCKUP_JOIN, mockup_from, now};
+use super::mockups::{MOCKUP_COLUMNS, MOCKUP_JOIN, mockup_from};
+use super::{Db, now};
 
 /// The order lines stand in, for a query that calls the tasks `t`: a theme
 /// where its first line is, its lines together.

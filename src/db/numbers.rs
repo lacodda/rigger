@@ -9,7 +9,8 @@ use anyhow::{Result, bail};
 use rusqlite::{Transaction, params};
 use serde::Serialize;
 
-use super::{Change, Db, OWN_RELEASE, is_milestone, version_order};
+use super::releases::OWN_RELEASE;
+use super::{Change, Db, is_milestone, version_order};
 
 /// A number a stage gave up for another, as `version move` left it.
 #[derive(Debug, Clone, Serialize)]
