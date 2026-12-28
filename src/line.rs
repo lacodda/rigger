@@ -110,7 +110,9 @@ fn page(answer: &Value) -> Result<Page, Why> {
     }
     let text = |value: &Value| value.as_str().map(str::to_string);
     let release = &answer["latestRelease"];
-    let day = text(&release["publishedAt"]).map(|at| crate::db::day_of(&at));
+    // The day in UTC, and not by this machine's clock: the file is read by
+    // everyone, and must not change with where it was written.
+    let day = text(&release["publishedAt"]).map(|at| at.split('T').next().unwrap_or(&at).to_string());
     Ok(Page {
         url: text(&answer["url"]).ok_or(Why::NotFound)?,
         release: text(&release["tagName"]).zip(day),
@@ -265,6 +267,12 @@ mod tests {
         let url = "https://github.com/acme/widget";
         let open = page(&json!({ "isPrivate": false, "url": url, "latestRelease": release })).unwrap();
         assert_eq!(open.release, Some(("v0.3.0".to_string(), "2026-10-02".to_string())));
+        // The same day wherever this is run, at either end of it.
+        for at in ["2026-10-02T00:30:00Z", "2026-10-02T23:30:00Z"] {
+            let release = json!({ "tagName": "v0.3.0", "publishedAt": at });
+            let page = page(&json!({ "isPrivate": false, "url": url, "latestRelease": release })).unwrap();
+            assert_eq!(page.release.unwrap().1, "2026-10-02");
+        }
         assert_eq!(page(&json!({ "isPrivate": false, "url": url, "latestRelease": null })).unwrap().release, None);
         assert_eq!(page(&json!({ "isPrivate": true, "url": url, "latestRelease": release })), Err(Why::Private));
         // One that is not there, and one that is closed to this account.

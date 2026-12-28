@@ -277,7 +277,7 @@ Without `--to` the registry itself is the output; its products leave out any fie
 | `products[].form` | string | What shape of thing it is: `cli`, `desktop`, `web`, `library` or `service`. |
 | `products[].repository` | string | The address of its page on GitHub. |
 | `products[].release` | string | Its last release there, by its tag. Absent when it has made none. |
-| `products[].released_at` | string | The day of that release, `YYYY-MM-DD`. |
+| `products[].released_at` | string | The day of that release in UTC, `YYYY-MM-DD`. |
 | `products[].docs` | string | The documentation's `https://` address. |
 
 ### What it will not publish
