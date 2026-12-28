@@ -96,12 +96,15 @@ pub fn of(db: &Db, project: &Project) -> Result<Tail> {
         (Some(_), None) => true,
         (None, _) => false,
     };
+    // A plan runs out by being built. One nothing has gone out of since it was
+    // written down is only new, and its next turn is its first stage.
+    let begun = released.as_deref().is_some_and(|at| at > project.created_at.as_str());
     let since = last_pass.as_deref().unwrap_or(project.created_at.as_str());
     let days_since = crate::commands::days_since_utc(since);
 
     let due = if project.kind == Kind::Folder || project.weight == 0 {
         None
-    } else if planned as i64 <= floor && !passed_this_turn {
+    } else if planned as i64 <= floor && begun && !passed_this_turn {
         Some(Due::Grow)
     } else if sort_days > 0 && days_since.is_some_and(|days| days >= sort_days) {
         Some(Due::Sort)

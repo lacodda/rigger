@@ -26,7 +26,7 @@ rigger has no ideas of its own. It says when; [`rigger tail ritual`](#the-ritual
 
 | Due | When | What the turn starts with |
 | --- | --- | --- |
-| `grow` | `tail.floor` versions still to build or fewer | Sorting what piled up, then new versions: small ideas straight into the plan, big ones raised with [`rigger ideas add`](/rigger/reference/ideas/) |
+| `grow` | `tail.floor` versions still to build or fewer, once something has gone out since the project was recorded: a plan just written down is new, not short | Sorting what piled up, then new versions: small ideas straight into the plan, big ones raised with [`rigger ideas add`](/rigger/reference/ideas/) |
 | `sort` | `tail.sort_days` days since the plan was last gone through, or since the project was added | Only sorting the wishes and orders waiting |
 
 The stage still goes to a release in the same sitting. A project with nothing planned at all stays in the [queue](/rigger/reference/queue/): its turn is what plans it. A folder has no such plan, and a project at weight 0 is not asked about.
