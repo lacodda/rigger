@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command as TestCommand;
 use serde_json::Value;
 
-use crate::common::{commit, git, program};
+use crate::common::{commit, git, program, releases};
 
 /// Commands with no `--json` document of their own, and why.
 const EXEMPT: &[(&str, &str)] = &[("mcp", "it speaks JSON-RPC on stdin and stdout; there is no one document to print")];
@@ -455,6 +455,8 @@ fn fill(r: &mut Record, data: &Path) {
     r.with("RIGGER_GH", &gh);
     r.with("RIGGER_EDITOR", editor.as_os_str());
     r.with("RIGGER_ASSISTANT", &assistant);
+    let current = concat!("v", env!("CARGO_PKG_VERSION"));
+    r.with("RIGGER_RELEASES", releases(current, &[current, "v99.0.0-alpha.1"], &bin));
 
     // ---- the record and its projects ------------------------------------
     r.json("init", &["init"]);
@@ -1121,6 +1123,8 @@ fn fill(r: &mut Record, data: &Path) {
     // ---- the pick ----------------------------------------------------------------
     // gamma has a change no release has taken.
     r.json("queue", &["queue"]);
+    r.json("update", &["update", "--check"]);
+    r.json("update", &["update", "--check", "--channel", "alpha"]);
     r.json("today", &["today"]);
     // With its neighbours blocked, gamma itself is first, with all it carries,
     // and a sitting open on it stops `go`.

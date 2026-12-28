@@ -140,6 +140,8 @@ npm i -g @lacodda/rigger
 cargo install rigger
 ```
 
+`rigger update` brings in the newest release later on.
+
 Every installer also leaves `rgr` beside `rigger` - the same program under a shorter name, as a link rather than a second copy. It is skipped when `rgr` already means something else on your machine, and `RIGGER_NO_ALIAS=1` turns it off. `cargo install` produces `rigger` only.
 
 ## Documentation

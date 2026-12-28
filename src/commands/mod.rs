@@ -24,6 +24,7 @@ pub(crate) mod task;
 pub(crate) mod theme;
 pub(crate) mod today;
 pub(crate) mod tray;
+pub(crate) mod update;
 pub(crate) mod version;
 pub(crate) mod why;
 

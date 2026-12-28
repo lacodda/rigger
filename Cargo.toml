@@ -65,6 +65,11 @@ serde_json = { version = "1", features = ["raw_value"] }
 similar = "3"
 # The profile config is a file a person edits, so it is TOML rather than JSON.
 toml = "1"
+# Which release is the newest: numbers with an early build among them compare by
+# rules of their own.
+semver = "1"
+# Asks GitHub for the releases, trusting what the machine trusts.
+ureq = { version = "3.5", features = ["platform-verifier"] }
 
 [dev-dependencies]
 assert_cmd = "2"

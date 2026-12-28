@@ -24,6 +24,7 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger why`](/rigger/reference/why/) | v0.8.0 | What led to a version, to a task, or to a project as it is |
 | [`rigger inbox`](/rigger/reference/inbox/) | v0.9.0 | Questions waiting for your answer |
 | [`rigger today`](/rigger/reference/today/) | v0.57.0 | The morning of the line: what goes out, what is red, what comes next, where every project stands |
+| [`rigger update`](/rigger/reference/update/) | v0.58.0 | Bring this rigger up to the newest release, stable or alpha |
 | [`rigger digest`](/rigger/reference/digest/) | v0.9.0 | What moved lately, five lines per project |
 | [`rigger version`](/rigger/reference/version/) | v0.10.0 | Plan a stage and read one whole |
 | [`rigger session`](/rigger/reference/session/) | v0.13.0 | Start and end a sitting; the end writes the journal |

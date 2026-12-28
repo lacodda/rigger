@@ -37,6 +37,10 @@ cargo install rigger
 
 Or download the archive for your platform from [Releases](https://github.com/lacodda/rigger/releases/latest) (Windows x86_64, Linux x86_64, macOS arm64), unpack and put `rigger` on your `PATH`.
 
+### Staying up to date
+
+[`rigger update`](/rigger/reference/update/) brings in the newest release, and `rigger update --check` only says whether there is one. Where npm or cargo installed rigger, it names their command instead.
+
 ### The short name
 
 Every installer leaves `rgr` beside `rigger`: the same program, half the typing.
@@ -62,6 +66,8 @@ Both scripts read these environment variables:
 | `RIGGER_INSTALL_DIR` | Where the binary lands; defaults to `%LOCALAPPDATA%\Programs\rigger` on Windows and `~/.local/bin` elsewhere |
 | `RIGGER_NO_ALIAS` | Set to `1` to skip the `rgr` alias |
 | `RIGGER_NO_REGISTER` | Set to `1` to leave your coding assistant alone |
+| `RIGGER_NO_PATH` | Set to `1` to leave your `PATH` and your coding assistant alone |
+| `RIGGER_RELEASES` | Another address that answers as the releases of this repository do: a mirror, or a test |
 
 ## First run
 

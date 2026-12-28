@@ -409,6 +409,15 @@ pub(crate) enum Command {
         #[arg(long)]
         list: bool,
     },
+    /// Bring this rigger up to the newest release
+    Update {
+        /// Only say whether there is a newer one
+        #[arg(long)]
+        check: bool,
+        /// Follow another channel from now on: stable, or alpha for the early builds of the next major version as well
+        #[arg(long)]
+        channel: Option<crate::releases::Channel>,
+    },
     /// Show the database path, schema version and record counts
     Doctor {
         /// Also check the hubs the record generates against what is on disk
@@ -1572,7 +1581,7 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 41] = [
+    const WORDS: [&str; 42] = [
         "ACCENT",
         "ACCENT2",
         "ALIAS",
@@ -1580,6 +1589,7 @@ mod tests {
         "BRANCH",
         "BUDGET",
         "CHANGE",
+        "CHANNEL",
         "CODE",
         "COMMAND",
         "DAY",

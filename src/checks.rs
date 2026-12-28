@@ -226,11 +226,12 @@ struct Check<'a> {
 /// on is nobody's work any more.
 fn seen(repository: &Value) -> Vec<Seen> {
     let main = &repository["defaultBranchRef"];
-    let next = Some(&repository["next"]).filter(|_| main["compare"]["aheadBy"].as_u64().is_some_and(|ahead| ahead > 0));
+    let ahead = main["compare"]["aheadBy"].as_u64().is_some_and(|ahead| ahead > 0);
     let Some(main) = head_of(main, true) else {
         return Vec::new();
     };
-    std::iter::once(main).chain(next.and_then(|next| head_of(next, false))).collect()
+    let next = if ahead { head_of(&repository["next"], false) } else { None };
+    std::iter::once(main).chain(next).collect()
 }
 
 /// Reads what GitHub said of the newest commit of one branch.
@@ -492,7 +493,7 @@ mod tests {
         let main = ("main".to_string(), true, 0);
         assert_eq!(branches(json!({ "aheadBy": 3 })), [main.clone(), ("next".to_string(), false, 1)]);
         // Merged, it is history; and most projects have none.
-        assert_eq!(branches(json!({ "aheadBy": 0 })), [main.clone()]);
+        assert_eq!(branches(json!({ "aheadBy": 0 })), std::slice::from_ref(&main));
         assert_eq!(branches(Value::Null), [main]);
     }
 

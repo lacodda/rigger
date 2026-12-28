@@ -118,3 +118,43 @@ pub fn program(dir: &Path, name: &str, windows: &str, unix: &str) -> PathBuf {
         path
     }
 }
+
+/// A page of releases on this machine that answers as GitHub does: the newest
+/// stable one by where `latest` leads, all of them as a list of `tags`, and the
+/// files that lie in `files`. Gives back its address, for `RIGGER_RELEASES`.
+pub fn releases(stable: &str, tags: &[&str], files: &Path) -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let place = format!("http://{}/releases", server.local_addr().unwrap());
+    let targets = ["x86_64-pc-windows-msvc.zip", "x86_64-unknown-linux-gnu.tar.gz", "aarch64-apple-darwin.tar.gz"];
+    let list: Vec<Value> = tags
+        .iter()
+        .map(|tag| {
+            let assets = targets.map(|target| serde_json::json!({ "name": format!("rigger-{tag}-{target}") }));
+            serde_json::json!({ "tag_name": tag, "assets": assets })
+        })
+        .collect();
+    let (list, latest, files) = (Value::from(list).to_string(), format!("{place}/tag/{stable}"), files.to_path_buf());
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map_while(Result::ok);
+            let asked = lines.next().unwrap_or_default();
+            lines.take_while(|line| !line.is_empty()).for_each(drop);
+            let path = asked.split(' ').nth(1).unwrap_or_default();
+            let (status, body) = if path.ends_with("/latest") {
+                (format!("302 Found\r\nLocation: {latest}"), Vec::new())
+            } else if path.contains("?per_page") {
+                ("200 OK\r\nContent-Type: application/json".to_string(), list.clone().into_bytes())
+            } else {
+                match std::fs::read(files.join(path.rsplit('/').next().unwrap_or_default())) {
+                    Ok(file) => ("200 OK\r\nContent-Type: application/octet-stream".to_string(), file),
+                    Err(_) => ("404 Not Found".to_string(), Vec::new()),
+                }
+            };
+            let head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let _ = stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&body));
+        }
+    });
+    place
+}

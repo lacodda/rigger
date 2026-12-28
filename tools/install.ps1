@@ -3,6 +3,8 @@
 $ErrorActionPreference = "Stop"
 
 $repo = "lacodda/rigger"
+# $env:RIGGER_RELEASES names another place that answers as these pages do.
+$releases = if ($env:RIGGER_RELEASES) { $env:RIGGER_RELEASES } else { "https://github.com/$repo/releases" }
 
 # The tag comes from the /releases/latest redirect rather than the REST API:
 # unauthenticated API calls are capped at 60 per hour per IP, and an installer
@@ -10,7 +12,7 @@ $repo = "lacodda/rigger"
 # $env:RIGGER_VERSION pins a specific release.
 $tag = $env:RIGGER_VERSION
 if (-not $tag) {
-    $request = [Net.HttpWebRequest]::Create("https://github.com/$repo/releases/latest")
+    $request = [Net.HttpWebRequest]::Create("$releases/latest")
     $request.AllowAutoRedirect = $false
     $request.UserAgent = "rigger-installer"
     try {
@@ -26,7 +28,7 @@ if (-not $tag -or $tag -notmatch '^v\d') {
 }
 
 $name = "rigger-$tag-x86_64-pc-windows-msvc"
-$url = "https://github.com/$repo/releases/download/$tag/$name.zip"
+$url = "$releases/download/$tag/$name.zip"
 $dir = if ($env:RIGGER_INSTALL_DIR) { $env:RIGGER_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\rigger" }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "rigger-install-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Force $tmp | Out-Null

@@ -53,6 +53,7 @@ mod prose;
 mod queue;
 mod refactor;
 mod releasefile;
+mod releases;
 mod repo;
 mod rewritten;
 mod search;
@@ -109,6 +110,7 @@ use crate::commands::theme::{
 };
 use crate::commands::today::today_across_the_line;
 use crate::commands::tray::{tray_done, tray_edit, tray_fetch, tray_intake, tray_list, tray_rules, tray_show};
+use crate::commands::update::update;
 use crate::commands::version::{
     Leftover, NewVersion, version_add, version_drop, version_fold, version_leftovers, version_list, version_move, version_renumber, version_show, version_take,
 };
@@ -404,6 +406,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Sync { project } => sync_projects(project.as_deref(), json),
         Command::Inbox { project } => inbox(project.as_deref(), json),
         Command::Today => today_across_the_line(json),
+        Command::Update { check, channel } => update(check, channel, json),
         Command::Digest { project, since, md } => digest(project.as_deref(), &since, md.as_deref(), json),
         Command::Find {
             query,
