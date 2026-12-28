@@ -332,6 +332,10 @@ impl Db {
         let Some((title, was)) = found else {
             bail!("no task [{task_id}] in this project; `plan` lists the ids");
         };
+        // Said again, it changes nothing: the moment it was closed stays.
+        if was == status {
+            return Ok((title, was));
+        }
         if matches!(status, "active" | "done") && was != "done" {
             self.ensure_drawn(task_id)?;
         }
@@ -345,28 +349,15 @@ impl Db {
         Ok((title, was))
     }
 
-    /// Marks a task done. The project is part of the lookup so that an id
-    /// from another project's plan is refused rather than silently closing
-    /// someone else's line.
-    pub fn close_task(&self, project_id: i64, task_id: i64) -> Result<(String, Change)> {
-        let found: Option<(String, String)> = self
-            .conn
-            .query_row(
-                "SELECT title, status FROM tasks WHERE id = ?1 AND project_id = ?2",
-                params![task_id, project_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let Some((title, status)) = found else {
-            bail!("no task {task_id} in this project; the plan lists the ids");
-        };
-        if status == "done" {
-            return Ok((title, Change::Unchanged));
-        }
-        self.ensure_drawn(task_id)?;
-        self.conn
-            .execute("UPDATE tasks SET status = 'done', closed_at = ?1 WHERE id = ?2", params![now(), task_id])?;
-        Ok((title, Change::Updated))
+    /// Gives several tasks a status, each with the project it is looked for in:
+    /// all of them or, when one is refused, none.
+    pub fn set_task_statuses(&self, tasks: &[(i64, i64)], status: &str) -> Result<Vec<(String, String)>> {
+        self.at_once(|| {
+            tasks
+                .iter()
+                .map(|(project_id, task_id)| self.set_task_status(*project_id, *task_id, status))
+                .collect()
+        })
     }
 
     /// Adds a task to a stage of the plan, last in its list, unless the

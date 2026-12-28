@@ -51,21 +51,37 @@ fn find_task(db: &Db, text: &str) -> Result<(i64, i64)> {
     bail!("no task named '{text}'; a card's key, or the id the packet lists")
 }
 
-pub(crate) fn task_status(task: &str, status: &str, json: bool) -> Result<()> {
+/// Gives tasks a status, all of them or none.
+pub(crate) fn task_status(tasks: &[String], status: &str, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let (project_id, id) = find_task(&db, task)?;
-    let (title, was) = db.set_task_status(project_id, id, status)?;
+    let found = tasks.iter().map(|task| find_task(&db, task)).collect::<Result<Vec<_>>>()?;
+    let given = db.set_task_statuses(&found, status)?;
     if !db::is_open_status(status) {
-        let_go_of(&db, id)?;
+        for (_, id) in &found {
+            let_go_of(&db, *id)?;
+        }
     }
     if json {
-        return print_task_json(&db, id);
+        return match found.as_slice() {
+            [(_, id)] => print_task_json(&db, *id),
+            several => {
+                let written = several.iter().map(|(_, id)| db.task_written(*id)).collect::<Result<Vec<_>>>()?;
+                print_json(&serde_json::json!({ "tasks": written }))
+            }
+        };
     }
-    match was == status {
-        true => println!("Task {task} was already {status}: {title}"),
-        false => println!("Task {task} is now {status} (was {was}): {title}"),
+    for (task, (title, was)) in tasks.iter().zip(&given) {
+        println!("{}", status_line(task, title, was, status));
     }
     Ok(())
+}
+
+/// What is said of a task given a status.
+pub(crate) fn status_line(task: impl std::fmt::Display, title: &str, was: &str, status: &str) -> String {
+    match was == status {
+        true => format!("Task {task} was already {status}: {title}"),
+        false => format!("Task {task} is now {status} (was {was}): {title}"),
+    }
 }
 
 /// Lets go of the card in hand if it is this task: work put down is not
@@ -357,24 +373,13 @@ pub(crate) fn card_or_in_hand(db: &Db, task: Option<&str>, command: &str) -> Res
     }
 }
 
-pub(crate) fn task_close(task: Option<&str>, status: &str, json: bool) -> Result<()> {
-    let db = Db::current()?;
-    // A number no card answers to is a task of a stage: both are tasks, and the
-    // one looking for `close` should not have to know which it has.
-    if let Some(id) = task.and_then(|t| t.parse::<i64>().ok())
-        && find_card(&db, &id.to_string()).is_err()
-    {
-        return task_status(&id.to_string(), status, json);
+/// Closes tasks, or the card in hand when none is named.
+pub(crate) fn task_close(tasks: &[String], status: &str, json: bool) -> Result<()> {
+    if tasks.is_empty() {
+        let card = card_or_in_hand(&Db::current()?, None, "task close")?;
+        return task_status(&[card.key], status, json);
     }
-    let card = card_or_in_hand(&db, task, "task close")?;
-    let desk = db.desk_project()?;
-    let (title, was) = db.set_task_status(desk.id, card.id, status)?;
-    let_go_of(&db, card.id)?;
-    if json {
-        return print_card_json(&db, card.id);
-    }
-    println!("Closed {} as {status} (was {was}): {title}", card.key);
-    Ok(())
+    task_status(tasks, status, json)
 }
 
 pub(crate) fn task_show(task: &str, json: bool) -> Result<()> {

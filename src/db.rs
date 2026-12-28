@@ -62,7 +62,7 @@ pub use tasks::{Claims, LineRule, TASK_STATUSES, Task, is_open_status};
 pub use theme::{Theme, by_theme};
 pub use time::{asleep_until, day_before, day_of, is_past, now, parse_day, parse_since, today, woke_on};
 pub use turns::{Breaking, Queued};
-pub use versions::{SetAside, Upserted, VersionLine, version_order};
+pub use versions::{SetAside, Upserted, VersionCard, VersionLine, version_order};
 pub use why::TaskFacts;
 
 /// Columns that migration 7 gained after a database had already recorded it

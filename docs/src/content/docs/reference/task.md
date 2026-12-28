@@ -8,7 +8,7 @@ rigger task new <TITLE> [--id <KEY>] [--alias <TEXT>]... [--project <NAME>]... [
 rigger task find <QUERY> [--json]
 rigger task open <CARD>
 rigger task active [--json]
-rigger task close [<CARD>] [--status <STATUS>]
+rigger task close [<TASK>...] [--status <STATUS>] [--json]
 rigger task show <CARD> [--json]
 rigger task context <CARD> [--budget <TOKENS>]
 rigger task link <CARD> <PROJECT> [--branch <BRANCH>] [--role <TEXT>]
@@ -17,7 +17,7 @@ rigger task rename <CARD> <KEY>
 rigger task alias <CARD> <TEXT>
 rigger task summary <CARD> <TEXT>
 rigger task note <CARD> <TEXT> [--kind <KIND>]
-rigger task status <TASK> <STATUS>
+rigger task status <TASK>... <STATUS> [--json]
 rigger task snooze <TASK> --until <DAY>
 rigger task unsnooze <TASK>
 rigger task freeze <TASK> [--why <TEXT>]
@@ -82,11 +82,11 @@ Made card ACME-7310 and opened it: rtf files are not supported
 
 Without `--id` the card gets a local key, `LOCAL-<day>-<n>`, and says so; when the tracker names the task, `task rename` gives the card the id and keeps the old key as an alias - things already refer to it. `task alias` adds another name a task goes by; `task summary` says what it is in one paragraph; `task link` names a repository it is worked in, with the branch and what the repository is to the task.
 
-The card just made is the one **in hand**. `task open` puts another there; `task active` says which; a card left in hand longer than a working day is not in hand any more, so a desk that forgot to close it yesterday is not told today that it is. `task close` closes the card in hand - or the one named - as `done`, or as the `--status` given, and leaves nothing in hand.
+The card just made is the one **in hand**. `task open` puts another there; `task active` says which; a card left in hand longer than a working day is not in hand any more, so a desk that forgot to close it yesterday is not told today that it is. `task close` closes the card in hand - or the tasks named, cards and lines of a plan alike - as `done`, or as the `--status` given; a card closed is not in hand any more.
 
-Under `--json` the commands that write a card (`task new`, `open`, `close`, `link`, `rename`, `alias`, `summary`, `take`) print the card as it now stands and its links:
+Under `--json` the commands that write a card (`task new`, `open`, `link`, `rename`, `alias`, `summary`, `take`) print the card as it now stands and its links:
 
-<!-- json: task new, task open, task close, task link, task rename, task alias, task summary, task take -->
+<!-- json: task new, task open, task link, task rename, task alias, task summary, task take -->
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `card` | object | The card as it now stands. |
@@ -470,7 +470,19 @@ A task's status is a word from a vocabulary rather than one of two:
 | `done` | finished - what a ticked box means |
 | `dropped` | struck: from the hub by [`import`](/rigger/reference/import/), or by hand with `task status <TASK> dropped` |
 
-Everything before `done` is open work, and is counted as such by the [context packet](/rigger/reference/context/); the packet and the `plan` tool mark any word but `new` beside the task. A struck task is neither open nor done: it leaves the plan, the packet and the count of what is still open, and is kept in the record. Since v0.50.0 a task can be struck by hand - the copy a renumbered plan left in a second stage, which [`doctor`](/rigger/reference/doctor/) names - where before only a hub read again could strike one; `task status <TASK> new` brings it back. `task status` takes a card's key or the id a project's packet lists; over MCP it is `set_task_status`, and `close_task` is `done` in one word. A hub's box does not overrule the word: reading a hub again leaves an active task active, and the export writes the box empty for anything short of `done`.
+Everything before `done` is open work, and is counted as such by the [context packet](/rigger/reference/context/); the packet and the `plan` tool mark any word but `new` beside the task. A struck task is neither open nor done: it leaves the plan, the packet and the count of what is still open, and is kept in the record. Since v0.50.0 a task can be struck by hand - the copy a renumbered plan left in a second stage, which [`doctor`](/rigger/reference/doctor/) names - where before only a hub read again could strike one; `task status <TASK> new` brings it back. `task status` takes a card's key or the id a project's packet lists; over MCP it is `set_task_status`, and `close_task` is `done` in one word.
+
+Several tasks take a status at once, all of them or - when one is refused - none:
+
+```console
+$ rigger task status 14 15 done
+Task 14 is now done (was new): full-text index
+Task 15 is now done (was active): a query language
+```
+
+A task given the status it has stays as it was, the moment it was closed included.
+
+A hub's box does not overrule the word: reading a hub again leaves an active task active, and the export writes the box empty for anything short of `done`.
 
 ## Putting work down
 
@@ -499,16 +511,16 @@ And back, it says so. On the day its sleep ends and the day after, a task is mar
 ```console
 $ rigger context sample
 ...
-- do the thing (back from sleep)
+- do the thing (back from sleep) [task 1204]
 ```
 
 `freeze` is `task status <TASK> frozen` with its reason recorded against the task as a decision - `Set aside: waits for the alerts API` - because a frozen task that does not say why is a question for whoever finds it.
 
 **A stage whose every open task is frozen or asleep is not the stage being built.** The packet, `plan`, [`version show`](/rigger/reference/version/) and the digest all move on to the next planned version, and the packet names the one passed over: `(set aside: v0.15.0 · Pairing (1 frozen))`. A stage with nothing open at all is different - it is finished and waits for its tag, and stays current. When every planned version is set aside, the first stays current, since there is nothing else to be on.
 
-`task status`, `snooze`, `unsnooze` and `freeze` print the task as it now stands under `--json`:
+`task status`, `close`, `snooze`, `unsnooze` and `freeze` print the task as it now stands under `--json`; given several, `status` and `close` answer with a `tasks` array of such objects in place of `task`:
 
-<!-- json: task status, task snooze, task unsnooze, task freeze -->
+<!-- json: task status, task close, task snooze, task unsnooze, task freeze -->
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `task` | object | The task as it now stands. |

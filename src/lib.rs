@@ -325,7 +325,7 @@ fn run(cli: Cli) -> Result<()> {
             TaskCommand::Find { query, more } => task_find(&one_text(query, &more), json),
             TaskCommand::Open { task } => task_open(&task, json),
             TaskCommand::Active {} => task_active(json),
-            TaskCommand::Close { task, status } => task_close(task.as_deref(), &status, json),
+            TaskCommand::Close { tasks, status } => task_close(&tasks, &status, json),
             TaskCommand::Show { task } => task_show(&task, json),
             TaskCommand::Context { task, budget } => task_context(&task, budget, json),
             TaskCommand::Link { task, project, branch, role } => task_link(&task, &project, branch.as_deref(), role.as_deref(), json),
@@ -334,7 +334,7 @@ fn run(cli: Cli) -> Result<()> {
             TaskCommand::Alias { task, alias } => task_alias(&task, &alias, json),
             TaskCommand::Summary { task, text } => task_summary(&task, &text, json),
             TaskCommand::Note { task, text, kind, principle } => note_on_task(&task, kind.as_str(), &event_text(&text)?, principle.as_deref(), json),
-            TaskCommand::Status { task, status } => task_status(&task, &status, json),
+            TaskCommand::Status { tasks, status } => task_status(&tasks, &status, json),
             TaskCommand::Snooze { task, until } => task_snooze(&task, Some(&until), json),
             TaskCommand::Unsnooze { task } => task_snooze(&task, None, json),
             TaskCommand::Freeze { task, why } => task_freeze(&task, why.as_deref(), json),
@@ -447,7 +447,7 @@ fn run(cli: Cli) -> Result<()> {
         ),
         Command::Version { command } => match command.unwrap_or(VersionCommand::List { project: None, all: false }) {
             VersionCommand::List { project, all } => version_list(project.as_deref(), all, json),
-            VersionCommand::Show { project, version } => version_show(&project, version.as_deref(), json),
+            VersionCommand::Show { project, versions } => version_show(&project, &versions, json),
             VersionCommand::Add {
                 project,
                 version,

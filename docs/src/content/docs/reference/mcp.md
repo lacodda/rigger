@@ -71,13 +71,13 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `record_shipped` | A release as the release engine made it: `tag`, `release`, `registries`, `installed`, `deployed` |
 | `wish` | Something to sort into the plan later; `from` makes it a neighbour's order, and `waits` says that neighbour's stage cannot go on without it |
 | `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands; `option`, `approve` and `later` are the owner's [pick, their yes to a mockup, and their not now](/rigger/reference/resolve/) |
-| `close_task` | Marks a task of the current stage done |
+| `close_task` | Marks a task of the current stage done, or several at once |
 | `meet_condition` | Says a condition of a [milestone](/rigger/reference/milestone/) is met, by the condition's id alone; `not` takes it back |
 | `theme_mockup` | Shows the owner the [mockup](/rigger/reference/theme/#theme-mockup) of one or more themes, by its `url`; without one, says they begin with a mockup |
 | `close_theme` | Marks every open task of a [theme](/rigger/reference/theme/) done, by the theme's id alone |
 | `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug, each with the day it last changed; with `about`, only [the passages that say a thing](/rigger/reference/rules/#one-thing-out-of-many) |
 | `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision, to the plan's preamble, to a README section |
-| `set_task_status` | Gives a task a [status](/rigger/reference/task/): new, active, waiting-handoff, frozen, done or dropped |
+| `set_task_status` | Gives a task, or several at once, a [status](/rigger/reference/task/): new, active, waiting-handoff, frozen, done or dropped |
 | `snooze_task` | Puts a task [to sleep](/rigger/reference/task/#putting-work-down) until a day (`until`: `2026-10-05`, `monday`, `3d`, `2w`), or wakes it when `until` is left out |
 | `task_find` | Finds the [card](/rigger/reference/task/) a line of text means, and says whether to take it, ask, or make a new one |
 | `task_context` | Where a card stands: what it is, where it is worked, everything written against it; for a line of a plan, what [`why`](/rigger/reference/why/#a-task) says of it |

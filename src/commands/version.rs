@@ -6,7 +6,7 @@ use crate::commands::milestone::condition_state;
 use crate::commands::{open_project, plural, print_json, project_here, working_project};
 use crate::context;
 use crate::db;
-use crate::db::Db;
+use crate::db::{Db, VersionCard};
 use crate::delivery;
 use crate::show::trim_to;
 
@@ -153,7 +153,7 @@ pub(crate) fn version_add(project: &str, new: &NewVersion, json: bool) -> Result
         db.put_under_theme(theme, &named)?;
     }
     if json {
-        return version_show(&project.name, Some(&name), true);
+        return version_show(&project.name, &[name], true);
     }
     let tasks = plural(added, "task", "tasks");
     match change {
@@ -402,59 +402,81 @@ pub(crate) fn names_a_version(text: &str) -> bool {
 /// The JSON is a contract, not a convenience: a release engine reads it to
 /// learn which number goes out on Friday and under what title, so every
 /// field is named on the reference page and a test holds the two together.
-pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> Result<()> {
+pub(crate) fn version_show(project: &str, versions: &[String], json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = open_project(&db, project)?;
-    let Some(card) = db.version_card(project.id, version)? else {
-        // Only reachable without a version named: a named one that is not
-        // in the record is refused by the lookup itself.
-        match json {
-            true => println!(
-                "{}",
-                serde_json::to_string_pretty(&serde_json::json!({ "project": project.name, "version": null }))?
-            ),
-            false => println!("{} has no stage being built; every version in the record has shipped.", project.name),
-        }
-        return Ok(());
+    let named: Vec<Option<&str>> = match versions {
+        [] => vec![None],
+        several => several.iter().map(|version| Some(version.as_str())).collect(),
     };
-    let open: Vec<&db::Task> = card.tasks.iter().filter(|t| db::is_open_status(&t.status)).collect();
-    let themes = db::by_theme(&card.tasks);
-    let open_themes = themes.iter().filter(|(_, tasks)| tasks.iter().any(|t| db::is_open_status(&t.status))).count();
+    let mut cards = Vec::new();
+    for version in named {
+        let Some(card) = db.version_card(project.id, version)? else {
+            // Only reachable without a version named: a named one that is not
+            // in the record is refused by the lookup itself.
+            match json {
+                true => print_json(&serde_json::json!({ "project": project.name, "version": null }))?,
+                false => println!("{} has no stage being built; every version in the record has shipped.", project.name),
+            }
+            return Ok(());
+        };
+        cards.push(card);
+    }
     // Only the newest version can owe anything: see `delivery::owed`.
-    let newest = db.latest_delivery(project.id)?.is_some_and(|newest| newest.version == card.version);
-    let owed = match newest {
+    let newest = db.latest_delivery(project.id)?.map(|newest| newest.version);
+    let owed = |card: &VersionCard| match newest.as_deref() == Some(&card.version) {
         true => delivery::owed(&project, card.installed_at.as_deref(), card.deployed_at.as_deref()),
         false => Vec::new(),
     };
-
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&serde_json::json!({
-                "project": project.name,
-                "version": card.version,
-                "title": card.title,
-                "notes": card.notes,
-                "status": card.status,
-                "shipped_at": card.shipped_at,
-                "shipped_in": card.shipped_in,
-                "delivery": card.delivery,
-                "registries": card.registries,
-                "installed_at": card.installed_at,
-                "deployed_at": card.deployed_at,
-                "early": card.early,
-                "milestone": card.milestone,
-                "alpha": card.alpha,
-                "owed": owed,
-                "tasks": card.tasks,
-                "open_tasks": open.len(),
-                "themes": themes.len(),
-                "open_themes": open_themes,
-            }))?
-        );
-        return Ok(());
+        let mut whole: Vec<serde_json::Value> = cards.iter().map(|card| version_json(&project, card, &owed(card))).collect();
+        return print_json(&match whole.len() {
+            1 => whole.remove(0),
+            _ => serde_json::json!({ "versions": whole }),
+        });
     }
+    for (at, card) in cards.iter().enumerate() {
+        if at > 0 {
+            println!();
+        }
+        print_version(&project, card, &owed(card));
+    }
+    Ok(())
+}
 
+/// How many of these themes have work left in them.
+fn open_themes(themes: &[(Option<&db::Theme>, Vec<&db::Task>)]) -> usize {
+    themes.iter().filter(|(_, tasks)| tasks.iter().any(|t| db::is_open_status(&t.status))).count()
+}
+
+fn version_json(project: &db::Project, card: &VersionCard, owed: &[delivery::Owed]) -> serde_json::Value {
+    let themes = db::by_theme(&card.tasks);
+    serde_json::json!({
+        "project": project.name,
+        "version": card.version,
+        "title": card.title,
+        "notes": card.notes,
+        "status": card.status,
+        "shipped_at": card.shipped_at,
+        "shipped_in": card.shipped_in,
+        "delivery": card.delivery,
+        "registries": card.registries,
+        "installed_at": card.installed_at,
+        "deployed_at": card.deployed_at,
+        "early": card.early,
+        "milestone": card.milestone,
+        "alpha": card.alpha,
+        "owed": owed,
+        "tasks": card.tasks,
+        "open_tasks": card.tasks.iter().filter(|t| db::is_open_status(&t.status)).count(),
+        "themes": themes.len(),
+        "open_themes": open_themes(&themes),
+    })
+}
+
+fn print_version(project: &db::Project, card: &VersionCard, owed: &[delivery::Owed]) {
+    let open = card.tasks.iter().filter(|t| db::is_open_status(&t.status)).count();
+    let themes = db::by_theme(&card.tasks);
     match &card.title {
         Some(title) => println!("{} {} · {title}", project.name, card.version),
         None => println!("{} {}", project.name, card.version),
@@ -513,9 +535,9 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
     }
     // Without a theme named, themes and tasks are the same count.
     if themes.iter().any(|(theme, _)| theme.is_some()) {
-        println!("themes     {open_themes} open of {}", themes.len());
+        println!("themes     {} open of {}", open_themes(&themes), themes.len());
     }
-    println!("tasks      {} open of {}", open.len(), card.tasks.len());
+    println!("tasks      {} open of {}", open, card.tasks.len());
     for (theme, tasks) in &themes {
         if let Some(theme) = theme {
             let mark = theme.mockup_mark().map(|mark| format!("  ({mark})")).unwrap_or_default();
@@ -531,5 +553,4 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
             println!("  {indent}[{}] {:<7} {}{back}", task.id, task.status, task.title);
         }
     }
-    Ok(())
 }

@@ -12,7 +12,7 @@ use predicates::prelude::*;
 
 use crate::old_record;
 
-use crate::common::{output, rigger};
+use crate::common::{json, output, refusal, rigger};
 
 fn project(data: &Path) -> std::path::PathBuf {
     let root = data.join("sample");
@@ -235,4 +235,55 @@ fn tiers_become_weights() {
             .unwrap()
     };
     assert_eq!(names.map(weight), [3, 2, 1, 0, 2], "{found}");
+}
+
+/// A turn closes several lines of a plan, and each was a call of its own.
+#[test]
+fn several_tasks_take_a_status_at_once_or_none_does() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    project(data);
+    let shown = json(data, &["version", "show", "sample"]);
+    let ids: Vec<String> = shown["tasks"].as_array().unwrap().iter().map(|task| task["id"].to_string()).collect();
+    let (one, two) = (ids[0].as_str(), ids[1].as_str());
+    let statuses = || -> Vec<String> {
+        let shown = json(data, &["version", "show", "sample", "v0.2.0"]);
+        shown["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|task| task["status"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    let refused = refusal(data, &["task", "status", one, two, "9999", "done"]);
+    assert!(refused.contains("9999"), "{refused}");
+    assert_eq!(statuses(), ["new", "new"], "one that is refused holds all of them");
+
+    let said = output(data, &["task", "status", one, two, "active"]);
+    assert_eq!(said.lines().count(), 2, "{said}");
+    let closed = json(data, &["task", "close", one, two]);
+    assert_eq!(closed["tasks"].as_array().unwrap().len(), 2, "{closed}");
+    assert_eq!(statuses(), ["done", "done"]);
+
+    // Said again, it leaves the moment each was closed as it was.
+    let db = rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db")).unwrap();
+    db.execute("UPDATE tasks SET closed_at = '2026-01-05T09:00:00Z'", []).unwrap();
+    assert!(output(data, &["task", "status", one, "done"]).contains("was already done"));
+    let moment: String = db.query_row("SELECT min(closed_at) || max(closed_at) FROM tasks", [], |r| r.get(0)).unwrap();
+    assert_eq!(moment, "2026-01-05T09:00:00Z".repeat(2));
+}
+
+#[test]
+fn several_versions_are_shown_in_one_call() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    project(data);
+    output(data, &["version", "add", "sample", "v0.3.0", "--title", "Third", "--task", "a reader"]);
+    let said = output(data, &["version", "show", "sample", "v0.3", "v0.2.0"]);
+    let (third, second) = (said.find("sample v0.3.0 · Third\n").unwrap(), said.find("\n\nsample v0.2.0 · ").unwrap());
+    assert!(third < second, "{said}");
+    let shown = json(data, &["version", "show", "sample", "v0.3.0", "v0.2.0"]);
+    let names: Vec<&str> = shown["versions"].as_array().unwrap().iter().map(|v| v["version"].as_str().unwrap()).collect();
+    assert_eq!(names, ["v0.3.0", "v0.2.0"]);
 }
