@@ -923,3 +923,26 @@ fn an_early_build_is_not_taken_for_the_version_it_leads_to() {
     }
     assert!(output(data.path(), &["version", "show", "sample", "v2.0.0"]).contains("a screen"));
 }
+
+/// The changes of a changelog are not all that happens in a repository: one
+/// whose last `feat` was a year ago is not quiet while it is worked on.
+#[test]
+fn a_project_is_not_quiet_while_anything_is_committed_to_it() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("sample");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch", "main"]);
+    git_at(
+        &root,
+        &["commit", "--quiet", "--allow-empty", "-m", "feat: read a sheet"],
+        "2026-01-10T12:00:00Z",
+    );
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    output(data.path(), &["sync", "sample"]);
+    assert!(output(data.path(), &["context", "sample"]).contains("Quiet for"));
+    git(&root, &["commit", "--quiet", "--allow-empty", "-m", "docs: say how"]);
+    output(data.path(), &["sync", "sample"]);
+    let packet = output(data.path(), &["context", "sample"]);
+    assert!(!packet.contains("Quiet for"), "{packet}");
+}

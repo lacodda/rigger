@@ -179,8 +179,8 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tail: Option<String>,
     pub tasks_open: u64,
-    /// Days since anything was recorded about this project. A project that
-    /// has gone quiet is worth noticing at the top of a session.
+    /// Days since anything was recorded about this project or committed to it.
+    /// A project that has gone quiet is worth noticing at the top of a session.
     pub days_quiet: Option<i64>,
     /// Commits since the newest tag, as the last `sync` read them.
     pub commits_since_tag: Option<u32>,
@@ -391,6 +391,7 @@ pub struct Cost {
 
 pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     let activity = db.activity(project.id)?;
+    let days_since_commit = activity.as_ref().and_then(|a| a.last_commit_at.as_deref()).and_then(days_since_day);
     let state = State {
         // A place the record keeps for itself has no location, and its path
         // column holds a marker rather than a directory. The packet opens
@@ -419,9 +420,12 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
             .map(|_| crate::tail::of(db, project).map(|t| t.line()))
             .transpose()?,
         tasks_open: db.count_open_tasks(project.id)?,
-        days_quiet: db.last_event_at(project.id)?.as_deref().and_then(days_since),
+        days_quiet: [db.last_event_at(project.id)?.as_deref().and_then(days_since), days_since_commit]
+            .into_iter()
+            .flatten()
+            .min(),
         commits_since_tag: activity.as_ref().map(|a| a.commits_since_tag),
-        days_since_commit: activity.as_ref().and_then(|a| a.last_commit_at.as_deref()).and_then(days_since_day),
+        days_since_commit,
         since_last_session: since_last_session(db, project)?,
         gate: crate::gate::stated(project).map(|gate| gate.command),
         retired: match &project.retired_at {

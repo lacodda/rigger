@@ -202,7 +202,7 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `state.later.reserve` | integer | Tasks in reserve, still open. |
 | `state.tail` | string | What a turn should start with when the plan needs something done to it: the [tail](/rigger/reference/tail/) in a few words. Absent otherwise. |
 | `state.tasks_open` | integer | How many tasks are open. |
-| `state.days_quiet` | integer or null | Days since anything was recorded about the project. |
+| `state.days_quiet` | integer or null | Days since anything was recorded about the project or committed to it. |
 | `state.commits_since_tag` | integer or null | Commits since the newest tag, as the last `sync` read them. |
 | `state.days_since_commit` | integer or null | Days since the last commit. |
 | `state.since_last_session` | object or null | What happened since the last session ended; `null` when none has. |
