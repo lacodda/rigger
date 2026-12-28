@@ -47,7 +47,7 @@ fn a_status_is_given_shown_and_counted() {
     assert!(out.contains("is now active (was new)"), "{out}");
     let packet = output(data.path(), &["context", "sample"]);
     assert!(packet.contains("- сделать одно (active)"), "{packet}");
-    assert!(packet.contains("- сделать другое\n"), "a new task carries no mark: {packet}");
+    assert!(packet.contains("- сделать другое [task "), "a new task carries no mark: {packet}");
     assert!(packet.contains("2 tasks open"), "active is still open work: {packet}");
 
     output(data.path(), &["task", "status", &id, "waiting-handoff"]);
