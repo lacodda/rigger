@@ -145,7 +145,8 @@ pub struct Face {
     pub line: bool,
 }
 
-/// Every project of the record, by name.
+/// Every project of the record, in the order the line stands in: a project is
+/// at the same place of every list.
 pub fn faces() -> Result<Vec<Face>> {
     let face = |p: db::Project| Face {
         line: p.kind == db::Kind::Service,
@@ -154,7 +155,9 @@ pub fn faces() -> Result<Vec<Face>> {
         accent: p.accent,
         accent2: p.accent2,
     };
-    Ok(open()?.projects()?.into_iter().map(face).collect())
+    let mut projects = open()?.projects()?;
+    projects.sort_by(|a, b| b.weight.cmp(&a.weight).then_with(|| a.name.cmp(&b.name)));
+    Ok(projects.into_iter().map(face).collect())
 }
 
 /// What waits for the owner, across the line.

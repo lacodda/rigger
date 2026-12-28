@@ -148,8 +148,8 @@ it('tells checks GitHub cut short from a branch that is red', async () => {
 
 it('names each turn by what it is about, and says why it is next', async () => {
   const moved = [
-    { id: 41, head: 'The format moved', since: '2026-12-20' },
-    { id: 42, head: 'Another', since: '2026-12-21' },
+    { id: 41, head: 'The format moved', since: '2026-12-20', by: null },
+    { id: 42, head: 'Another', since: '2026-12-21', by: null },
   ]
   openWindow('/today', {
     line: () => [row('sample')],
@@ -259,11 +259,28 @@ it('says the same of the line in Russian', async () => {
   try {
     openWindow('/today', {
       line: () => [row('sample', { assembled: ['v0.3.0'] })],
-      next_turns: () => [turn('sample')],
+      next_turns: () => [
+        turn('sample'),
+        turn('widget', {
+          reason: 'moved',
+          moved: [
+            {
+              id: 41,
+              head: 'gadget broke what it uses: feat!: a new format',
+              since: '2026-12-20',
+              by: { project: 'gadget', did: 'broke', what: 'feat!: a new format' },
+            },
+          ],
+        }),
+      ],
     })
     expect(await screen.findByText('sample: 0.3 собрана, не вышла')).toBeTruthy()
-    expect(await screen.findByText(/тема «A page to read» \(0.3, 3-я из 7\)/)).toBeTruthy()
+    expect(await screen.findAllByText(/тема «A page to read» \(0.3, 3-я из 7\)/)).toHaveLength(2)
     expect(screen.getByText('почему: его очередь: прошло 3 хода, вес 2')).toBeTruthy()
+    // What a neighbour did is said in the window's language, not the record's.
+    expect(
+      screen.getByText('почему: gadget поменял то, чем он пользуется: feat!: a new format [41]'),
+    ).toBeTruthy()
   } finally {
     await i18next.changeLanguage('en')
   }

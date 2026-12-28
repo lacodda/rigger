@@ -49,7 +49,11 @@ export function whyOf(t: TFunction, days: Days, turn: Turn): string {
 
 function headsOf(t: TFunction, [first, ...rest]: Note[]): string {
   if (first === undefined) return ''
-  const said = `${plain(first.head)} [${first.id}]`
+  const what =
+    first.by === null
+      ? plain(first.head)
+      : t(`today.why.${first.by.did}`, { ...first.by, what: plain(first.by.what) })
+  const said = `${what} [${first.id}]`
   return rest.length === 0 ? said : t('today.why.andMore', { said, count: rest.length })
 }
 

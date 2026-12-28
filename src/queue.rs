@@ -172,6 +172,7 @@ pub struct Note {
 
 /// What a neighbour did that asks a project to come first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Neighbour {
     pub project: String,
     pub did: Did,
@@ -180,6 +181,7 @@ pub struct Neighbour {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum Did {
     /// Its stage waits on an order this project holds.
