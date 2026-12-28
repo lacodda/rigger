@@ -243,6 +243,8 @@ Under `--json` it prints an array with one report per project read.
 
 ## Schema
 
+Schema version 52 (v0.59.0) finds the tasks of a version without reading every task there is, which is what a list of versions waited for in a long record.
+
 Schema version 51 (v0.58.0) keeps the checks of `next` beside those of the main branch, and tells a check that was cancelled from one that failed.
 
 Schema version 48 (v0.57.0) adds how the checks of each project's main branch stand, and version 49 when each commit was authored.

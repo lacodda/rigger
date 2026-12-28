@@ -1,6 +1,6 @@
 //! `rigger sync`: tags and commits read into facts.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::checks;
 use crate::commands::{first_line, plural, working_project};
@@ -41,6 +41,8 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
             Vec::new()
         }
     };
+    let read: Vec<_> = projects.iter().filter(|project| project.kind.reads_git()).collect();
+    let mut git_says = sync::sync_all(&db, &read)?.into_iter();
     for (project, remote) in projects.iter().zip(moved) {
         // A place the record keeps for itself has no repository, and asking
         // git about it would warn on every run about a project working
@@ -55,7 +57,7 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
             }
             continue;
         }
-        let mut report = sync::sync(&db, project)?;
+        let mut report = git_says.next().context("a repository nobody read")?;
         report.remote = remote;
         if unreachable.is_none() {
             let tags: Vec<&str> = report.shipped.iter().map(|s| s.version.as_str()).collect();

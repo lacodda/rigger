@@ -22,7 +22,7 @@ use crate::card::Card;
 use crate::git::moment;
 
 /// A branch whose name carries a card's name.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchSeen {
     pub task_id: i64,
     /// The branch as it is checked out: `fix/ACME-7310-rtf`, without the
