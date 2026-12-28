@@ -194,13 +194,17 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
 
 /// One event whole, by the id the packet printed. Under `--json` it is the
 /// event in the form a write prints it, so `note` and this are a pair.
-pub(crate) fn show_event(id: i64, json: bool) -> Result<()> {
+pub(crate) fn show_events(ids: &[i64], json: bool) -> Result<()> {
     let db = Db::current()?;
-    let event = context::read(&db, id)?;
+    let events = ids.iter().map(|id| context::read(&db, *id)).collect::<Result<Vec<_>>>()?;
     if json {
-        return print_json(&serde_json::json!({ "event": event }));
+        return print_json(&match events.as_slice() {
+            [event] => serde_json::json!({ "event": event }),
+            several => serde_json::json!({ "events": several }),
+        });
     }
-    print!("{}", context::render_whole(&event));
+    let events: Vec<String> = events.iter().map(context::render_whole).collect();
+    print!("{}", events.join("\n"));
     Ok(())
 }
 

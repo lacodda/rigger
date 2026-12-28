@@ -198,6 +198,7 @@ pub(crate) enum Command {
         md: Option<PathBuf>,
     },
     /// Search the record: where was this decided, when was that fixed
+    #[command(alias = "search")]
     Find {
         /// What to look for, one word or several; FTS5 syntax, so `budget OR packet` works. Without it, the newest events
         query: Option<String>,
@@ -235,6 +236,7 @@ pub(crate) enum Command {
         principles: bool,
     },
     /// One version whole, and adding stages to the plan
+    #[command(alias = "plan")]
     Version {
         #[command(subcommand)]
         command: Option<VersionCommand>,
@@ -341,9 +343,9 @@ pub(crate) enum Command {
     Mcp,
     /// Read one recorded event whole: a wish, a question, a decision the packet shortened
     Event {
-        /// Id of the event, as the packet, the queue or a search lists it in brackets
-        #[arg(value_parser = event_id)]
-        id: i64,
+        /// Ids of the events, as the packet, the queue or a search lists them in brackets
+        #[arg(value_parser = event_id, required = true, value_name = "ID")]
+        ids: Vec<i64>,
     },
     /// Answer a question, sort a wish or clear a blocker, so it leaves the packet
     Resolve {
@@ -382,6 +384,7 @@ pub(crate) enum Command {
         waits: bool,
     },
     /// Tie two projects together: a pair, what one draws on, what draws on it
+    #[command(alias = "links")]
     Link {
         #[command(subcommand)]
         command: Option<LinkCommand>,
@@ -1449,6 +1452,68 @@ pub(crate) fn full_command_line() -> clap::Command {
     read_as_meant(Cli::command())
 }
 
+/// The words as they were typed, with the second word put in where a name
+/// stands in its place: `version sample` is `version list sample`, and
+/// `task 12` is `why 12`.
+///
+/// Only a name the record has is read so, whole; anything else is left for
+/// clap to refuse. The record is opened for a word that is no command alone.
+pub(crate) fn as_meant(mut args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    let words: Vec<(usize, String)> = args
+        .iter()
+        .enumerate()
+        .filter_map(|(at, arg)| Some((at, arg.to_str().filter(|arg| !arg.starts_with('-'))?.to_string())))
+        .collect();
+    let [(group_at, group), (at, name), more @ ..] = words.as_slice() else {
+        return args;
+    };
+    let line = Cli::command();
+    let Some(group) = line.find_subcommand(group).filter(|group| group.has_subcommands()) else {
+        return args;
+    };
+    if name == "help" || group.find_subcommand(name).is_some() {
+        return args;
+    }
+    if name == "list" && !group.is_subcommand_required_set() {
+        // `ideas` says what it has by itself.
+        args.remove(*at);
+        return args;
+    }
+    // How many words a command takes, when the first of them is a project.
+    let takes = |second: &str| -> usize {
+        let Some(command) = group.find_subcommand(second) else { return 0 };
+        let mut taken = command.get_positionals().peekable();
+        match taken.peek().is_some_and(|first| value_name(first) == PROJECT) {
+            true => taken.count(),
+            false => 0,
+        }
+    };
+    let second = if group.get_name() == "task" {
+        if is_a_card(name) {
+            Some("show")
+        } else if name.bytes().all(|b| b.is_ascii_digit()) {
+            // A line of a plan has no card to show.
+            args[*group_at] = "why".into();
+            None
+        } else {
+            None
+        }
+    } else if name == "." || is_a_project(name) {
+        match (takes("list"), takes("show")) {
+            (_, 2..) if !more.is_empty() => Some("show"),
+            (1.., _) => Some("list"),
+            (0, 1..) => Some("show"),
+            (0, 0) => None,
+        }
+    } else {
+        None
+    };
+    if let Some(second) = second {
+        args.insert(*at, second.into());
+    }
+    args
+}
+
 /// What clap could not read, with a word about what was meant where the
 /// command line alone does not know it.
 pub(crate) fn explained(mut err: clap::Error, args: &[std::ffi::OsString]) -> clap::Error {
@@ -1457,9 +1522,21 @@ pub(crate) fn explained(mut err: clap::Error, args: &[std::ffi::OsString]) -> cl
         _ => None,
     };
     let tip = match err.kind() {
-        ErrorKind::InvalidSubcommand => word(&err, ContextKind::InvalidSubcommand)
-            .filter(|word| args.first().is_some_and(|first| first == word.as_str()) && is_a_project(word))
-            .map(|name| format!("{name} is a project: `rigger show {name}`")),
+        ErrorKind::InvalidSubcommand => word(&err, ContextKind::InvalidSubcommand).and_then(|word| {
+            let first = args.iter().find(|arg| !arg.to_string_lossy().starts_with('-'))?;
+            match (first.to_str()?, word.as_str()) {
+                ("task", "add") => {
+                    Some("a line of a plan is added by `rigger version add <project> <version> --task <title>`, a card by `rigger task new`".to_string())
+                }
+                ("task", status) if crate::db::TASK_STATUSES.contains(&status) => Some(format!("`rigger task status <task> {status}`")),
+                (first, "stage" | "stages") if first == word => Some("a stage is a version: `rigger version`".to_string()),
+                (first, "status") if first == word => Some("`rigger today` says how things stand, `rigger queue` what comes next".to_string()),
+                (first, _) if first == word => is_a_project(&word).then(|| format!("{word} is a project: `rigger show {word}`")),
+                // A group is asked about a project by its name alone.
+                _ if err.get(ContextKind::SuggestedSubcommand).is_none() => near_a_project(&word),
+                _ => None,
+            }
+        }),
         ErrorKind::UnknownArgument => word(&err, ContextKind::InvalidArg)
             .filter(|word| !word.starts_with('-') && ends_in_a_text(args))
             .map(|_| "the text is one argument: put it in quotes".to_string()),
@@ -1477,6 +1554,21 @@ pub(crate) fn explained(mut err: clap::Error, args: &[std::ffi::OsString]) -> cl
 /// or does not open, is no reason to say anything but what was asked.
 fn is_a_project(name: &str) -> bool {
     crate::db::Db::current().is_ok_and(|db| matches!(db.project_by_name(name), Ok(Some(_))))
+}
+
+/// The project a word is a slip of, as a question.
+fn near_a_project(word: &str) -> Option<String> {
+    let projects = crate::db::Db::current().and_then(|db| db.all_projects()).ok()?;
+    let known: Vec<&str> = projects.iter().map(|project| project.name.as_str()).collect();
+    match crate::nearest::nearest(word, &known).as_slice() {
+        [one] => Some(format!("did you mean {one}?")),
+        _ => None,
+    }
+}
+
+/// Whether the record holds a card this word names.
+fn is_a_card(word: &str) -> bool {
+    crate::db::Db::current().is_ok_and(|db| matches!(db.card_by_ref(word), Ok(Some(_))))
 }
 
 /// Whether the command that was typed takes a text of somebody's own last.

@@ -103,3 +103,55 @@ fn a_search_is_as_many_words_as_were_typed() {
     let said = refusal(data.path(), &["queue", "back", "sample", "log"]);
     assert!(!said.contains("in quotes"), "{said}");
 }
+
+/// What is typed most and was refused: the plan by its name, a project in the
+/// place of a group's second word, a task by its id alone.
+#[test]
+fn a_name_stands_in_the_place_of_the_second_word() {
+    let data = tempfile::tempdir().unwrap();
+    line(data.path());
+    let add = ["version", "add", "sample", "v0.2.0", "--title", "Search", "--task", "Index the bodies"];
+    output(data.path(), &add);
+    output(
+        data.path(),
+        &["doc", "add", "sample", "Vision", "--kind", "vision", "--slug", "vision", "--body", "Why."],
+    );
+    let id = crate::common::json(data.path(), &["version", "show", "sample"])["tasks"][0]["id"].to_string();
+    for (typed, meant) in [
+        (vec!["version", "sample"], vec!["version", "list", "sample"]),
+        (vec!["plan", "sample"], vec!["version", "list", "sample"]),
+        (vec!["plan", "sample", "v0.2.0"], vec!["version", "show", "sample", "v0.2.0"]),
+        (vec!["--json", "plan", "sample"], vec!["version", "list", "sample", "--json"]),
+        (vec!["project", "sample"], vec!["project", "show", "sample"]),
+        (vec!["doc", "sample"], vec!["doc", "list", "sample"]),
+        (vec!["doc", "sample", "vision"], vec!["doc", "show", "sample", "vision"]),
+        (vec!["links", "sample"], vec!["link", "list", "sample"]),
+        (vec!["later", "sample"], vec!["later", "list", "sample"]),
+        (vec!["ideas", "list"], vec!["ideas"]),
+        (vec!["task", &id], vec!["why", &id]),
+    ] {
+        assert_eq!(output(data.path(), &typed), output(data.path(), &meant), "{typed:?}");
+    }
+    let here = output_in(data.path(), "sample/src", &["version", "."]);
+    assert_eq!(here, output(data.path(), &["version", "list", "sample"]));
+
+    // A name the record does not have is not read as one.
+    assert!(refusal(data.path(), &["version", "smaple"]).contains("did you mean sample?"));
+    assert!(refusal(data.path(), &["version", "ghost"]).contains("unrecognized subcommand 'ghost'"));
+    assert!(refusal(data.path(), &["task", "done", &id]).contains("`rigger task status <task> done`"));
+}
+
+#[test]
+fn several_events_are_read_in_the_order_asked_for() {
+    let data = tempfile::tempdir().unwrap();
+    line(data.path());
+    for text in ["The first", "The second"] {
+        output(data.path(), &["note", "sample", text, "--kind", "finding"]);
+    }
+    let said = output(data.path(), &["event", "2", "1"]);
+    assert!(said.starts_with("[2] finding"), "{said}");
+    assert!(said.contains("The second\n\n[1] finding"), "{said}");
+    let read = crate::common::json(data.path(), &["event", "2", "1"]);
+    assert_eq!(read["events"][1]["body"], "The first");
+    assert!(refusal(data.path(), &["event", "1", "77"]).contains("77"));
+}

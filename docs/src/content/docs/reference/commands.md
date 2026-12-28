@@ -20,6 +20,10 @@ error: no project named 'smaple'; did you mean sample?
 
 A command made of several - `project`, `profile`, `task`, `tray`, `version`, `later`, `link`, `doc` - lists what it has when no second word is given: `rigger later` is `rigger later list`. `rigger version` and `rigger doc` list what the project here has.
 
+A project's name can stand in the place of that word: `rigger version sample` is `rigger version list sample`, `rigger project sample` is `rigger project show sample`, and with one more word it is the thing itself - `rigger version sample v0.4.0`, `rigger doc sample vision`. `rigger task 12` shows a card, or says [why](/rigger/reference/why/) of a line of a plan.
+
+Three commands answer to a second name: `rigger plan` is `rigger version`, `rigger links` is `rigger link`, `rigger search` is `rigger find`.
+
 ## Every command
 
 | Command | Since | Purpose |

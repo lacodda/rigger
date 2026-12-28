@@ -89,7 +89,7 @@ use crate::commands::inbox::{digest, inbox};
 use crate::commands::later::{later_add, later_end, later_list, later_move, later_plan, later_put};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
-use crate::commands::note::{note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_event, still_blocked, wish};
+use crate::commands::note::{note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{backup, init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -187,14 +187,17 @@ fn is_a_closed_pipe(message: &str) -> bool {
 fn work() -> ExitCode {
     // Only as `rigger --help --all`: `--all` means other things to the commands
     // that take it.
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let args = cli::as_meant(std::env::args_os().skip(1).collect());
     if args.len() == 2 && args.iter().any(|a| a == "--all") && args.iter().any(|a| a == "--help" || a == "-h") {
         return match full_command_line().print_help() {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,
         };
     }
-    let cli = match command_line().try_get_matches().and_then(|matches| Cli::from_arg_matches(&matches)) {
+    let cli = match command_line()
+        .try_get_matches_from(std::iter::once(&"rigger".into()).chain(&args))
+        .and_then(|matches| Cli::from_arg_matches(&matches))
+    {
         Ok(cli) => cli,
         Err(err) => return usage_error(cli::explained(err, &args)),
     };
@@ -609,7 +612,7 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Connect => connect(json),
         Command::Mcp => mcp::serve(),
-        Command::Event { id } => show_event(id, json),
+        Command::Event { ids } => show_events(&ids, json),
         Command::Resolve { id, still: true, .. } => still_blocked(id, json),
         Command::Resolve { id, later: Some(day), .. } => put_off(id, &day, json),
         Command::Resolve {
