@@ -648,6 +648,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("wish", &["wish", "alpha", "Keep the margins wide", "--from", "beta"]);
     r.json("wish", &["wish", "alpha", "A second wish to sort"]);
     let wish_id = wish["event"]["id"].as_i64().unwrap_or_default().to_string();
+    r.json("correct", &["correct", &wish_id, "Read the sheet by its name or its number"]);
     r.json("event", &["event", &wish_id]);
     r.json("resolve", &["resolve", &wish_id]);
     let question = r.json("ask", &["ask", "beta", "Is the reader public?"]);

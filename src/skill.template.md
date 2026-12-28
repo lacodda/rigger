@@ -26,6 +26,7 @@ When the request names no project - "what is next", "get on with the line" - `ri
 ## While working
 
 - Record as it happens, never afterwards: `record_decision`, `record_finding`, `record_pitfall`, `record_change` over MCP, or `rigger note <project> --kind <kind> "<text>"`.
+- What proves wrong is put right in its place, not by a second record: `correct` over MCP, or `rigger correct <id> "<text>"`.
 - A question only the owner can settle goes to `ask_owner`; something wanted later, to `wish`.
 - Something out of reach that stops the tag - a missing key, a pipeline red for reasons outside the project, someone else's broken service - goes to `record_blocker` with whom it waits for, `owner` or `service`, and the queue goes on without the project. Hard, long or unclear is not a blocker.
 - A task of the stage is closed with `close_task`, not by editing the plan: a hub is written from the record by `rigger export`, and an edit there is overwritten.

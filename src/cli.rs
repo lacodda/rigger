@@ -366,6 +366,14 @@ pub(crate) enum Command {
         #[arg(value_parser = event_id, required = true, value_name = "ID")]
         ids: Vec<i64>,
     },
+    /// Put a record right: it says the new words in place of the old, which are kept beside it
+    Correct {
+        /// Id of the event, as the packet lists it
+        #[arg(value_parser = event_id)]
+        id: i64,
+        /// What is true, whole, or `-` to read it from standard input
+        text: String,
+    },
     /// Answer a question, sort a wish or clear a blocker, so it leaves the packet
     Resolve {
         /// Id of the question, wish or blocker, as the packet lists it

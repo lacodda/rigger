@@ -296,7 +296,7 @@ fn server<'a>() -> Server<&'a Db> {
     Start a session with the `context` tool, or the `start session` prompt; it names each question, wish and \
     event in one line, and `event` reads one whole by its id. Record what you decide, find or \
     break with `record_decision`, `record_finding`, `record_pitfall` and `record_change` as it happens, not \
-    at the end. Leave the next session one line with `set_next_step`. Anything only the owner can settle goes \
+    at the end; what proves wrong is put right in its place with `correct`. Leave the next session one line with `set_next_step`. Anything only the owner can settle goes \
     to `ask_owner`; anything for the plan later goes to `wish`.",
         )
         .hint("a coding assistant starts this, not a person: `rigger connect` sets it up; Ctrl+C ends it")

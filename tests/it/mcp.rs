@@ -626,6 +626,12 @@ fn asked() -> Vec<(&'static str, Value)> {
         call("why_principle", json!({ "principle": "two doors" })),
         call("event", json!({ "id": 3 })),
         call("event", json!({ "id": 9000 })),
+        call(
+            "correct",
+            json!({ "id": 3, "text": "A merged cell is read as its first cell, and says how far it runs." }),
+        ),
+        call("event", json!({ "id": 3 })),
+        call("correct", json!({ "id": 9000, "text": "x" })),
         call("resolve", json!({ "id": 7, "answer": "CSV; the rest later." })),
         call("resolve", json!({ "id": 9 })),
         call("resolve", json!({ "id": 10, "built": true })),

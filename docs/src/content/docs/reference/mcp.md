@@ -70,6 +70,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `ask_owner` | A question only the owner can settle; it waits in the packet. `kind`, `options`, `advice` and `opens` are the parts it is [answered from](/rigger/reference/ask/), `due` the day the answer is needed by |
 | `record_shipped` | A release as the release engine made it: `tag`, `release`, `registries`, `installed`, `deployed` |
 | `wish` | Something to sort into the plan later; `from` makes it a neighbour's order, and `waits` says that neighbour's stage cannot go on without it |
+| `correct` | Puts an event [right](/rigger/reference/correct/) by its `id`: `text` stands in place of what it said, which is kept |
 | `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands; `option`, `approve` and `later` are the owner's [pick, their yes to a mockup, and their not now](/rigger/reference/resolve/) |
 | `close_task` | Marks a task of the current stage done, or several at once |
 | `meet_condition` | Says a condition of a [milestone](/rigger/reference/milestone/) is met, by the condition's id alone; `not` takes it back |
@@ -130,7 +131,7 @@ An argument sent as `null` counts as not given.
 The list of tools also says what each one does to the record, so a client can let the first kind run without asking:
 
 - **reads only** - `context`, `event`, `plan`, `task_find`, `task_context`, `principles`, `why_principle`, `links`, `doc_show`;
-- **replaces or closes something** - `set_priority`, `set_task_status`, `snooze_task`, `close_task`, `close_theme`, `meet_condition`, `doc_write`, `link`, `resolve`;
+- **replaces or closes something** - `set_priority`, `set_task_status`, `snooze_task`, `close_task`, `close_theme`, `meet_condition`, `doc_write`, `link`, `correct`, `resolve`;
 - **adds** - every other one. `queue` is among them, because it reads git into the record before it answers.
 
 ## The packet as a prompt and a resource
@@ -160,6 +161,7 @@ The protocol itself is spoken by a crate the products of the line share: [giving
 
 - [`context`](/rigger/reference/context/) - the same packet, on the command line.
 - [`note`](/rigger/reference/note/) - the same recording, for the owner and for scripts.
+- [`correct`](/rigger/reference/correct/) - what the `correct` tool does on the command line.
 - [`resolve`](/rigger/reference/resolve/) - what the `resolve` tool does on the command line.
 - [`event`](/rigger/reference/event/) - what the `event` tool does on the command line.
 - [`go`](/rigger/reference/go/) - starting an assistant on what comes next.

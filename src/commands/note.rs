@@ -208,6 +208,26 @@ pub(crate) fn show_events(ids: &[i64], json: bool) -> Result<()> {
     Ok(())
 }
 
+/// Gives an event the words that are true.
+pub(crate) fn correct(id: i64, text: &str, json: bool) -> Result<()> {
+    let db = Db::current()?;
+    let change = db.correct_event(id, text, "owner")?;
+    if json {
+        return print_event_json(&db, Some(id), change != db::Change::Unchanged);
+    }
+    println!("{}.", corrected_line(&db, id, change)?);
+    Ok(())
+}
+
+/// What is said of an event put right.
+pub(crate) fn corrected_line(db: &Db, id: i64, change: db::Change) -> Result<String> {
+    let event = context::read(db, id)?;
+    Ok(match change {
+        db::Change::Unchanged => format!("[{id}] of {} says that already", event.project),
+        _ => format!("Corrected [{id}] of {}; what it said before is kept under it", event.project),
+    })
+}
+
 /// Records a wish, and says when the neighbour's stage is waiting for it.
 pub(crate) fn wish(project: &str, text: &str, from: Option<&str>, waits: bool, json: bool) -> Result<()> {
     note(project, "wish", text, None, from, json)?;

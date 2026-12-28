@@ -61,6 +61,14 @@ pub(super) fn record_shipped(call: &Call) -> Result<String> {
     Ok(format!("{}.", recorded.sentence(&project.name)))
 }
 
+pub(super) fn correct(call: &Call) -> Result<String> {
+    let Some(id) = call.number("id") else {
+        bail!("this tool needs an `id`; the packet lists them in brackets");
+    };
+    let change = call.db.correct_event(id, call.text()?, "assistant")?;
+    Ok(format!("{}.", crate::commands::note::corrected_line(call.db, id, change)?))
+}
+
 pub(super) fn resolve(call: &Call) -> Result<String> {
     let db = call.db;
     let Some(id) = call.number("id") else {

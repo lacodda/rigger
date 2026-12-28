@@ -7,7 +7,7 @@
           "resources": {},
           "tools": {}
         },
-        "instructions": "The record of this project: what is done, what is next, what waits for the owner. When the owner names no project, `queue` says which one comes next and why. Start a session with the `context` tool, or the `start session` prompt; it names each question, wish and event in one line, and `event` reads one whole by its id. Record what you decide, find or break with `record_decision`, `record_finding`, `record_pitfall` and `record_change` as it happens, not at the end. Leave the next session one line with `set_next_step`. Anything only the owner can settle goes to `ask_owner`; anything for the plan later goes to `wish`.",
+        "instructions": "The record of this project: what is done, what is next, what waits for the owner. When the owner names no project, `queue` says which one comes next and why. Start a session with the `context` tool, or the `start session` prompt; it names each question, wish and event in one line, and `event` reads one whole by its id. Record what you decide, find or break with `record_decision`, `record_finding`, `record_pitfall` and `record_change` as it happens, not at the end; what proves wrong is put right in its place with `correct`. Leave the next session one line with `set_next_step`. Anything only the owner can settle goes to `ask_owner`; anything for the plan later goes to `wish`.",
         "protocolVersion": "<day>",
         "serverInfo": {
           "name": "rigger",
@@ -832,6 +832,34 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
+            "description": "Put a record right when it proves wrong: a decision, a finding or any other event says the new words in place of the old, under the same id, and the old ones are kept beside it. Better than a second record that says the first was mistaken: whoever searches finds both. What was read from a commit stays as the commit says it.",
+            "inputSchema": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "description": "Id of the event, as the packet lists it; it says which project it is of",
+                  "type": "integer"
+                },
+                "text": {
+                  "description": "What is true, whole: it stands in place of what was there",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "correct"
+          },
+          {
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": false,
+              "openWorldHint": false,
+              "readOnlyHint": false
+            },
             "description": "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
             "inputSchema": {
               "additionalProperties": false,
@@ -879,7 +907,7 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Give a task of the current stage a status: new, active, waiting-handoff, frozen, done or dropped. Ids come from `context` or `plan`. `active` is the one being worked on; `waiting-handoff` is handed to someone else; `frozen` is set aside on purpose; `dropped` strikes it, such as a copy that stands in another stage too.",
+            "description": "Give a task of the current stage, or several at once, a status: new, active, waiting-handoff, frozen, done or dropped. Ids come from `context` or `plan`. `active` is the one being worked on; `waiting-handoff` is handed to someone else; `frozen` is set aside on purpose; `dropped` strikes it, such as a copy that stands in another stage too.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -894,11 +922,17 @@
                 "task": {
                   "description": "Task id, as `plan` lists it",
                   "type": "integer"
+                },
+                "tasks": {
+                  "description": "Several of them at once: all or, when one is refused, none",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
                 }
               },
               "required": [
                 "project",
-                "task",
                 "status"
               ],
               "type": "object"
@@ -944,7 +978,7 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Mark a task of the current stage done. Ids come from `context` or `plan`.",
+            "description": "Mark tasks of the current stage done: one by `task`, or several at once by `tasks`. Ids come from `context` or `plan`.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -955,11 +989,17 @@
                 "task": {
                   "description": "Task id, as `plan` lists it",
                   "type": "integer"
+                },
+                "tasks": {
+                  "description": "Several of them at once: all or, when one is refused, none",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
                 }
               },
               "required": [
-                "project",
-                "task"
+                "project"
               ],
               "type": "object"
             },
@@ -1618,6 +1658,66 @@
       "result": {
         "content": [
           {
+            "text": "Corrected [3] of sample; what it said before is kept under it.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 3,
+        "text": "A merged cell is read as its first cell, and says how far it runs."
+      },
+      "name": "correct"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[3] finding · sample · <day>\n\nA merged cell is read as its first cell, and says how far it runs.\n\nCorrected on <day>. Until then it said:\n\nA merged cell is read as its first cell.\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 3
+      },
+      "name": "event"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "there is no [9000] in the record; `rigger find` looks one up",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 9000,
+        "text": "x"
+      },
+      "name": "correct"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
             "text": "Answered [7]: Which formats come first?\nThe answer is recorded as a decision.",
             "type": "text"
           }
@@ -1883,7 +1983,7 @@
       "result": {
         "content": [
           {
-            "text": "Closed task 1: draw a chart",
+            "text": "Task 1 is now done (was active): draw a chart",
             "type": "text"
           }
         ]
@@ -2676,7 +2776,7 @@
       "result": {
         "content": [
           {
-            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** [theme 1]\n  - name the axis [task 2]\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n\n## Recent\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
+            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** [theme 1]\n  - name the axis [task 2]\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n\n## Recent\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell, and says how far it runs.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
             "type": "text"
           }
         ]
@@ -2992,7 +3092,7 @@
         "messages": [
           {
             "content": {
-              "text": "This is where the project stands, from rigger. Pick up from the next step; record what you decide or find with `record_decision` and `record_finding` as it happens, leave the next session a line with `set_next_step`, and send anything only the owner can settle to `ask_owner`.\n\n# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** (mockup approved: https://example.com/m) [theme 1]\n  - name the axis [task 2]\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n- [22] The key of the registry\n\n## Recent\n- [25] <day> · decision · The mockup of 'The first chart': https://example.com/m — Approved.\n- [24] <day> · answered · The mockup of 'The first chart': https://example.com/m\n- [23] <day> · decision · Sign the archives? — Live with the warning\n- [21] <day> · answered · Sign the archives?\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
+              "text": "This is where the project stands, from rigger. Pick up from the next step; record what you decide or find with `record_decision` and `record_finding` as it happens, leave the next session a line with `set_next_step`, and send anything only the owner can settle to `ask_owner`.\n\n# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** (mockup approved: https://example.com/m) [theme 1]\n  - name the axis [task 2]\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n- [22] The key of the registry\n\n## Recent\n- [25] <day> · decision · The mockup of 'The first chart': https://example.com/m — Approved.\n- [24] <day> · answered · The mockup of 'The first chart': https://example.com/m\n- [23] <day> · decision · Sign the archives? — Live with the warning\n- [21] <day> · answered · Sign the archives?\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell, and says how far it runs.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
               "type": "text"
             },
             "role": "user"

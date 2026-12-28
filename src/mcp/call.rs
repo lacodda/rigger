@@ -95,6 +95,7 @@ pub(super) fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result
     match name {
         "context" => record::context(call),
         "event" => record::event(call),
+        "correct" => record::correct(call),
         "record_blocker" => record::record_blocker(call),
         "record_shipped" => record::record_shipped(call),
         "resolve" => record::resolve(call),

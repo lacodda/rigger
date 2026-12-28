@@ -28,6 +28,8 @@ Some of the sheets arrive from LibreOffice, and the reader drops them today.
 
 The first line says what it is, whose, and when it was recorded. Under it, what else the record knows about it, when it knows something: the commit a change was read from, the card it was written against, the neighbour who asked for a wish, the day a question is due, the principle a decision stands on. Then the text, as it was written.
 
+One that was [put right](/rigger/reference/correct/) says so under its text, with what it said until then.
+
 A question or a wish that was [resolved](/rigger/reference/resolve/) is still there to read; its kind says what happened to it - `answered` or `sorted`.
 
 Several ids are read one after another, in the order they are given: `rigger event 4 12 19`. One of them that the record does not have refuses the whole command, naming it.
@@ -75,6 +77,11 @@ The event in the form a write prints it - [`note`](/rigger/reference/note/) and 
 | `event.due` | string or null | The day a question is due, as `YYYY-MM-DD`. |
 | `event.commit_hash` | string or null | The commit a change was read from, whole; null for what a person wrote. |
 | `event.waits_for` | string or null | Whom a [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) waits for, `owner` or `service`; null for anything else. |
+| `event.corrected` | array | What it said before, oldest first; absent from an event never put right. |
+| `event.corrected[]` | object | One of those texts. |
+| `event.corrected[].said` | string | The text, whole. |
+| `event.corrected[].by` | string | Who put it right: `owner` or `assistant`. |
+| `event.corrected[].at` | string | When, in RFC 3339 UTC: it said that until then. |
 | `event.ask` | object or null | What a [question](/rigger/reference/ask/) asks of the owner, open or answered; null for anything else. |
 | `event.ask.kind` | string | What it asks: `decide`, `look`, `give` or `check`. |
 | `event.ask.options` | array | The answers to choose from; empty when it is answered in words. |

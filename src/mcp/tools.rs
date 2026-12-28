@@ -248,6 +248,15 @@ pub(super) fn tools() -> Vec<Tool> {
             &["project"],
         ),
         changes(
+            "correct",
+            "Put a record right when it proves wrong: a decision, a finding or any other event says the new words in place of the old, under the same id, and the old ones are kept beside it. Better than a second record that says the first was mistaken: whoever searches finds both. What was read from a commit stays as the commit says it.",
+            json!({
+                "id": { "type": "integer", "description": "Id of the event, as the packet lists it; it says which project it is of" },
+                "text": text_arg("What is true, whole: it stands in place of what was there"),
+            }),
+            &["id", "text"],
+        ),
+        changes(
             "resolve",
             "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
             json!({

@@ -741,7 +741,7 @@ fn read_whole() -> String {
 
 /// A commit as a person copies it: the first seven characters, which is
 /// what git prints and what it takes back.
-fn short_hash(hash: &str) -> &str {
+pub(crate) fn short_hash(hash: &str) -> &str {
     hash.get(..7).unwrap_or(hash)
 }
 
@@ -1368,6 +1368,11 @@ pub fn render_whole(event: &EventWritten) -> String {
     out.push('\n');
     out.push_str(event.body.trim_end());
     out.push('\n');
+    // Newest first: each is what stood until the one above it was written.
+    for before in event.corrected.iter().rev() {
+        let day = crate::db::day_of(&before.at);
+        out.push_str(&format!("\nCorrected on {day}. Until then it said:\n\n{}\n", before.said.trim_end()));
+    }
     out
 }
 

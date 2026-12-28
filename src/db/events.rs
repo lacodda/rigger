@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
 use super::blockers::waits_for;
-use super::{Ask, Change, Db, Found, Project, day_of, is_past, lf, now, today, version_order};
+use super::{Ask, Change, Correction, Db, Found, Project, day_of, is_past, lf, now, today, version_order};
 use crate::blocker::WaitsFor;
 use crate::owner::Said;
 
@@ -69,6 +69,9 @@ pub struct EventWritten {
     pub waits_for: Option<WaitsFor>,
     /// What a question asks of the owner, open or answered.
     pub ask: Option<Ask>,
+    /// What it said before it was put right, oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub corrected: Vec<Correction>,
 }
 
 /// A big idea waiting for the owner.
@@ -148,6 +151,9 @@ impl Db {
     /// it - `doctor` vouches for a decisions journal only when every entry
     /// in it is in the record.
     pub fn holds_decision(&self, project_id: i64, at: &str, body: &str) -> Result<bool> {
+        if self.said_before(project_id, &["decision"], &lf(body))?.is_some() {
+            return Ok(true);
+        }
         Ok(self
             .conn
             .query_row(
@@ -199,7 +205,7 @@ impl Db {
                 )
                 .optional()?
         };
-        if seen.is_some() {
+        if seen.is_some() || self.said_before(project_id, &[kind], body)?.is_some() {
             return Ok(Change::Unchanged);
         }
         // Written under whatever session is open, which is what makes a
@@ -676,6 +682,7 @@ impl Db {
                             commit_hash: r.get(9)?,
                             waits_for: waits_for(r, 10)?,
                             ask: None,
+                            corrected: Vec::new(),
                         },
                         r.get::<_, Option<i64>>(2)?,
                     ))
@@ -690,6 +697,7 @@ impl Db {
         if matches!(event.kind.as_str(), "question" | "answered") {
             event.ask = Some(self.ask_of(event.id)?);
         }
+        event.corrected = self.corrections_of(event.id)?;
         Ok(Some(event))
     }
 
@@ -698,6 +706,9 @@ impl Db {
     /// a hub's wishes file, it must not come back to be sorted twice, and the
     /// file holding it is not a file with something left to take.
     pub fn holds_wish(&self, project_id: i64, body: &str) -> Result<bool> {
+        if self.said_before(project_id, &["wish", "sorted"], body)?.is_some() {
+            return Ok(true);
+        }
         Ok(self
             .conn
             .query_row(
