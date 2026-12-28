@@ -156,6 +156,27 @@ fn a_mistake_is_undone_by_putting_a_copy_back() {
     assert_eq!(json(&data, &["version", "show", "sample", "v0.2.0"])["status"], "dropped");
 }
 
+/// What an older rigger copied, before copies were packed and before the
+/// record had the schema it has now.
+#[test]
+fn a_copy_an_older_rigger_took_is_put_back_too() {
+    let home = tempfile::tempdir().unwrap();
+    let (data, ..) = line(home.path());
+    let old = beside_the_record(&data).join("rigger.v1-20260904-084102.bak");
+    let conn = old_record::at(&old, 1);
+    conn.execute(
+        "INSERT INTO projects (name, path, created_at) VALUES ('attic', '/attic', '2026-09-04T08:00:00Z')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let back = json(&data, &["restore", "rigger.v1-20260904-084102.bak"]);
+    assert_eq!(back["holds"]["projects"], 1);
+    assert_eq!(back["was"]["projects"], 2);
+    assert_eq!(json(&data, &["project", "list"])[0]["name"], "attic");
+    assert_eq!(copies(&beside_the_record(&data)).len(), 2, "the copy and what stood in its place, and no third");
+}
+
 #[test]
 fn a_copy_that_cannot_be_trusted_changes_nothing() {
     let home = tempfile::tempdir().unwrap();

@@ -190,6 +190,19 @@ fn beside(path: &Path, ending: &str) -> Unfinished {
     Unfinished(path.with_file_name(format!("{}.{ending}", name_of(path))))
 }
 
+/// The first name nothing has yet for a copy called `named`.
+///
+/// The stamp is second-resolution, so two copies inside one second would land
+/// on one name and the second would overwrite the first. A suffix is cheaper
+/// than a finer stamp and keeps the name readable.
+fn free(folder: &Path, named: &str, ending: &str) -> PathBuf {
+    let numbered = (2..).map(|n| format!("{named}-{n}{ending}"));
+    let mut names = std::iter::once(format!("{named}{ending}")).chain(numbered);
+    names
+        .find_map(|name| Some(folder.join(name)).filter(|path| !path.exists()))
+        .expect("the numbers do not end")
+}
+
 /// Puts a copy into another folder as well, and proves it arrived: read back
 /// from there, it is the same bytes. The folder is made when it is not there,
 /// but not what it is in: a disk that is not plugged in must not become a
@@ -198,9 +211,13 @@ pub fn carry(copy: &Path, folder: &Path) -> Result<PathBuf> {
     if !folder.is_dir() {
         std::fs::create_dir(folder).with_context(|| format!("cannot reach {}", folder.display()))?;
     }
-    let target = folder.join(name_of(copy));
-    let part = beside(&target, "part");
     let bytes = std::fs::read(copy).with_context(|| format!("cannot read {}", copy.display()))?;
+    let name = name_of(copy);
+    let target = match bare(&name) {
+        Some(named) => free(folder, named, &name[named.len()..]),
+        None => bail!("{name} is not the name of a copy"),
+    };
+    let part = beside(&target, "part");
     std::fs::write(&part.0, &bytes).with_context(|| format!("cannot write into {}", folder.display()))?;
     if std::fs::read(&part.0)? != bytes {
         bail!("{} does not read back as it was written", part.0.display());
@@ -312,16 +329,7 @@ impl Db {
     pub fn backup(&self) -> Result<PathBuf> {
         let stamp = now().replace([':', '-'], "").replace('T', "-").replace('Z', "");
         let named = format!("{}.v{}-{stamp}", self.stem(), self.schema_version()?);
-        // The stamp is second-resolution, so two copies inside one second
-        // would land on one name and the second would overwrite the first.
-        // A suffix is cheaper than a finer stamp and keeps the name readable.
-        let mut target = self.path.with_file_name(format!("{named}{PACKED}"));
-        for n in 2.. {
-            if !target.exists() {
-                break;
-            }
-            target = self.path.with_file_name(format!("{named}-{n}{PACKED}"));
-        }
+        let target = free(self.folder(), &named, PACKED);
         let (plain, packed) = (beside(&target, "plain"), beside(&target, "part"));
         let mut out = Connection::open(&plain.0).with_context(|| format!("cannot create {}", plain.0.display()))?;
         {
@@ -382,7 +390,7 @@ impl Db {
                 .context("the restore did not finish")?;
         }
         from.close().map_err(|(_, e)| e)?;
-        self.migrate()
+        self.bring_up(self.schema_version()?)
     }
 }
 
