@@ -68,7 +68,7 @@ impl Db {
     /// was, since a filter leaves both moments alone; without such a one, its
     /// commit's own moment is when it was authored, as far as anybody knows.
     pub fn date_commits(&self, project_id: i64, dated: &[(i64, String)]) -> Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         for (id, authored_at) in dated {
             tx.execute("UPDATE events SET authored_at = ?2 WHERE id = ?1", params![id, authored_at])?;
         }
@@ -135,7 +135,7 @@ impl Db {
     /// first of them stays, since that is the one notes and sittings know, and
     /// says what the commit says now.
     pub fn make_one(&self, commits: &[OneCommit]) -> Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         for one in commits {
             let (hash, body, created_at): (String, String, String) =
                 tx.query_row("SELECT commit_hash, body, created_at FROM events WHERE id = ?1", [one.now], |r| {

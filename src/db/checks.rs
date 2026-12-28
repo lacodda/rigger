@@ -60,7 +60,7 @@ impl Db {
     pub fn set_checks(&self, project: i64, seen: &[Seen]) -> Result<Vec<Checks>> {
         let read_at = now();
         let known = self.checks(project)?;
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         tx.execute("DELETE FROM branch_checks WHERE project_id = ?1", [project])?;
         for seen in seen {
             let was_red = known.iter().find(|known| known.branch == seen.branch).and_then(|known| known.red_since.clone());

@@ -59,7 +59,7 @@ impl Db {
     /// Done is dated by the release, not by today: the work went out then, and
     /// a day of sorting old lines is nobody's turn.
     pub fn settle_leftovers(&self, tasks: &[i64], done: bool) -> Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         for task in tasks {
             tx.execute(
                 match done {
@@ -83,7 +83,7 @@ impl Db {
         if status != "planned" {
             bail!("{name} has shipped; a line that is still to be done goes to a version still to come");
         }
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         self.put_into(tasks, to)?;
         tx.commit()?;
         Ok(())

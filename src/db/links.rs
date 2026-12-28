@@ -206,7 +206,7 @@ impl Db {
                 self.project_name(consumer)?
             );
         }
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         tx.execute("DELETE FROM link_reads WHERE link_id = ?1", [id])?;
         for area in areas {
             tx.execute("INSERT OR IGNORE INTO link_reads (link_id, area) VALUES (?1, ?2)", params![id, area])?;

@@ -212,7 +212,7 @@ impl Db {
     /// race whenever the moment grew. Here there is no moment, and a hold that
     /// is refused leaves no session behind.
     pub fn start_session_held<T>(&self, on: impl Into<On>, at: &str, hold: impl FnOnce(&Session) -> Result<T>) -> Result<(Session, Change, T)> {
-        let opening = self.conn.unchecked_transaction()?;
+        let opening = self.writing()?;
         let (session, change) = self.start_session(on, at)?;
         let held = hold(&session)?;
         opening.commit()?;

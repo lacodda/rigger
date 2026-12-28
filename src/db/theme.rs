@@ -77,7 +77,7 @@ impl Db {
     /// are refused: a theme is what is done in one sitting.
     pub fn put_under_theme(&self, title: &str, tasks: &[i64]) -> Result<Theme> {
         let title = theme_title(title)?;
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let mut home: Option<Home> = None;
         for &task in tasks {
             let (stands, status) = self.plan_line(task)?;
@@ -132,7 +132,7 @@ impl Db {
         if status != "planned" {
             bail!("{name} has shipped, and nothing more goes into it");
         }
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let mut from: Vec<Home> = Vec::new();
         let mut brought: Vec<i64> = Vec::new();
         for &line in lines {
@@ -228,7 +228,7 @@ impl Db {
 
     /// Takes lines out of their themes. Says how many were in one.
     pub fn take_out_of_theme(&self, tasks: &[i64]) -> Result<usize> {
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let mut taken = 0;
         for &task in tasks {
             let (home, _) = self.plan_line(task)?;

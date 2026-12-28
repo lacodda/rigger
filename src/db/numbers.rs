@@ -195,7 +195,7 @@ impl Db {
             moves.push((held, next));
         }
 
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         give_numbers(&tx, project_id, &moves)?;
         tx.commit()?;
         Ok(moves.into_iter().map(|(row, to)| Renumbered { from: row.name.clone(), to }).collect())
@@ -273,7 +273,7 @@ impl Db {
                 moves.push((row, spelled_like(&row.name, next)));
             }
         }
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         give_numbers(&tx, project_id, &moves)?;
         tx.commit()?;
         Ok(moves.into_iter().map(|(row, to)| Renumbered { from: row.name.clone(), to }).collect())
@@ -324,7 +324,7 @@ impl Db {
             went_out,
             tasks,
         };
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         if to.is_shipped() && from.order() < to.order() {
             tx.execute(
                 "UPDATE versions SET shipped_in = ?2, shipped_at = (SELECT shipped_at FROM versions WHERE id = ?2),
@@ -393,7 +393,7 @@ impl Db {
                 row.name
             );
         }
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         let struck = tx.execute("UPDATE tasks SET status = 'dropped' WHERE version_id = ?1 AND status <> 'dropped'", [row.id])?;
         tx.execute("UPDATE versions SET status = 'dropped' WHERE id = ?1", [row.id])?;
         tx.execute("UPDATE projects SET alpha_id = NULL WHERE alpha_id = ?1", [row.id])?;

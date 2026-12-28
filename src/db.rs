@@ -108,6 +108,11 @@ fn understood(conn: &Connection, schema: u32, path: &Path) -> Result<()> {
     )
 }
 
+/// How long a command waits while others write. A sync of the whole line or a
+/// copy of the record holds it for a second or two, and there may be several in
+/// a row: an answer half a minute late is better than a word that was lost.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
 pub struct Db {
     conn: Connection,
     path: PathBuf,
@@ -140,12 +145,23 @@ impl Db {
     /// Writes several things as one: all of them are kept or none is, and a
     /// thousand of them cost one write to the disk and not a thousand.
     ///
-    /// Nothing slow belongs in it, for nobody else writes meanwhile.
+    /// A write that is checked by looking at what it made can take itself back
+    /// so. Nothing slow belongs in it, for nobody else writes meanwhile.
     pub(crate) fn at_once<T>(&self, write: impl FnOnce() -> Result<T>) -> Result<T> {
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let tx = self.writing()?;
         let written = write()?;
         tx.commit()?;
         Ok(written)
+    }
+
+    /// Begins a write, and waits for its turn if somebody else is writing.
+    ///
+    /// The turn is asked for at the start and not at the first write. A
+    /// transaction that has read already cannot wait for one: whoever writes
+    /// waits for the readers, so SQLite refuses the second on the spot, and of
+    /// 120 notes taken at the same moment one was lost to it.
+    fn writing(&self) -> Result<Transaction<'_>> {
+        Ok(Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?)
     }
 
     /// Creates the database (and its directory) if needed and migrates it
@@ -177,6 +193,7 @@ impl Db {
 
     fn connect(path: &Path) -> Result<Db> {
         let conn = Connection::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+        conn.busy_timeout(PATIENCE)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         // `day(moment)`, so that a query and the code beside it have one idea
         // of which day a moment fell on.
@@ -234,7 +251,7 @@ impl Db {
     /// transaction. Does nothing to a record another process has moved on in
     /// the meantime: two commands may well open it at once after an update.
     fn apply(&self, migrations: &[&str], from: u32) -> Result<()> {
-        let write = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let write = self.writing()?;
         if self.schema_version()? != from {
             return Ok(());
         }
@@ -311,28 +328,15 @@ impl Db {
     /// how `import --check` came to write the whole import it was asked
     /// only to describe.
     pub fn rehearse<T>(&self, f: impl FnOnce(&Db) -> Result<T>) -> Result<T> {
-        self.conn.execute_batch("SAVEPOINT rehearsal")?;
+        let write = self.writing()?;
         let out = f(self);
-        self.conn.execute_batch("ROLLBACK TO rehearsal; RELEASE rehearsal")?;
-        out
-    }
-
-    /// Runs `f` and keeps what it wrote only if it succeeded: a write that
-    /// is checked by looking at what it made has to be able to take itself
-    /// back.
-    pub fn all_or_nothing<T>(&self, f: impl FnOnce(&Db) -> Result<T>) -> Result<T> {
-        self.conn.execute_batch("SAVEPOINT attempt")?;
-        let out = f(self);
-        self.conn.execute_batch(match out.is_ok() {
-            true => "RELEASE attempt",
-            false => "ROLLBACK TO attempt; RELEASE attempt",
-        })?;
+        write.rollback()?;
         out
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{Db, Kind};
 
     /// A migration that fails takes the ones before it with it, so a record
@@ -357,6 +361,23 @@ mod tests {
         // One that another process has moved on is left as it stands.
         db.apply(&["CREATE TABLE first (id INTEGER);"], 0).unwrap();
         assert_eq!(db.schema_version().unwrap(), 1);
+    }
+
+    /// Two sessions write at the same moment every day. The one that comes
+    /// second waits, however much it has to read before it writes.
+    #[test]
+    fn a_write_waits_for_the_one_before_it() {
+        let (dir, db, project) = scratch();
+        let path = dir.path().join("rigger.db");
+        let first = db.writing().unwrap();
+        db.set_setting("first", Some("written")).unwrap();
+        let second = std::thread::spawn(move || {
+            let db = Db::open(&path).unwrap();
+            db.retire(project, "Done with it")
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        first.commit().unwrap();
+        assert_eq!(second.join().unwrap().unwrap(), super::Change::Updated);
     }
 
     pub(super) fn scratch() -> (tempfile::TempDir, Db, i64) {

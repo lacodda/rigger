@@ -339,7 +339,7 @@ impl Db {
         let Some(title) = title.or(had.as_deref()).map(str::trim).filter(|title| !title.is_empty()) else {
             bail!("{name} has no title to wait under; `--title` gives it one");
         };
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         let (later, _) = self.add_later(project_id, kind, title)?;
         // Into a reserve that is there already, after what it holds.
         let last: i64 = tx.query_row("SELECT COALESCE(MAX(position) + 1, 0) FROM tasks WHERE later_id = ?1", [later], |r| r.get(0))?;
@@ -368,7 +368,7 @@ impl Db {
     /// Gives a thing for later its place in the plan: a version of its own
     /// under this number, or one the plan has already.
     pub fn bring_in(&self, later: &Later, version: &str) -> Result<(String, Change)> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         let held = self.holds_version(later.project_id, version)?;
         let promises = later.promise.is_some() || !later.conditions.is_empty();
         if promises && (held || !super::is_milestone(version)) {
@@ -401,7 +401,7 @@ impl Db {
             .map(|one| one.id)
             .collect();
         order.insert(place.saturating_sub(1).min(order.len()), later.id);
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         for (at, id) in order.iter().enumerate() {
             tx.execute("UPDATE later SET position = ?2 WHERE id = ?1", params![id, at as i64])?;
         }
@@ -417,7 +417,7 @@ impl Db {
         if let Some(at) = &later.done_at {
             bail!("'{}' happened on {}", later.title, crate::db::day_of(at));
         }
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         let closed = tx.execute(
             "UPDATE tasks SET status = 'done', closed_at = ?2 WHERE later_id = ?1 AND status NOT IN ('done', 'dropped')",
             params![later.id, now()],
@@ -432,7 +432,7 @@ impl Db {
         if later.done_at.is_some() {
             bail!("'{}' happened, and what happened is not struck", later.title);
         }
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         let struck = tx.execute(
             "UPDATE tasks SET status = 'dropped' WHERE later_id = ?1 AND status NOT IN ('done', 'dropped')",
             [later.id],
