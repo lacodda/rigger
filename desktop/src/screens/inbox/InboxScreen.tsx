@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ScreenArea } from '@/components/ScreenArea'
 import { useLocation } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Eye, GitFork, Hand, KeyRound, OctagonPause, type LucideIcon } from 'lucide-react'
+import { Eye, GitFork, Hand, KeyRound, MapPin, OctagonPause, type LucideIcon } from 'lucide-react'
 import { useCommands, type Command } from '@/components/ui/commands'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Kbd } from '@/components/ui/kbd'
@@ -21,7 +21,7 @@ import {
   answerOf,
   choicesOf,
   entriesOf,
-  GROUPS,
+  sectionsOf,
   type Draft,
   type Entry,
   type Group,
@@ -240,54 +240,54 @@ export function InboxScreen() {
             <EmptyState title={t('inbox.nothing')} body={t('inbox.nothingIs')} />
           </div>
         )}
-        {GROUPS.map((key) => {
-          const mine = entries.filter((entry) => entry.group === key)
-          const Icon = ICONS[key]
+        {sectionsOf(entries).map(({ key, group, place, entries: mine }) => {
+          const Icon = place === null ? ICONS[group] : MapPin
+          const heading = place === null ? t(`inbox.group.${group}`) : t('inbox.at', { place })
           return (
-            mine.length > 0 && (
-              <section key={key} aria-label={t(`inbox.group.${key}`)}>
-                <h2 className="flex items-center gap-2 border-b border-line px-5 pt-3.5 pb-1.5 text-sm font-semibold">
-                  <Icon aria-hidden className="size-4 text-dim" />
-                  {t(`inbox.group.${key}`)}
-                  <span className="font-mono font-normal text-faint">{mine.length}</span>
-                  <span className="text-xs font-normal text-faint">{t(`inbox.hint.${key}`)}</span>
-                </h2>
-                <ul>
-                  {mine.map((entry) => (
-                    <li key={entry.id}>
-                      {entry.id === open?.id ? (
-                        <EntryCard
-                          entry={entry}
-                          draft={draft}
-                          busy={busy}
-                          ready={answer != null}
-                          writing={inWords || draft.words !== ''}
-                          onDraft={(made) => setDraft(entry.id, made)}
-                          onPick={(number) => pick(entry, number)}
-                          onSend={send}
-                          onLater={() => later(entry)}
-                          onFold={fold}
-                        />
-                      ) : (
-                        <EntryRow
-                          entry={entry}
-                          current={open === undefined && entry.id === at?.id}
-                          begun={(drafts[entry.id]?.words ?? '') !== ''}
-                          hold={(row) => {
-                            if (row === null) rows.current.delete(entry.id)
-                            else rows.current.set(entry.id, row)
-                          }}
-                          onOpen={() => unfold(entry)}
-                          onWrite={() => unfold(entry, null, true)}
-                          onPick={(number) => pick(entry, number)}
-                          onLater={() => later(entry)}
-                        />
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )
+            <section key={key} aria-label={heading}>
+              <h2 className="flex items-center gap-2 border-b border-line px-5 pt-3.5 pb-1.5 text-sm font-semibold">
+                <Icon aria-hidden className="size-4 text-dim" />
+                {heading}
+                <span className="font-mono font-normal text-faint">{mine.length}</span>
+                <span className="text-xs font-normal text-faint">
+                  {t(place === null ? `inbox.hint.${group}` : 'inbox.hint.at')}
+                </span>
+              </h2>
+              <ul>
+                {mine.map((entry) => (
+                  <li key={entry.id}>
+                    {entry.id === open?.id ? (
+                      <EntryCard
+                        entry={entry}
+                        draft={draft}
+                        busy={busy}
+                        ready={answer != null}
+                        writing={inWords || draft.words !== ''}
+                        onDraft={(made) => setDraft(entry.id, made)}
+                        onPick={(number) => pick(entry, number)}
+                        onSend={send}
+                        onLater={() => later(entry)}
+                        onFold={fold}
+                      />
+                    ) : (
+                      <EntryRow
+                        entry={entry}
+                        current={open === undefined && entry.id === at?.id}
+                        begun={(drafts[entry.id]?.words ?? '') !== ''}
+                        hold={(row) => {
+                          if (row === null) rows.current.delete(entry.id)
+                          else rows.current.set(entry.id, row)
+                        }}
+                        onOpen={() => unfold(entry)}
+                        onWrite={() => unfold(entry, null, true)}
+                        onPick={(number) => pick(entry, number)}
+                        onLater={() => later(entry)}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )
         })}
         <Quiet inbox={inbox.data} onBack={(id) => putting.mutate({ id, day: 'today' })} />

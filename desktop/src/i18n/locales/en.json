@@ -30,12 +30,14 @@
       "give": "To give",
       "check": "To check by hand"
     },
+    "at": "In place: {{place}}",
     "hint": {
       "holds": "a tag waits for it",
       "decide": "questions and decisions",
       "look": "mockups and pages",
       "give": "keys, access, money",
-      "check": "what no check can try"
+      "check": "what no check can try",
+      "at": "can be answered only there"
     },
     "done": {
       "holds": "It is done",

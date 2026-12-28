@@ -24,6 +24,17 @@ export interface Entry {
   holds: string | null
   /** The projects that ask the same in the same words. */
   askedAlso: string[]
+  /** Where the person has to be to answer it. */
+  place: string | null
+}
+
+/** What stands under one heading: what asks the same of the person, or what
+ *  waits for them to be in one place. */
+export interface Section {
+  key: string
+  group: Group
+  place: string | null
+  entries: Entry[]
 }
 
 export function entriesOf(inbox: Inbox): Entry[] {
@@ -37,6 +48,7 @@ export function entriesOf(inbox: Inbox): Entry[] {
     overdue: false,
     url: null,
     askedAlso: [],
+    place: null,
   }))
   const asked = inbox.waiting.map((question): Entry => ({
     ...question,
@@ -47,7 +59,23 @@ export function entriesOf(inbox: Inbox): Entry[] {
         .find((group) => group.subject === question.subject)
         ?.projects.filter((project) => project !== question.project) ?? [],
   }))
-  return [...held, ...asked].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group))
+  return sectionsOf([...held, ...asked]).flatMap((section) => section.entries)
+}
+
+/** The entries under their headings. What can be answered only in some place
+ *  is not in the way of what can be answered here: it comes after. */
+export function sectionsOf(entries: Entry[]): Section[] {
+  const here = GROUPS.map((group) => ({
+    key: group as string,
+    group,
+    place: null,
+    entries: entries.filter((entry) => entry.place === null && entry.group === group),
+  }))
+  const places = [...new Set(entries.flatMap((entry) => entry.place ?? []))].map((place) => {
+    const there = entries.filter((entry) => entry.place === place)
+    return { key: `at ${place}`, group: 'check' as const, place, entries: there }
+  })
+  return [...here, ...places].filter((section) => section.entries.length > 0)
 }
 
 /** What a button under an entry says. The words of an option are its author's;

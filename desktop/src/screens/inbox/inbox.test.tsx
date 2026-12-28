@@ -4,7 +4,7 @@ import '@/i18n'
 import type { Inbox } from '@/lib/api'
 import type { Waiting } from '@/lib/api/generated/Waiting'
 import { daysSince } from '@/lib/days'
-import { answerOf, choicesOf, entriesOf } from '@/screens/inbox/entries'
+import { answerOf, choicesOf, entriesOf, sectionsOf } from '@/screens/inbox/entries'
 import { openWindow } from '@/test/window'
 
 const question = (id: number, more: Partial<Waiting> = {}): Waiting => ({
@@ -22,6 +22,8 @@ const question = (id: number, more: Partial<Waiting> = {}): Waiting => ({
   advice: null,
   opens: [],
   put_off_until: null,
+  place: null,
+  also_asks: [],
   ...more,
 })
 const inboxOf = (more: Partial<Inbox> = {}): Inbox => ({
@@ -171,6 +173,32 @@ it('says so when an answer was not recorded, and keeps it', async () => {
   press('Enter')
   await screen.findByText('[6] is no open question')
   expect(screen.getByRole('button', { name: /Yes/, pressed: true })).toBeTruthy()
+})
+
+it('keeps what waits for one place together, after what is answered here', async () => {
+  const waiting = [
+    question(1, { kind: 'check', place: 'desk' }),
+    question(2, { kind: 'check' }),
+    question(3, { kind: 'give', place: 'phone' }),
+    question(4),
+    question(5, { place: 'desk' }),
+  ]
+  expect(entriesOf(inboxOf({ waiting })).map((entry) => entry.id)).toEqual([4, 2, 1, 5, 3])
+  expect(sectionsOf(entriesOf(inboxOf({ waiting }))).map((section) => section.place)).toEqual([
+    null,
+    null,
+    'desk',
+    'phone',
+  ])
+
+  openInbox(inboxOf({ waiting }))
+  await heading()
+  const desk = await screen.findByRole('region', { name: 'In place: desk' })
+  expect(within(desk).getAllByRole('listitem')).toHaveLength(2)
+  // The keys go down the screen as it reads.
+  press('j')
+  press('j')
+  expect(document.activeElement?.textContent).toBe('Question 1?')
 })
 
 describe('an entry', () => {

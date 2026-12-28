@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import i18next from 'i18next'
 import '@/i18n'
+import type { Waiting } from '@/lib/api/generated/Waiting'
 import type { Row, Turn } from '@/lib/api'
 import type { Checks } from '@/lib/api/generated/Checks'
 import { spoken } from '@/lib/versions'
@@ -209,7 +210,7 @@ it('gives every project a row, counted in themes and then in conditions', async 
 })
 
 it('leads from a number that waits to the question itself, opened', async () => {
-  const waiting = {
+  const waiting: Waiting = {
     id: 56,
     project: 'sample',
     date: '2026-12-01',
@@ -224,6 +225,8 @@ it('leads from a number that waits to the question itself, opened', async () => 
     advice: null,
     opens: [],
     put_off_until: null,
+    place: null,
+    also_asks: [],
   }
   openWindow('/today', {
     line: () => [row('sample', { waiting: [56] })],
