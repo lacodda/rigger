@@ -151,7 +151,7 @@ fn a_card_is_opened_written_against_and_closed() {
 
     // Closing the card in hand needs no name, and leaves nothing in hand.
     let closed = output(data.path(), &["task", "close"]);
-    assert!(closed.contains("Task ACME-7310 is now done (was new)"), "{closed}");
+    assert!(closed.contains("Task ACME-7310 is now done (was active)"), "{closed}");
     assert!(output(data.path(), &["task", "active"]).contains("No card is in hand"));
     assert!(!output(data.path(), &["task", "list"]).contains("ACME-7310"), "done leaves the open list");
     assert!(output(data.path(), &["task", "list", "--status", "all"]).contains("ACME-7310"));

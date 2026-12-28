@@ -77,6 +77,10 @@ pub(crate) fn write_about(db: &Db, about: &About, kind: &str, text: &str) -> Res
     }
     about.project().ensure_working()?;
     let change = db.record_task_event(about.project().id, about.id, kind, text, &db::now(), "assistant")?;
+    // Something is known of it now that was not: it is begun.
+    if about.place.card.as_ref().is_some_and(|card| card.status == "new") && REASONS.contains(&kind) {
+        db.set_task_status(about.project().id, about.id, "active")?;
+    }
     let said = match kind {
         "next" => format!("Set the next step for {}", about.name),
         "plan" => format!("Recorded a step of the plan on {}", about.name),

@@ -395,7 +395,11 @@ impl Db {
             )?;
             read.linked_now = !linked;
             if read.linked_now || read.new_commits > 0 {
-                tx.execute("UPDATE tasks SET updated_at = ?2 WHERE id = ?1", params![read.task_id, now()])?;
+                // A card with work in it is not one nobody has begun.
+                tx.execute(
+                    "UPDATE tasks SET updated_at = ?2, status = CASE status WHEN 'new' THEN 'active' ELSE status END WHERE id = ?1",
+                    params![read.task_id, now()],
+                )?;
             }
             read.key = tx
                 .query_row("SELECT key FROM tasks WHERE id = ?1", [read.task_id], |r| r.get::<_, Option<String>>(0))?
