@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
+import { ScreenArea } from '@/components/ScreenArea'
 import { useQuery } from '@tanstack/react-query'
 import { EmptyState } from '@/components/ui/empty-state'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { EventLine } from '@/components/EventLine'
 import { Markdown } from '@/components/Markdown'
 import type { Found } from '@/lib/api/generated/Found'
@@ -25,7 +25,7 @@ export function Journal({ project, decision }: { project: string; decision: numb
           .flatMap(({ decisions }) => decisions)
           .find(({ id }) => id === decision)
   return (
-    <ScrollArea render={<main />} orientation="vertical" className="h-full">
+    <ScreenArea place={`documents/${project}/journal`}>
       <article className="max-w-3xl px-6 pt-4 pb-16">
         {journal.isError && (
           <EmptyState variant="error" title={t('documents.unread')} body={why(journal.error)} />
@@ -73,7 +73,7 @@ export function Journal({ project, decision }: { project: string; decision: numb
           </>
         )}
       </article>
-    </ScrollArea>
+    </ScreenArea>
   )
 }
 

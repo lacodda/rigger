@@ -17,6 +17,8 @@ interface EntryCardProps {
   busy: boolean
   /** Whether the draft says something. */
   ready: boolean
+  /** Whether it was opened to be answered in words. */
+  writing: boolean
   onDraft: (draft: Draft) => void
   onPick: (choice: number) => void
   onSend: () => void
@@ -28,14 +30,18 @@ interface EntryCardProps {
  *  answer is written in two steps, a choice and a word to send it: what is
  *  recorded becomes a decision, and there is no taking it back by a press. */
 export function EntryCard(props: EntryCardProps) {
-  const { entry, draft, busy, ready, onDraft, onPick, onSend, onLater, onFold } = props
+  const { entry, draft, busy, ready, writing, onDraft, onPick, onSend, onLater, onFold } = props
   const { t } = useTranslation()
   const days = useDays()
   const card = useRef<HTMLElement>(null)
-  // The card has the keyboard and not one of its buttons: Enter sends the
-  // answer, whichever way the choice was made.
+  const words = useRef<HTMLInputElement>(null)
+  // Its keyboard is with the words when they are what it was opened for, or
+  // with the card and not one of its buttons: Enter sends the answer,
+  // whichever way the choice was made.
+  const begins = useRef(writing)
   useEffect(() => {
-    card.current?.focus({ preventScroll: true })
+    const first = (begins.current && words.current) || card.current
+    first?.focus({ preventScroll: true })
     card.current?.scrollIntoView?.({ block: 'nearest' })
   }, [])
 
@@ -126,6 +132,7 @@ export function EntryCard(props: EntryCardProps) {
       )}
       {entry.group !== 'holds' && (
         <Input
+          ref={words}
           aria-label={t('inbox.own')}
           placeholder={t(picked === undefined ? 'inbox.own' : 'inbox.beside')}
           value={draft.words}

@@ -179,10 +179,9 @@ describe('a plan', () => {
   })
 
   it('opens at the project looked at last', async () => {
-    const { unmount } = openWindow('/plan/widget', answers)
+    openWindow('/plan/widget', answers)
     expect(await screen.findByText('Nothing is planned')).toBeTruthy()
-    unmount()
-    openWindow('/plan', answers)
+    for (const name of ['Today', 'Plan']) fireEvent.click(screen.getByRole('link', { name }))
     expect(await screen.findByRole('heading', { name: 'The plan of widget' })).toBeTruthy()
   })
 })

@@ -2,6 +2,7 @@ import { afterEach } from 'vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { clearMocks } from '@tauri-apps/api/mocks'
 import { setLanguage } from '@/lib/language'
+import { forgetAll } from '@/lib/remembered'
 
 // Testing Library's second is written for a quiet machine; a wait that ends on
 // success costs nothing, so the ceiling is raised instead of racing it.
@@ -37,4 +38,5 @@ afterEach(async () => {
   clearMocks()
   setLanguage('en')
   localStorage.clear()
+  forgetAll()
 })

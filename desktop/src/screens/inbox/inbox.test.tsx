@@ -118,6 +118,27 @@ it('takes an answer in words, and records nothing while there is none', async ()
   })
 })
 
+it('keeps an answer begun, whatever is looked at before it is sent', async () => {
+  const { asked } = openInbox(inboxOf({ waiting: [question(1), question(2)] }))
+  await heading()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Answer in words' })[0]!)
+  const words = () => screen.findByRole('textbox')
+  // The words go where they were asked for, and are no keys of the screen.
+  expect(document.activeElement).toBe(await words())
+  fireEvent.change(await words(), { target: { value: 'By the end' } })
+  for (const name of ['Today', /^Inbox/]) fireEvent.click(screen.getByRole('link', { name }))
+  expect(document.activeElement).toBe(await words())
+  expect((await words()) as HTMLInputElement).toHaveProperty('value', 'By the end')
+  // Folded, the row says there is an answer to finish.
+  press('Escape')
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish your answer' }))
+  fireEvent.keyDown(await words(), { key: 'Enter' })
+  await waitFor(() =>
+    expect(asked).toContainEqual(['answer', { id: 1, answer: expect.anything() }]),
+  )
+  await waitFor(() => expect(screen.queryByText('Finish your answer')).toBeNull())
+})
+
 it('puts a question off for a week, and has it back on a word', async () => {
   const { asked } = openInbox(inboxOf({ waiting: [question(4)] }))
   await heading()

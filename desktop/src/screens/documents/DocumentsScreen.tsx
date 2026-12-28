@@ -1,11 +1,9 @@
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { useLocation, useNavigate } from 'react-router'
+import { useLocation } from 'react-router'
 import { EmptyState } from '@/components/ui/empty-state'
 import { why } from '@/lib/problem'
 import { queries } from '@/lib/query'
-import { useRemembered } from '@/lib/remembered'
 import { Editor } from '@/screens/documents/Editor'
 import { Journal } from '@/screens/documents/Journal'
 import { Places } from '@/screens/documents/Places'
@@ -18,19 +16,10 @@ import { ShelfList } from '@/screens/documents/ShelfList'
 export function DocumentsScreen() {
   const { t } = useTranslation()
   const { pathname } = useLocation()
-  const navigate = useNavigate()
   const faces = useQuery(queries.faces())
-  const [last, setLast] = useRemembered('documents/at', '')
   const { project, place } = placeOf(pathname)
 
-  // Coming back from another screen is coming back to the text that was open.
-  const bare = project === ''
-  useEffect(() => {
-    if (!bare) setLast(pathname)
-    else if (last !== '') void navigate(last, { replace: true })
-  }, [bare, last, navigate, pathname, setLast])
-
-  if (faces.isPending || (bare && last !== '')) return <main aria-busy className="h-full" />
+  if (faces.isPending) return <main aria-busy className="h-full" />
   // The line's own texts first: they are the rules of every project below.
   const places = (faces.data ?? []).toSorted((a, b) => Number(b.line) - Number(a.line))
   const face = places.find((one) => one.name === project) ?? places[0]

@@ -13,9 +13,10 @@ import {
 import { nextTheme, type Theme } from 'dowel-ui'
 import { Badge } from '@/components/ui/badge'
 import { NavColumn, NavRail, NavSpacer, type NavRailItem } from '@/components/ui/nav-rail'
-import { SCREENS, screenAt } from '@/app/screens'
+import { SCREENS, screenAt, type Screen } from '@/app/screens'
 import { after } from '@/lib/kept'
 import { LANGUAGES, setLanguage, useLanguage } from '@/lib/language'
+import { useWayTo } from '@/lib/places'
 import { queries } from '@/lib/query'
 import { toggleRail } from '@/lib/rail'
 import { useTheme } from '@/lib/theme'
@@ -28,6 +29,7 @@ export function Sidebar({ compact }: { compact: boolean }) {
   const { pathname } = useLocation()
   const { theme, setTheme } = useTheme()
   const language = useLanguage()
+  const wayTo = useWayTo()
   const { data: inbox } = useQuery(queries.inbox())
   const waits = inbox === undefined ? 0 : inbox.blocked.length + inbox.waiting.length
   const ThemeIcon = THEME_ICONS[theme]
@@ -63,7 +65,7 @@ export function Sidebar({ compact }: { compact: boolean }) {
         items={screens}
         activeId={screenAt(pathname)?.path}
         collapsed={compact}
-        render={(item) => <Link to={item.id} />}
+        render={(item) => <Link to={wayTo({ path: item.id as Screen['path'] })} />}
       />
       <NavSpacer className="border-t border-line pt-2">
         <NavRail

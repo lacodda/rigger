@@ -15,14 +15,19 @@ interface EntryRowProps {
   entry: Entry
   /** The one the keys speak to. */
   current: boolean
+  /** Whether an answer to it is written and not sent. */
+  begun: boolean
   hold: (row: HTMLElement | null) => void
   onOpen: () => void
+  /** To answer in words of one's own. */
+  onWrite: () => void
   onPick: (choice: number) => void
   onLater: () => void
 }
 
 /** One thing that waits: whose it is, what it is, and the ways to answer. */
-export function EntryRow({ entry, current, hold, onOpen, onPick, onLater }: EntryRowProps) {
+export function EntryRow(props: EntryRowProps) {
+  const { entry, current, begun, hold, onOpen, onWrite, onPick, onLater } = props
   const { t } = useTranslation()
   const days = useDays()
   const waited = daysSince(entry.date)
@@ -63,13 +68,13 @@ export function EntryRow({ entry, current, hold, onOpen, onPick, onLater }: Entr
               )}
             </Button>
           ))}
-          {entry.group === 'decide' && (
+          {(entry.group === 'decide' || begun) && (
             <Button
               className={cn(choicesOf(entry).length === 0 && 'bg-raise text-text')}
               variant={choicesOf(entry).length === 0 ? 'ghost' : 'icon'}
-              onClick={onOpen}
+              onClick={onWrite}
             >
-              {t('inbox.inWords')}
+              {t(begun ? 'inbox.goOn' : 'inbox.inWords')}
             </Button>
           )}
           {entry.group !== 'holds' && (

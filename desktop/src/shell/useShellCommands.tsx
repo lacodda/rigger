@@ -6,6 +6,7 @@ import { useCommands, type Command } from '@/components/ui/commands'
 import { SCREENS } from '@/app/screens'
 import { after } from '@/lib/kept'
 import { LANGUAGES, setLanguage, useLanguage } from '@/lib/language'
+import { useWayTo } from '@/lib/places'
 import { toggleRail } from '@/lib/rail'
 import { useTheme } from '@/lib/theme'
 
@@ -16,6 +17,7 @@ export function useShellCommands(): void {
   const navigate = useNavigate()
   const { theme, setTheme } = useTheme()
   const language = useLanguage()
+  const wayTo = useWayTo()
   const actions = t('palette.actions')
 
   const screens = SCREENS.filter((screen) => screen.view !== undefined).map((screen): Command => {
@@ -26,7 +28,7 @@ export function useShellCommands(): void {
       group: t('palette.screens'),
       icon: <Icon aria-hidden />,
       keys: `G ${screen.letter}`,
-      run: () => void navigate(screen.path),
+      run: () => void navigate(wayTo(screen)),
     }
   })
 

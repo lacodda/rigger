@@ -6,17 +6,10 @@ import { SCREENS, type Screen } from '@/app/screens'
 import { Crash } from '@/shell/Crash'
 import { Sidebar } from '@/shell/Sidebar'
 import { Titlebar } from '@/shell/Titlebar'
+import { start, useKeepingPlaces } from '@/lib/places'
 import { useRail } from '@/lib/rail'
 import { takeOverSplash } from '@/lib/splash'
 import { useShellCommands } from '@/shell/useShellCommands'
-
-/** Where the window was left, for the next start. */
-const PLACE = 'rigger.place'
-
-function start(): string {
-  const left = localStorage.getItem(PLACE)
-  return SCREENS.find((screen) => screen.path === left)?.path ?? '/inbox'
-}
 
 /** The frame every screen stands in: the title bar, the menu, and the one
  *  place the screens are drawn at. */
@@ -25,12 +18,10 @@ export function Shell() {
   const { pathname } = useLocation()
   const compact = useRail() === 'compact'
   useShellCommands()
+  useKeepingPlaces(pathname)
 
   // The painted splash stands over whatever is drawn first.
   useEffect(() => takeOverSplash(null), [])
-  useEffect(() => {
-    if (SCREENS.some((screen) => screen.path === pathname)) localStorage.setItem(PLACE, pathname)
-  }, [pathname])
 
   return (
     <div className="flex h-full flex-col bg-bg text-text">

@@ -109,7 +109,7 @@ function LaneRow({ lane }: { lane: Lane }) {
         </ul>
       </td>
       <td className="py-2.5 pl-4">
-        <ul className="grid grid-cols-2 gap-1.5 *:last:odd:col-span-2">
+        <ul className="grid gap-1.5 xl:grid-cols-2 xl:*:last:odd:col-span-2">
           {lane.next.slice(0, SHOWN).map((version) => (
             <NextCard key={version.version ?? version.title} version={version} />
           ))}

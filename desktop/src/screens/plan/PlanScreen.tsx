@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ScreenArea } from '@/components/ScreenArea'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router'
 import { cn } from 'dowel-ui'
 import { useCommands } from '@/components/ui/commands'
 import { EmptyState } from '@/components/ui/empty-state'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { ProjectMark } from '@/components/ProjectMark'
 import type { Plan, Row } from '@/lib/api'
 import type { InPlan } from '@/lib/api/generated/InPlan'
 import { why } from '@/lib/problem'
 import { queries } from '@/lib/query'
-import { remember, useRemembered } from '@/lib/remembered'
+import { remember } from '@/lib/remembered'
 import { bare } from '@/lib/versions'
 import { useChanges, type Carrying } from '@/screens/plan/changes'
 import { useCarry } from '@/screens/plan/drag'
@@ -27,13 +27,7 @@ export function PlanScreen() {
   const { pathname } = useLocation()
   const line = useQuery(queries.line())
   const asked = decodeURIComponent(pathname.split('/')[2] ?? '')
-  const [last, setLast] = useRemembered('plan/project', '')
-  const wanted = asked === '' ? last : asked
-  const row = line.data?.find((one) => one.project === wanted) ?? line.data?.[0]
-  const current = row?.project ?? ''
-  useEffect(() => {
-    if (current !== '') setLast(current)
-  }, [current, setLast])
+  const row = line.data?.find((one) => one.project === asked) ?? line.data?.[0]
   if (line.isPending) return <main aria-busy className="h-full" />
   if (line.data === undefined || row === undefined)
     return (
@@ -57,7 +51,7 @@ function OnePlan({ row }: { row: Row }) {
   const { t } = useTranslation()
   const plan = useQuery(queries.plan(row.project))
   return (
-    <ScrollArea render={<main />} orientation="vertical" className="h-full">
+    <ScreenArea place={`plan/${row.project}`}>
       <Head row={row} />
       {plan.isError && (
         <div className="grid place-items-center p-10">
@@ -65,7 +59,7 @@ function OnePlan({ row }: { row: Row }) {
         </div>
       )}
       {plan.data !== undefined && <Planning plan={plan.data} row={row} />}
-    </ScrollArea>
+    </ScreenArea>
   )
 }
 

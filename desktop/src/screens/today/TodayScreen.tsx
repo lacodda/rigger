@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ScreenArea } from '@/components/ScreenArea'
 import { useQuery } from '@tanstack/react-query'
 import { EmptyState } from '@/components/ui/empty-state'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { useDays } from '@/lib/days'
 import { why } from '@/lib/problem'
 import { queries } from '@/lib/query'
@@ -24,7 +24,7 @@ export function TodayScreen() {
       </main>
     )
   return (
-    <ScrollArea render={<main />} orientation="vertical" className="h-full">
+    <ScreenArea place="today">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line px-5 pt-3 pb-2.5">
         <h1 className="text-xl font-semibold">{t('screen.today')}</h1>
         <span className="text-sm text-faint">{days.long(new Date())}</span>
@@ -44,7 +44,7 @@ export function TodayScreen() {
           </Part>
         </div>
       )}
-    </ScrollArea>
+    </ScreenArea>
   )
 }
 

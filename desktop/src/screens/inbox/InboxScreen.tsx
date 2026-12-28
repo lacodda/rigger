@@ -1,18 +1,19 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ScreenArea } from '@/components/ScreenArea'
 import { useLocation } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, GitFork, Hand, KeyRound, OctagonPause, type LucideIcon } from 'lucide-react'
 import { useCommands, type Command } from '@/components/ui/commands'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Kbd } from '@/components/ui/kbd'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { useToastManager } from '@/components/ui/toast'
 import * as api from '@/lib/api'
 import { daysSince, useDays } from '@/lib/days'
 import { openExternal } from '@/lib/open'
 import { why } from '@/lib/problem'
 import { queries } from '@/lib/query'
+import { useRemembered } from '@/lib/remembered'
 import { EntryCard } from '@/screens/inbox/EntryCard'
 import { EntryRow } from '@/screens/inbox/EntryRow'
 import { Quiet } from '@/screens/inbox/Quiet'
@@ -35,6 +36,8 @@ const ICONS: Record<Group, LucideIcon> = {
   check: Hand,
 }
 const NOTHING: Draft = { picked: null, words: '' }
+const NO_DRAFTS: Readonly<Record<number, Draft>> = {}
+const NOWHERE = { id: 0, place: 0 }
 
 /** What waits for the owner, across the line, answered where it stands. */
 export function InboxScreen() {
@@ -45,12 +48,25 @@ export function InboxScreen() {
   const inbox = useQuery(queries.inbox())
   const entries = inbox.data === undefined ? [] : entriesOf(inbox.data)
 
-  // Another screen that names an entry leads to it opened.
-  const asked = (useLocation().state as { open?: number } | null)?.open
-  const [stand, setStand] = useState({ id: asked ?? 0, place: 0 })
-  const [openId, setOpen] = useState(asked)
-  const [draft, setDraft] = useState(NOTHING)
+  // What is open here and what is written there are found again after another
+  // screen; the words of an answer stay until it is sent.
+  const [stand, setStand] = useRemembered('inbox/stand', NOWHERE)
+  const [openId, setOpen] = useRemembered<number | undefined>('inbox/open', undefined)
+  const [drafts, setDrafts] = useRemembered('inbox/drafts', NO_DRAFTS)
+  const [inWords, setInWords] = useState(false)
   const rows = useRef(new Map<number, HTMLElement>())
+
+  // Another screen that names an entry leads to it opened: once, and not again
+  // each time the history comes by.
+  const { key, state } = useLocation()
+  const asked = (state as { open?: number } | null)?.open
+  const [followed, setFollowed] = useRemembered('inbox/followed', '')
+  useLayoutEffect(() => {
+    if (asked === undefined || followed === key) return
+    setFollowed(key)
+    setStand({ id: asked, place: 0 })
+    setOpen(asked)
+  }, [asked, followed, key, setFollowed, setOpen, setStand])
 
   // An entry answered here or anywhere else is gone from the list: the one
   // that stands in its place is the next to look at.
@@ -58,21 +74,21 @@ export function InboxScreen() {
   const place = found >= 0 ? found : Math.min(stand.place, entries.length - 1)
   const at = entries[place]
   const open = entries.find((entry) => entry.id === openId)
+  const draft = (open && drafts[open.id]) ?? NOTHING
+  const setDraft = (id: number, made: Draft) => setDrafts({ ...drafts, [id]: made })
 
   const go = (entry: Entry | undefined) => {
     if (entry === undefined) return
     setStand({ id: entry.id, place: entries.indexOf(entry) })
     rows.current.get(entry.id)?.focus()
   }
-  const unfold = (entry: Entry, picked: number | null = null) => {
+  const unfold = (entry: Entry, picked: number | null = null, writing = false) => {
     setStand({ id: entry.id, place: entries.indexOf(entry) })
     setOpen(entry.id)
-    setDraft({ picked, words: '' })
+    setInWords(writing)
+    setDraft(entry.id, { picked, words: drafts[entry.id]?.words ?? '' })
   }
-  const fold = () => {
-    setOpen(undefined)
-    setDraft(NOTHING)
-  }
+  const fold = () => setOpen(undefined)
 
   const failed = (cause: unknown) =>
     toasts.add({ type: 'error', title: t('inbox.notWritten'), description: why(cause) })
@@ -88,6 +104,7 @@ export function InboxScreen() {
         description: entry.subject,
       })
       fold()
+      setDraft(entry.id, NOTHING)
       return reread()
     },
     onError: failed,
@@ -119,7 +136,7 @@ export function InboxScreen() {
       return
     }
     if (open?.id !== entry.id) return unfold(entry, number)
-    setDraft((made) => ({ ...made, picked: made.picked === number ? null : number }))
+    setDraft(entry.id, { ...draft, picked: draft.picked === number ? null : number })
   }
   const answer = open && answerOf(open, draft, t(`inbox.done.${open.group}`))
   const send = () => {
@@ -202,7 +219,7 @@ export function InboxScreen() {
   )
   return (
     <div className="grid h-full min-h-0 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <ScrollArea render={<main />} orientation="vertical" className="h-full">
+      <ScreenArea place="inbox">
         <header className="border-b border-line px-5 pt-3 pb-2.5">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="text-xl font-semibold">{t('screen.inbox')}</h1>
@@ -244,7 +261,8 @@ export function InboxScreen() {
                           draft={draft}
                           busy={busy}
                           ready={answer != null}
-                          onDraft={setDraft}
+                          writing={inWords || draft.words !== ''}
+                          onDraft={(made) => setDraft(entry.id, made)}
                           onPick={(number) => pick(entry, number)}
                           onSend={send}
                           onLater={() => later(entry)}
@@ -254,11 +272,13 @@ export function InboxScreen() {
                         <EntryRow
                           entry={entry}
                           current={open === undefined && entry.id === at?.id}
+                          begun={(drafts[entry.id]?.words ?? '') !== ''}
                           hold={(row) => {
                             if (row === null) rows.current.delete(entry.id)
                             else rows.current.set(entry.id, row)
                           }}
                           onOpen={() => unfold(entry)}
+                          onWrite={() => unfold(entry, null, true)}
                           onPick={(number) => pick(entry, number)}
                           onLater={() => later(entry)}
                         />
@@ -271,7 +291,7 @@ export function InboxScreen() {
           )
         })}
         <Quiet inbox={inbox.data} onBack={(id) => putting.mutate({ id, day: 'today' })} />
-      </ScrollArea>
+      </ScreenArea>
       <TodayAside />
     </div>
   )

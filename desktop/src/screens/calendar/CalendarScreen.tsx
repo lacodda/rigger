@@ -1,9 +1,9 @@
 import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ScreenArea } from '@/components/ScreenArea'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router'
 import { EmptyState } from '@/components/ui/empty-state'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Segment, SegmentedControl } from '@/components/ui/segmented-control'
 import {
   Select,
@@ -50,7 +50,7 @@ export function CalendarScreen() {
     )
   const open = (project: string) => void navigate(`/calendar/${encodeURIComponent(project)}`)
   return (
-    <ScrollArea render={<main />} orientation="vertical" className="h-full">
+    <ScreenArea place={`calendar/${lane?.project ?? ''}`}>
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line px-5 pt-3 pb-2.5">
         <h1 className="text-xl font-semibold">{t('screen.calendar')}</h1>
         <span className="text-sm text-faint">{days.long(new Date())}</span>
@@ -87,7 +87,7 @@ export function CalendarScreen() {
         </div>
         {lane === undefined ? <LineLanes lanes={lanes.data} /> : <ProjectLane lane={lane} />}
       </div>
-    </ScrollArea>
+    </ScreenArea>
   )
 }
 

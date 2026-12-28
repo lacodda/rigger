@@ -6,6 +6,7 @@ import { History, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useCommands } from '@/components/ui/commands'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ScreenArea } from '@/components/ScreenArea'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { SectionNav } from '@/components/ui/section-nav'
 import { Markdown } from '@/components/Markdown'
@@ -64,12 +65,7 @@ export function Reader({ project, slug }: { project: string; slug: string }) {
   const near = headings.findLast((heading) => heading.at <= at) ?? headings[0]
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_15rem] xl:grid-cols-[minmax(0,1fr)_13rem]">
-      <ScrollArea
-        render={<main />}
-        orientation="vertical"
-        viewportRef={viewport}
-        className="h-full"
-      >
+      <ScreenArea place={`documents/${project}/${slug}`} viewportRef={viewport}>
         <article className="max-w-3xl px-6 pt-4 pb-16">
           {reading.isError && (
             <EmptyState variant="error" title={t('documents.unread')} body={why(reading.error)} />
@@ -113,7 +109,7 @@ export function Reader({ project, slug }: { project: string; slug: string }) {
             </>
           )}
         </article>
-      </ScrollArea>
+      </ScreenArea>
       {headings.length > 1 && (
         <ScrollArea
           label={t('documents.sections')}
