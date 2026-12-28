@@ -176,6 +176,9 @@ pub(crate) enum Command {
         /// What an answer lets through; repeat for each
         #[arg(long, value_name = "TEXT")]
         opens: Vec<String>,
+        /// Where the owner has to be to answer it: a computer, a device, a room
+        #[arg(long = "at", value_name = "PLACE")]
+        place: Option<String>,
         /// The day the answer is needed by: 2026-09-25, tomorrow, +3d, friday
         #[arg(long, value_name = "DAY")]
         due: Option<String>,
@@ -197,6 +200,12 @@ pub(crate) enum Command {
     Inbox {
         /// Project name; every project when omitted
         project: Option<String>,
+        /// What can be answered in this place alone, with every question whole
+        #[arg(long = "at", value_name = "PLACE")]
+        place: Option<String>,
+        /// Write the questions whole into a markdown file, to take where the record is not
+        #[arg(long, value_name = "FILE")]
+        md: Option<PathBuf>,
     },
     /// The morning of the line: what goes out, what is red, what comes next, and where every project stands
     Today,
@@ -204,8 +213,8 @@ pub(crate) enum Command {
     Digest {
         /// Project name; every project that moved when omitted
         project: Option<String>,
-        /// How far back to look, as days: 7d, 30d
-        #[arg(long, default_value = "7d")]
+        /// From which day: 2026-11-06, 7d, 4w, today
+        #[arg(long, value_name = "DAY", default_value = "7d")]
         since: String,
         /// Write the digest into this markdown note - a daily note, say - instead of printing it
         #[arg(long, value_name = "FILE")]
@@ -362,7 +371,7 @@ pub(crate) enum Command {
         #[arg(long, conflicts_with_all = ["hub", "line", "adopt", "docs"])]
         forget: bool,
     },
-    /// Connect your coding assistant: the record, the MCP server, the skill, the hook that closes a sitting
+    /// Connect your coding assistant: the record, the MCP server, the skill, the hooks that close a sitting and recall it
     Connect,
     /// Serve the record over MCP, on stdin and stdout
     Mcp,
@@ -378,7 +387,26 @@ pub(crate) enum Command {
         #[arg(value_parser = event_id)]
         id: i64,
         /// What is true, whole, or `-` to read it from standard input
-        text: String,
+        #[arg(required_unless_present_any = ["kind", "options", "advice", "opens", "place", "due"])]
+        text: Option<String>,
+        /// Of an open question: what it asks of the owner
+        #[arg(long, value_name = "KIND")]
+        kind: Option<crate::db::AskKind>,
+        /// The answers to choose from, in place of those it had; repeat for each. Empty takes them off, as with the parts below
+        #[arg(long = "option", value_name = "ANSWER")]
+        options: Vec<String>,
+        /// Which answer you would take, and why
+        #[arg(long, value_name = "TEXT")]
+        advice: Option<String>,
+        /// What an answer lets through; repeat for each
+        #[arg(long, value_name = "TEXT")]
+        opens: Vec<String>,
+        /// Where the owner has to be to answer it
+        #[arg(long = "at", value_name = "PLACE")]
+        place: Option<String>,
+        /// The day the answer is needed by
+        #[arg(long, value_name = "DAY")]
+        due: Option<String>,
     },
     /// Answer a question, sort a wish or clear a blocker, so it leaves the packet
     Resolve {
@@ -402,6 +430,9 @@ pub(crate) enum Command {
         /// Not now: the question is out of the inbox until this day
         #[arg(long, value_name = "DAY", conflicts_with_all = ["answer", "built", "still", "option", "approve"])]
         later: Option<String>,
+        /// It is asked in another question of the project now: this one is closed, and the answer to that one is its answer
+        #[arg(long, value_name = "ID", value_parser = event_id, conflicts_with_all = ["answer", "built", "still", "option", "approve", "later"])]
+        into: Option<i64>,
     },
     /// Record a wish: something to sort into the plan later
     Wish {

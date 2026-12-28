@@ -24,6 +24,16 @@ Take `rigger_2.0.0-alpha.1_x64-setup.exe` on Windows, the `.deb`, the `.rpm` or 
 - Take the day a week ago from the record's clock
 - Tell checks that did not finish from ones that failed
 
+## [0.67.0] - 2026-12-28
+
+### Documentation
+- Bring the registry of the line up to date
+
+### Features
+- Report what a conversation has done and where it is
+- Recall a conversation when it is shortened or taken up
+- Take a day to look back from
+
 ## [0.66.0] - 2026-12-28
 
 ### Features

@@ -242,18 +242,35 @@ pub fn digest_lines(facts: &DigestFacts, next_stage: Option<&str>, quiet_days: O
     lines
 }
 
-/// The marks a digest is written between in a note.
+/// What is written into a note between marks of its own.
 ///
 /// HTML comments, so a markdown viewer shows nothing of them. They are what
-/// makes writing the digest a second time a replacement rather than a
-/// second copy: a daily note the owner also writes in is not rigger's
-/// file, and only the block between the marks is.
-const BLOCK_START: &str = "<!-- rigger digest -->";
-const BLOCK_END: &str = "<!-- /rigger digest -->";
+/// makes writing a block a second time a replacement rather than a second
+/// copy: a daily note the owner also writes in is not rigger's file, and only
+/// the block between the marks is.
+#[derive(Debug, Clone, Copy)]
+pub enum Block {
+    Digest,
+    Inbox,
+}
+
+impl Block {
+    fn marks(self) -> (&'static str, &'static str) {
+        match self {
+            Block::Digest => ("<!-- rigger digest -->", "<!-- /rigger digest -->"),
+            Block::Inbox => ("<!-- rigger inbox -->", "<!-- /rigger inbox -->"),
+        }
+    }
+
+    fn around(self, text: &str) -> String {
+        let (start, end) = self.marks();
+        format!("{start}\n{}\n{end}\n", text.trim_end())
+    }
+}
 
 /// The digest as a markdown block for a note.
 pub fn digest_markdown(since: &str, listed: &[(String, Vec<String>)], quiet: &[String]) -> String {
-    let mut out = format!("{BLOCK_START}\n## rigger · since {since}\n\n");
+    let mut out = format!("## rigger · since {since}\n\n");
     if listed.is_empty() {
         out.push_str("Nothing moved.\n");
     }
@@ -267,14 +284,30 @@ pub fn digest_markdown(since: &str, listed: &[(String, Vec<String>)], quiet: &[S
     if !quiet.is_empty() {
         out.push_str(&format!("Quiet: {}\n", quiet.join(", ")));
     }
-    let trimmed = out.trim_end().to_string();
-    format!("{trimmed}\n{BLOCK_END}\n")
+    Block::Digest.around(&out)
+}
+
+/// The questions whole, as a markdown block for a note: what is read where the
+/// record is not.
+pub fn questions_markdown(title: &str, waiting: &[Waiting]) -> String {
+    let mut out = format!("## {title}\n");
+    for question in waiting {
+        out.push_str(&format!(
+            "\n### [{}] {} · {}\n\n{}\n",
+            question.id, question.project, question.date, question.body
+        ));
+        for line in crate::commands::ask::ask_lines(&question.ask) {
+            out.push_str(&format!("\n{line}\n"));
+        }
+    }
+    Block::Inbox.around(&out)
 }
 
 /// Puts a block into a note: in place of the one already there, or at the
 /// end. The rest of the note is left exactly as it was - it is the owner's.
-pub fn write_block(path: &std::path::Path, block: &str) -> anyhow::Result<crate::db::Change> {
+pub fn write_block(path: &std::path::Path, of: Block, block: &str) -> anyhow::Result<crate::db::Change> {
     use anyhow::Context;
+    let (start_mark, end_mark) = of.marks();
     let existing = match std::fs::read_to_string(path) {
         Ok(text) => Some(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -282,9 +315,9 @@ pub fn write_block(path: &std::path::Path, block: &str) -> anyhow::Result<crate:
     };
     let (text, change) = match existing {
         None => (block.to_string(), crate::db::Change::Added),
-        Some(text) => match (text.find(BLOCK_START), text.find(BLOCK_END)) {
+        Some(text) => match (text.find(start_mark), text.find(end_mark)) {
             (Some(start), Some(end)) if end > start => {
-                let after = end + BLOCK_END.len();
+                let after = end + end_mark.len();
                 let rest = text[after..]
                     .strip_prefix("\r\n")
                     .or_else(|| text[after..].strip_prefix('\n'))

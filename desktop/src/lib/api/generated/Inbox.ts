@@ -17,6 +17,7 @@ blocked: Array<HeldTag>,
 /**
  * The questions, by what they ask of the owner - a choice is made in a
  * minute and a week of use is not - and oldest first within a project.
+ * The ones that need the owner to be somewhere come last, by the place.
  */
 waiting: Array<Waiting>, 
 /**

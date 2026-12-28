@@ -67,11 +67,11 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `raise_idea` | A big idea for the owner, to wait for the next questionnaire |
 | `tail_done`, `refactor_done` | Say the plan was gone through, or the project was refactored, as those rituals ask |
 | `set_next_step` | The one line the next session starts from; the newest wins |
-| `ask_owner` | A question only the owner can settle; it waits in the packet. `kind`, `options`, `advice` and `opens` are the parts it is [answered from](/rigger/reference/ask/), `due` the day the answer is needed by |
+| `ask_owner` | A question only the owner can settle; it waits in the packet. `kind`, `options`, `advice` and `opens` are the parts it is [answered from](/rigger/reference/ask/), `at` the place it can be answered in, `due` the day the answer is needed by. It names the questions about the same thing that wait already |
 | `record_shipped` | A release as the release engine made it: `tag`, `release`, `registries`, `installed`, `deployed` |
 | `wish` | Something to sort into the plan later; `from` makes it a neighbour's order, and `waits` says that neighbour's stage cannot go on without it |
-| `correct` | Puts an event [right](/rigger/reference/correct/) by its `id`: `text` stands in place of what it said, which is kept |
-| `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands; `option`, `approve` and `later` are the owner's [pick, their yes to a mockup, and their not now](/rigger/reference/resolve/) |
+| `correct` | Puts an event [right](/rigger/reference/correct/) by its `id`: `text` stands in place of what it said, which is kept. Of an open question the parts it was asked with are put right the same way |
+| `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands; `option`, `approve` and `later` are the owner's [pick, their yes to a mockup, and their not now](/rigger/reference/resolve/), and `into` closes a question as [asked in another](/rigger/reference/resolve/#put-into-another) |
 | `close_task` | Marks a task of the current stage done, or several at once |
 | `meet_condition` | Says a condition of a [milestone](/rigger/reference/milestone/) is met, by the condition's id alone; `not` takes it back |
 | `theme_mockup` | Shows the owner the [mockup](/rigger/reference/theme/#theme-mockup) of one or more themes, by its `url`; without one, says they begin with a mockup |

@@ -38,7 +38,7 @@ Three commands answer to a second name: `rigger plan` is `rigger version`, `rigg
 | [`rigger context`](/rigger/reference/context/) | v0.3.0 | Print the context packet for a project |
 | [`rigger note`](/rigger/reference/note/), `rigger wish` | v0.3.0 | Record an event or a wish |
 | [`rigger ask`](/rigger/reference/ask/) | v0.56.0 | Ask the owner something only they can settle |
-| [`rigger connect`](/rigger/reference/connect/) | v0.56.0 | Connect your coding assistant: the server, the skill, the hook |
+| [`rigger connect`](/rigger/reference/connect/) | v0.56.0 | Connect your coding assistant: the server, the skill, the hooks |
 | [`rigger correct`](/rigger/reference/correct/) | v0.62.0 | Put a recorded event right: the new words in place of the old, which are kept |
 | [`rigger resolve`](/rigger/reference/resolve/) | v0.7.0 | Answer a question or sort a wish |
 | [`rigger event`](/rigger/reference/event/) | v0.28.0 | Read one recorded event whole, by the id the packet, the queue or a search printed |
@@ -64,6 +64,8 @@ Three commands answer to a second name: `rigger plan` is `rigger version`, `rigg
 | [`rigger link`](/rigger/reference/link/) | v0.22.0 | Tie two projects together, and see when a pair has parted company |
 | [`rigger version show`](/rigger/reference/version/#version-show) | v0.23.0 | One version whole: its number, how far it got; the JSON is a contract |
 | [`rigger session draft`](/rigger/reference/session/#session-draft) | v0.23.0 | The diary entry the open sitting would leave, to edit before `end --entry` |
+| [`rigger session report`](/rigger/reference/session/#session-report) | v0.67.0 | What one conversation has done, over all its sittings and projects |
+| [`rigger session recall`](/rigger/reference/session/#session-recall) | v0.67.0 | What it is in the middle of, in a page, when the beginning of it is gone |
 | [`rigger version add`](/rigger/reference/version/#version-add) | v0.27.0 | Plan a stage and its tasks without a hub |
 | [`rigger tray`](/rigger/reference/tray/) | v0.25.0 | A card's tray: the material that arrives for a task - fetched, taken in, sorted into the card's archive |
 | [`rigger tray video`](/rigger/reference/tray/#tray-video) | v0.58.0 | A screen recording as one picture in the tray, or a frame of it whole |

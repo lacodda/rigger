@@ -228,4 +228,17 @@ pub(crate) enum SessionCommand {
         #[arg(long, value_name = "TEXT")]
         heading: Option<String>,
     },
+    /// Say what this conversation has done, over all its sittings and projects: what its report is written from
+    Report {
+        /// Only this project; every one it worked on when omitted
+        project: Option<String>,
+        /// Only from this day on: 2026-11-06, 7d, today
+        #[arg(long, value_name = "DAY")]
+        since: Option<String>,
+        /// Everybody's work, not this conversation's alone; of today, unless --since says from when
+        #[arg(long)]
+        all: bool,
+    },
+    /// Say what this conversation is in the middle of, for a hook to tell it when its beginning has been cut off
+    Recall,
 }

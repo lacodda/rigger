@@ -1,30 +1,46 @@
 //! `rigger ask`: a question only the owner can settle.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
-use super::{print_event_json, working_project};
+use super::{print_json, working_project};
+use crate::asked::{asked_already, asked_already_lines, place_line};
 use crate::db::{self, Ask, Asking, Change, Db};
 
-pub(crate) fn ask(project: &str, text: &str, shape: Asking, due: Option<&str>, json: bool) -> Result<()> {
+pub(crate) fn ask(project: &str, text: &str, shape: Asking, json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = working_project(&db, project)?;
-    // Read before anything is written, so that a day that is not a day refuses
-    // the question rather than leaving it recorded without one.
-    let due = due.map(|d| db::parse_day(d, &db::today())).transpose()?;
+    let due = due_day(shape.due)?;
     let shape = Asking { due: due.as_deref(), ..shape };
     let (id, change) = db.ask(project.id, text, &shape, "assistant")?;
+    let known = match change {
+        Change::Added => asked_already(&db, id)?,
+        _ => Vec::new(),
+    };
     if json {
-        return print_event_json(&db, Some(id), change != Change::Unchanged);
+        let event = db.event_written(id)?.context("the question just asked is not in the record")?;
+        return print_json(&serde_json::json!({ "event": event, "changed": change != Change::Unchanged, "known": known }));
     }
     match change {
         Change::Added => println!("Asked the owner about {} [{id}]; it waits in the inbox until answered", project.name),
         Change::Updated => println!("[{id}] waits in the inbox already, and says more now"),
         _ => println!("[{id}] waits in the inbox already"),
     }
-    if let Some(due) = &due {
+    if let Some(due) = due.filter(|day| !day.is_empty()) {
         println!("  due {due}");
     }
+    print!("{}{}", place_line(&db, &project.name, id)?, asked_already_lines(id, &known));
     Ok(())
+}
+
+/// The day an answer is needed by, as it was typed; an empty one takes the day
+/// off. Read before anything is written, so that a day that is not a day
+/// refuses the whole.
+pub(crate) fn due_day(typed: Option<&str>) -> Result<Option<String>> {
+    match typed {
+        Some(day) if day.trim().is_empty() => Ok(Some(String::new())),
+        Some(day) => db::parse_day(day, &db::today()).map(Some),
+        None => Ok(None),
+    }
 }
 
 /// The parts of a question as lines under it: the options by their numbers,
@@ -40,6 +56,10 @@ pub(crate) fn ask_lines(ask: &Ask) -> Vec<String> {
     }
     if !ask.opens.is_empty() {
         out.push(format!("opens: {}", ask.opens.join("; ")));
+    }
+    if !ask.also_asks.is_empty() {
+        let ids: Vec<String> = ask.also_asks.iter().map(|id| format!("[{id}]")).collect();
+        out.push(format!("asks what {} asked", ids.join(", ")));
     }
     out
 }

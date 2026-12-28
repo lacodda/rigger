@@ -70,6 +70,9 @@ pub struct EventWritten {
     pub waits_for: Option<WaitsFor>,
     /// What a question asks of the owner, open or answered.
     pub ask: Option<Ask>,
+    /// The question it was put into, and is asked in now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked_in: Option<i64>,
     /// What it said before it was put right, oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub corrected: Vec<Correction>,
@@ -289,6 +292,9 @@ impl Db {
             );
         }
         if !built_after_sorting && !matches!(kind.as_str(), "question" | "wish" | "blocker" | "moved") {
+            if let Some(other) = self.asked_within(id)? {
+                bail!("[{id}] is asked in [{other}] now; that is the one to answer");
+            }
             if let Some(settled) = settled(&kind) {
                 let when = self
                     .conn
@@ -595,7 +601,7 @@ impl Db {
         let Some((text, at)) = step else { return Ok(None) };
         Ok(Some(NextStep {
             day: super::day_of(&at),
-            shipped_since: self.shipped_between(project_id, &at, &now())?,
+            shipped_since: self.out_after(project_id, &at)?,
             text,
             at,
         }))
@@ -748,6 +754,7 @@ impl Db {
                             commit_hash: r.get(9)?,
                             waits_for: waits_for(r, 10)?,
                             ask: None,
+                            asked_in: None,
                             corrected: Vec::new(),
                         },
                         r.get::<_, Option<i64>>(2)?,
@@ -762,6 +769,7 @@ impl Db {
         }
         if matches!(event.kind.as_str(), "question" | "answered") {
             event.ask = Some(self.ask_of(event.id)?);
+            event.asked_in = self.asked_within(event.id)?;
         }
         event.corrected = self.corrections_of(event.id)?;
         Ok(Some(event))

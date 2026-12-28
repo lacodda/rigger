@@ -96,9 +96,20 @@ impl Layout {
     }
 }
 
-/// The settings with `command` run whenever the assistant stops, or `None` when
-/// a hook there already runs something that `is_it`.
-pub fn with_stop_hook(settings: &str, command: &str, is_it: &str) -> Result<Option<String>> {
+/// A command the assistant runs by itself at some moment.
+pub struct Hook {
+    /// What the assistant calls the moment.
+    pub event: &'static str,
+    /// Which of such moments; all of them for `None`.
+    pub of: Option<&'static str>,
+    pub command: &'static str,
+    /// What the command is known by, whichever rigger wrote it.
+    pub known_by: &'static str,
+}
+
+/// The settings with a hook in them, or `None` when one of that moment is there
+/// already.
+pub fn with_hook(settings: &str, hook: &Hook) -> Result<Option<String>> {
     let settings = settings.trim_start_matches('\u{feff}');
     let layout = Layout::of(settings);
     let mut whole = match settings.trim().is_empty() {
@@ -109,19 +120,23 @@ pub fn with_stop_hook(settings: &str, command: &str, is_it: &str) -> Result<Opti
         Some(text) => Fields::read(text, "`hooks`")?,
         None => Fields(Vec::new()),
     };
-    let stop: Vec<Box<RawValue>> = match hooks.get("Stop") {
-        Some(text) => serde_json::from_str(text).context("`hooks.Stop` is not a list")?,
+    let there: Vec<Box<RawValue>> = match hooks.get(hook.event) {
+        Some(text) => serde_json::from_str(text).with_context(|| format!("`hooks.{}` is not a list", hook.event))?,
         None => Vec::new(),
     };
-    for entry in &stop {
+    for entry in &there {
         let entry: serde_json::Value = serde_json::from_str(entry.get())?;
-        if runs(&entry, is_it) {
+        if runs(&entry, hook.known_by) {
             return Ok(None);
         }
     }
-    let mut entries: Vec<String> = stop.iter().map(|entry| entry.get().to_string()).collect();
-    entries.push(serde_json::json!({ "hooks": [{ "type": "command", "command": command }] }).to_string());
-    hooks.set("Stop", layout.block('[', &entries, ']', 2))?;
+    let mut entries: Vec<String> = there.iter().map(|entry| entry.get().to_string()).collect();
+    let mut entry = serde_json::json!({ "hooks": [{ "type": "command", "command": hook.command }] });
+    if let Some(of) = hook.of {
+        entry["matcher"] = of.into();
+    }
+    entries.push(entry.to_string());
+    hooks.set(hook.event, layout.block('[', &entries, ']', 2))?;
     whole.set("hooks", hooks.write(&layout, 1)?)?;
     let written = whole.write(&layout, 0)? + layout.newline;
     // Read back before it is anybody's settings.
@@ -148,9 +163,15 @@ mod tests {
     use super::*;
 
     const COMMAND: &str = "rigger session end --remind";
+    const STOP: Hook = Hook {
+        event: "Stop",
+        of: None,
+        command: COMMAND,
+        known_by: "rigger session end",
+    };
 
     fn added(settings: &str) -> String {
-        with_stop_hook(settings, COMMAND, "rigger session end").unwrap().unwrap()
+        with_hook(settings, &STOP).unwrap().unwrap()
     }
 
     #[test]
@@ -158,7 +179,25 @@ mod tests {
         let written = added("");
         let read: serde_json::Value = serde_json::from_str(&written).unwrap();
         assert_eq!(read["hooks"]["Stop"][0]["hooks"][0]["command"], COMMAND);
-        assert!(with_stop_hook(&written, COMMAND, "rigger session end").unwrap().is_none(), "added twice");
+        assert!(with_hook(&written, &STOP).unwrap().is_none(), "added twice");
+    }
+
+    /// One moment has nothing to do with another, and a hook can be of some of
+    /// its moments only.
+    #[test]
+    fn a_hook_of_another_moment_goes_beside_the_first() {
+        let begins = Hook {
+            event: "SessionStart",
+            of: Some("compact|resume"),
+            command: "rigger session recall",
+            known_by: "rigger session recall",
+        };
+        let both = with_hook(&added(""), &begins).unwrap().unwrap();
+        let read: serde_json::Value = serde_json::from_str(&both).unwrap();
+        assert_eq!(read["hooks"]["Stop"][0]["hooks"][0]["command"], COMMAND);
+        assert_eq!(read["hooks"]["SessionStart"][0]["hooks"][0]["command"], "rigger session recall");
+        assert_eq!(read["hooks"]["SessionStart"][0]["matcher"], "compact|resume");
+        assert!(with_hook(&both, &begins).unwrap().is_none() && with_hook(&both, &STOP).unwrap().is_none());
     }
 
     /// What the person wrote stays as they wrote it: the order, the layout,
@@ -181,7 +220,7 @@ mod tests {
             ("{\"hooks\": []}", "`hooks` is not an object"),
             ("{\"hooks\": {\"Stop\": {}}}", "`hooks.Stop` is not a list"),
         ] {
-            let refused = with_stop_hook(settings, COMMAND, "rigger session end").unwrap_err();
+            let refused = with_hook(settings, &STOP).unwrap_err();
             assert!(refused.to_string().contains(why), "{settings}: {refused}");
         }
     }

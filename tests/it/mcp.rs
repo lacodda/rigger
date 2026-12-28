@@ -733,6 +733,15 @@ fn asked() -> Vec<(&'static str, Value)> {
         ("resources/read", json!({ "uri": "https://example.com" })),
         ("resources/subscribe", json!({ "uri": "rigger://widget/context" })),
         ("tools/call", json!({})),
+        call(
+            "ask_owner",
+            json!({ "project": "widget", "text": "Does it start there?", "kind": "check", "at": "desk" }),
+        ),
+        call("ask_owner", json!({ "project": "widget", "text": "Does it stop there?", "at": "Desk" })),
+        call("correct", json!({ "id": 26, "opens": ["v0.2.0"], "due": "2040-01-10" })),
+        call("resolve", json!({ "id": 27, "into": 26 })),
+        call("event", json!({ "id": 26 })),
+        call("event", json!({ "id": 27 })),
     ]
 }
 

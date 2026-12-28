@@ -86,6 +86,7 @@ The event in the form a write prints it - [`note`](/rigger/reference/note/) and 
 | `event.due` | string or null | The day a question is due, as `YYYY-MM-DD`. |
 | `event.commit_hash` | string or null | The commit a change was read from, whole; null for what a person wrote. |
 | `event.waits_for` | string or null | Whom a [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) waits for, `owner` or `service`; null for anything else. |
+| `event.asked_in` | integer | The question it was [put into](/rigger/reference/resolve/#put-into-another), and is asked in now; absent from any other event. |
 | `event.corrected` | array | What it said before, oldest first; absent from an event never put right. |
 | `event.corrected[]` | object | One of those texts. |
 | `event.corrected[].said` | string | The text, whole. |
@@ -105,6 +106,9 @@ The event in the form a write prints it - [`note`](/rigger/reference/note/) and 
 | `event.ask.advice` | string or null | Which answer the assistant would take, and why. |
 | `event.ask.opens` | array | What an answer lets through. |
 | `event.ask.opens[]` | string | One thing. |
+| `event.ask.place` | string or null | Where the owner has to be to answer it; null for one that can be answered anywhere. |
+| `event.ask.also_asks` | array | The questions [put into](/rigger/reference/resolve/#put-into-another) this one. |
+| `event.ask.also_asks[]` | integer | The id of one. |
 | `event.ask.put_off_until` | string or null | The day it comes back, as `YYYY-MM-DD`, while the owner has put it off. |
 
 ## Related

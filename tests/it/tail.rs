@@ -4,9 +4,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::common::{commit, git, init, json, output, rigger};
+use crate::common::{commit, commit_at, git, init, json, output, rigger};
 
-/// A project with a release behind it and the given number of versions planned.
+/// A project with a release behind it and the given number of versions planned,
+/// in the record since before that release.
 fn project(data: &Path, name: &str, planned: usize) -> PathBuf {
     let root = data.join("repos").join(name);
     std::fs::create_dir_all(&root).unwrap();
@@ -19,7 +20,41 @@ fn project(data: &Path, name: &str, planned: usize) -> PathBuf {
         rigger(data).args(["version", "add", name, &version, "--task", "a task"]).assert().success();
     }
     rigger(data).args(["sync", name]).assert().success();
+    rusqlite::Connection::open(data.join("profiles/line/rigger.db"))
+        .unwrap()
+        .execute(
+            "UPDATE projects SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 day') WHERE name = ?1",
+            [name],
+        )
+        .unwrap();
     root
+}
+
+/// A plan just written down is not one that has run out, however short: until
+/// something has gone out of it, the turn is for its first stage.
+#[test]
+fn a_plan_nothing_has_gone_out_of_is_new_and_not_short() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    let root = data.path().join("repos").join("fresh");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch", "main"]);
+    // What went out before the project was recorded was no part of the plan.
+    commit_at(&root, "a.txt", "feat: the first thing", "2026-01-01T12:00:00Z");
+    git(&root, &["tag", "v0.1.0"]);
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    output(data.path(), &["sync", "fresh"]);
+    output(data.path(), &["version", "add", "fresh", "v0.2.0", "--task", "a task"]);
+
+    assert!(tail(data.path(), "fresh")["due"].is_null());
+    let packet = output(data.path(), &["context", "fresh"]);
+    assert!(!packet.contains("grow it"), "{packet}");
+
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    commit(&root, "b.txt", "feat: the second thing");
+    git(&root, &["tag", "v0.2.0"]);
+    output(data.path(), &["sync", "fresh"]);
+    assert_eq!(tail(data.path(), "fresh")["due"], "grow");
 }
 
 fn tail(data: &Path, name: &str) -> Value {

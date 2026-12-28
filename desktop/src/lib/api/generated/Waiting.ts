@@ -31,6 +31,15 @@ advice: string | null,
  */
 opens: Array<string>, 
 /**
+ * Where the owner has to be to answer it: a computer, a room, a device.
+ * None for one that can be answered anywhere.
+ */
+place: string | null, 
+/**
+ * The questions put into this one, by id: an answer to it is theirs too.
+ */
+also_asks: Array<number>, 
+/**
  * The day it comes back, while the owner has put it off.
  */
 put_off_until: string | null, subject: string, 

@@ -11,6 +11,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
 use super::{Change, Db, Resolved, asleep_until, now, today};
+use crate::words::folded;
 
 /// What a question asks of the owner: the group it stands in, because a
 /// choice is made in a minute and a week of use is not.
@@ -67,20 +68,65 @@ pub struct Ask {
     pub advice: Option<String>,
     /// What an answer lets through.
     pub opens: Vec<String>,
+    /// Where the owner has to be to answer it: a computer, a room, a device.
+    /// None for one that can be answered anywhere.
+    pub place: Option<String>,
+    /// The questions put into this one, by id: an answer to it is theirs too.
+    pub also_asks: Vec<i64>,
     /// The day it comes back, while the owner has put it off.
     pub put_off_until: Option<String>,
 }
 
+impl Ask {
+    /// What there is beside the text, part by part, as a correction keeps it.
+    fn parts(&self, due: Option<&str>) -> [(&'static str, String); 6] {
+        [
+            ("asks", self.kind.as_str().to_string()),
+            ("options", self.options.join("; ")),
+            ("advice", self.advice.clone().unwrap_or_default()),
+            ("opens", self.opens.join("; ")),
+            ("at", self.place.clone().unwrap_or_default()),
+            ("due", due.unwrap_or_default().to_string()),
+        ]
+    }
+}
+
 /// What is said of a question as it is asked. A part left out of a question
-/// asked again keeps what it had.
+/// asked again keeps what it had, and one given empty is taken off it.
 #[derive(Debug, Default)]
 pub struct Asking<'a> {
     pub kind: Option<AskKind>,
     pub options: &'a [String],
     pub advice: Option<&'a str>,
     pub opens: &'a [String],
+    /// Where it can be answered.
+    pub place: Option<&'a str>,
     /// The day the answer is needed by, `YYYY-MM-DD`.
     pub due: Option<&'a str>,
+}
+
+impl Asking<'_> {
+    /// Whether it says nothing beside the text.
+    pub fn is_empty(&self) -> bool {
+        self.kind.is_none() && self.options.is_empty() && self.advice.is_none() && self.opens.is_empty() && self.place.is_none() && self.due.is_none()
+    }
+}
+
+/// A place questions wait in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Place {
+    pub name: String,
+    /// The open questions of each project that can be answered there.
+    pub waiting: Vec<(String, i64)>,
+}
+
+/// A part as it is to be: what it was when nothing is said of it, and nothing
+/// when it is given empty.
+fn part<'a>(said: Option<&'a str>, had: Option<&'a str>) -> Option<&'a str> {
+    match said {
+        Some(text) => Some(text.trim()).filter(|text| !text.is_empty()),
+        None => had,
+    }
 }
 
 impl Db {
@@ -104,10 +150,16 @@ impl Db {
     /// Gives an open question the parts named. Says whether it changed.
     pub fn shape_question(&self, id: i64, shape: &Asking) -> Result<bool> {
         let before = (self.ask_of(id)?, self.due_of(id)?);
+        let had = &before.0;
+        let place = match part(shape.place, had.place.as_deref()) {
+            Some(place) if place.contains(['\n', '\r']) => bail!("a place is a name of a few words, on one line"),
+            Some(place) => Some(self.place_as_known(place)?),
+            None => None,
+        };
         self.conn.execute(
-            "INSERT INTO asks (event_id, kind, advice) VALUES (?1, COALESCE(?2, 'decide'), ?3)
-             ON CONFLICT (event_id) DO UPDATE SET kind = COALESCE(?2, kind), advice = COALESCE(?3, advice)",
-            params![id, shape.kind.map(AskKind::as_str), shape.advice.map(str::trim).filter(|a| !a.is_empty())],
+            "INSERT INTO asks (event_id, kind, advice, place) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (event_id) DO UPDATE SET kind = ?2, advice = ?3, place = ?4",
+            params![id, shape.kind.unwrap_or(had.kind).as_str(), part(shape.advice, had.advice.as_deref()), place],
         )?;
         for (what, lines) in [("option", shape.options), ("opens", shape.opens)] {
             if lines.is_empty() {
@@ -115,6 +167,9 @@ impl Db {
             }
             self.conn
                 .execute("DELETE FROM ask_lines WHERE event_id = ?1 AND what = ?2", params![id, what])?;
+            if matches!(lines, [only] if only.trim().is_empty()) {
+                continue;
+            }
             for (at, line) in lines.iter().enumerate() {
                 let line = line.trim();
                 if line.is_empty() || line.contains(['\n', '\r']) {
@@ -128,10 +183,93 @@ impl Db {
                     .with_context(|| format!("'{line}' is said twice"))?;
             }
         }
-        if let Some(due) = shape.due {
-            self.set_due(id, Some(due))?;
+        if shape.due.is_some() {
+            self.set_due(id, part(shape.due, None))?;
         }
         Ok(before != (self.ask_of(id)?, self.due_of(id)?))
+    }
+
+    /// Puts right what an open question says beside its text, and keeps what
+    /// it said.
+    pub fn correct_question(&self, id: i64, shape: &Asking, author: &str) -> Result<Change> {
+        self.waits_for_an_answer(id)?;
+        self.at_once(|| {
+            let parts = || -> Result<_> { Ok(self.ask_of(id)?.parts(self.due_of(id)?.as_deref())) };
+            let before = parts()?;
+            if !self.shape_question(id, shape)? {
+                return Ok(Change::Unchanged);
+            }
+            let changed = before.into_iter().zip(parts()?).filter(|(was, is)| was != is);
+            let said: Vec<String> = changed
+                .map(|((part, was), _)| format!("{part}: {}", if was.is_empty() { "nothing" } else { &was }))
+                .collect();
+            self.keep_what_was_said(id, &said.join("\n"), author)?;
+            Ok(Change::Updated)
+        })
+    }
+
+    /// The places open questions wait in, each with who waits there.
+    pub fn places(&self) -> Result<Vec<Place>> {
+        let mut found: Vec<Place> = Vec::new();
+        for question in self.open_questions()? {
+            let Some(name) = question.ask.place else { continue };
+            let asked = (question.project, question.id);
+            match found.iter_mut().find(|place| place.name == name) {
+                Some(place) => place.waiting.push(asked),
+                None => found.push(Place { name, waiting: vec![asked] }),
+            }
+        }
+        Ok(found)
+    }
+
+    /// The name a place goes by in the record, when one is known by the same
+    /// letters: two spellings of it would part the questions asked there.
+    fn place_as_known(&self, place: &str) -> Result<String> {
+        let mut known = self
+            .conn
+            .prepare_cached("SELECT place FROM asks WHERE place IS NOT NULL GROUP BY place ORDER BY MIN(event_id)")?;
+        let known: Vec<String> = known.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let same = known.into_iter().find(|name| folded(name) == folded(place));
+        Ok(same.unwrap_or_else(|| place.to_string()))
+    }
+
+    /// Puts a question into another of the same project: it is asked there
+    /// now, waits no longer, and the answer to that one is the answer to it.
+    pub fn ask_within(&self, id: i64, other: i64) -> Result<Resolved> {
+        let (project, body) = self.waits_for_an_answer(id)?;
+        let (theirs, _) = self.waits_for_an_answer(other)?;
+        if id == other {
+            bail!("[{id}] cannot be put into itself");
+        }
+        if project != theirs {
+            bail!("[{id}] is asked by {project} and [{other}] by {theirs}; an answer is written down in one project");
+        }
+        self.at_once(|| {
+            self.conn.execute(
+                "INSERT INTO asks (event_id, kind, within) VALUES (?1, 'decide', ?2)
+                 ON CONFLICT (event_id) DO UPDATE SET within = ?2",
+                params![id, other],
+            )?;
+            self.conn.execute("UPDATE asks SET within = ?2 WHERE within = ?1", params![id, other])?;
+            self.conn
+                .execute("UPDATE events SET kind = 'answered', resolved_at = ?2 WHERE id = ?1", params![id, now()])?;
+            Ok(())
+        })?;
+        Ok(Resolved {
+            project,
+            kind: "question".to_string(),
+            body,
+        })
+    }
+
+    /// The question this one was put into.
+    pub(super) fn asked_within(&self, id: i64) -> Result<Option<i64>> {
+        let within = self
+            .conn
+            .prepare_cached("SELECT within FROM asks WHERE event_id = ?1")?
+            .query_row([id], |r| r.get(0))
+            .optional()?;
+        Ok(within.flatten())
     }
 
     fn due_of(&self, id: i64) -> Result<Option<String>> {
@@ -141,12 +279,21 @@ impl Db {
     /// The parts of a question. One read out of a hub has none written down,
     /// and is a question to decide.
     pub fn ask_of(&self, id: i64) -> Result<Ask> {
-        let row: Option<(String, Option<String>, Option<String>)> = self
+        type Row = (String, Option<String>, Option<String>, Option<String>);
+        let row: Option<Row> = self
             .conn
-            .prepare_cached("SELECT kind, advice, put_off_until FROM asks WHERE event_id = ?1")?
-            .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .prepare_cached("SELECT kind, advice, put_off_until, place FROM asks WHERE event_id = ?1")?
+            .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
             .optional()?;
-        let Some((kind, advice, until)) = row else { return Ok(Ask::default()) };
+        // Another may have been put into a question that has no parts itself.
+        let also_asks = self
+            .conn
+            .prepare_cached("SELECT event_id FROM asks WHERE within = ?1 ORDER BY event_id")?
+            .query_map([id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let Some((kind, advice, until, place)) = row else {
+            return Ok(Ask { also_asks, ..Ask::default() });
+        };
         let lines = |what: &str| -> Result<Vec<String>> {
             let mut stmt = self
                 .conn
@@ -158,6 +305,8 @@ impl Db {
             options: lines("option")?,
             advice,
             opens: lines("opens")?,
+            place,
+            also_asks,
             put_off_until: asleep_until(until, &today()),
         })
     }
@@ -200,6 +349,7 @@ impl Db {
         let project = self.project_of_event(id)?.name;
         match self.kind_and_body(id)? {
             (kind, body) if kind == "question" => Ok((project, body)),
+            _ if let Some(other) = self.asked_within(id)? => bail!("[{id}] is asked in [{other}] now; that is the one to answer"),
             _ => bail!("[{id}] is no open question; `rigger inbox` lists what waits for an answer"),
         }
     }

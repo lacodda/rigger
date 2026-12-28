@@ -49,7 +49,7 @@ $ rigger restore D:\copies\line-7cfe8835 --check
 
    The commands it prints clone the repositories to where the record will look for them.
 
-4. **Connect the assistant**: [`rigger connect`](/rigger/reference/connect/) writes the server, the skill and the hook for this computer. The skill is made from [the line's own template](/rigger/reference/skill/#the-template), which came back with the record.
+4. **Connect the assistant**: [`rigger connect`](/rigger/reference/connect/) writes the server, the skill and the hooks for this computer. The skill is made from [the line's own template](/rigger/reference/skill/#the-template), which came back with the record.
 5. **Name the second place again** if it has another path here, and see that nothing is left:
 
    ```console

@@ -1123,4 +1123,12 @@ pub const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE sessions ADD COLUMN conversation TEXT;
     ",
+    // 57: where the owner has to be to answer - a computer, a room, a device -
+    // so that one who is there finds every question of that place. And the
+    // question another was put into: it is asked there now.
+    "
+    ALTER TABLE asks ADD COLUMN place TEXT CHECK (trim(place) <> '');
+    ALTER TABLE asks ADD COLUMN within INTEGER REFERENCES events(id) ON DELETE SET NULL;
+    CREATE INDEX asks_within ON asks(within) WHERE within IS NOT NULL;
+    ",
 ];

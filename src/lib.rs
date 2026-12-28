@@ -13,6 +13,7 @@ mod activity;
 mod adopt;
 mod alike;
 mod answers;
+mod asked;
 mod blocker;
 mod card;
 mod checks;
@@ -63,6 +64,7 @@ mod refactor;
 mod releasefile;
 pub mod releases;
 mod repo;
+mod report;
 mod rewritten;
 mod search;
 mod session;
@@ -100,7 +102,7 @@ use crate::commands::later::{later_add, later_end, later_list, later_move, later
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
 use crate::commands::moved::project_moved;
-use crate::commands::note::{correct, note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
+use crate::commands::note::{ask_within, correct, note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -110,6 +112,7 @@ use crate::commands::queue::{
     bare, config_command, go_on, idea_add, idea_answer, ideas_asked, priority, queue_back, queue_first, refactor_done, show_ahead, show_ideas, show_queue,
     show_refactor, show_tail, tail_done, tail_ritual,
 };
+use crate::commands::report::{session_recall, session_report};
 use crate::commands::session::{session_draft, session_end, session_start};
 use crate::commands::show::{show_context, show_project};
 use crate::commands::skill::write_skill;
@@ -439,7 +442,7 @@ fn run(cli: Cli) -> Result<()> {
             }
         }
         Command::Sync { project } => sync_projects(project.as_deref(), json),
-        Command::Inbox { project } => inbox(project.as_deref(), json),
+        Command::Inbox { project, place, md } => inbox(project.as_deref(), place.as_deref(), md.as_deref(), json),
         Command::Today => today_across_the_line(json),
         Command::Update { check, channel } => update(check, channel, json),
         Command::Digest { project, since, md } => digest(project.as_deref(), &since, md.as_deref(), json),
@@ -618,6 +621,9 @@ fn run(cli: Cli) -> Result<()> {
                 session_end(project.as_deref(), heading.as_deref(), diary.as_deref(), entry.as_deref(), remind, paused, json)
             }
             SessionCommand::Draft { project, heading } => session_draft(project.as_deref(), heading.as_deref(), json),
+            SessionCommand::Report { project, since, all } => session_report(project.as_deref(), since.as_deref(), all, json),
+            // By a hook, which is handed whose conversation it is; by hand it is this one.
+            SessionCommand::Recall => session_recall(hook::input().as_deref(), json),
         },
         Command::Export {
             project,
@@ -645,9 +651,30 @@ fn run(cli: Cli) -> Result<()> {
         Command::Connect => connect(json),
         Command::Mcp => mcp::serve(),
         Command::Event { ids } => show_events(&ids, json),
-        Command::Correct { id, text } => correct(id, &event_text(&text)?, json),
+        Command::Correct {
+            id,
+            text,
+            kind,
+            options,
+            advice,
+            opens,
+            place,
+            due,
+        } => {
+            let text = text.as_deref().map(event_text).transpose()?;
+            let shape = db::Asking {
+                kind,
+                options: &options,
+                advice: advice.as_deref(),
+                opens: &opens,
+                place: place.as_deref(),
+                due: due.as_deref(),
+            };
+            correct(id, text.as_deref(), shape, json)
+        }
         Command::Resolve { id, still: true, .. } => still_blocked(id, json),
         Command::Resolve { id, later: Some(day), .. } => put_off(id, &day, json),
+        Command::Resolve { id, into: Some(other), .. } => ask_within(id, other, json),
         Command::Resolve {
             id,
             answer,
@@ -666,6 +693,7 @@ fn run(cli: Cli) -> Result<()> {
             options,
             advice,
             opens,
+            place,
             due,
         } => {
             let shape = db::Asking {
@@ -673,9 +701,10 @@ fn run(cli: Cli) -> Result<()> {
                 options: &options,
                 advice: advice.as_deref(),
                 opens: &opens,
-                due: None,
+                place: place.as_deref(),
+                due: due.as_deref(),
             };
-            ask(&project, &event_text(&text)?, shape, due.as_deref(), json)
+            ask(&project, &event_text(&text)?, shape, json)
         }
         Command::Wish {
             project,

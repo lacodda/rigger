@@ -15,13 +15,30 @@ use super::print_json;
 use super::profile::make_record;
 use super::skill::{install_skill, taken_away};
 use crate::db::Db;
+use crate::settings::Hook;
 use crate::{open, settings, skill};
 
-/// What a sitting is closed by when the assistant stops: the form for a hook,
-/// which says nothing unless a sitting was open and lacks something.
-const STOP_HOOK: &str = "rigger session end --remind";
 /// What such a hook is known by, whichever rigger wrote it.
 const HOOKED: &str = "rigger session end";
+
+/// What the assistant runs by itself.
+const HOOKS: [Hook; 2] = [
+    // A sitting is closed when the assistant stops: the form for a hook, which
+    // says nothing unless a sitting was open and lacks something.
+    Hook {
+        event: "Stop",
+        of: None,
+        command: "rigger session end --remind",
+        known_by: HOOKED,
+    },
+    // A conversation cut down to a summary is told what it is in the middle of.
+    Hook {
+        event: "SessionStart",
+        of: Some("compact|resume"),
+        command: "rigger session recall",
+        known_by: "rigger session recall",
+    },
+];
 
 /// What was done with one part, and why not when it was not.
 #[derive(Debug, Serialize)]
@@ -63,7 +80,7 @@ pub(crate) fn connect(json: bool) -> Result<()> {
             Part::or_refused(register(&assistant), None),
             Part::or_refused(write_skill(&db, &mut removed), None),
             match settings {
-                Ok(path) => Part::or_refused(add_hook(&path), Some(path)),
+                Ok(path) => Part::or_refused(add_hooks(&path), Some(path)),
                 Err(why) => Part::or_refused(Err(why), None),
             },
         )
@@ -90,7 +107,7 @@ pub(crate) fn connect(json: bool) -> Result<()> {
     if let Some(gone) = taken_away(&removed) {
         println!("{:<10} {gone}", "");
     }
-    say("hook", &hook, "");
+    say("hooks", &hook, "");
     println!("\nThe assistant reads these when a session starts, so begin a new one.");
     if db.projects()?.is_empty() {
         println!("Next: rigger project add <path>, or ask the assistant to do it.");
@@ -176,15 +193,21 @@ fn write_skill(db: &Db, removed: &mut Vec<PathBuf>) -> Result<Part> {
     Ok(Part::done(state, written.path))
 }
 
-fn add_hook(path: &Path) -> Result<Part> {
+fn add_hooks(path: &Path) -> Result<Part> {
     let before = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(why) => return Err(why).context("it cannot be read"),
     };
-    let Some(after) = settings::with_stop_hook(&before, STOP_HOOK, HOOKED)? else {
+    let mut after = before.clone();
+    for hook in &HOOKS {
+        if let Some(with) = settings::with_hook(&after, hook)? {
+            after = with;
+        }
+    }
+    if after == before {
         return Ok(Part::done("unchanged", path.to_path_buf()));
-    };
+    }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

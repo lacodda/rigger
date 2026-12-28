@@ -37,13 +37,18 @@ impl Db {
             return Ok(Change::Unchanged);
         }
         self.at_once(|| {
-            self.conn.execute(
-                "INSERT INTO corrections (event_id, said, author, corrected_at) VALUES (?1, ?2, ?3, ?4)",
-                params![id, event.body, author, now()],
-            )?;
+            self.keep_what_was_said(id, &event.body, author)?;
             self.conn.execute("UPDATE events SET body = ?1 WHERE id = ?2", params![body, id])?;
             Ok(Change::Updated)
         })
+    }
+
+    pub(super) fn keep_what_was_said(&self, id: i64, said: &str, author: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO corrections (event_id, said, author, corrected_at) VALUES (?1, ?2, ?3, ?4)",
+            params![id, said, author, now()],
+        )?;
+        Ok(())
     }
 
     /// What an event said before, oldest first.

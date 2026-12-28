@@ -167,3 +167,187 @@ fn a_yes_given_elsewhere_takes_the_question_back() {
     output(data.path(), &["theme", "close", &ids[0]]);
     output(data.path(), &["theme", "close", &ids[1]]);
 }
+
+/// Asks, and gives the id of the question.
+fn asked(data: &Path, args: &[&str]) -> String {
+    json(data, &[&["ask"], args].concat())["event"]["id"].to_string()
+}
+
+fn also(data: &Path, project: &str) {
+    let root = data.join(project);
+    std::fs::create_dir(&root).unwrap();
+    output(data, &["project", "add", root.to_str().unwrap()]);
+}
+
+#[test]
+fn questions_of_one_place_wait_together() {
+    let data = record();
+    let data = data.path();
+    also(data, "widget");
+    let anywhere = asked(data, &["sample", "Which icon?"]);
+    let first = asked(data, &["sample", "Does the installer run there?\n\nStart it twice.", "--at", "Work machine"]);
+    let said = output(data, &["ask", "sample", "Does the tray icon show?", "--kind", "check", "--at", "work MACHINE"]);
+    assert!(said.contains(&format!("at Work machine, where sample waits already with [{first}]")), "{said}");
+    let said = output(data, &["ask", "widget", "Does the cable fit?", "--at", "workshop"]);
+    assert!(said.contains("at workshop, where nothing waited; the other places are Work machine"), "{said}");
+    output(data, &["ask", "widget", "Is the report read?", "--at", "Work machine"]);
+
+    let inbox = output(data, &["inbox"]);
+    let at = |text: &str| inbox.find(text).unwrap_or_else(|| panic!("no {text:?} in {inbox}"));
+    assert!(at("To decide") < at("At Work machine") && at("At Work machine") < at("At workshop"), "{inbox}");
+    assert!(at("Which icon?") < at("At Work machine"), "{inbox}");
+    assert_eq!(inbox.matches("At Work machine").count(), 1, "{inbox}");
+
+    // Whoever is there reads the questions whole, and nothing else.
+    let here = output(data, &["inbox", "--at", "work machine"]);
+    assert!(here.starts_with("3 questions at Work machine\n"), "{here}");
+    assert!(
+        here.contains("Start it twice.") && !here.contains("Which icon?") && !here.contains("cable"),
+        "{here}"
+    );
+    let found = json(data, &["inbox", "sample", "--at", "work machine"]);
+    let ids: Vec<String> = found["waiting"].as_array().unwrap().iter().map(|q| q["id"].to_string()).collect();
+    assert!(ids.contains(&first) && ids.len() == 2 && !ids.contains(&anywhere), "{found}");
+    refused(
+        data,
+        &["inbox", "--at", "work"],
+        "nothing waits at 'work'; did you mean Work machine or workshop?",
+    );
+    refused(data, &["inbox", "--at", "the moon"], "questions wait at Work machine (3), workshop (1)");
+}
+
+#[test]
+fn a_place_is_taken_along_in_a_file() {
+    let data = record();
+    let data = data.path();
+    let id = asked(
+        data,
+        &[
+            "sample",
+            "Does it start?\n\nTwice, by `run.exe`.",
+            "--at",
+            "desk",
+            "--option",
+            "Yes",
+            "--option",
+            "No",
+        ],
+    );
+    let note = data.join("desk.md");
+    std::fs::write(&note, "Buy bread.\n").unwrap();
+    let write = ["inbox", "--at", "desk", "--md", note.to_str().unwrap()];
+    assert!(output(data, &write).starts_with("Added 1 question to "));
+    let text = std::fs::read_to_string(&note).unwrap();
+    assert!(text.starts_with("Buy bread.\n"), "{text}");
+    for part in ["## At desk: 1 question", &format!("### [{id}] sample"), "Twice, by `run.exe`.", "1. Yes  2. No"] {
+        assert!(text.contains(part), "no {part:?} in {text}");
+    }
+    assert!(output(data, &write).contains("already holds these questions"));
+    output(data, &["ask", "sample", "Does it stop?", "--at", "desk"]);
+    assert!(output(data, &write).contains("2 questions now"));
+    let text = std::fs::read_to_string(&note).unwrap();
+    assert_eq!((text.matches("Does it start?").count(), text.matches("Buy bread.").count()), (1, 1), "{text}");
+    assert_eq!(json(data, &write)["note"]["changed"], false);
+}
+
+#[test]
+fn a_question_is_put_right_part_by_part() {
+    let data = record();
+    let data = data.path();
+    let parts = [
+        "sample",
+        "The key",
+        "--kind",
+        "give",
+        "--opens",
+        "v0.9.0",
+        "--advice",
+        "today",
+        "--due",
+        "2999-01-02",
+    ];
+    let id = asked(data, &parts);
+    let right = json(data, &["correct", &id, "--opens", "every release", "--at", "home", "--advice", "", "--due", ""]);
+    assert_eq!(right["changed"], true, "{right}");
+    let (event, ask) = (&right["event"], &right["event"]["ask"]);
+    assert_eq!(
+        (&ask["kind"], &ask["advice"], &event["due"]),
+        (&"give".into(), &serde_json::Value::Null, &serde_json::Value::Null)
+    );
+    assert_eq!((&ask["opens"], &ask["place"]), (&serde_json::json!(["every release"]), &"home".into()));
+    assert_eq!(event["body"], "The key");
+    assert_eq!(event["corrected"][0]["said"], "advice: today\nopens: v0.9.0\nat: nothing\ndue: 2999-01-02");
+
+    // The same again is nothing new, and words and parts go together.
+    assert!(output(data, &["correct", &id, "--at", "HOME"]).contains("says that already"));
+    output(data, &["correct", &id, "The key of the registry", "--kind", "decide"]);
+    let whole = output(data, &["event", &id]);
+    assert!(whole.contains("The key of the registry") && whole.contains("asks: give"), "{whole}");
+
+    output(data, &["resolve", &id, "Done."]);
+    refused(data, &["correct", &id, "--opens", "nothing"], "is no open question");
+    refused(data, &["correct", &id], "required");
+    assert!(output(data, &["correct", &id, "The key of the shop"]).contains("Corrected"));
+}
+
+#[test]
+fn a_question_put_into_another_is_answered_there() {
+    let data = record();
+    let data = data.path();
+    also(data, "widget");
+    let [first, second, third] = ["Does v1 start?", "Does v2 start?", "Does v3 start?"].map(|text| asked(data, &["sample", text]));
+    let theirs = asked(data, &["widget", "Does it start?"]);
+    refused(data, &["resolve", &first, "--into", &first], "cannot be put into itself");
+    refused(data, &["resolve", &first, "--into", &theirs], "an answer is written down in one project");
+
+    let said = output(data, &["resolve", &first, "--into", &second]);
+    assert!(said.contains(&format!("Asked in [{second}] now: [{first}]")), "{said}");
+    // What was put into the second goes along with it.
+    assert_eq!(json(data, &["resolve", &second, "--into", &third])["resolved"]["asked_in"].to_string(), third);
+    let inbox = output(data, &["inbox", "sample"]);
+    assert!(
+        inbox.contains("1 question") && inbox.contains(&format!("asks what [{first}], [{second}] asked")),
+        "{inbox}"
+    );
+    assert!(output(data, &["event", &first]).contains(&format!("asked in [{third}] now")));
+    for args in [
+        vec!["resolve", &first, "Yes"],
+        vec!["resolve", &first, "--later", "+3d"],
+        vec!["correct", &first, "--at", "desk"],
+    ] {
+        refused(data, &args, &format!("is asked in [{third}] now; that is the one to answer"));
+    }
+    // Nothing was decided until the third was answered.
+    assert_eq!(json(data, &["find", "start", "--kind", "decision"])["events"], serde_json::json!([]));
+    output(data, &["resolve", &third, "Yes"]);
+    assert!(output(data, &["inbox", "sample"]).contains("waiting on nothing"));
+}
+
+#[test]
+fn a_question_asked_again_names_the_one_that_waits() {
+    let data = record();
+    let data = data.path();
+    also(data, "widget");
+    for at in 0..45 {
+        output(
+            data,
+            &["note", "sample", &format!("Drawer{at} holds spoon{at} and lamp{at}"), "--kind", "decision"],
+        );
+    }
+    let first = asked(data, &["sample", "Does the installer replace a copy that is running? Try release one."]);
+    let again = "Does the installer replace a running copy? Try release two.";
+    let said = output(data, &["ask", "sample", again]);
+    assert!(
+        said.contains("asked already, and waiting still:") && said.contains(&format!("  [{first}] sample")),
+        "{said}"
+    );
+    let second = json(data, &["ask", "sample", again])["event"]["id"].to_string();
+    assert!(said.contains(&format!("`rigger resolve {second} --into {first}`")), "{said}");
+
+    // A neighbour's is another question, and an answered one waits no longer.
+    assert_eq!(json(data, &["ask", "widget", again])["known"], serde_json::json!([]));
+    output(data, &["resolve", &second, "--into", &first]);
+    output(data, &["resolve", &first, "It does."]);
+    let third = json(data, &["ask", "sample", "Does the installer replace a running copy? Try release three."]);
+    assert_eq!(third["known"], serde_json::json!([]), "{third}");
+}

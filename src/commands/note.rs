@@ -3,11 +3,12 @@
 use anyhow::{Result, bail};
 
 use crate::blocker::{LOOK_AGAIN_AFTER, WaitsFor};
+use crate::commands::ask::due_day;
 use crate::commands::session::{at_work, opened_line};
 use crate::commands::{plural, print_event_json, print_json, working_project};
 use crate::context;
 use crate::db;
-use crate::db::{Db, Writer};
+use crate::db::{Asking, Db, Writer};
 use crate::delivery;
 use crate::fit;
 use crate::lessons::{self, Known, Read, known_already, known_lines};
@@ -238,14 +239,50 @@ pub(crate) fn show_events(ids: &[i64], json: bool) -> Result<()> {
 }
 
 /// Gives an event the words that are true.
-pub(crate) fn correct(id: i64, text: &str, json: bool) -> Result<()> {
+pub(crate) fn correct(id: i64, text: Option<&str>, shape: Asking, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let change = db.correct_event(id, text, "owner")?;
+    let change = put_right(&db, id, text, shape, "owner")?;
     if json {
         return print_event_json(&db, Some(id), change != db::Change::Unchanged);
     }
     println!("{}.", corrected_line(&db, id, change)?);
     Ok(())
+}
+
+/// Puts right the words of an event, or what an open question says beside
+/// them, or both.
+pub(crate) fn put_right(db: &Db, id: i64, text: Option<&str>, shape: Asking, author: &str) -> Result<db::Change> {
+    let due = due_day(shape.due)?;
+    let shape = Asking { due: due.as_deref(), ..shape };
+    let parts = match shape.is_empty() {
+        true => db::Change::Unchanged,
+        false => db.correct_question(id, &shape, author)?,
+    };
+    let words = match text {
+        Some(text) => db.correct_event(id, text, author)?,
+        None => db::Change::Unchanged,
+    };
+    Ok(if words == db::Change::Unchanged { parts } else { words })
+}
+
+/// Closes a question that is asked in another one now.
+pub(crate) fn ask_within(id: i64, other: i64, json: bool) -> Result<()> {
+    let db = Db::current()?;
+    let db::Resolved { project, kind, body } = db.ask_within(id, other)?;
+    if json {
+        return print_json(&serde_json::json!({
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": false, "put_off_until": null, "asked_in": other }
+        }));
+    }
+    println!("{}", said_of_one_within(id, other, &body));
+    Ok(())
+}
+
+pub(crate) fn said_of_one_within(id: i64, other: i64, body: &str) -> String {
+    format!(
+        "Asked in [{other}] now: [{id}] {}\n  the answer to that one is its answer too",
+        context::headline(body)
+    )
 }
 
 /// What is said of an event put right.
@@ -275,7 +312,7 @@ pub(crate) fn resolve(id: i64, answer: Option<&str>, option: Option<usize>, appr
     let (db::Resolved { project, kind, body }, answer) = settle(&db, id, answer, option, approve, built)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": answer, "still": false, "put_off_until": null }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": answer, "still": false, "put_off_until": null, "asked_in": null }
         }));
     }
     let head = context::headline(&body);
@@ -318,7 +355,7 @@ pub(crate) fn put_off(id: i64, day: &str, json: bool) -> Result<()> {
     let db::Resolved { project, kind, body } = db.put_off(id, &day)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": false, "put_off_until": day }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": false, "put_off_until": day, "asked_in": null }
         }));
     }
     println!("{}", said_of_a_day(id, &day, &body));
@@ -340,7 +377,7 @@ pub(crate) fn still_blocked(id: i64, json: bool) -> Result<()> {
     let (db::Resolved { project, kind, body }, whom) = db.still_blocked(id)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": true, "put_off_until": null }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": true, "put_off_until": null, "asked_in": null }
         }));
     }
     println!("Still blocked [{id}]: {}", context::headline(&body));
