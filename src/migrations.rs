@@ -1164,4 +1164,9 @@ pub const MIGRATIONS: &[&str] = &[
         FROM events asked WHERE asked.id = events.answers)
     WHERE answers IS NOT NULL;
     ",
+    // 60: the card a sitting is about, where it is about one: a desk has a
+    // sitting on each of its cards, and not one on all of them.
+    "
+    ALTER TABLE sessions ADD COLUMN task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL;
+    ",
 ];

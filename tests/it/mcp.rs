@@ -195,6 +195,46 @@ fn a_server_told_nothing_knows_the_conversation_by_the_sitting_it_holds() {
     server.finish();
 }
 
+/// A sitting on a ticket is held in the repository it is worked in, and a
+/// ticket is named to a tool where a project is.
+#[test]
+fn a_ticket_is_worked_on_through_the_server_of_its_repository() {
+    let data = tempfile::tempdir().unwrap();
+    let root = project(data.path());
+    for args in [
+        &["task", "new", "Export drops the footer", "--id", "ACME-1"][..],
+        &["task", "link", "ACME-1", "proj"],
+    ] {
+        rigger(data.path()).args(args).assert().success();
+    }
+    let mut server = Server::start_in(data.path(), &root);
+    server.request(1, "initialize", json!({ "protocolVersion": "2025-06-18" }));
+    rigger(data.path()).args(["session", "start", "ACME-1"]).current_dir(&root).assert().success();
+    let id = open_sitting(data.path()).unwrap();
+    once_held(data.path(), id);
+
+    assert!(
+        server
+            .call(2, "context", json!({ "project": "ACME-1" }))
+            .contains("# ACME-1 · Export drops the footer")
+    );
+    let decided = server.call(3, "record_decision", json!({ "project": "acme-1", "text": "Draw it in the page." }));
+    assert!(decided.starts_with("Recorded a decision on ACME-1 ["), "{decided}");
+    let asked = server.call(4, "ask_owner", json!({ "project": "ACME-1", "text": "Is the invoice in scope?" }));
+    assert!(asked.contains("it waits in ACME-1's packet"), "{asked}");
+    server.call(5, "set_next_step", json!({ "project": "ACME-1", "text": "Look at the rtf." }));
+    let packet = server.request(6, "resources/read", json!({ "uri": "rigger://ACME-1/context" }));
+    let packet = packet["result"]["contents"][0]["text"].as_str().unwrap();
+    for said in ["Draw it in the page.", "Is the invoice in scope?", "Look at the rtf."] {
+        assert!(packet.contains(said), "{packet}");
+    }
+    let refused = server.request(7, "tools/call", json!({ "name": "plan", "arguments": { "project": "ACME-1" } }));
+    assert!(refused.to_string().contains("ACME-1 is a card"), "{refused}");
+
+    server.finish();
+    assert_eq!(open_sitting(data.path()), None, "the server left its sitting open");
+}
+
 #[test]
 fn a_session_reads_the_record_and_writes_to_it() {
     let data = tempfile::tempdir().unwrap();

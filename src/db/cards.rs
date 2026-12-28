@@ -5,7 +5,7 @@ use anyhow::{Result, bail};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
-use super::{Change, Db, RecentEvent, asleep_until, lf, now, today, woke_on};
+use super::{Change, Db, On, RecentEvent, asleep_until, lf, now, today, woke_on};
 
 /// What one read of a repository added to a card.
 #[derive(Debug, Default, Clone, serde::Serialize)]
@@ -258,6 +258,41 @@ impl Db {
         Ok(())
     }
 
+    /// The cards done since a day: the key, the title and the day of each, the
+    /// latest first.
+    pub fn cards_closed_since(&self, day: &str) -> Result<Vec<(String, String, String)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT key, title, day(closed_at) FROM tasks
+             WHERE key IS NOT NULL AND status = 'done' AND day(closed_at) >= ?1 ORDER BY closed_at DESC, id DESC",
+        )?;
+        let rows = stmt.query_map([day], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The first lines of the commits that name a card, made in a stretch of
+    /// time, oldest first.
+    pub fn commits_of_card(&self, id: i64, from: &str, until: &str) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT subject FROM task_commits WHERE task_id = ?1 AND at >= ?2 AND at <= ?3 ORDER BY at, hash")?;
+        let rows = stmt.query_map(params![id, from, until], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// When anything last happened on a card: something written, a commit that
+    /// names it, a session begun, or the card itself.
+    pub fn card_moved_at(&self, id: i64) -> Result<String> {
+        Ok(self.conn.query_row(
+            "SELECT MAX(at) FROM (
+                 SELECT created_at AS at FROM tasks WHERE id = ?1
+                 UNION ALL SELECT created_at FROM events WHERE task_id = ?1
+                 UNION ALL SELECT at FROM task_commits WHERE task_id = ?1
+                 UNION ALL SELECT started_at FROM sessions WHERE task_id = ?1)",
+            [id],
+            |r| r.get(0),
+        )?)
+    }
+
     /// Links a card to a repository, with the branch it is worked on
     /// there. Linking again replaces the branch and the role.
     pub fn link_card(&self, task_id: i64, project_id: i64, branch: Option<&str>, role: Option<&str>) -> Result<()> {
@@ -420,11 +455,12 @@ impl Db {
                 .optional()?;
             // A branch tip is movement too: most commits on a ticket's
             // branch do not repeat its id.
-            let newest_tip = rows.iter().max_by(|a, b| a.0.tip_at.cmp(&b.0.tip_at)).map(|(b, subject)| crate::card::Commit {
-                hash: b.tip.clone(),
-                at: b.tip_at.clone(),
-                subject: subject.clone(),
-            });
+            let newest_tip = rows.iter().max_by(|a, b| a.0.tip_at.cmp(&b.0.tip_at))
+                .map(|(b, subject)| crate::card::Commit {
+                    hash: b.tip.clone(),
+                    at: b.tip_at.clone(),
+                    subject: subject.clone(),
+                });
             // Moments are whole seconds, and a commit and the tip made after
             // it can share one; the tip is where the branch stands, so a tie
             // goes to it.
@@ -490,7 +526,12 @@ impl Db {
         if seen.is_some() {
             return Ok(Change::Unchanged);
         }
-        let session = self.sitting(project_id)?;
+        // A line of a plan has no sittings of its own.
+        let on = On {
+            project: project_id,
+            card: self.card(task_id)?.map(|card| card.id),
+        };
+        let session = self.sitting(on)?;
         self.conn.execute(
             "INSERT INTO events (project_id, session_id, task_id, kind, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![project_id, session, task_id, kind, body, author, at],

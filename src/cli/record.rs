@@ -200,12 +200,12 @@ pub(crate) enum TrayCommand {
 pub(crate) enum SessionCommand {
     /// Open a sitting; everything recorded until `end` belongs to it
     Start {
-        /// Project name; the project of the working directory when omitted
+        /// Project name, or a card's key; what the working directory is in when omitted: the card of its branch at a desk, or else the project
         project: Option<String>,
     },
     /// Close the sitting and say what it held
     End {
-        /// Project name; the project of the working directory when omitted
+        /// Project name, or a card's key; what the working directory is in when omitted: the card of its branch at a desk, or else the project
         project: Option<String>,
         /// A title for the diary entry, if one is being written
         #[arg(long, value_name = "TEXT")]
@@ -222,7 +222,7 @@ pub(crate) enum SessionCommand {
     },
     /// Show the diary entry the open sitting would leave, to edit before `end`
     Draft {
-        /// Project name; the project of the working directory when omitted
+        /// Project name, or a card's key; what the working directory is in when omitted: the card of its branch at a desk, or else the project
         project: Option<String>,
         /// A title for the entry
         #[arg(long, value_name = "TEXT")]
@@ -230,7 +230,7 @@ pub(crate) enum SessionCommand {
     },
     /// Say what this conversation has done, over all its sittings and projects: what its report is written from
     Report {
-        /// Only this project; every one it worked on when omitted
+        /// Only this project, or this card by its key; everything it worked on when omitted
         project: Option<String>,
         /// Only from this day on: 2026-11-06, 7d, today
         #[arg(long, value_name = "DAY")]

@@ -162,14 +162,13 @@ fn a_card_asleep_is_out_of_the_list_and_out_of_hand() {
     let shown = output(data.path(), &["task", "show", "ACME-7310"]);
     assert!(shown.contains("asleep:   until "), "{shown}");
 
-    // Opened again while asleep, it is still not in hand: the hand and the
-    // sleep would be two answers to one question.
-    output(data.path(), &["task", "open", "ACME-7310"]);
-    let active = output(data.path(), &["task", "active"]);
-    assert!(active.contains("No card is in hand"), "{active}");
-    output(data.path(), &["task", "unsnooze", "ACME-7310"]);
+    // Opened while asleep it wakes: the hand and the sleep would be two answers
+    // to one question.
+    let opened = output(data.path(), &["task", "open", "ACME-7310"]);
+    assert!(opened.contains("it slept until "), "{opened}");
     let active = output(data.path(), &["task", "active"]);
     assert!(active.contains("ACME-7310"), "{active}");
+    assert!(!output(data.path(), &["task", "list"]).contains("asleep"));
 }
 
 /// The day a sleep ends, the task is back, and says so for that day and the

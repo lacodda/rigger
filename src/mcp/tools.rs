@@ -23,6 +23,13 @@ fn project_arg() -> Value {
     json!({ "type": "string", "description": "Project name, as `rigger project list` shows it" })
 }
 
+/// What a name may be where a ticket will do as well as a project.
+pub(super) const SUBJECT: &str = "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets";
+
+fn subject_arg() -> Value {
+    json!({ "type": "string", "description": SUBJECT })
+}
+
 fn text_arg(description: &str) -> Value {
     json!({ "type": "string", "description": description })
 }
@@ -38,7 +45,7 @@ pub(super) fn tools() -> Vec<Tool> {
         adds(
             &format!("record_{kind}"),
             what,
-            json!({ "project": project_arg(), "task": task_arg(), "text": text_arg("What happened, in full sentences") }),
+            json!({ "project": subject_arg(), "task": task_arg(), "text": text_arg("What happened, in full sentences") }),
             &["text"],
         )
     };
@@ -47,14 +54,14 @@ pub(super) fn tools() -> Vec<Tool> {
             "context",
             "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Its open tasks and themes come with the ids `close_task` and `close_theme` take. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
             json!({
-                "project": project_arg(),
+                "project": subject_arg(),
                 "budget": { "type": "integer", "description": "Token budget for the packet; the default is 3000" },
             }),
             &["project"],
         ),
         adds(
             "queue",
-            "What comes next across the whole line: every project in the order it gets a turn, with its stage and the reason it comes where it does. Reads git first. Use it when the owner asks to get on with the line without naming a project - then read the first project's `context` and take its stage to a release.",
+            "What comes next across the whole line: every project in the order it gets a turn, with its stage and the reason it comes where it does. Reads git first. Use it when the owner asks to get on with the line without naming a project - then read the first project's `context` and take its stage to a release. Where the work goes by tickets it is the tickets in their order, and what else is on the desk.",
             json!({}),
             &[],
         ),
@@ -121,7 +128,7 @@ pub(super) fn tools() -> Vec<Tool> {
             "record_decision",
             "Record a decision and the reason behind it. Reasons outlive the decision, so write why, not only what. Name the `principle` when the decision is one more instance of something this line already believes - `why_principle` then reads the whole thread.",
             json!({
-                "project": project_arg(),
+                "project": subject_arg(),
                 "task": task_arg(),
                 "text": text_arg("What happened, in full sentences"),
                 "principle": { "type": "string", "description": "The principle this stands on, in the words the record already uses; `principles` lists them" },
@@ -162,7 +169,7 @@ pub(super) fn tools() -> Vec<Tool> {
         adds(
             "record_plan",
             "A step of the plan of edits for a card: what will be changed, where, in what order. Give `task`.",
-            json!({ "project": project_arg(), "task": task_arg(), "text": text_arg("The step, in full sentences") }),
+            json!({ "project": subject_arg(), "task": task_arg(), "text": text_arg("The step, in full sentences") }),
             &["text"],
         ),
         adds(
@@ -174,14 +181,14 @@ pub(super) fn tools() -> Vec<Tool> {
         adds(
             "set_next_step",
             "Leave the next session one line to start from. The newest one wins; it is not a list. With `task`, the line belongs to the card.",
-            json!({ "project": project_arg(), "task": task_arg(), "text": text_arg("The one line the next session starts from") }),
+            json!({ "project": subject_arg(), "task": task_arg(), "text": text_arg("The one line the next session starts from") }),
             &["text"],
         ),
         adds(
             "ask_owner",
             "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Say what it asks of them with `kind`; offer the answers there are as `options`, which they pick from without opening the question; say in `advice` which you would take and in `opens` what an answer lets through. Asking the same text again adds to the question. Give `due` when the answer is needed by a day. A mockup is shown with `theme_mockup`.",
             json!({
-                "project": project_arg(),
+                "project": subject_arg(),
                 "text": text_arg("The question, with enough context to answer it cold"),
                 "kind": { "type": "string", "enum": ["decide", "look", "give", "check"], "description": "decide: choose or say what they think; look: look at something and say whether it will do; give: a key, an account, money, a file; check: try something by hand that no check can" },
                 "options": { "type": "array", "items": { "type": "string" }, "description": "The answers to choose from, a few words each" },

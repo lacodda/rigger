@@ -54,10 +54,10 @@ pub fn gather(db: &Db, project: Option<&str>) -> Result<Inbox> {
     waiting.sort_by_key(|q| (q.ask.place.clone(), q.ask.kind));
     let (taken_without_card, kasl_said) = match project {
         Some(_) => (None, None),
-        None => match taken_without_card(db)? {
-            Taken::NotAsked => (None, None),
-            Taken::Read(issues) => (Some(issues.iter().map(TakenTicket::from).collect()), None),
-            Taken::Refused(why) => (None, Some(why)),
+        None => match taken_here(db)? {
+            Tickets::NotAsked => (None, None),
+            Tickets::Read(issues) => (Some(issues.iter().map(TakenTicket::from).collect()), None),
+            Tickets::Refused(why) => (None, Some(why)),
         },
     };
     Ok(Inbox {
@@ -104,7 +104,7 @@ pub(crate) fn inbox(project: Option<&str>, place: Option<&str>, md: Option<&Path
         print_at(place, &found.waiting);
         return Ok(());
     }
-    let ticket_line = taken_line(&found);
+    let ticket_line = taken_line(found.taken_without_card.as_deref(), found.kasl_said.as_deref());
     let Inbox {
         blocked,
         waiting,
@@ -126,7 +126,10 @@ pub(crate) fn inbox(project: Option<&str>, place: Option<&str>, md: Option<&Path
         return Ok(());
     }
 
-    let projects: std::collections::BTreeSet<&str> = waiting.iter().map(|q| q.project.as_str()).collect();
+    let (cards, projects): (std::collections::BTreeSet<&str>, std::collections::BTreeSet<&str>) = (
+        waiting.iter().filter_map(|q| q.card.as_deref()).collect(),
+        waiting.iter().filter(|q| q.card.is_none()).map(|q| q.project.as_str()).collect(),
+    );
     if waiting.is_empty() {
         print_asked(&asked, project.is_some());
         print_tickets_line(ticket_line.as_deref());
@@ -145,10 +148,14 @@ pub(crate) fn inbox(project: Option<&str>, place: Option<&str>, md: Option<&Path
             plural(waiting.len(), "question", "questions")
         ),
         None => println!(
-            "{} in {}{late}
+            "{} {}{late}
 ",
             plural(waiting.len(), "question", "questions"),
-            plural(projects.len(), "project", "projects")
+            match (projects.len(), cards.len()) {
+                (of, 0) => format!("in {}", plural(of, "project", "projects")),
+                (0, on) => format!("on {}", plural(on, "ticket", "tickets")),
+                (of, on) => format!("in {} and on {}", plural(of, "project", "projects"), plural(on, "ticket", "tickets")),
+            }
         ),
     }
 
@@ -167,8 +174,8 @@ pub(crate) fn inbox(project: Option<&str>, place: Option<&str>, md: Option<&Path
             }
             println!("{of}");
         }
-        let here = Some((of, question.project.as_str()));
-        let name = if last == here { "" } else { question.project.as_str() };
+        let here = Some((of, question.whose()));
+        let name = if last == here { "" } else { question.whose() };
         last = here;
         println!(
             "{name:<12} [{:>3}] {}  {}{}",
@@ -260,7 +267,7 @@ fn write_questions(path: &Path, waiting: &[db::Waiting], place: Option<&str>) ->
 fn print_at(place: &str, waiting: &[db::Waiting]) {
     println!("{} at {place}", plural(waiting.len(), "question", "questions"));
     for question in waiting {
-        println!("\n[{}] {} · {}{}\n", question.id, question.project, question.date, due_mark(question));
+        println!("\n[{}] {} · {}{}\n", question.id, question.whose(), question.date, due_mark(question));
         println!("{}", question.body);
         for line in ask_lines(&question.ask) {
             println!("  {line}");
@@ -313,31 +320,43 @@ fn print_blocked(blocked: &[db::HeldTag]) {
 /// the whole inbox: a ticket is the desk's, not one project's. kasl is not
 /// needed for the questions, so a kasl that is not here is silence, and one
 /// that cannot answer is a line - never the inbox failing.
-enum Taken {
+pub(crate) enum Tickets {
     NotAsked,
     Read(Vec<kasl::Issue>),
     Refused(String),
 }
 
-fn taken_without_card(db: &Db) -> Result<Taken> {
-    let config = profile::Config::load()?;
-    if config.current()?.1.kind != profile::Kind::Tickets {
-        return Ok(Taken::NotAsked);
+fn taken_here(db: &Db) -> Result<Tickets> {
+    if !profile::at_a_desk()? {
+        return Ok(Tickets::NotAsked);
     }
-    let issues = match kasl::inbox() {
+    Ok(match without_card(db, &kasl::inbox())? {
+        Tickets::Read(all) => Tickets::Read(all.into_iter().filter(|issue| issue.taken_at.is_some()).collect()),
+        other => other,
+    })
+}
+
+/// The tickets of kasl's inbox that have no card: those taken there first, and
+/// of them the one taken longest ago, which has gone without a card the longest.
+pub(crate) fn without_card(db: &Db, tickets: &kasl::Inbox) -> Result<Tickets> {
+    let issues = match tickets {
         kasl::Inbox::Read(issues) => issues,
-        kasl::Inbox::Absent => return Ok(Taken::NotAsked),
-        kasl::Inbox::Refused(why) => return Ok(Taken::Refused(why)),
+        kasl::Inbox::Absent => return Ok(Tickets::NotAsked),
+        kasl::Inbox::Refused(why) => return Ok(Tickets::Refused(why.clone())),
     };
     let cards = db.cards(None)?;
-    let mut taken: Vec<kasl::Issue> = issues
-        .into_iter()
-        .filter(|i| i.taken_at.is_some() && !i.is_gone() && !i.is_asleep() && card_of(&cards, i).is_none())
+    let mut found: Vec<kasl::Issue> = issues
+        .iter()
+        .filter(|i| !i.is_gone() && !i.is_asleep() && card_of(&cards, i).is_none())
+        .cloned()
         .collect();
-    // Taken longest ago first: that is the one that has gone without a card
-    // the longest.
-    taken.sort_by(|a, b| a.taken_at.cmp(&b.taken_at).then_with(|| a.key.cmp(&b.key)));
-    Ok(Taken::Read(taken))
+    found.sort_by(|a, b| {
+        (a.taken_at.is_none(), &a.taken_at)
+            .cmp(&(b.taken_at.is_none(), &b.taken_at))
+            .then(b.score.unwrap_or(f64::MIN).total_cmp(&a.score.unwrap_or(f64::MIN)))
+            .then_with(|| a.key.cmp(&b.key))
+    });
+    Ok(Tickets::Read(found))
 }
 
 /// A ticket taken in kasl without a card.
@@ -365,11 +384,11 @@ const TAKEN_NAMED: usize = 5;
 
 /// The tickets taken in kasl without a card, in one line; nothing when
 /// there are none or kasl was not asked.
-fn taken_line(found: &Inbox) -> Option<String> {
-    if let Some(why) = &found.kasl_said {
+fn taken_line(tickets: Option<&[TakenTicket]>, kasl_said: Option<&str>) -> Option<String> {
+    if let Some(why) = kasl_said {
         return Some(format!("kasl did not list its inbox ({why}): the tickets taken there are not counted"));
     }
-    let tickets = found.taken_without_card.as_ref().filter(|t| !t.is_empty())?;
+    let tickets = tickets.filter(|t| !t.is_empty())?;
     let named = tickets.iter().take(TAKEN_NAMED).map(|t| t.key.as_str()).collect::<Vec<_>>().join(", ");
     let more = match tickets.len().saturating_sub(TAKEN_NAMED) {
         0 => String::new(),

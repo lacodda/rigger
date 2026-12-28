@@ -139,11 +139,11 @@ pub fn shared_subjects(waiting: &[Waiting]) -> Vec<Shared> {
         }
         match groups.iter_mut().find(|(k, _, _)| *k == key) {
             Some((_, _, projects)) => {
-                if !projects.contains(&question.project) {
-                    projects.push(question.project.clone());
+                if !projects.iter().any(|name| name == question.whose()) {
+                    projects.push(question.whose().to_string());
                 }
             }
-            None => groups.push((key, shown, vec![question.project.clone()])),
+            None => groups.push((key, shown, vec![question.whose().to_string()])),
         }
     }
 
@@ -292,7 +292,10 @@ pub fn questions_markdown(title: &str, waiting: &[Waiting]) -> String {
     for question in waiting {
         out.push_str(&format!(
             "\n### [{}] {} · {}\n\n{}\n",
-            question.id, question.project, question.date, question.body
+            question.id,
+            question.whose(),
+            question.date,
+            question.body
         ));
         for line in crate::commands::ask::ask_lines(&question.ask) {
             out.push_str(&format!("\n{line}\n"));
@@ -350,6 +353,7 @@ mod tests {
 
     fn waiting(project: &str, body: &str) -> Waiting {
         Waiting {
+            card: None,
             project: project.into(),
             id: 1,
             date: "2026-09-04".into(),

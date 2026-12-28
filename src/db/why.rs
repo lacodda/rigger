@@ -55,7 +55,7 @@ fn facts(r: &Row) -> rusqlite::Result<TaskFacts> {
 }
 
 /// The columns of a `Found`, from the events `e` of the projects `p`.
-const FOUND: &str = "SELECT e.id, p.name, e.kind, e.created_at, e.body, e.author, e.commit_hash
+const FOUND: &str = "SELECT e.id, p.name, e.kind, e.created_at, e.body, e.author, e.commit_hash, (SELECT key FROM tasks WHERE id = e.task_id)
      FROM events e JOIN projects p ON p.id = e.project_id";
 
 impl Db {

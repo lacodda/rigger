@@ -8,7 +8,9 @@ use anyhow::{Context, Result, bail};
 use crate::checks;
 use crate::commands::copies::say_elsewhere;
 use crate::commands::doc::body_argument;
+use crate::commands::place::{self, Place};
 use crate::commands::show::show_context;
+use crate::commands::task::take_up;
 use crate::commands::{first_line, plural, project_here};
 use crate::context;
 use crate::copies;
@@ -87,7 +89,7 @@ fn run_session_hook(db: &Db, project: &db::Project, json: bool) -> Result<Option
     }))
 }
 
-fn red_gate_reminder(db: &Db, project: &db::Project, session: i64) -> Result<Option<String>> {
+fn red_gate_reminder(db: &Db, session: i64) -> Result<Option<String>> {
     let Some(last) = db.last_gate_in_session(session)? else {
         return Ok(None);
     };
@@ -96,7 +98,8 @@ fn red_gate_reminder(db: &Db, project: &db::Project, session: i64) -> Result<Opt
     }
     Ok(Some(format!(
         "the gate was last {} - `rigger gate {}` to run it again",
-        last.body, project.name
+        last.body,
+        db.project_of_event(last.id)?.name
     )))
 }
 
@@ -108,10 +111,14 @@ fn red_gate_reminder(db: &Db, project: &db::Project, session: i64) -> Result<Opt
 ///
 /// It can take kasl seconds to answer, so this comes after everything that
 /// must be true of the sitting from its first moment.
-pub(crate) fn tell_kasl(db: &Db, project: &db::Project, change: db::Change) -> Result<Option<kasl::Told>> {
+pub(crate) fn tell_kasl(db: &Db, place: &Place, change: db::Change) -> Result<Option<kasl::Told>> {
     if change == db::Change::Unchanged {
         return Ok(None);
     }
+    if let Some(card) = &place.card {
+        return Ok(Some(kasl::start(&format!("{} {}", card.key, card.title))));
+    }
+    let project = &place.project;
     let plan = db.plan_now(project.id)?;
     let stage = plan.current.as_ref().or(plan.assembled.last());
     let name = kasl::task_name(&project.name, stage.map(|s| (s.version.as_str(), s.title.as_deref())));
@@ -122,21 +129,31 @@ pub(crate) fn tell_kasl(db: &Db, project: &db::Project, change: db::Change) -> R
 /// belongs to it.
 pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let project = project_here(&db, project)?;
-    project.ensure_working()?;
-    let forgotten = close_forgotten(&db, &project)?;
-    let (session, change) = db.start_session(project.id, &db::now())?;
-    let kasl = tell_kasl(&db, &project, change)?;
+    let mut place = place::here(&db, project)?;
+    place.project.ensure_working()?;
+    let forgotten = close_forgotten(&db, &place)?;
+    let put_down = put_down_the_other(&db, &place)?;
+    if let Some(card) = &place.card {
+        take_up(&db, card)?;
+        // Its branches are read before its packet is.
+        sync::cards(&db)?;
+        place.card = db.card(card.id)?;
+    }
+    let (session, change) = db.start_session(place.on(), &db::now())?;
+    let kasl = tell_kasl(&db, &place, change)?;
+    let repositories = place.worked_in(&db)?;
     // The packet read next says whether the main branch is red.
-    checks::look(&db, std::slice::from_ref(&project), jiff::SignedDuration::from_mins(10))?;
+    checks::look(&db, &repositories, jiff::SignedDuration::from_mins(10))?;
 
     if json {
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({
                 "session": session,
+                "card": place.card.as_ref().map(|card| &card.key),
                 "already_open": change == db::Change::Unchanged,
                 "forgotten_until": forgotten,
+                "put_down": put_down,
                 "kasl": kasl,
             }))?
         );
@@ -145,16 +162,28 @@ pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
     if let Some(ended) = &forgotten {
         println!("The session before was left open; it is closed as of {ended}, when it was last written in.");
     }
+    if let Some(other) = &put_down {
+        println!("The session on {other} is closed: one ticket at a time.");
+    }
     match change {
         // Joining rather than splitting: an assistant that lost its place,
         // or a hook that fired twice, should not orphan half a sitting.
-        db::Change::Unchanged => println!("A session on {} is already open, since {}.", project.name, session.started_at),
-        _ => println!("Session open on {}. Everything recorded now belongs to it.", project.name),
+        db::Change::Unchanged => println!("A session on {} is already open, since {}.", place.name(), session.started_at),
+        _ => println!("Session open on {}. Everything recorded now belongs to it.", place.name()),
     }
     // Whoever opens a sitting reads the packet and the rules next: of 74
     // sittings in a month, all did, by two more commands. The rules are as
     // long as an answer may be, so they stay one.
-    println!("How the work is done here: `rigger rules {}`\n", project.name);
+    match (&place.card, repositories.as_slice()) {
+        (None, _) => println!("How the work is done here: `rigger rules {}`\n", place.name()),
+        (Some(_), []) => println!("How the work is done here: `rigger rules`\n"),
+        (Some(_), repositories) => {
+            for name in repositories.iter().map(|project| &project.name) {
+                println!("How the work is done in {name}: `rigger rules {name}`; what is known of it: `rigger context {name}`");
+            }
+            println!();
+        }
+    }
     let met = lessons::of_the_line(&db)?;
     if !met.is_empty() {
         println!("Met in more than one project, so look before stepping (`rigger find --again` has the rest):");
@@ -163,7 +192,19 @@ pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
         }
         println!();
     }
-    show_context(Some(&project.name), false, false, context::DEFAULT_BUDGET)
+    show_context(Some(place.name()), false, false, context::DEFAULT_BUDGET)
+}
+
+/// Ends the sitting this conversation has on another card, and says which: a
+/// desk has one card in hand, and what is written next is about this one.
+fn put_down_the_other(db: &Db, place: &Place) -> Result<Option<String>> {
+    let Some(card) = &place.card else { return Ok(None) };
+    let Some(open) = db.open_card_session()?.filter(|open| open.card != Some(card.id)) else {
+        return Ok(None);
+    };
+    let other = place::of_sitting(db, &open)?;
+    end_quietly(db, &other, &open, &db::now())?;
+    Ok(Some(other.name().to_string()))
 }
 
 /// Closes the sitting and says what it held.
@@ -180,13 +221,34 @@ pub(crate) fn session_end(
     closing: Closing,
     json: bool,
 ) -> Result<()> {
-    if let Some(project) = close_sitting(project, heading, diary, entry, closing, json)? {
+    if let Some(place) = close_sitting(project, heading, diary, entry, closing, json)? {
         // The code has just changed and nobody is waiting for it: the next
         // packet reads the index as it stands. After everything is said,
         // because a large repository read for the first time takes a while.
-        nooma::refresh(&project);
+        for project in place.worked_in(&Db::current()?)? {
+            nooma::refresh(&project);
+        }
     }
     Ok(())
+}
+
+/// Whose sitting is meant, and the sitting when one is open. Nobody has to name
+/// it: a repository knows the sittings in it, and one ticket's sitting may be
+/// begun in another repository, or in the directory above all of them.
+fn sitting_meant(db: &Db, name: Option<&str>) -> Result<(Place, Option<db::Session>)> {
+    let place = match (name, project_here(db, None)) {
+        (Some(name), _) => place::named(db, name)?,
+        (None, Ok(project)) => match db.open_session_in(project.id)? {
+            Some(open) => return Ok((place::of_sitting(db, &open)?, Some(open))),
+            None => place::here(db, None)?,
+        },
+        (None, Err(_)) => match db.open_card_session()? {
+            Some(open) => return Ok((place::of_sitting(db, &open)?, Some(open))),
+            None => place::here(db, None)?,
+        },
+    };
+    let open = db.open_session(place.on())?;
+    Ok((place, open))
 }
 
 /// Closes the sitting and reports it: whose it was, or nothing when none was
@@ -198,20 +260,21 @@ fn close_sitting(
     entry: Option<&Path>,
     closing: Closing,
     json: bool,
-) -> Result<Option<db::Project>> {
+) -> Result<Option<Place>> {
     let db = Db::current()?;
     let remind = closing != Closing::Asked;
     // A hook has no name to pass, so a failure to find one is not a failure
     // worth reporting: it fires in every directory, most of which are not
     // projects. Ending silently is the only behaviour that does not turn
     // every unrelated session into an error message.
-    let project = match (project_here(&db, project), remind) {
-        (Ok(project), _) => project,
+    let (place, open) = match (sitting_meant(&db, project), remind) {
+        (Ok(meant), _) => meant,
         (Err(_), true) => return Ok(None),
         (Err(e), false) => return Err(e),
     };
+    let (project, name) = (&place.project, place.name());
 
-    let Some(open) = db.open_session(project.id)? else {
+    let Some(open) = open else {
         // A hook fires whether or not a session was opened, so having none
         // is ordinary and not a failure.
         if remind {
@@ -221,8 +284,8 @@ fn close_sitting(
             println!("{}", serde_json::to_string_pretty(&serde_json::json!({ "session": serde_json::Value::Null }))?);
             return Ok(None);
         }
-        println!("No session is open on {}.", project.name);
-        println!("Open one with: rigger session start {}", project.name);
+        println!("No session is open on {name}.");
+        println!("Open one with: rigger session start {name}");
         return Ok(None);
     };
 
@@ -241,7 +304,7 @@ fn close_sitting(
 
     // One nobody has written in since yesterday ended yesterday.
     let at = db.quiet_since(&open)?.unwrap_or_else(db::now);
-    let summary = session_summary(&db, &project, &open, &at)?;
+    let summary = session_summary(&db, &place, &open, &at)?;
     // The owner's words, when the draft was edited: they replace what was
     // composed, in the record and in the file alike. Read before anything
     // is closed, so an entry that cannot be read leaves the sitting open to
@@ -275,6 +338,8 @@ fn close_sitting(
     // that only wrote to a file was lost the moment the file was generated.
     // `--diary` still appends it to a file, for a hub kept by hand.
     let day = crate::db::day_of(&at);
+    let of_card = heading_of(&place);
+    let heading = heading.or(of_card.as_deref());
     let edited = entry.is_some();
     let text = match entry {
         // The owner's words keep their own heading; words without one get
@@ -293,14 +358,14 @@ fn close_sitting(
         db.write_session_diary(open.id, project.id, &day, entry.heading.as_deref(), &entry.body)?;
     }
     let written = match diary {
-        Some(path) => Some(write_diary(&db, &project, path, &entry)?),
+        Some(path) => Some(write_diary(&db, project, path, &entry)?),
         None => None,
     };
     // The hub, brought up to date wherever that loses nothing: a file the
     // record last wrote is written again, one somebody wrote in is named.
     // A hub that will not be written must not fail the close any more than
     // a copy that will not be taken: the session is already ended.
-    let hub = match hubfile::refresh(&db, &project) {
+    let hub = match hubfile::refresh(&db, project) {
         Ok(refreshed) => refreshed,
         Err(e) => {
             eprintln!("The session closed, but its hub was not brought up to date: {e:#}");
@@ -313,17 +378,17 @@ fn close_sitting(
     // the pages written, say - belongs to the sitting that has just been
     // written down, and a command that ran first would publish a session
     // the record had not yet closed.
-    let hook = run_session_hook(&db, &project, json || matches!(closing, Closing::Hook | Closing::Over))?;
+    let hook = run_session_hook(&db, project, json || matches!(closing, Closing::Hook | Closing::Over))?;
 
     let mut missing = summary.missing();
-    if let Some(red) = red_gate_reminder(&db, &project, open.id)? {
+    if let Some(red) = red_gate_reminder(&db, open.id)? {
         missing.push(red);
     }
     if !hub.edited.is_empty() {
         missing.push(format!(
             "the hub holds edits the record has not seen ({}): `rigger import {} --hub <dir>` takes them in, `rigger export` discards them",
             hub.edited.join(", "),
-            project.name
+            name
         ));
     }
     if let Some(run) = &hook
@@ -346,16 +411,16 @@ fn close_sitting(
                 "kasl": kasl,
             }))?
         );
-        return Ok(Some(project));
+        return Ok(Some(place));
     }
 
     // A hook speaks only when there is something to say. A reminder that
     // fires on every stop is a reminder nobody reads.
     if remind {
         if missing.is_empty() {
-            return Ok(Some(project));
+            return Ok(Some(place));
         }
-        let mut said = format!("Session on {} closed - {}:", project.name, plural(summary.recorded(), "event", "events"));
+        let mut said = format!("Session on {name} closed - {}:", plural(summary.recorded(), "event", "events"));
         for item in &missing {
             let _ = write!(said, "\n  {item}");
         }
@@ -365,10 +430,10 @@ fn close_sitting(
             Closing::Hook | Closing::Over => println!("{}", serde_json::json!({ "systemMessage": said })),
             _ => println!("{said}"),
         }
-        return Ok(Some(project));
+        return Ok(Some(place));
     }
 
-    println!("Session on {} closed, open since {}.", project.name, open.started_at);
+    println!("Session on {name} closed, open since {}.", open.started_at);
     println!();
     if summary.empty() {
         println!("Nothing was recorded in it.");
@@ -387,6 +452,10 @@ fn close_sitting(
         let recorded: Vec<String> = counted.iter().filter(|(_, _, n)| *n > 0).map(|(one, many, n)| plural(*n, one, many)).collect();
         if !recorded.is_empty() {
             println!("recorded {}", recorded.join(", "));
+        }
+        // A project's commits are its changes, and are counted there.
+        if place.card.is_some() && !summary.commits.is_empty() {
+            println!("made {}", plural(summary.commits.len(), "commit", "commits"));
         }
         if !summary.tasks_closed.is_empty() {
             println!("closed {}", plural(summary.tasks_closed.len(), "task", "tasks"));
@@ -436,14 +505,19 @@ fn close_sitting(
             "
 Diary entry written to {path}"
         ),
-        None if hubfile::dir_of(&project).is_none() => println!(
+        None if place.card.is_none() && hubfile::dir_of(project).is_none() => println!(
             "
-Write it into a diary with: rigger session end {} --diary <file>",
-            project.name
+Write it into a diary with: rigger session end {name} --diary <file>"
         ),
         None => {}
     }
-    Ok(Some(project))
+    Ok(Some(place))
+}
+
+/// What the entry of a card's sitting is headed by: a desk has one diary for all
+/// of its cards.
+fn heading_of(place: &Place) -> Option<String> {
+    place.card.as_ref().map(|card| format!("{} {}", card.key, card.title))
 }
 
 /// An entry of the diary out of its text.
@@ -467,8 +541,8 @@ fn diary_of(text: &str, day: &str) -> hub::DiaryEntry {
 /// assistant's window was closed, or it worked from a folder of no project and
 /// no hook knew whose sitting to close. The next one used to join it, days
 /// later, and two days' work was one sitting with a night in the middle.
-pub(crate) fn close_forgotten(db: &Db, project: &db::Project) -> Result<Option<String>> {
-    let Some(open) = db.open_session(project.id)? else { return Ok(None) };
+pub(crate) fn close_forgotten(db: &Db, place: &Place) -> Result<Option<String>> {
+    let Some(open) = db.open_session(place.on())? else { return Ok(None) };
     let Some(at) = db.quiet_since(&open)? else { return Ok(None) };
     // `go` closes the sitting it opened when its assistant exits. A conversation
     // may be waiting for a long run of its own; that a night has passed is for
@@ -477,16 +551,23 @@ pub(crate) fn close_forgotten(db: &Db, project: &db::Project) -> Result<Option<S
     if live && (!open.is_ours() || hold::holder(db.path(), open.id) == Some(hold::Holder::Go)) {
         return Ok(None);
     }
-    // Ended before its commits are read, or today's would be its own.
-    db.end_session(open.id, &at)?;
-    hold::clear(db.path(), open.id);
-    let summary = session_summary(db, project, &open, &at)?;
-    if !summary.empty() {
-        let day = db::day_of(&at);
-        let entry = diary_of(&session::diary_entry(&summary, &day, None), &day);
-        db.write_session_diary(open.id, project.id, &day, None, &entry.body)?;
-    }
+    end_quietly(db, place, &open, &at)?;
     Ok(Some(at))
+}
+
+/// Ends a sitting as of a moment and leaves its entry in the diary, with nothing
+/// said and nothing asked.
+fn end_quietly(db: &Db, place: &Place, open: &db::Session, at: &str) -> Result<()> {
+    // Ended before its commits are read, or today's would be its own.
+    db.end_session(open.id, at)?;
+    hold::clear(db.path(), open.id);
+    let summary = session_summary(db, place, open, at)?;
+    if !summary.empty() {
+        let (day, heading) = (db::day_of(at), heading_of(place));
+        let entry = diary_of(&session::diary_entry(&summary, &day, heading.as_deref()), &day);
+        db.write_session_diary(open.id, place.project.id, &day, heading.as_deref(), &entry.body)?;
+    }
+    Ok(())
 }
 
 /// What is work on a project, as against a wish, a line for the next sitting
@@ -498,23 +579,24 @@ const WORK: [&str; 6] = ["decision", "finding", "pitfall", "change", "blocker", 
 ///
 /// An assistant ends its sitting and is asked for one thing more. What it
 /// wrote after that belonged to no sitting, and no diary has it.
-pub(crate) fn at_work(db: &Db, project: &db::Project, kind: &str, writer: db::Writer) -> Result<bool> {
-    if writer != db::Writer::Assistant || !WORK.contains(&kind) || project.kind == db::Kind::Service {
+pub(crate) fn at_work(db: &Db, place: &Place, kind: &str, writer: db::Writer) -> Result<bool> {
+    let nowhere = place.card.is_none() && place.project.kind == db::Kind::Service;
+    if writer != db::Writer::Assistant || !WORK.contains(&kind) || nowhere {
         return Ok(false);
     }
-    close_forgotten(db, project)?;
-    if db.sitting(project.id)?.is_some() {
+    close_forgotten(db, place)?;
+    if db.sitting(place.on())?.is_some() {
         return Ok(false);
     }
-    let (_, change) = db.start_session(project.id, &db::now())?;
-    tell_kasl(db, project, change)?;
+    let (_, change) = db.start_session(place.on(), &db::now())?;
+    tell_kasl(db, place, change)?;
     Ok(true)
 }
 
 /// What is said when a sitting was opened by what was written.
-pub(crate) fn opened_line(opened: bool, project: &str) -> String {
+pub(crate) fn opened_line(opened: bool, name: &str) -> String {
     match opened {
-        true => format!("  no session was open: one on {project} began with this, and `rigger session end {project}` closes it\n"),
+        true => format!("  no session was open: one on {name} began with this, and `rigger session end {name}` closes it\n"),
         false => String::new(),
     }
 }
@@ -522,27 +604,29 @@ pub(crate) fn opened_line(opened: bool, project: &str) -> String {
 /// What a session holds up to a moment: the summary `end` writes and
 /// `draft` shows.
 ///
-/// The project's own repository is read first. A commit made in the sitting
-/// is part of what it did, and until `sync` has read it the record does not
+/// The repositories it was worked in are read first. A commit made in the
+/// sitting is part of what it did, and until `sync` has read it the record does not
 /// know the commit exists - so a session that forgot to sync would leave a
 /// diary with the day's work missing from it.
-fn session_summary(db: &Db, project: &db::Project, open: &db::Session, at: &str) -> Result<session::Summary> {
-    if project.kind.reads_git()
-        && std::path::Path::new(&project.path).is_dir()
-        && let Err(e) = sync::sync(db, project)
-    {
-        eprintln!("The repository was not read, so this session's commits may be missing: {e:#}");
+fn session_summary(db: &Db, place: &Place, open: &db::Session, at: &str) -> Result<session::Summary> {
+    for project in place.worked_in(db)? {
+        if project.kind.reads_git()
+            && std::path::Path::new(&project.path).is_dir()
+            && let Err(e) = sync::sync(db, &project)
+        {
+            eprintln!("The repository was not read, so this session's commits may be missing: {e:#}");
+        }
     }
     let events = db.session_events(open.id)?;
-    let shipped = db.shipped_between(project.id, &open.started_at, at)?;
-    let closed = db.tasks_closed_between(project.id, &open.started_at, at)?;
+    let shipped = db.shipped_between(place.project.id, &open.started_at, at)?;
+    let closed = db.tasks_closed_between(place.on(), &open.started_at, at)?;
     let commits = db.sitting_commits(open, at)?;
-    let next_step = db.next_step(project.id)?;
+    let next_step = db.next_step(place.on())?;
     let ended = db::Session {
         ended_at: Some(at.to_string()),
         ..open.clone()
     };
-    let mut summary = session::summarise(&project.name, &ended, &events, shipped, closed, commits, next_step);
+    let mut summary = session::summarise(place.name(), &ended, &events, shipped, closed, commits, next_step);
     summary.state = db.session_state_lines(open.id)?;
     summary.to_neighbours = db.to_neighbours(open)?;
     Ok(summary)
@@ -574,13 +658,15 @@ fn read_entry(path: &Path) -> Result<String> {
 /// happened rather than remembering it from a blank page.
 pub(crate) fn session_draft(project: Option<&str>, heading: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let project = project_here(&db, project)?;
-    let Some(open) = db.open_session(project.id)? else {
-        bail!("no session is open on {}; a draft is of the sitting in progress", project.name);
+    let (place, open) = sitting_meant(&db, project)?;
+    let Some(open) = open else {
+        bail!("no session is open on {}; a draft is of the sitting in progress", place.name());
     };
+    let of_card = heading_of(&place);
+    let heading = heading.or(of_card.as_deref());
     // One nobody has written in since yesterday ended yesterday.
     let at = db.quiet_since(&open)?.unwrap_or_else(db::now);
-    let summary = session_summary(&db, &project, &open, &at)?;
+    let summary = session_summary(&db, &place, &open, &at)?;
     let entry = session::diary_entry(&summary, &db::today(), heading);
     if json {
         println!(

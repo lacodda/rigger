@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 
 use super::{line, plan, record, texts};
 use crate::commands::note::{About, about};
+use crate::commands::place;
 use crate::context;
 use crate::db::{Db, Project};
 
@@ -82,10 +83,19 @@ impl<'a> Call<'a> {
         }
     }
 
-    /// What a record is about: a card, whose event goes under the desk the
-    /// cards live in, or a line of a plan.
+    /// What a record is about, when it is not a project as a whole: a card,
+    /// whose event goes under the desk the cards live in, or a line of a plan.
+    /// A card may stand where a project does.
     pub(super) fn on_task(&self) -> Result<Option<About>> {
-        self.named_task().map(|text| about(self.db, &text)).transpose()
+        if let Some(task) = self.named_task() {
+            return about(self.db, &task).map(Some);
+        }
+        let Some(name) = self.word("project") else { return Ok(None) };
+        match place::named(self.db, name) {
+            Ok(place) if place.card.is_some() => about(self.db, name).map(Some),
+            // Whoever needs the project says what is wrong with its name.
+            _ => Ok(None),
+        }
     }
 }
 

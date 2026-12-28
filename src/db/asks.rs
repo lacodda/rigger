@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
-use super::{Change, Db, Resolved, asleep_until, now, today};
+use super::{Change, Db, On, Resolved, asleep_until, now, today};
 use crate::words::folded;
 
 /// What a question asks of the owner: the group it stands in, because a
@@ -130,16 +130,18 @@ fn part<'a>(said: Option<&'a str>, had: Option<&'a str>) -> Option<&'a str> {
 impl Db {
     /// Asks the owner something. The same text is the same question, and what
     /// is said of it this time is added to what was said before.
-    pub fn ask(&self, project_id: i64, text: &str, shape: &Asking, author: &str) -> Result<(i64, Change)> {
+    pub fn ask(&self, on: impl Into<On>, text: &str, shape: &Asking, author: &str) -> Result<(i64, Change)> {
+        let on = on.into();
         let text = text.trim();
         if text.is_empty() {
             bail!("a question needs its text");
         }
         let write = self.conn.unchecked_transaction()?;
-        let change = self.record_event(project_id, "question", text, &now(), author)?;
-        let id = self
-            .question_by_text(project_id, text)?
-            .context("the question just asked is not in the record")?;
+        let change = match on.card {
+            Some(card) => self.record_task_event(on.project, card, "question", text, &now(), author)?,
+            None => self.record_event(on.project, "question", text, &now(), author)?,
+        };
+        let id = self.question_by_text(on, text)?.context("the question just asked is not in the record")?;
         let changed = self.shape_question(id, shape)?;
         write.commit()?;
         Ok((id, if change == Change::Unchanged && changed { Change::Updated } else { change }))
@@ -211,7 +213,7 @@ impl Db {
         let mut found: Vec<Place> = Vec::new();
         for question in self.open_questions()? {
             let Some(name) = question.ask.place else { continue };
-            let asked = (question.project, question.id);
+            let asked = (question.card.unwrap_or(question.project), question.id);
             match found.iter_mut().find(|place| place.name == name) {
                 Some(place) => place.waiting.push(asked),
                 None => found.push(Place { name, waiting: vec![asked] }),

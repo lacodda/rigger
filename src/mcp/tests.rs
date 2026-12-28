@@ -102,7 +102,7 @@ fn sitting_record(dir: &Path) -> (Db, Project) {
 fn a_sitting_nobody_holds_is_held_until_it_closes() {
     let dir = tempfile::tempdir().unwrap();
     let (db, project) = sitting_record(dir.path());
-    let mut attendant = Attendant::new(project.clone());
+    let mut attendant = Attendant::new(Some(project.clone()));
     attendant.look(&db, 0);
     assert_eq!(attendant.holding(), None, "nothing is open");
 
@@ -130,7 +130,7 @@ fn a_sitting_nobody_holds_is_held_until_it_closes() {
     attendant.look(&db, before + 120);
     assert_eq!(attendant.holding(), Some(next.id));
     // Leaving names the sitting still open, so the holder closes it.
-    assert_eq!(attendant.leave(&db), Some(next.id));
+    assert_eq!(attendant.leave(&db).map(|open| open.id), Some(next.id));
     assert_eq!(hold::presence(db.path(), next.id), hold::Presence::Unknown, "left, it is nobody's");
 }
 
@@ -145,7 +145,7 @@ fn a_sitting_held_by_another_is_never_taken() {
     let (sitting, _) = db.start_session(project.id, "2026-11-22T10:00:00Z").unwrap();
     let theirs = hold::take(db.path(), sitting.id, hold::Holder::Go).unwrap();
 
-    let mut attendant = Attendant::new(project);
+    let mut attendant = Attendant::new(Some(project));
     attendant.look(&db, 0);
     attendant.look(&db, 0);
     assert_eq!(attendant.holding(), None);
@@ -153,7 +153,7 @@ fn a_sitting_held_by_another_is_never_taken() {
     attendant.look(&db, 0);
     attendant.look(&db, 0);
     assert_eq!(attendant.holding(), None, "a sitting first seen held was taken once its holder let go");
-    assert_eq!(attendant.leave(&db), None, "nothing held, nothing to close");
+    assert!(attendant.leave(&db).is_none(), "nothing held, nothing to close");
 }
 
 /// A sitting left by a holder that died - a `go` killed, a server whose
@@ -171,7 +171,7 @@ fn a_sitting_whose_holder_died_is_taken_over() {
     std::fs::write(sittings.join(format!("{}.lock", sitting.id)), "").unwrap();
     assert_eq!(hold::presence(db.path(), sitting.id), hold::Presence::Gone);
 
-    let mut attendant = Attendant::new(project);
+    let mut attendant = Attendant::new(Some(project));
     attendant.look(&db, 0);
     attendant.look(&db, 0);
     assert_eq!(attendant.holding(), Some(sitting.id));
@@ -180,5 +180,5 @@ fn a_sitting_whose_holder_died_is_taken_over() {
     // Closed by someone else - the assistant's own `session end` - it is
     // not this one's to close again.
     db.end_session(sitting.id, "2026-11-22T11:00:00Z").unwrap();
-    assert_eq!(attendant.leave(&db), None);
+    assert!(attendant.leave(&db).is_none());
 }

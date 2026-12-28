@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
 use super::blockers::waits_for;
-use super::{Ask, Change, Correction, Db, Found, Project, day_of, is_past, lf, now, today, version_order};
+use super::{Ask, Change, Correction, Db, Found, On, Project, day_of, is_past, lf, now, today, version_order};
 use crate::blocker::WaitsFor;
 use crate::owner::Said;
 
@@ -13,6 +13,8 @@ use crate::owner::Said;
 #[derive(Debug, Clone, Serialize)]
 pub struct Waiting {
     pub project: String,
+    /// The card it is asked about, by its key.
+    pub card: Option<String>,
     pub id: i64,
     pub date: String,
     pub body: String,
@@ -27,6 +29,13 @@ pub struct Waiting {
     pub url: Option<String>,
     #[serde(flatten)]
     pub said: Said,
+}
+
+impl Waiting {
+    /// What it is asked about: a card, or the project.
+    pub fn whose(&self) -> &str {
+        self.card.as_deref().unwrap_or(&self.project)
+    }
 }
 
 /// What a window holds for one project.
@@ -233,7 +242,7 @@ impl Db {
         // same command with the same result are two facts, and collapsing
         // them would lose the one that says the gate is still green today.
         if kind == "gate" {
-            let session = self.open_session(project_id)?.map(|s| s.id);
+            let session = self.open_session_in(project_id)?.map(|s| s.id);
             self.conn.execute(
                 "INSERT INTO events (project_id, session_id, kind, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![project_id, session, kind, body, author, created_at],
@@ -275,6 +284,18 @@ impl Db {
             params![project_id, session, task, kind, body, author, created_at],
         )?;
         Ok(Change::Added)
+    }
+
+    /// The card an event is about, when it is about one.
+    fn card_of_event(&self, id: i64) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT t.id FROM events e JOIN tasks t ON t.id = e.task_id WHERE e.id = ?1 AND t.key IS NOT NULL",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 
     /// Closes an open question or wish, optionally recording the answer.
@@ -354,7 +375,11 @@ impl Db {
             }
             Some(answer) => {
                 let text = crate::context::answer_to(answer, &kind, id, &body);
-                if self.record_event(project.id, "decision", &text, &now(), "owner")? == Change::Added {
+                let added = match self.card_of_event(id)? {
+                    Some(card) => self.record_task_event(project.id, card, "decision", &text, &now(), "owner")?,
+                    None => self.record_event(project.id, "decision", &text, &now(), "owner")?,
+                };
+                if added == Change::Added {
                     let decision = self.conn.last_insert_rowid();
                     self.conn.execute("UPDATE events SET answers = ?2 WHERE id = ?1", params![decision, id])?;
                 }
@@ -381,7 +406,7 @@ impl Db {
     /// is what happened between the release before it and itself.
     pub fn events_between(&self, project_id: i64, after: Option<&str>, until: Option<&str>) -> Result<Vec<Found>> {
         let mut sql = String::from(
-            "SELECT e.id, p.name, e.kind, e.created_at, e.body, e.author, e.commit_hash
+            "SELECT e.id, p.name, e.kind, e.created_at, e.body, e.author, e.commit_hash, (SELECT key FROM tasks WHERE id = e.task_id)
              FROM events e JOIN projects p ON p.id = e.project_id
              WHERE e.project_id = ?1 AND e.kind NOT IN ('next', 'withdrawn')",
         );
@@ -426,7 +451,7 @@ impl Db {
     pub fn open_questions(&self) -> Result<Vec<Waiting>> {
         let today = today();
         let mut stmt = self.conn.prepare(
-            "SELECT p.name, e.id, e.created_at, e.body, e.due
+            "SELECT p.name, e.id, e.created_at, e.body, e.due, (SELECT key FROM tasks WHERE id = e.task_id)
              FROM events e JOIN projects p ON p.id = e.project_id
              WHERE e.kind = 'question' AND p.retired_at IS NULL
              ORDER BY e.created_at, p.name, e.id",
@@ -437,6 +462,7 @@ impl Db {
             let due: Option<String> = r.get(4)?;
             Ok(Waiting {
                 project: r.get(0)?,
+                card: r.get(5)?,
                 id: r.get(1)?,
                 date: day_of(&date),
                 said: Said::of(&body),
@@ -550,12 +576,13 @@ impl Db {
     /// The open question with exactly this text. A question is identified by
     /// its text - recording it twice is recording it once - so this is how
     /// the one just asked is found again.
-    pub fn question_by_text(&self, project_id: i64, body: &str) -> Result<Option<i64>> {
+    pub fn question_by_text(&self, on: impl Into<On>, body: &str) -> Result<Option<i64>> {
+        let on = on.into();
         Ok(self
             .conn
             .query_row(
-                "SELECT id FROM events WHERE project_id = ?1 AND kind = 'question' AND body = ?2 ORDER BY id DESC LIMIT 1",
-                params![project_id, body],
+                "SELECT id FROM events WHERE project_id = ?1 AND kind = 'question' AND body = ?2 AND task_id IS ?3 ORDER BY id DESC LIMIT 1",
+                params![on.project, body, on.card],
                 |r| r.get(0),
             )
             .optional()?)
@@ -608,12 +635,13 @@ impl Db {
     /// The line the last sitting left for the next one, the day it was left,
     /// and what has gone out since: a step that says to release a version is
     /// done once that version is out, and used to read as if it were not.
-    pub fn next_step(&self, project_id: i64) -> Result<Option<NextStep>> {
+    pub fn next_step(&self, on: impl Into<On>) -> Result<Option<NextStep>> {
+        let On { project: project_id, card } = on.into();
         let step: Option<(String, String)> = self
             .conn
             .query_row(
-                "SELECT body, created_at FROM events WHERE project_id = ?1 AND kind = 'next' ORDER BY created_at DESC, id DESC LIMIT 1",
-                [project_id],
+                "SELECT body, created_at FROM events WHERE project_id = ?1 AND (?2 IS NULL OR task_id = ?2) AND kind = 'next' ORDER BY created_at DESC, id DESC LIMIT 1",
+                params![project_id, card],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;

@@ -327,6 +327,12 @@ impl Db {
         if let Some(project) = self.project_by_name(name)? {
             return Ok(project);
         }
+        if let Some(card) = self.card_by_ref(name)?.filter(|_| name.parse::<i64>().is_err()) {
+            bail!(
+                "{} is a card, and this is asked of a project; `rigger task --help` lists what is asked of a card",
+                card.key
+            );
+        }
         let known = self.all_projects()?;
         let known: Vec<&str> = known.iter().map(|project| project.name.as_str()).collect();
         match crate::nearest::did_you_mean(name, &known).as_str() {
@@ -422,6 +428,14 @@ impl Db {
     }
 
     /// The project an event was recorded against.
+    pub fn project_of_sitting(&self, id: i64) -> Result<Project> {
+        Ok(self.conn.query_row(
+            &format!("SELECT {PROJECT_COLUMNS} FROM projects WHERE id = (SELECT project_id FROM sessions WHERE id = ?1)"),
+            [id],
+            row_to_project,
+        )?)
+    }
+
     pub fn project_of_event(&self, id: i64) -> Result<Project> {
         self.conn
             .query_row(

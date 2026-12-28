@@ -345,7 +345,7 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
     let before = db.newest_event()?;
     // Where the work is told by task cards, a commit without a type speaks of
     // a card, and there it is read.
-    let line = crate::profile::Config::load()?.current()?.1.kind == crate::profile::Kind::Line;
+    let line = !crate::profile::at_a_desk()?;
     let mut added = 0;
     db.at_once(|| {
         for change in history.changes.iter().rev().filter(|change| change.typed || line) {
@@ -376,6 +376,21 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
     let said = state.filter(|_| history.whole).map(|state| as_read(db, project, state)).transpose()?;
     db.set_git_read(project.id, said.as_deref())?;
     Ok(report)
+}
+
+/// Looks for the desk's cards in every repository, and reads nothing else: what
+/// a card just made is worked in is known before the next `sync`.
+///
+/// A repository that does not open keeps what was known of it.
+pub fn cards(db: &Db) -> Result<()> {
+    let cards = db.cards(None)?;
+    for project in db.projects()?.into_iter().filter(|project| project.kind.reads_git()) {
+        let Ok(repo) = crate::git::open(&project.path) else { continue };
+        if let Ok(seen) = crate::activity::read(&repo, &cards) {
+            db.record_card_activity(project.id, &seen)?;
+        }
+    }
+    Ok(())
 }
 
 /// Tags that name a version, each with the day of the commit it points at.

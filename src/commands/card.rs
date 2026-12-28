@@ -108,7 +108,8 @@ pub(crate) fn render_card(db: &Db, card: &card::Card, budget: usize) -> Result<S
     if !activity.is_empty() {
         out.push_str("\n## In git\n");
         for line in activity_lines(&activity) {
-            out.push_str(&format!("- {line}\n"));
+            let depth = line.len() - line.trim_start().len();
+            out.push_str(&format!("{:depth$}- {}\n", "", line.trim_start()));
         }
         if let Some(days) = idle_days(&activity) {
             out.push_str(&format!("- {}\n", describe_idle(days)));
@@ -148,7 +149,9 @@ pub(crate) fn render_card(db: &Db, card: &card::Card, budget: usize) -> Result<S
         }
         out.push_str(&format!("\n## {heading}\n"));
         for item in items {
-            let line = format!("- {} · {}\n", item.date, item.body.trim());
+            // A question is answered by its id.
+            let id = if kind == "question" { format!("[{}] ", item.id) } else { String::new() };
+            let line = format!("- {id}{} · {}\n", item.date, item.body.trim());
             if context::estimate_tokens(&out) + context::estimate_tokens(&line) > budget {
                 left_out += 1;
                 continue;

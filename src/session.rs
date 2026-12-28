@@ -284,6 +284,7 @@ mod tests {
 
     fn session() -> Session {
         Session {
+            card: None,
             id: 7,
             project_id: 1,
             started_at: "2026-09-05T09:00:00Z".to_string(),

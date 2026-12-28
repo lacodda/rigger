@@ -2,7 +2,8 @@
 
 use anyhow::Result;
 
-use crate::commands::project_here;
+use crate::commands::place;
+use crate::commands::task::{task_context, task_show};
 use crate::context;
 use crate::db::Db;
 use crate::repo;
@@ -10,7 +11,11 @@ use crate::show;
 
 pub(crate) fn show_project(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let project = project_here(&db, project)?;
+    let place = place::here(&db, project)?;
+    if let Some(card) = &place.card {
+        return task_show(&card.key, json);
+    }
+    let project = place.project;
     let about = repo::about(&project);
     let screen = show::build(&db, &project, about)?;
     if json {
@@ -23,8 +28,11 @@ pub(crate) fn show_project(project: Option<&str>, json: bool) -> Result<()> {
 
 pub(crate) fn show_context(project: Option<&str>, json: bool, explain: bool, budget: usize) -> Result<()> {
     let db = Db::current()?;
-    let project = project_here(&db, project)?;
-    let packet = context::build(&db, &project, budget)?;
+    let place = place::here(&db, project)?;
+    if let Some(card) = &place.card {
+        return task_context(&card.key, budget, json);
+    }
+    let packet = context::build(&db, &place.project, budget)?;
 
     if json {
         println!("{}", serde_json::to_string_pretty(&packet)?);
