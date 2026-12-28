@@ -13,6 +13,7 @@ pub(crate) mod inbox;
 pub(crate) mod later;
 pub(crate) mod link;
 pub(crate) mod milestone;
+pub(crate) mod moved;
 pub(crate) mod note;
 pub(crate) mod profile;
 pub(crate) mod project;

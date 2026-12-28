@@ -229,6 +229,13 @@ pub(crate) enum ProjectCommand {
         #[arg(long, conflicts_with_all = ["code", "accent", "accent2", "form", "docs"])]
         clear: bool,
     },
+    /// Say that the folder projects lie in is at another path now
+    Moved {
+        /// The folder as the record knows it: one project's, or the one many lie in
+        from: String,
+        /// Where it is now
+        to: PathBuf,
+    },
     /// Take a project out of the work for good, keeping its history readable
     Retire {
         /// Project name

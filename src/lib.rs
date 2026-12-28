@@ -95,6 +95,7 @@ use crate::commands::inbox::{digest, inbox};
 use crate::commands::later::{later_add, later_end, later_list, later_move, later_plan, later_put};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
+use crate::commands::moved::project_moved;
 use crate::commands::note::{correct, note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{init, profile_add, profile_list, profile_set, profile_show, profile_use};
@@ -294,6 +295,7 @@ fn run(cli: Cli) -> Result<()> {
                 clear,
                 json,
             ),
+            ProjectCommand::Moved { from, to } => project_moved(&from, &to, json),
             ProjectCommand::Retire { name, why } => project_retire(&name, &why, json),
             ProjectCommand::Unretire { name, why } => project_unretire(&name, why.as_deref(), json),
         },

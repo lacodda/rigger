@@ -440,6 +440,24 @@ impl Db {
         Ok(())
     }
 
+    /// Puts projects at other paths, each with its hub, all or none.
+    pub fn set_places(&self, places: &[(i64, String, Option<String>)]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        // Out of the way first: one may take the place another is leaving.
+        for (id, ..) in places {
+            tx.execute("UPDATE projects SET path = 'moving:' || id WHERE id = ?1", [id])?;
+        }
+        for (id, path, hub) in places {
+            let taken: Option<String> = tx.query_row("SELECT name FROM projects WHERE path = ?1", [path], |row| row.get(0)).optional()?;
+            if let Some(name) = taken {
+                bail!("{path} is '{name}' in the record already; nothing was moved");
+            }
+            tx.execute("UPDATE projects SET path = ?2, hub_path = ?3 WHERE id = ?1", params![id, path, hub])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Sets the command that says a project is fit to commit, or clears it
     /// when given `None`.
     pub fn set_gate(&self, project_id: i64, gate: Option<&str>) -> Result<()> {
