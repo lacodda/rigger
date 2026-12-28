@@ -1088,4 +1088,14 @@ pub const MIGRATIONS: &[&str] = &[
     // Every list of a project's versions counts the tasks of each: without
     // this the whole table was read twice for every version.
     "CREATE INDEX tasks_by_version ON tasks(version_id) WHERE version_id IS NOT NULL;",
+    // What git said when a project's history was last read, and what it was
+    // written against: while neither has changed there is nothing to read. And
+    // the paths a breaking commit touched, which it will never change. The task
+    // a project closed last is asked for on every screen that knows whose turn
+    // it is.
+    "
+    ALTER TABLE projects ADD COLUMN git_read TEXT;
+    ALTER TABLE events ADD COLUMN commit_paths TEXT;
+    CREATE INDEX tasks_by_project ON tasks(project_id, status, closed_at);
+    ",
 ];

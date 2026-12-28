@@ -8,7 +8,9 @@
 //! The remote is read from `.git/config` directly; history and tags are read
 //! through furca-core (see `git`), never through a spawned `git`.
 
-use std::path::Path;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 /// The project name: the repository's directory name.
 pub fn detect_name(root: &Path) -> String {
@@ -39,19 +41,74 @@ pub fn detect_remote(root: &Path) -> Option<String> {
     None
 }
 
-/// `.git` is a directory in a plain checkout and a pointer file in a
-/// worktree; the config lives next to the real git directory either way.
 fn git_config(root: &Path) -> Option<String> {
+    std::fs::read_to_string(git_dirs(root)?.shared.join("config")).ok()
+}
+
+/// The directories git keeps a checkout in.
+struct GitDirs {
+    /// The checkout's own: its `HEAD`.
+    own: PathBuf,
+    /// The one every worktree of the repository shares: references, settings.
+    shared: PathBuf,
+}
+
+/// `.git` is a directory in a plain checkout and a pointer file in a worktree
+/// or a submodule. A worktree's own directory names the shared one in turn; a
+/// submodule's is both.
+fn git_dirs(root: &Path) -> Option<GitDirs> {
     let dot_git = root.join(".git");
-    let git_dir = if dot_git.is_dir() {
+    let own = if dot_git.is_dir() {
         dot_git
     } else {
         let pointer = std::fs::read_to_string(&dot_git).ok()?;
-        let target = pointer.trim().strip_prefix("gitdir:")?.trim();
-        let target = Path::new(target);
-        if target.is_absolute() { target.to_path_buf() } else { root.join(target) }
+        root.join(pointer.trim().strip_prefix("gitdir:")?.trim())
     };
-    std::fs::read_to_string(git_dir.join("config")).ok()
+    let shared = match std::fs::read_to_string(own.join("commondir")) {
+        Ok(shared) => own.join(shared.trim()),
+        Err(_) => own.clone(),
+    };
+    Some(GitDirs { own, shared })
+}
+
+/// Where every reference of a repository points and how it is set up, as one
+/// number: the same number, and a read of its history says what the last one
+/// did. `None` when that cannot be told, so that the history is read.
+///
+/// By what the files say rather than by when they were written: two pushes in
+/// a second are one moment to a file system and two states of a repository.
+pub fn state(root: &Path) -> Option<u64> {
+    let GitDirs { own, shared } = git_dirs(root)?;
+    // References in a table are not in files to be read here.
+    if shared.join("reftable").exists() {
+        return None;
+    }
+    let mut state = DefaultHasher::new();
+    std::fs::read(own.join("HEAD")).ok()?.hash(&mut state);
+    for file in ["packed-refs", "config", "shallow"] {
+        match std::fs::read(shared.join(file)) {
+            Ok(said) => Some(said).hash(&mut state),
+            Err(e) if e.kind() == ErrorKind::NotFound => None::<Vec<u8>>.hash(&mut state),
+            Err(_) => return None,
+        }
+    }
+    loose_refs(&shared.join("refs"), &mut state).ok()?;
+    Some(state.finish())
+}
+
+/// The references kept a file each, in the order of their names.
+fn loose_refs(directory: &Path, state: &mut DefaultHasher) -> std::io::Result<()> {
+    let mut entries = std::fs::read_dir(directory)?.collect::<std::io::Result<Vec<_>>>()?;
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        entry.path().hash(state);
+        if entry.file_type()?.is_dir() {
+            loose_refs(&entry.path(), state)?;
+        } else {
+            std::fs::read(entry.path())?.hash(state);
+        }
+    }
+    Ok(())
 }
 
 /// The one line about a project that is in force: its manifest's, else the
@@ -297,6 +354,62 @@ fn workspace_members(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A checkout and a worktree of it, as git lays them out.
+    fn checkout_and_worktree() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, tree) = (dir.path().join("sample"), dir.path().join("sample-next"));
+        let git = root.join(".git");
+        let own = git.join("worktrees").join("sample-next");
+        for made in [git.join("refs").join("heads"), git.join("refs").join("tags"), own.clone(), tree.clone()] {
+            std::fs::create_dir_all(made).unwrap();
+        }
+        let config = "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://github.com/acme/sample.git\n";
+        std::fs::write(git.join("config"), config).unwrap();
+        std::fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(own.join("HEAD"), "ref: refs/heads/next\n").unwrap();
+        std::fs::write(own.join("commondir"), "../..\n").unwrap();
+        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", own.display())).unwrap();
+        (dir, root, tree)
+    }
+
+    #[test]
+    fn a_worktree_has_the_address_of_its_repository() {
+        let (_dir, root, tree) = checkout_and_worktree();
+        assert_eq!(detect_remote(&root).as_deref(), Some("https://github.com/acme/sample.git"));
+        assert_eq!(detect_remote(&tree), detect_remote(&root));
+    }
+
+    #[test]
+    fn a_state_is_told_from_the_one_before_it() {
+        let (_dir, root, tree) = checkout_and_worktree();
+        let git = root.join(".git");
+        let mut seen = vec![state(&root).unwrap()];
+        assert_eq!(state(&root), Some(seen[0]), "nothing has changed");
+        assert_ne!(state(&tree), Some(seen[0]), "a worktree is on a branch of its own");
+
+        // Each is a commit, a tag, a branch by another name, a packed tag, an
+        // address: what the record is told from a repository.
+        std::fs::write(git.join("refs/heads/main"), "1111\n").unwrap();
+        seen.push(state(&root).unwrap());
+        std::fs::write(git.join("refs/heads/main"), "2222\n").unwrap();
+        seen.push(state(&root).unwrap());
+        std::fs::write(git.join("refs/tags/v0.1.0"), "2222\n").unwrap();
+        seen.push(state(&root).unwrap());
+        std::fs::rename(git.join("refs/tags/v0.1.0"), git.join("refs/tags/v0.1.1")).unwrap();
+        seen.push(state(&root).unwrap());
+        std::fs::write(git.join("packed-refs"), "2222 refs/tags/v0.1.0\n").unwrap();
+        seen.push(state(&root).unwrap());
+        std::fs::write(git.join("config"), "[remote \"origin\"]\n\turl = https://github.com/acme/widget.git\n").unwrap();
+        seen.push(state(&root).unwrap());
+        let told: std::collections::HashSet<u64> = seen.iter().copied().collect();
+        assert_eq!(told.len(), seen.len(), "{seen:?}");
+
+        assert_eq!(state(&root.join("nowhere")), None);
+        // References that are not in files are not read here.
+        std::fs::create_dir(git.join("reftable")).unwrap();
+        assert_eq!(state(&root), None);
+    }
 
     /// Five projects of this line are workspaces whose root states no
     /// description, and every one came back as "a project recorded in

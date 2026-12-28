@@ -1,7 +1,10 @@
 //! Projects: what each is, where it lives, and how it is set.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use anyhow::{Context, Result, bail};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::types::ValueRef;
+use rusqlite::{OptionalExtension, Rows, params};
 use serde::Serialize;
 
 use super::{Change, Db, day_of, now};
@@ -9,6 +12,25 @@ use super::{Change, Db, day_of, now};
 /// The place a desk keeps its cards: a project the record keeps for
 /// itself, made on first use.
 pub const DESK: &str = "desk";
+
+/// Folds what rows say into a number, each value with its kind, so that one
+/// column's end is never taken for the next one's beginning.
+fn hash_rows(mut rows: Rows<'_>, into: &mut DefaultHasher) -> Result<()> {
+    while let Some(row) = rows.next()? {
+        for column in 0..row.as_ref().column_count() {
+            let value = row.get_ref(column)?;
+            value.data_type().to_string().hash(into);
+            match value {
+                ValueRef::Null => {}
+                ValueRef::Integer(number) => number.hash(into),
+                ValueRef::Real(number) => number.to_bits().hash(into),
+                ValueRef::Text(bytes) | ValueRef::Blob(bytes) => bytes.hash(into),
+            }
+        }
+    }
+    "the end".hash(into);
+    Ok(())
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Project {
@@ -458,6 +480,38 @@ impl Db {
             "UPDATE projects SET commits_since_tag = ?1, last_commit_at = ?2, synced_at = ?3 \
              WHERE id = ?4 AND (synced_at IS NULL OR commits_since_tag IS NOT ?1 OR last_commit_at IS NOT ?2)",
             params![commits, last_commit_at, now(), project_id],
+        )?;
+        Ok(())
+    }
+
+    /// What a read of git is written against, as one number: the versions its
+    /// tags are matched with, the changes its commits are, and the cards their
+    /// names are looked for by. Any of them changed by hand, and the same
+    /// history has something else to say.
+    pub fn read_against(&self, project_id: i64) -> Result<u64> {
+        let mut against = DefaultHasher::new();
+        let of_the_project = [
+            "SELECT name, status, shipped_ts, shipped_source FROM versions WHERE project_id = ?1 ORDER BY id",
+            "SELECT name, shipped_at, shipped_ts, source FROM early_builds WHERE project_id = ?1 ORDER BY name",
+            "SELECT COUNT(*), MAX(id), COUNT(authored_at) FROM events WHERE project_id = ?1 AND commit_hash IS NOT NULL",
+        ];
+        for rows in of_the_project {
+            hash_rows(self.conn.prepare(rows)?.query([project_id])?, &mut against)?;
+        }
+        let cards = "SELECT id, key, aliases FROM tasks WHERE key IS NOT NULL ORDER BY id";
+        hash_rows(self.conn.prepare(cards)?.query([])?, &mut against)?;
+        Ok(against.finish())
+    }
+
+    /// What git said when the project's history was last read whole.
+    pub fn git_read(&self, project_id: i64) -> Result<Option<String>> {
+        Ok(self.conn.query_row("SELECT git_read FROM projects WHERE id = ?1", [project_id], |r| r.get(0))?)
+    }
+
+    pub fn set_git_read(&self, project_id: i64, said: Option<&str>) -> Result<()> {
+        self.conn.execute(
+            "UPDATE projects SET git_read = ?1 WHERE id = ?2 AND git_read IS NOT ?1",
+            params![said, project_id],
         )?;
         Ok(())
     }

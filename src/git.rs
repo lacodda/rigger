@@ -7,6 +7,7 @@
 //! that happens to look at a repository.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::Result;
 use furca_core::{Commit, Repository};
@@ -39,6 +40,34 @@ fn same_dir(a: &Path, b: &Path) -> bool {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
     }
+}
+
+/// How many repositories are read at a time. Each read of a working tree is
+/// spread over the machine already: past this many they only take turns.
+const AT_A_TIME: usize = 6;
+
+/// Asks one question of several repositories side by side, and gives the
+/// answers in the order of what was asked. Reading a repository is mostly
+/// waiting on the disk, and a person is waiting on the screen that needs it.
+pub fn side_by_side<T: Sync, R: Send>(of: &[T], read: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let taken = |_| {
+        let mut said = Vec::new();
+        loop {
+            let at = next.fetch_add(1, Ordering::Relaxed);
+            let Some(one) = of.get(at) else { return said };
+            said.push((at, read(one)));
+        }
+    };
+    let mut said: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let readers: Vec<_> = (0..of.len().min(AT_A_TIME)).map(|n| scope.spawn(move || taken(n))).collect();
+        readers
+            .into_iter()
+            .flat_map(|reader| reader.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            .collect()
+    });
+    said.sort_by_key(|(at, _)| *at);
+    said.into_iter().map(|(_, one)| one).collect()
 }
 
 /// What a repository holds that has gone nowhere yet.
@@ -169,6 +198,18 @@ pub fn day(person: &furca_core::Person) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answers_come_in_the_order_of_what_was_asked() {
+        let asked: Vec<u64> = (0..40).collect();
+        let said = side_by_side(&asked, |n| {
+            // The first are the slowest, so that the last are answered first.
+            std::thread::sleep(std::time::Duration::from_millis((40 - n) / 8));
+            n * 2
+        });
+        assert_eq!(said, asked.iter().map(|n| n * 2).collect::<Vec<_>>());
+        assert!(side_by_side(&[] as &[u64], |n| *n).is_empty());
+    }
 
     #[test]
     fn a_commit_is_of_the_day_its_author_had() {

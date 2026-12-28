@@ -56,6 +56,7 @@
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use anyhow::Result;
 use serde::Serialize;
@@ -416,15 +417,15 @@ pub fn now(db: &Db) -> Result<Queue> {
     Ok(queue)
 }
 
-/// Reads git for every repository in the work, as `sync` does and without
-/// asking GitHub, so the order stands on today's commits rather than on the
+/// Reads git for every repository in the work that has something new to say, as
+/// `sync` does and without asking GitHub, so the order stands on today's commits rather than on the
 /// last sitting's. A commit made in one project from a neighbour's sitting is
 /// exactly what the record would otherwise not know. Returns the projects
 /// whose git did not read.
 pub fn read_git(db: &Db) -> Result<Vec<String>> {
     let projects = db.projects()?;
     let read: Vec<_> = projects.iter().filter(|project| project.kind.reads_git()).collect();
-    let reports = crate::sync::sync_all(db, &read)?;
+    let reports = crate::sync::catch_up(db, &read)?;
     Ok(reports
         .into_iter()
         .filter(|report| !report.warnings.is_empty())
@@ -445,7 +446,7 @@ struct Outside {
 
 /// Reads one repository. Nothing, for one that does not read: `read_git` has
 /// said so already, and what cannot be read cannot hold the line up.
-fn outside(project: &crate::db::Project, latest: Option<&crate::db::Delivered>, checks: Vec<crate::checks::Checks>) -> Outside {
+fn outside(project: &crate::db::Project, latest: Option<&crate::db::Delivered>, checks: &[crate::checks::Checks]) -> Outside {
     if !project.kind.reads_git() {
         return Default::default();
     }
@@ -463,8 +464,9 @@ fn outside(project: &crate::db::Project, latest: Option<&crate::db::Delivered>, 
     // Checks speak of a commit: of one that something was pushed after, nobody
     // knows yet.
     let checks = checks
-        .into_iter()
+        .iter()
         .filter(|checks| crate::git::pushed(&repo, &checks.branch).is_none_or(|commit| commit == checks.commit))
+        .cloned()
         .collect();
     Outside { held, undelivered, checks }
 }
@@ -707,33 +709,45 @@ fn scope_of(body: &str) -> Option<String> {
 pub struct Touched {
     /// Every package's directory, by supplier.
     homes: HashMap<i64, std::collections::BTreeSet<String>>,
-    /// The paths of a commit, by supplier and commit; `None` where they could
-    /// not be read.
-    paths: HashMap<(i64, String), Option<Vec<String>>>,
+    /// The paths of a breaking commit, by the change it is recorded as; `None`
+    /// where they could not be read.
+    paths: HashMap<i64, Option<Vec<String>>>,
 }
 
 impl Touched {
     /// Whether a supplier's breaking change reached what is drawn on of it:
     /// by its commit's scope when that settles it, by the files the commit
     /// changed when not. A commit whose files cannot be read reaches it.
-    fn reaches(&mut self, supplier: &crate::db::Project, change: &crate::db::Breaking, drawn: &Drawn) -> bool {
+    fn reaches(&mut self, db: &Db, supplier: &crate::db::Project, change: &crate::db::Breaking, drawn: &Drawn) -> Result<bool> {
         if let Some(settled) = drawn.by_scope(scope_of(&change.body).as_deref()) {
-            return settled;
+            return Ok(settled);
         }
         let homes = self
             .homes
             .entry(supplier.id)
             .or_insert_with(|| crate::deps::read(std::path::Path::new(&supplier.path)).homes);
-        let paths = self.paths.entry((supplier.id, change.commit.clone())).or_insert_with(|| {
-            crate::git::open(&supplier.path)
-                .ok()
-                .and_then(|repo| crate::git::paths_of(&repo, &change.commit).ok())
-        });
-        match paths {
-            Some(paths) => drawn.by_paths(homes, paths),
-            None => true,
-        }
+        let paths = match self.paths.entry(change.id) {
+            Entry::Occupied(read) => read.into_mut(),
+            Entry::Vacant(unread) => unread.insert(paths_of(db, supplier, change)?),
+        };
+        Ok(paths.as_ref().is_none_or(|paths| drawn.by_paths(homes, paths)))
     }
+}
+
+/// The paths a breaking commit changed: from the record, and the first time
+/// from git, which has to compare two whole trees to tell. `None` when git does
+/// not say, and then it is asked again.
+fn paths_of(db: &Db, supplier: &crate::db::Project, change: &crate::db::Breaking) -> Result<Option<Vec<String>>> {
+    if let Some(known) = db.commit_paths(change.id)? {
+        return Ok(Some(known));
+    }
+    let read = crate::git::open(&supplier.path)
+        .ok()
+        .and_then(|repo| crate::git::paths_of(&repo, &change.commit).ok());
+    if let Some(paths) = &read {
+        db.set_commit_paths(change.id, paths)?;
+    }
+    Ok(read)
 }
 
 /// The orders a project holds that a neighbour's stage is waiting for. Resolving
@@ -791,7 +805,7 @@ fn pulls(db: &Db, project: &crate::db::Project, last_turn: Option<&str>, all: &[
         };
         for change in changes {
             if let Some(drawn) = &drawn
-                && !touched.reaches(supplier, &change, drawn)
+                && !touched.reaches(db, supplier, &change, drawn)?
             {
                 continue;
             }
@@ -819,9 +833,8 @@ fn pulls(db: &Db, project: &crate::db::Project, last_turn: Option<&str>, all: &[
     Ok(out)
 }
 
-/// What every repository holds, read side by side. Walking a working tree is
-/// nearly all waiting on the disk, and the only slow part of this that a
-/// person is sitting in front of, so nothing is gained by taking turns.
+/// What every repository holds: walking the working trees is the longest thing
+/// a person asking for the order waits for.
 fn read_outside(db: &Db, projects: &[crate::db::Project]) -> Result<HashMap<i64, Outside>> {
     // The record first: its connection stays on this thread.
     let asked = projects
@@ -830,20 +843,12 @@ fn read_outside(db: &Db, projects: &[crate::db::Project]) -> Result<HashMap<i64,
             Ok((
                 project,
                 db.latest_delivery(project.id)?,
-                db.checks(project.id)?.into_iter().filter(|checks| checks.call_for_work()).collect(),
+                db.checks(project.id)?.into_iter().filter(|checks| checks.call_for_work()).collect::<Vec<_>>(),
             ))
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(std::thread::scope(|scope| {
-        let readers: Vec<_> = asked
-            .into_iter()
-            .map(|(project, latest, checks)| scope.spawn(move || (project.id, outside(project, latest.as_ref(), checks))))
-            .collect();
-        readers
-            .into_iter()
-            .map(|reader| reader.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
-            .collect()
-    }))
+    let read = crate::git::side_by_side(&asked, |(project, latest, checks)| (project.id, outside(project, latest.as_ref(), checks)));
+    Ok(read.into_iter().collect())
 }
 
 fn notes(events: Vec<crate::db::Queued>) -> Vec<Note> {

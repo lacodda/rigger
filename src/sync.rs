@@ -16,7 +16,9 @@
 //! process per project, depend on git being installed and on its output
 //! format, and inherit whatever the caller's environment did to it.
 
-use anyhow::{Context, Result};
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
 use furca_core::{Commit, Repository, Tips};
 use serde::Serialize;
 
@@ -165,14 +167,30 @@ pub fn sync(db: &Db, project: &Project) -> Result<Report> {
 /// Several projects at once: their repositories are read side by side, and
 /// what they say is written down one after another, in the order given.
 pub fn sync_all(db: &Db, projects: &[&Project]) -> Result<Vec<Report>> {
-    let read: Vec<_> = std::thread::scope(|scope| {
-        let readers: Vec<_> = projects.iter().map(|project| scope.spawn(|| read(project))).collect();
-        readers
-            .into_iter()
-            .map(|reader| reader.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
-            .collect()
-    });
+    let read = crate::git::side_by_side(projects, |project| read(project));
     projects.iter().zip(read).map(|(project, said)| write(db, project, said)).collect()
+}
+
+/// Brings the record up to git for several projects, reading only the
+/// repositories that have something new to say: the history of a project
+/// nobody touched is most of what a screen would keep a person waiting for.
+/// The reports are of the projects read.
+pub fn catch_up(db: &Db, projects: &[&Project]) -> Result<Vec<Report>> {
+    let states = crate::git::side_by_side(projects, |project| crate::repo::state(Path::new(&project.path)));
+    let mut behind = Vec::new();
+    for (project, state) in projects.iter().zip(states) {
+        let said = state.map(|state| as_read(db, project, state)).transpose()?;
+        if said.is_none() || said != db.git_read(project.id)? {
+            behind.push(*project);
+        }
+    }
+    sync_all(db, &behind)
+}
+
+/// A state of a repository together with the record it is written into, and the
+/// rigger that reads it: another one may read more of the same history.
+fn as_read(db: &Db, project: &Project, state: u64) -> Result<String> {
+    Ok(format!("{} {state:016x} {:016x}", env!("CARGO_PKG_VERSION"), db.read_against(project.id)?))
 }
 
 /// What a repository says, or why it says nothing.
@@ -180,6 +198,9 @@ type Said = std::result::Result<Read, String>;
 
 struct Read {
     repo: Repository,
+    /// Taken before anything else is read, so that what changes meanwhile is
+    /// read next time.
+    state: Option<u64>,
     /// Where it is kept; `None` when the checkout does not say.
     remote: Option<String>,
     early: Vec<Tag>,
@@ -189,6 +210,7 @@ struct Read {
 
 /// Reads a repository, and nothing else: what it takes most of the time for.
 fn read(project: &Project) -> Said {
+    let state = crate::repo::state(Path::new(&project.path));
     let repo = crate::git::open(&project.path).map_err(|why| format!("{} is not a git repository rigger can read ({why})", project.path))?;
     // A reference that does not read fails the listing of all of them; the
     // sync says so rather than failing, as it does for a missing repository.
@@ -199,9 +221,10 @@ fn read(project: &Project) -> Said {
     let (early, tags): (Vec<Tag>, Vec<Tag>) = tags.into_iter().partition(|tag| is_early(&tag.version));
     let newest = tags.iter().max_by_key(|tag| version_order(&tag.version));
     let history = read_history(&repo, newest.map(|tag| tag.version.as_str()));
-    let remote = crate::repo::detect_remote(std::path::Path::new(&project.path));
+    let remote = crate::repo::detect_remote(Path::new(&project.path));
     Ok(Read {
         repo,
+        state,
         remote,
         early,
         tags,
@@ -217,6 +240,7 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
 
     let Read {
         repo,
+        state,
         remote,
         early,
         tags,
@@ -298,7 +322,15 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
         }
     }
 
-    let history = history?;
+    // One damaged repository is that project's to say, and not the end of the
+    // run for all the others.
+    let history = match history {
+        Ok(history) => history,
+        Err(err) => {
+            report.warnings.push(format!("the history of {} does not read ({err:#})", project.path));
+            return Ok(report);
+        }
+    };
     report.commits_since_tag = history.commits_since_tag;
     report.last_commit_at = history.last_commit_at.clone();
     db.record_activity(project.id, history.commits_since_tag, history.last_commit_at.as_deref())?;
@@ -330,6 +362,8 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
         report.cards = db.record_card_activity(project.id, &seen)?;
     }
 
+    let said = state.filter(|_| history.whole).map(|state| as_read(db, project, state)).transpose()?;
+    db.set_git_read(project.id, said.as_deref())?;
     Ok(report)
 }
 
@@ -373,6 +407,9 @@ fn names_a_version(name: &str) -> bool {
 /// arrives with its recent changes rather than with only what happened since
 /// Friday.
 struct History {
+    /// Whether the walk went as far as it meant to. A commit missing on the
+    /// way ends it, and what is known up to there is still worth having.
+    whole: bool,
     commits_since_tag: u32,
     last_commit_at: Option<String>,
     changes: Vec<CommitChange>,
@@ -399,8 +436,13 @@ const READ_DEPTH: usize = 300;
 fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> {
     let head = repo.log(Tips::Head, 1).context("cannot read HEAD")?;
     let Some(head) = head.commits.first() else {
-        // An empty repository: no commits, and nothing to say about them.
+        // A damaged repository is not an empty one, which has no commits and
+        // nothing to say about them.
+        if let Some(gone) = repo.head()?.commit {
+            bail!("HEAD is at {gone}, and that commit is not there");
+        }
         return Ok(History {
+            whole: true,
             commits_since_tag: 0,
             last_commit_at: None,
             changes: Vec::new(),
@@ -417,15 +459,20 @@ fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> 
     let since_tag = walk.take_while(Result::is_ok).count();
     let commits_since_tag = u32::try_from(since_tag).unwrap_or(u32::MAX);
 
+    let mut whole = true;
     let mut changes = Vec::new();
     let walk = repo.history(None).context("cannot walk the history")?;
     for step in walk.take(READ_DEPTH) {
-        let Ok(commit) = step else { break };
+        let Ok(commit) = step else {
+            whole = false;
+            break;
+        };
         if let Some(change) = read_change(repo, &commit) {
             changes.push(change);
         }
     }
     Ok(History {
+        whole,
         commits_since_tag,
         last_commit_at,
         changes,
