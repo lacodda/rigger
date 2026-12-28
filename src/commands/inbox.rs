@@ -320,26 +320,34 @@ fn due_mark(question: &db::Waiting) -> String {
 /// The orders neighbours have placed, as their own group.
 ///
 /// These are not questions and the owner is not being asked to decide
-/// anything: they are work one product is waiting on another to do. They
-/// belong on this screen because it is where the owner looks for what is
-/// waiting - and apart from the questions because the two are answered in
-/// entirely different ways.
+/// anything: they are work one product is waiting on another to do, which
+/// whoever works on that one sorts. So a project's inbox names them, and the
+/// owner's own counts them: listed there, they are longer than what waits for
+/// an answer.
 fn print_asked(asked: &[db::AskedOf], one_project: bool) {
     if asked.is_empty() {
         return;
     }
     println!();
+    if !one_project {
+        let mut of: Vec<(&str, usize)> = Vec::new();
+        for wish in asked {
+            match of.iter_mut().find(|(name, _)| *name == wish.project) {
+                Some((_, count)) => *count += 1,
+                None => of.push((&wish.project, 1)),
+            }
+        }
+        let of: Vec<String> = of.iter().map(|(name, count)| format!("{name} {count}")).collect();
+        println!(
+            "{} between projects, for whoever works on them: {}. `rigger inbox <project>` names them",
+            plural(asked.len(), "order", "orders"),
+            of.join(", ")
+        );
+        return;
+    }
     println!("Neighbours are asking for:");
-    let mut last: Option<&str> = None;
     for wish in asked {
-        // Grouped by the project being asked, like the questions above, so
-        // that one product's orders read as one list.
-        let name = match (one_project, last == Some(wish.project.as_str())) {
-            (true, _) | (_, true) => String::new(),
-            _ => wish.project.clone(),
-        };
-        last = Some(&wish.project);
-        println!("{name:<12} [{:>3}] {}  {} — {}", wish.id, wish.date, wish.said.subject, wish.asked_by);
+        println!("{:<12} [{:>3}] {}  {} — {}", "", wish.id, wish.date, wish.said.subject, wish.asked_by);
     }
     println!();
     println!("Sort one with: rigger resolve <id>");

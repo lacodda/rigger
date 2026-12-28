@@ -102,6 +102,10 @@ A hub's "waiting for the owner" section becomes questions when it is [imported](
 Below the questions, the orders one product has placed with another - a [wish recorded with `--from`](/rigger/reference/note/):
 
 ```console
+$ rigger inbox
+3 orders between projects, for whoever works on them: widget 2, sample 1. `rigger inbox <project>` names them
+
+$ rigger inbox widget
 Neighbours are asking for:
 widget       [88] 2026-09-18  A status colour that is not the accent — gadget
 ```

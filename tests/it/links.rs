@@ -543,10 +543,15 @@ fn a_wish_from_a_neighbour_names_who_is_waiting() {
     let packet = output(data.path(), &["context", "beta"]);
     assert!(packet.contains("(alpha asks) a gate for the docs address"), "{packet}");
 
-    // As a group of its own in the inbox, where the questions are.
+    // As a group of its own in the inbox of the project asked; the owner's own
+    // counts what is not theirs to answer.
+    let inbox = output(data.path(), &["inbox", "beta"]);
+    assert!(
+        inbox.contains("Neighbours are asking for:") && inbox.contains("a gate for the docs address — alpha"),
+        "{inbox}"
+    );
     let inbox = output(data.path(), &["inbox"]);
-    assert!(inbox.contains("Neighbours are asking for:"), "{inbox}");
-    assert!(inbox.contains("alpha"), "{inbox}");
+    assert!(inbox.contains("1 order between projects, for whoever works on them: beta 1."), "{inbox}");
 
     // And on the screen of the project being asked.
     assert!(output(data.path(), &["show", "beta"]).contains("Neighbours are asking for:"));
@@ -560,7 +565,8 @@ fn a_wish_from_a_neighbour_names_who_is_waiting() {
         .unwrap()
         .to_string();
     rigger(data.path()).args(["resolve", &id]).assert().success();
-    assert!(!output(data.path(), &["inbox"]).contains("Neighbours are asking"));
+    assert!(!output(data.path(), &["inbox"]).contains("between projects"));
+    assert!(!output(data.path(), &["inbox", "beta"]).contains("Neighbours are asking"));
     assert!(!output(data.path(), &["show", "beta"]).contains("Neighbours are asking"));
 }
 
