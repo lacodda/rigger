@@ -25,6 +25,8 @@ mod events;
 mod later;
 mod leftovers;
 mod links;
+#[cfg(test)]
+mod lived;
 mod milestone;
 mod mockups;
 mod numbers;
