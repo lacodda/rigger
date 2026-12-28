@@ -314,6 +314,16 @@ pub struct Check {
 
 /// The record as a server: what it says of itself, its tools, and the packet
 /// as a prompt and as a resource.
+/// The tools as a client is told of them.
+#[cfg(test)]
+pub(crate) fn listed() -> Vec<Value> {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(&dir.path().join("rigger.db")).unwrap();
+    let asked = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
+    let answer = server().session().answer(&mut &db, &asked).unwrap();
+    answer["result"]["tools"].as_array().unwrap().clone()
+}
+
 fn server<'a>() -> Server<&'a Db> {
     Server::<&Db>::new("rigger", env!("CARGO_PKG_VERSION"))
         .instructions(

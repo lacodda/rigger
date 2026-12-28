@@ -24,7 +24,7 @@ A command made of several - `project`, `profile`, `task`, `tray`, `version`, `la
 
 A project's name can stand in the place of that word: `rigger version sample` is `rigger version list sample`, `rigger project sample` is `rigger project show sample`, and with one more word it is the thing itself - `rigger version sample v0.4.0`, `rigger doc sample vision`. `rigger task 12` shows a card, or says [why](/rigger/reference/why/) of a line of a plan.
 
-Three commands answer to a second name: `rigger plan` is `rigger version`, `rigger links` is `rigger link`, `rigger search` is `rigger find`.
+A command has one name. Until v0.72.0 three had two: `rigger search` is `rigger find`, `rigger links` is `rigger link`, and `rigger plan`, which was `rigger version`, is a [command of its own](/rigger/reference/plan/).
 
 ## Every command
 
@@ -53,6 +53,7 @@ Three commands answer to a second name: `rigger plan` is `rigger version`, `rigg
 | [`rigger update`](/rigger/reference/update/) | v0.58.0 | Bring this rigger up to the newest release, stable or alpha |
 | [`rigger digest`](/rigger/reference/digest/) | v0.9.0 | What moved lately, five lines per project |
 | [`rigger version`](/rigger/reference/version/) | v0.10.0 | Plan a stage and read one whole |
+| [`rigger plan`](/rigger/reference/plan/) | v0.72.0 | What is open in the stage being built and in the alpha beside it, each line with its id |
 | [`rigger session`](/rigger/reference/session/) | v0.13.0 | Start and end a sitting; the end writes the journal |
 | [`rigger export`](/rigger/reference/export/) | v0.14.0 | Write a hub back out of the record |
 | [`rigger adopt`](/rigger/reference/adopt/) | v0.15.0 | Record every repository under a directory, with its hub and its tags |
@@ -107,7 +108,18 @@ Three commands answer to a second name: `rigger plan` is `rigger version`, `rigg
 - `rigger` alone prints the [queue](/rigger/reference/queue/); before `rigger init` it prints the help. At a terminal, `rigger --help` lists only the commands a person types - `go`, `queue`, `priority`, `inbox`, `ideas`, `config`, `init`, `project`, `doctor` and `help`; `rigger --help --all` lists every command, and a program reading the help gets the whole list too. All of them work either way.
 - `--json` is taken by every command, and prints one JSON document on standard output - see [JSON output](#json-output).
 - A value that is somebody's own words - a `<TEXT>`, `<NOTE>`, `<TITLE>`, `<BODY>`, `<SUMMARY>`, `<WHY>`, `<ANSWER>`, `<ROLE>` or `<QUERY>` - may begin with a dash: `rigger version add sample v0.3.0 --task "--with a block"` records the task as written. A flag the command knows is still a flag, except straight after an option that takes words, whose next word is its value. Since v0.50.0; before, such a value was read as a flag nobody knew, and the command refused it. A name, a number or a path still refuses a dash.
-- Exit status is `0` on success and `1` on any failure, with the reason on stderr prefixed `error:`. Never `2`, including for a usage error: an assistant's `Stop` hook reads 2 as a refusal to stop, and a mistyped hook must be ignored rather than hold a session open.
+
+## Exit codes
+
+| Code | When |
+| --- | --- |
+| `0` | Done. Also `--help` and `--version`, a list with nothing in it, and output cut short by its reader, as in `rigger doctor \| head -3`. |
+| `1` | Not done, with the reason on standard error after `error:`. A command mistyped is one of these. |
+| `1` | [`gate`](/rigger/reference/gate/#the-exit-code) alone: the gate is red. Its own output says why, and `--json` still prints its document, with `passed` as `false`. |
+| the assistant's | [`go`](/rigger/reference/go/#exit-status) alone: the code the assistant left with, once it has been started. |
+| `101` | rigger itself broke. That is a bug, and [worth an issue](https://github.com/lacodda/rigger/issues). |
+
+Never `2` of its own accord: an assistant's `Stop` hook reads 2 as a refusal to stop, and a mistyped hook must be ignored rather than hold a session open.
 
 ## JSON output
 
@@ -120,4 +132,4 @@ What a command prints is the contract a program reading it relies on:
 - **One type per field.** A field is a string or a number or an object - plus `null` where it can be absent - and never one of two shapes depending on the case.
 - **Held by a test.** Every command is run with `--json` against one synthetic record; a field printed without its row in the table, a row nothing prints, or a type the table does not allow fails the build. A field is not renamed or removed without the table - and the reader - finding out.
 
-Within 1.x fields are added, never renamed or removed; a change that removes one is a new major version. `mcp` is the one command without a document of its own: it speaks JSON-RPC on standard input and output for its whole life.
+Within 1.x fields are added, never renamed or removed: see [What 1.0 promises](/rigger/concepts/promises/). `mcp` is the one command without a document of its own: it speaks JSON-RPC on standard input and output for its whole life.

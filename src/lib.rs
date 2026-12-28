@@ -72,6 +72,8 @@ mod session;
 mod settings;
 mod show;
 mod skill;
+#[cfg(test)]
+mod surface;
 mod sync;
 mod tags;
 mod tail;

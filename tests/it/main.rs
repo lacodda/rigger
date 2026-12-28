@@ -24,6 +24,7 @@ mod copies;
 mod corrections;
 mod days;
 mod desk;
+mod exits;
 mod export;
 mod fit;
 mod folder;

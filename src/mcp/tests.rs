@@ -1,14 +1,5 @@
 use super::*;
 
-/// The tools as a client is told of them.
-fn listed() -> Vec<Value> {
-    let dir = tempfile::tempdir().unwrap();
-    let db = Db::create(&dir.path().join("rigger.db")).unwrap();
-    let asked = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
-    let answer = server().session().answer(&mut &db, &asked).unwrap();
-    answer["result"]["tools"].as_array().unwrap().clone()
-}
-
 /// What a session works with, and nothing else: every tool is paid for at the
 /// start of every conversation, used or not. A new one takes the place of
 /// something, or the budget is raised by whoever can say what it is worth.
