@@ -459,7 +459,7 @@
               "openWorldHint": false,
               "readOnlyHint": true
             },
-            "description": "Where a task stands: what it is, where it is worked, and everything written against it - decisions, findings, pitfalls, the plan of edits, changes, the next step. A session on a card starts here.",
+            "description": "Where a task stands: what it is, where it is worked, and everything written against it - decisions, findings, pitfalls, the plan of edits, changes, the next step. A session on a card starts here. For a line of a plan: its version and theme, the lines beside it, and what was written about it and while it was being done.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -468,7 +468,7 @@
                   "type": "integer"
                 },
                 "task": {
-                  "description": "Card key, alias or id",
+                  "description": "Card key, alias or id, or the id `plan` lists for a line of the plan",
                   "type": "string"
                 }
               },
@@ -837,7 +837,7 @@
               "additionalProperties": false,
               "properties": {
                 "answer": {
-                  "description": "What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish.",
+                  "description": "What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish, or with `built` say what was built.",
                   "type": "string"
                 },
                 "approve": {
@@ -1060,6 +1060,10 @@
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
+                "about": {
+                  "description": "Only the passages that say these words, each whole and under its heading: `release`, `backup restore`. A part of the text, so never what `doc_write` is given",
+                  "type": "string"
+                },
                 "project": {
                   "description": "Project name, as `rigger project list` shows it",
                   "type": "string"
@@ -2590,7 +2594,7 @@
       "result": {
         "content": [
           {
-            "text": "no card named 'ACME-0'; `task_find` looks one up",
+            "text": "no card named 'ACME-0', and no line of a plan; `task_find` looks a card up, `plan` lists the lines by id",
             "type": "text"
           }
         ],

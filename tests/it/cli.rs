@@ -5,7 +5,7 @@ use std::path::Path;
 use assert_cmd::Command;
 use predicates::prelude::*;
 
-use crate::common::{program, rigger};
+use crate::common::{json, output, program, refusal, rigger};
 
 fn repo(root: &Path) {
     std::fs::create_dir_all(root).unwrap();
@@ -987,6 +987,34 @@ fn a_document_is_written_read_back_and_listed() {
         .assert()
         .success()
         .stdout(predicate::str::contains("vision").and(predicate::str::contains("today")));
+}
+
+/// Hundreds of lines of rules are asked one thing at a time.
+#[test]
+fn a_text_is_asked_about_one_thing() {
+    let data = tempfile::tempdir().unwrap();
+    with_project(data.path(), "demo");
+    let line = "# The line\n\n## The gate\n\n- Nothing is released on red.\n- The slow checks run too.";
+    let own = "# Demo\n\n## Releasing\n\nRead the changelog.\n\n- Tag it.\n\n## Stack\n\nWeekly.";
+    output(data.path(), &["doc", "add", "line", "Rituals", "--kind", "rituals", "--body", line]);
+    output(data.path(), &["doc", "add", "demo", "Rituals", "--kind", "rituals", "--body", own]);
+
+    let both = "# The line\n\n## The gate\n\n- Nothing is released on red.\n\n# Demo\n\n## Releasing\n\nRead the changelog.\n\n- Tag it.\n";
+    assert_eq!(output(data.path(), &["rules", "demo", "RELEAS"]), both);
+    let one = output(data.path(), &["rules", "demo", "slow", "checks"]);
+    assert_eq!(one, "# The line\n\n## The gate\n\n- The slow checks run too.\n");
+    assert_eq!(json(data.path(), &["rules", "demo", "slow"])["project_rules"], serde_json::Value::Null);
+
+    assert_eq!(
+        output(data.path(), &["doc", "show", "demo", "rituals", "weekly"]),
+        "# Demo\n\n## Stack\n\nWeekly.\n"
+    );
+    let silent = refusal(data.path(), &["rules", "demo", "postgres"]);
+    assert_eq!(
+        silent.trim(),
+        "error: what is written down for demo says nothing of 'postgres'; `rigger rules demo` prints it whole"
+    );
+    assert!(refusal(data.path(), &["doc", "show", "demo", "rituals", "postgres"]).contains("`rigger doc show demo rituals` prints it whole"));
 }
 
 /// A project has one vision. A second one is refused by name rather than

@@ -75,12 +75,12 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `meet_condition` | Says a condition of a [milestone](/rigger/reference/milestone/) is met, by the condition's id alone; `not` takes it back |
 | `theme_mockup` | Shows the owner the [mockup](/rigger/reference/theme/#theme-mockup) of one or more themes, by its `url`; without one, says they begin with a mockup |
 | `close_theme` | Marks every open task of a [theme](/rigger/reference/theme/) done, by the theme's id alone |
-| `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug, each with the day it last changed |
+| `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug, each with the day it last changed; with `about`, only [the passages that say a thing](/rigger/reference/rules/#one-thing-out-of-many) |
 | `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision, to the plan's preamble, to a README section |
 | `set_task_status` | Gives a task a [status](/rigger/reference/task/): new, active, waiting-handoff, frozen, done or dropped |
 | `snooze_task` | Puts a task [to sleep](/rigger/reference/task/#putting-work-down) until a day (`until`: `2026-10-05`, `monday`, `3d`, `2w`), or wakes it when `until` is left out |
 | `task_find` | Finds the [card](/rigger/reference/task/) a line of text means, and says whether to take it, ask, or make a new one |
-| `task_context` | Where a card stands: what it is, where it is worked, everything written against it |
+| `task_context` | Where a card stands: what it is, where it is worked, everything written against it; for a line of a plan, what [`why`](/rigger/reference/why/#a-task) says of it |
 | `record_plan` | A step of the plan of edits, against a card |
 | `principles` | The principles the record stands on, with how often each is invoked |
 | `why_principle` | Every decision across the line that stands on one principle |

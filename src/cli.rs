@@ -180,8 +180,7 @@ pub(crate) enum Command {
     },
     /// Questions waiting for your answer, across every project
     Inbox {
-        /// Only this project
-        #[arg(long)]
+        /// Project name; every project when omitted
         project: Option<String>,
     },
     /// The morning of the line: what goes out, what is red, what comes next, and where every project stands
@@ -260,6 +259,9 @@ pub(crate) enum Command {
     Queue {
         #[command(subcommand)]
         command: Option<QueueCommand>,
+        /// Project name, to see its place alone; the whole order when omitted
+        #[arg(conflicts_with = "ahead")]
+        project: Option<String>,
         /// Play it forward this many turns: who comes when, and on which stage
         #[arg(long, value_name = "TURNS", num_args = 0..=1, default_missing_value = "40")]
         ahead: Option<usize>,
@@ -288,6 +290,8 @@ pub(crate) enum Command {
     Ideas {
         #[command(subcommand)]
         command: Option<IdeasCommand>,
+        /// Project name; every project when omitted
+        project: Option<String>,
     },
     /// The numbers you can set: how plans grow, and when
     Config {
@@ -354,8 +358,8 @@ pub(crate) enum Command {
         id: i64,
         /// The answer, or `-` to read it from standard input; a question answered this way becomes a decision
         answer: Option<String>,
-        /// A neighbour's order is built, not only sorted into the plan: the neighbour moves up once it has waited its share
-        #[arg(long, conflicts_with = "answer")]
+        /// A neighbour's order is built, not only sorted into the plan: the neighbour moves up once it has waited its share. Words beside it say what was built
+        #[arg(long)]
         built: bool,
         /// The blocker was looked at and still stands: it stays open, and its project out of the queue
         #[arg(long, conflicts_with_all = ["answer", "built"])]
@@ -406,6 +410,8 @@ pub(crate) enum Command {
     Rules {
         /// Project name; the line's own rituals alone when omitted
         project: Option<String>,
+        /// Only the passages that say these words, each whole and under its heading
+        about: Vec<String>,
     },
     /// Copy the database aside, stamped with the moment and its schema
     Backup {
@@ -588,6 +594,8 @@ pub(crate) enum DocCommand {
         project: String,
         /// The text's address, as `list` prints it; the start of a heading is enough
         slug: String,
+        /// Only the passages that say these words, each whole and under its heading
+        about: Vec<String>,
         /// The document as an earlier edit left it, by the number `history` gives it
         #[arg(long, value_name = "EDIT")]
         at: Option<usize>,
@@ -1326,7 +1334,10 @@ pub(crate) enum ThemeCommand {
 #[derive(Subcommand)]
 pub(crate) enum TailCommand {
     /// Print how a plan is grown and sorted
-    Ritual,
+    Ritual {
+        /// Project whose plan it is; its name stands in the commands then
+        project: Option<String>,
+    },
     /// Say the plan has been gone through, so this turn does not ask again
     Done {
         /// Project name
@@ -1756,7 +1767,8 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 44] = [
+    const WORDS: [&str; 45] = [
+        "ABOUT",
         "ACCENT",
         "ACCENT2",
         "ALIAS",

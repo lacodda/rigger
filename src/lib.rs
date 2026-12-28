@@ -48,6 +48,7 @@ mod nooma;
 mod open;
 mod owner;
 mod paint;
+mod passage;
 mod paths;
 mod profile;
 mod prose;
@@ -80,7 +81,7 @@ use crate::cli::{
 };
 use crate::commands::ask::ask;
 use crate::commands::connect::connect;
-use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
+use crate::commands::doc::{answer_text, doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line, forget_hubs};
 use crate::commands::find::find;
@@ -97,7 +98,7 @@ use crate::commands::project::{
 };
 use crate::commands::queue::{
     bare, config_command, go_on, idea_add, idea_answer, ideas_asked, priority, queue_back, queue_first, refactor_done, show_ahead, show_ideas, show_queue,
-    show_refactor, show_tail, tail_done,
+    show_refactor, show_tail, tail_done, tail_ritual,
 };
 use crate::commands::session::{session_draft, session_end, session_start};
 use crate::commands::show::{show_context, show_project};
@@ -537,10 +538,10 @@ fn run(cli: Cli) -> Result<()> {
             },
             ThemeCommand::Close { id } => theme_close(id, json),
         },
-        Command::Queue { command, ahead } => match command {
+        Command::Queue { command, project, ahead } => match command {
             None => match ahead {
                 Some(turns) => show_ahead(turns, json),
-                None => show_queue(json),
+                None => show_queue(project.as_deref(), json),
             },
             Some(QueueCommand::First { project, why }) => queue_first(&project, why.as_deref(), json),
             Some(QueueCommand::Back { project }) => queue_back(&project, json),
@@ -548,11 +549,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Priority { project, change } => priority(project.as_deref(), change.as_deref(), json),
         Command::Tail { command, project } => match command {
             None => show_tail(project.as_deref(), json),
-            Some(TailCommand::Ritual) if json => print_json(&serde_json::json!({ "ritual": tail::RITUAL })),
-            Some(TailCommand::Ritual) => {
-                print!("{}", tail::RITUAL);
-                Ok(())
-            }
+            Some(TailCommand::Ritual { project }) => tail_ritual(project.as_deref(), json),
             Some(TailCommand::Done { project, text }) => tail_done(&project, &text, json),
         },
         Command::Refactor { command } => match command {
@@ -564,8 +561,8 @@ fn run(cli: Cli) -> Result<()> {
             }
             Some(RefactorCommand::Done { project, text }) => refactor_done(&project, &text, json),
         },
-        Command::Ideas { command } => match command {
-            None => show_ideas(json),
+        Command::Ideas { command, project } => match command {
+            None => show_ideas(project.as_deref(), json),
             Some(IdeasCommand::Add { project, text }) => idea_add(&project, &text, json),
             Some(IdeasCommand::Take { id, note }) => idea_answer(id, true, note.as_deref(), json),
             Some(IdeasCommand::Drop { id, note }) => idea_answer(id, false, note.as_deref(), json),
@@ -623,7 +620,7 @@ fn run(cli: Cli) -> Result<()> {
             approve,
             ..
         } => {
-            let answer = answer.as_deref().map(event_text).transpose()?;
+            let answer = answer.as_deref().map(answer_text).transpose()?;
             resolve(id, answer.as_deref(), option, approve, built, json)
         }
         Command::Ask {
@@ -667,7 +664,7 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Doc { command } => match command.unwrap_or(DocCommand::List { project: None, kind: None }) {
             DocCommand::List { project, kind } => doc_list(project.as_deref(), kind.as_deref(), json),
-            DocCommand::Show { project, slug, at } => doc_show(&project, &slug, at, json),
+            DocCommand::Show { project, slug, about, at } => doc_show(&project, &slug, &about, at, json),
             DocCommand::History { project, slug, edit } => doc_history(&project, &slug, edit, json),
             DocCommand::Add {
                 project,
@@ -682,7 +679,7 @@ fn run(cli: Cli) -> Result<()> {
             DocCommand::Template { kind, write } => doc_template(&kind, write, json),
         },
         Command::Gate { project, check } => gate(project.as_deref(), check, json),
-        Command::Rules { project } => rules(project.as_deref(), json),
+        Command::Rules { project, about } => rules(project.as_deref(), &about, json),
         Command::Backup { keep, list } => backup(keep, list, json),
         Command::Doctor { hubs } => doctor(hubs, json),
     }

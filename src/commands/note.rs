@@ -237,8 +237,10 @@ pub(crate) fn resolve(id: i64, answer: Option<&str>, option: Option<usize>, appr
         _ if built => println!("Built [{id}]: {head}"),
         _ => println!("Sorted [{id}]: {head}"),
     }
-    if answer.is_some() {
-        println!("  the answer is recorded as a decision");
+    match answer {
+        Some(_) if built => println!("  what was built is recorded as a change"),
+        Some(_) => println!("  the answer is recorded as a decision"),
+        None => {}
     }
     Ok(())
 }

@@ -21,7 +21,7 @@ When the request names no project - "what is next", "get on with the line" - `ri
 
 1. `rigger session start <project>`
 2. `rigger context <project>` - the packet: the current stage, what waits on the owner, the gate, recent events, the next step. Over MCP it is the `context` tool, and `start session` is the prompt that opens a sitting with it.
-3. `rigger rules <project>` - how the work is done: the rituals of the line, and the ones only that project states about itself.
+3. `rigger rules <project>` - how the work is done: the rituals of the line, and the ones only that project states about itself. One thing out of them: `rigger rules <project> <words>`.
 
 ## While working
 

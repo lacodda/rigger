@@ -155,3 +155,29 @@ fn several_events_are_read_in_the_order_asked_for() {
     assert_eq!(read["events"][1]["body"], "The first");
     assert!(refusal(data.path(), &["event", "1", "77"]).contains("77"));
 }
+
+/// What is about every project at once is asked about one of them.
+#[test]
+fn the_whole_line_is_asked_about_one_project() {
+    let data = tempfile::tempdir().unwrap();
+    line(data.path());
+    for name in ["sample", "widget"] {
+        output(data.path(), &["version", "add", name, "v0.2.0", "--title", "Search", "--task", "Index it"]);
+        output(data.path(), &["ideas", "add", name, &format!("A phone for {name}")]);
+    }
+    let whole = crate::common::json(data.path(), &["queue"]);
+    let second = whole["order"][1]["project"].as_str().unwrap();
+    let place = output(data.path(), &["queue", second]);
+    assert!(place.starts_with(&format!("{second}  v0.2.0 · Search\n  2 of 2 in the queue\n")), "{place}");
+    let alone = crate::common::json(data.path(), &["queue", second]);
+    assert_eq!(alone["order"].as_array().unwrap().len(), 1);
+    assert_eq!(alone["order"][0]["project"], second);
+    output(data.path(), &["priority", second, "0"]);
+    let out = output(data.path(), &["queue", second]);
+    assert!(out.starts_with(&format!("{second} is left out of the queue\n")), "{out}");
+
+    let ideas = output(data.path(), &["ideas", "sample"]);
+    assert!(ideas.contains("A phone for sample") && !ideas.contains("widget"), "{ideas}");
+    let ritual = output(data.path(), &["tail", "ritual", "sample"]);
+    assert!(ritual.contains("`rigger tail sample`") && !ritual.contains("<project>"), "{ritual}");
+}

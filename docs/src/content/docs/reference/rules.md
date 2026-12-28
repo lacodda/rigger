@@ -4,7 +4,7 @@ description: The rituals of the line, and of one project.
 ---
 
 ```
-rigger rules [<project>] [--json]
+rigger rules [<project> [words]...] [--json]
 ```
 
 Prints the rituals: how work is done here. The line's first, then the ones only that project states about itself.
@@ -37,6 +37,32 @@ $ rigger rules
 ```
 
 A rule of the line is not a rule of whichever project was asked about, so the two are never merged into one text: they are printed one after the other, each as it was written.
+
+## One thing out of many
+
+The rituals of a line run long, and a session asks them one thing at a time. Words after the project print only the passages that say all of them:
+
+```console
+$ rigger rules sample release
+# The defaults of the line
+
+## The gate
+
+- Nothing is released on a red check.
+
+# Rituals of sample
+
+## Releasing
+
+Read the changelog of the parser first.
+
+- Bump the version.
+- Tag it.
+```
+
+A passage is whole: a paragraph, a list item with what stands under it, a block of code, a row of a table under the table's head. It comes under its heading, and under the title of the text it is from. A section whose heading says the words is printed to its end. A word is found by any part of it and in any case, so `releas` finds `Releasing` and `released`.
+
+Rituals that say nothing of it are refused, with exit code 1, rather than answered with silence. [`doc show`](/rigger/reference/doc/) takes words the same way, for any document: `rigger doc show sample vision offline`.
 
 ## Writing
 

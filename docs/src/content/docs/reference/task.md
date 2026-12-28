@@ -252,6 +252,8 @@ What is found is written as facts:
 
 An id that names no card makes none. It is somebody else's ticket, or one never handed to this desk.
 
+A line of a plan has an id too, the one [`version show`](/rigger/reference/version/) lists, and no card. `task show` and `task context` given that id answer as [`why`](/rigger/reference/why/#a-task) does, with `--json` too: its version and theme, the lines beside it, and what was written about it.
+
 ```console
 $ rigger task show ACME-7310
 ACME-7310 · rtf files are not supported

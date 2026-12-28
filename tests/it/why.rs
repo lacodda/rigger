@@ -90,11 +90,16 @@ fn a_task_is_answered_by_its_words_by_what_is_about_it_and_by_its_days() {
     for part in ["What its words name", "Written about it", "Written while it was being done, after ["] {
         assert!(shown.contains(part), "no {part:?} in:\n{shown}");
     }
+    // Asked for as a card is, a line of a plan is still answered.
+    for typed in [["task", "show", &search], ["task", "context", &search]] {
+        assert_eq!(output(data, &typed), shown, "{typed:?}");
+        assert_eq!(json(data, &typed), why, "{typed:?}");
+    }
     let quiet = output(data, &["why", &first]);
     assert!(quiet.contains("The record says nothing more of it"), "{quiet}");
     assert!(refusal(data, &["why", "nobody"]).contains("neither a project nor a task"));
-    // Asked for as a card, it is sent to where it is answered.
-    assert!(refusal(data, &["task", "show", &first]).contains(&format!("`rigger why {first}`")));
+    // What is done to a card alone is refused, and says where the line is read.
+    assert!(refusal(data, &["task", "link", &first, "sample"]).contains(&format!("`rigger why {first}`")));
 }
 
 #[test]

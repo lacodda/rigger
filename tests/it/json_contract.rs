@@ -860,7 +860,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("theme mockup", &["theme", "mockup", &screen]);
     r.json("theme mockup", &["theme", "mockup", &screen, "--url", "https://example.com/m"]);
     r.json("inbox", &["inbox"]);
-    r.json("inbox", &["inbox", "--project", "alpha"]);
+    r.json("inbox", &["inbox", "alpha"]);
     r.json("theme mockup", &["theme", "mockup", &screen, "--none"]);
     r.json("version drop", &["version", "drop", "beta", "v0.9.0"]);
     r.json("resolve", &["resolve", &choice, "--option", "2"]);

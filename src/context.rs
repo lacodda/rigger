@@ -722,7 +722,7 @@ pub fn headline(text: &str) -> String {
 /// owner's and the inbox lists every one, so it points there.
 fn questions_footer(omitted: usize, project: &str) -> String {
     let word = if omitted == 1 { "question" } else { "questions" };
-    format!("({omitted} more {word} left out by the budget; `rigger inbox --project {project}` lists them all)\n")
+    format!("({omitted} more {word} left out by the budget; `rigger inbox {project}` lists them all)\n")
 }
 
 fn wishes_footer(omitted: usize) -> String {

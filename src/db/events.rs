@@ -250,7 +250,20 @@ impl Db {
         }
         if !built_after_sorting && !matches!(kind.as_str(), "question" | "wish" | "blocker" | "moved") {
             if let Some(settled) = settled(&kind) {
-                bail!("[{id}] is {settled} already; there is nothing left to resolve");
+                let when = self
+                    .conn
+                    .query_row("SELECT resolved_at FROM events WHERE id = ?1", [id], |r| r.get::<_, Option<String>>(0))?;
+                let when = when.map(|at| format!(" on {}", super::day_of(&at))).unwrap_or_default();
+                let unsaid = answer.map(|_| {
+                    format!(
+                        "; what you say of it is a record of its own: `rigger note {} <text> --kind decision`",
+                        project.name
+                    )
+                });
+                bail!(
+                    "[{id}] is {settled}{when} already{}",
+                    unsaid.unwrap_or_else(|| "; there is nothing left to resolve".to_string())
+                );
             }
             bail!("[{id}] is {}, not a question, a wish or a blocker; only those are resolved", a(&kind));
         }
@@ -271,9 +284,17 @@ impl Db {
         self.conn
             .execute("UPDATE events SET kind = ?1, resolved_at = ?2 WHERE id = ?3", params![resolved, now(), id])?;
 
-        if let Some(answer) = answer {
-            let text = format!("{body}\n\n{answer}");
-            self.record_event(project.id, "decision", &text, &now(), "owner")?;
+        match answer {
+            // What was built is a change, and nobody's decision.
+            Some(built_what) if built => {
+                let text = format!("{built_what}\n\nBuilt for the wish [{id}]: {}", crate::context::headline(&body));
+                self.record_event(project.id, "change", &text, &now(), "assistant")?;
+            }
+            Some(answer) => {
+                let text = format!("{body}\n\n{answer}");
+                self.record_event(project.id, "decision", &text, &now(), "owner")?;
+            }
+            None => {}
         }
         Ok(Resolved {
             project: project.name,

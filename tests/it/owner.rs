@@ -138,13 +138,13 @@ fn an_empty_inbox_says_so() {
         .success()
         .stdout(predicate::str::contains("Nothing is waiting on you"));
     rigger(data.path())
-        .args(["inbox", "--project", "alpha"])
+        .args(["inbox", "alpha"])
         .assert()
         .success()
         .stdout(predicate::str::contains("alpha is waiting on nothing"));
     // A project that does not exist is a typo, not an empty queue.
     rigger(data.path())
-        .args(["inbox", "--project", "ghost"])
+        .args(["inbox", "ghost"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("no project named 'ghost'"));

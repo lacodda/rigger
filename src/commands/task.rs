@@ -4,6 +4,7 @@ use anyhow::{Result, bail};
 
 use crate::card;
 use crate::commands::card::{activity_lines, describe_idle, handoff_lines, idle_days, render_card, tray_state};
+use crate::commands::why::answer_for_a_line;
 use crate::commands::{first_line, plural, print_card_json, print_json, print_task_json, working_project};
 use crate::context;
 use crate::db;
@@ -378,6 +379,9 @@ pub(crate) fn task_close(task: Option<&str>, status: &str, json: bool) -> Result
 
 pub(crate) fn task_show(task: &str, json: bool) -> Result<()> {
     let db = Db::current()?;
+    if answer_for_a_line(&db, task, json)? {
+        return Ok(());
+    }
     let card = find_card(&db, task)?;
     let links = db.card_links(card.id)?;
     let events = db.task_events(card.id)?;
@@ -461,6 +465,9 @@ pub(crate) fn task_show(task: &str, json: bool) -> Result<()> {
 
 pub(crate) fn task_context(task: &str, budget: usize, json: bool) -> Result<()> {
     let db = Db::current()?;
+    if answer_for_a_line(&db, task, json)? {
+        return Ok(());
+    }
     let card = find_card(&db, task)?;
     let packet = render_card(&db, &card, budget)?;
     if json {

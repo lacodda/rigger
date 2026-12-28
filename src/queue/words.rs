@@ -1,6 +1,6 @@
 //! The order as the screens say it.
 
-use super::{Candidate, Note, Queue, Reason};
+use super::{Candidate, LeftOut, Note, Queue, Reason};
 use crate::blocker::{Blocker, age, age_marked};
 use crate::commands::plural;
 
@@ -155,6 +155,37 @@ pub fn blocked(blocker: &Blocker) -> String {
 }
 
 /// The screen: the next project with all it carries, then the order of the rest.
+/// Where one project of the order stands, and why.
+pub fn place_of(queue: &Queue, project: &str) -> String {
+    let Some(at) = queue.order.iter().position(|c| c.project == project) else {
+        let Some(item) = queue.left_out.iter().find(|item| item.project == project) else {
+            return format!("{project} is not in the queue: it has no turns.\n");
+        };
+        return format!("{project} is left out of the queue\n  {}\n", why_left_out(item));
+    };
+    let c = &queue.order[at];
+    let title = c.title.as_deref().map(|t| format!(" · {t}")).unwrap_or_default();
+    let mut out = format!(
+        "{project}  {}{title}\n  {} of {} in the queue\n  {}\n",
+        c.version,
+        at + 1,
+        queue.order.len(),
+        why(c)
+    );
+    let also = also(c);
+    if !also.is_empty() {
+        out.push_str(&format!("  {}\n", also.join(" · ")));
+    }
+    out
+}
+
+fn why_left_out(item: &LeftOut) -> String {
+    match &item.blocker {
+        Some(blocker) => blocked_line(blocker, &age_marked(blocker.days)),
+        None => item.why.describe().to_string(),
+    }
+}
+
 pub fn render(queue: &Queue) -> String {
     let mut out = String::new();
     match queue.order.first() {
@@ -192,11 +223,7 @@ pub fn render(queue: &Queue) -> String {
         let name = queue.left_out.iter().map(|l| l.project.chars().count()).max().unwrap_or(0);
         out.push_str("\nLeft out\n");
         for item in &queue.left_out {
-            let why = match &item.blocker {
-                Some(blocker) => blocked_line(blocker, &age_marked(blocker.days)),
-                None => item.why.describe().to_string(),
-            };
-            out.push_str(&format!("  {:<name$}  {why}\n", item.project));
+            out.push_str(&format!("  {:<name$}  {}\n", item.project, why_left_out(item)));
         }
     }
 

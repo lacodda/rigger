@@ -446,9 +446,9 @@ fn tools() -> Vec<Tool> {
         ),
         reads(
             "task_context",
-            "Where a task stands: what it is, where it is worked, and everything written against it - decisions, findings, pitfalls, the plan of edits, changes, the next step. A session on a card starts here.",
+            "Where a task stands: what it is, where it is worked, and everything written against it - decisions, findings, pitfalls, the plan of edits, changes, the next step. A session on a card starts here. For a line of a plan: its version and theme, the lines beside it, and what was written about it and while it was being done.",
             json!({
-                "task": { "type": "string", "description": "Card key, alias or id" },
+                "task": { "type": "string", "description": "Card key, alias or id, or the id `plan` lists for a line of the plan" },
                 "budget": { "type": "integer", "description": "Token budget for the packet; the default is 3000" },
             }),
             &["task"],
@@ -546,7 +546,7 @@ fn tools() -> Vec<Tool> {
             "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
             json!({
                 "id": { "type": "integer", "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of" },
-                "answer": text_arg("What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish."),
+                "answer": text_arg("What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish, or with `built` say what was built."),
                 "built": { "type": "boolean", "description": "A neighbour's order is built, not only sorted into the plan: the neighbour moves up once this is released and it has waited its share" },
                 "option": { "type": "integer", "description": "The number of the option the owner picked; `answer` then holds what they said beside it" },
                 "approve": { "type": "boolean", "description": "The owner said the mockup this question asks about will do: its themes may go into code" },
@@ -618,6 +618,7 @@ fn tools() -> Vec<Tool> {
             json!({
                 "project": project_arg(),
                 "slug": { "type": "string", "description": "Which text; omit to list them. The start of a heading is enough" },
+                "about": { "type": "string", "description": "Only the passages that say these words, each whole and under its heading: `release`, `backup restore`. A part of the text, so never what `doc_write` is given" },
             }),
             &["project"],
         ),
@@ -650,15 +651,6 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
         Some(Value::String(text)) if !text.trim().is_empty() => Some(text.trim().to_string()),
         _ => None,
     };
-    let card = |db: &Db| -> Result<Option<crate::card::Card>> {
-        match &named_task {
-            Some(text) => match db.card_by_ref(text)? {
-                Some(card) => Ok(Some(card)),
-                None => bail!("no card named '{text}'; `task_find` looks one up"),
-            },
-            None => Ok(None),
-        }
-    };
     // What a record is about: a card, or a line of a plan.
     let on_task = |db: &Db| named_task.as_deref().map(|text| about(db, text)).transpose();
     let project = |db: &Db| -> Result<Project> {
@@ -677,7 +669,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
     };
     let text = || -> Result<&str> {
         match args.get("text").and_then(Value::as_str) {
-            Some(text) if !text.trim().is_empty() => Ok(text.trim()),
+            Some(text) if !text.trim().is_empty() => crate::commands::doc::says_something(text.trim()).map(|()| text.trim()),
             Some(_) => bail!("`text` is empty; a record with nothing in it helps nobody"),
             None => bail!("this tool needs a `text`"),
         }
@@ -801,8 +793,19 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             Ok(out)
         }
         "task_context" => {
-            let Some(card) = card(db)? else {
-                bail!("this tool needs a `task`: a card's key, alias or id")
+            let Some(task) = named_task.as_deref() else {
+                bail!("this tool needs a `task`: a card's key, alias or id, or the id of a line of a plan")
+            };
+            if let Some(line) = crate::commands::why::line_of_a_plan(db, task)? {
+                let why = crate::why::of_task(db, &line.project, line.id)?;
+                return Ok(format!(
+                    "A line of a plan: what the record knows of it. Record against it with the `task` argument of `record_decision`, \
+                     `record_finding`, `record_pitfall` and `record_change`, and close it with `close_task`.\n\n{}",
+                    crate::commands::why::render_task(&why)
+                ));
+            }
+            let Some(card) = db.card_by_ref(task)? else {
+                bail!("no card named '{task}', and no line of a plan; `task_find` looks a card up, `plan` lists the lines by id")
             };
             let budget = args
                 .get("budget")
@@ -844,6 +847,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 ("question", Some(_)) => format!("Answered [{id}]: {first_line}\nThe answer is recorded as a decision."),
                 ("question", None) => format!("Closed question [{id}]: {first_line}"),
                 ("blocker", _) => format!("Cleared [{id}]: {first_line}"),
+                (_, Some(_)) if built => format!("Built [{id}]: {first_line}\nWhat was built is recorded as a change."),
                 _ if built => format!("Built [{id}]: {first_line}"),
                 _ => format!("Sorted [{id}]: {first_line}"),
             })
@@ -891,12 +895,26 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 }
                 return Ok(out);
             };
+            let words: Vec<String> = args.get("about").and_then(Value::as_str).into_iter().map(str::to_string).collect();
+            let narrowed = |text: String| match crate::commands::doc::narrowed(text, &words) {
+                said if said.is_empty() && !words.is_empty() => {
+                    bail!(
+                        "'{slug}' of {} says nothing of '{}'; without `about` it is read whole",
+                        project.name,
+                        words.concat()
+                    )
+                }
+                said => Ok(said),
+            };
             if prose::is_address(&project, slug) && db.document(project.id, slug)?.is_none() {
                 let piece = prose::find(db, &project, slug)?;
-                return Ok(match piece.is_written() {
-                    true => piece.text,
-                    false => format!("{} has no prose in {} yet; `doc_write` there writes its opening", project.name, piece.file),
-                });
+                return match piece.is_written() {
+                    true => narrowed(piece.text),
+                    false => Ok(format!(
+                        "{} has no prose in {} yet; `doc_write` there writes its opening",
+                        project.name, piece.file
+                    )),
+                };
             }
             let Some(doc) = db.document(project.id, slug)? else {
                 let known = db.documents(project.id, None)?;
@@ -906,7 +924,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                     meant => bail!("{} has no document at '{slug}'{meant}", project.name),
                 }
             };
-            Ok(doc.body)
+            narrowed(doc.body)
         }
         "doc_write" => {
             let project = project(db)?;

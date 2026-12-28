@@ -2,7 +2,7 @@
 
 use anyhow::{Result, bail};
 
-use crate::commands::note::about;
+use crate::commands::note::{About, about};
 use crate::commands::{open_project, plural, print_json};
 use crate::db::{Db, Found, Project, TaskFacts, VersionFacts};
 use crate::search;
@@ -106,6 +106,27 @@ fn why_task(db: &Db, project: &Project, task: i64, json: bool) -> Result<()> {
     if json {
         return print_json(&why);
     }
+    print!("{}", render_task(&why));
+    Ok(())
+}
+
+/// Answers for a card's command that was given a line of a plan: there is no
+/// card to show, and what the record knows of the line is what was asked.
+/// Whether it was one.
+pub(crate) fn answer_for_a_line(db: &Db, task: &str, json: bool) -> Result<bool> {
+    match line_of_a_plan(db, task)? {
+        Some(line) => why_task(db, &line.project, line.id, json).map(|()| true),
+        None => Ok(false),
+    }
+}
+
+/// The line of a plan a reference names, when it names no card.
+pub(crate) fn line_of_a_plan(db: &Db, task: &str) -> Result<Option<About>> {
+    Ok(about(db, task).ok().filter(|named| !named.is_card))
+}
+
+/// A line of a plan as the screen and the assistant read it.
+pub(crate) fn render_task(why: &OfTask) -> String {
     let OfTask {
         project,
         task,
@@ -114,14 +135,13 @@ fn why_task(db: &Db, project: &Project, task: i64, json: bool) -> Result<()> {
         about,
         meanwhile,
         after,
-    } = &why;
-    println!("{}", task_line(task));
+    } = why;
     let mut place = vec![project.clone()];
     place.push(task.version.clone().unwrap_or_else(|| "outside the plan".to_string()));
     place.extend(task.theme.as_ref().map(|theme| format!("theme \"{}\"", theme.title)));
-    println!("{}", place.join(" · "));
+    let mut out = format!("{}\n{}\n", task_line(task), place.join(" · "));
     for line in beside {
-        println!("  beside {}", task_line(line));
+        out.push_str(&format!("  beside {}\n", task_line(line)));
     }
     let mut parts: Vec<(String, &[Found])> = vec![("What its words name".to_string(), named), ("Written about it".to_string(), about)];
     if let Some(after) = after {
@@ -133,18 +153,19 @@ fn why_task(db: &Db, project: &Project, task: i64, json: bool) -> Result<()> {
     }
     parts.retain(|(_, events)| !events.is_empty());
     if parts.is_empty() {
-        println!(
-            "\nThe record says nothing more of it. `rigger task note {} <text> --kind decision` writes about it.",
+        out.push_str(&format!(
+            "\nThe record says nothing more of it. `rigger task note {} <text> --kind decision` writes about it.\n",
             task.id
-        );
-        return Ok(());
+        ));
+        return out;
     }
     for (title, events) in parts {
-        println!("\n{title}");
-        list(events);
+        out.push_str(&format!("\n{title}\n"));
+        out.extend(events.iter().map(|event| search::render_event(event, false)));
     }
-    println!("{}", search::read_whole());
-    Ok(())
+    out.push_str(search::read_whole());
+    out.push('\n');
+    out
 }
 
 fn task_line(task: &TaskFacts) -> String {
