@@ -63,6 +63,15 @@ pub(crate) fn version_list(project: Option<&str>, all: bool, json: bool) -> Resu
     let mut out = String::new();
     if lines.is_empty() {
         writeln!(out, "Nothing is planned for {}.", project.name)?;
+        let shipped = db.count_versions(project.id, "shipped")?;
+        if let Some((newest, on)) = db.last_shipped_version(project.id)? {
+            writeln!(
+                out,
+                "{} shipped, the newest {newest} on {on}; `rigger version list {} --all` lists them",
+                plural(shipped as usize, "version", "versions"),
+                project.name
+            )?;
+        }
     }
     let width = lines.iter().map(|line| line.version.chars().count()).max().unwrap_or(0);
     for line in &lines {

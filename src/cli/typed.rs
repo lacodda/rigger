@@ -8,8 +8,8 @@ use super::{Cli, PROJECT, PROJECT_OR_TASK};
 
 /// The commands a person types. The rest are how an assistant reads and writes
 /// the record: they work the same, and `--help --all` lists them.
-pub(super) const OWNER_COMMANDS: [&str; 11] = [
-    "go", "queue", "priority", "inbox", "ideas", "config", "init", "connect", "project", "doctor", "help",
+pub(super) const OWNER_COMMANDS: [&str; 14] = [
+    "go", "today", "queue", "priority", "inbox", "ideas", "show", "config", "init", "connect", "project", "doctor", "update", "help",
 ];
 
 /// The names of the values that are somebody's own words: a note, a title,

@@ -5,7 +5,7 @@ use std::path::Path;
 use assert_cmd::Command;
 use predicates::prelude::*;
 
-use crate::common::{json, output, process, program, refusal, rigger};
+use crate::common::{init, json, output, process, program, refusal, rigger};
 
 fn repo(root: &Path) {
     std::fs::create_dir_all(root).unwrap();
@@ -1747,4 +1747,28 @@ fn a_group_without_a_word_is_its_list() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("no project recorded at"));
+}
+
+/// The first thing typed after an install is the name alone, and it has to say
+/// what to type next.
+#[test]
+fn rigger_alone_says_how_to_begin_before_there_is_a_record() {
+    let data = tempfile::tempdir().unwrap();
+    let said = output(data.path(), &[]);
+    for next in [
+        "There is no record on this computer yet",
+        "rigger init",
+        "rigger project add <PATH>",
+        "rigger adopt <ROOT>",
+    ] {
+        assert!(said.contains(next), "{said}");
+    }
+    for typed in ["today", "show", "update"] {
+        assert!(
+            said.lines().any(|line| line.trim_start().starts_with(typed)),
+            "{typed} is not in the short help: {said}"
+        );
+    }
+    init(data.path());
+    assert!(!output(data.path(), &[]).contains("There is no record"));
 }

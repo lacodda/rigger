@@ -526,6 +526,31 @@ fn syncing_the_whole_line_prints_only_what_moved() {
     assert!(stdout.contains("noisy"), "{stdout}");
     // Seventeen "nothing changed" lines hide the one that matters.
     assert!(!stdout.contains("quiet"), "a quiet project must stay quiet in a run over many: {stdout}");
+
+    // A run in which none of them moved says so once, and is not silent.
+    assert_eq!(output(data.path(), &["sync"]), "Nothing changed in 2 projects\n");
+}
+
+/// A repository of packages named otherwise has no release of the project, and
+/// an empty answer to `sync` looked like a repository without a tag.
+#[test]
+fn tags_that_name_no_release_are_counted_and_said() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("gadget");
+    repo_with_history(&root, &[("first", "gadget-core@1.0.0"), ("second", "latest")]);
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    let said = output(data.path(), &["sync", "gadget"]);
+    assert!(said.contains("2 tags here, and none names a release of gadget"), "{said}");
+    git(&root, &["tag", "1.0.0"]);
+    let said = output(data.path(), &["sync", "gadget"]);
+    assert!(said.contains("v1.0.0") && !said.contains("none names"), "{said}");
+    // What is out is named where nothing is planned.
+    let list = output(data.path(), &["version", "list", "gadget"]);
+    assert!(
+        list.starts_with("Nothing is planned for gadget.\n1 version shipped, the newest v1.0.0 on "),
+        "{list}"
+    );
 }
 
 #[test]

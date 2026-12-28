@@ -74,8 +74,10 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
         println!("{}", serde_json::to_string_pretty(&reports)?);
         return Ok(());
     }
-    for report in &reports {
-        print_sync(report, projects.len() > 1);
+    let many = projects.len() > 1;
+    let said = reports.iter().filter(|report| print_sync(report, many)).count();
+    if said == 0 && many {
+        println!("Nothing changed in {}", plural(reports.len(), "project", "projects"));
     }
     if let Some(why) = unreachable.filter(|w| !w.is_empty()) {
         println!(
@@ -90,12 +92,13 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
 ///
 /// A quiet project prints nothing when several are synced at once: a run
 /// across the whole line is read for what changed, and seventeen "nothing
-/// changed" lines hide the two that did.
-fn print_sync(report: &sync::Report, many: bool) {
+/// changed" lines hide the two that did. Whether it said anything comes back,
+/// so that a run in which nothing did is not silent.
+fn print_sync(report: &sync::Report, many: bool) -> bool {
     let quiet =
         !report.changed() && report.untagged.is_empty() && report.warnings.is_empty() && report.short_delivery().is_none() && !report.checks_call_for_work();
     if many && quiet {
-        return;
+        return false;
     }
     println!("{}:", report.project);
     for warning in &report.warnings {
@@ -109,6 +112,13 @@ fn print_sync(report: &sync::Report, many: bool) {
         let unplanned = report.unplanned.contains(&shipped.version);
         let note = if unplanned { "  (not in the plan)" } else { "" };
         println!("  shipped    {} on {}{note}", shipped.version, shipped.date);
+    }
+    if report.other_tags > 0 && report.shipped.is_empty() {
+        println!(
+            "  tags       {} here, and none names a release of {}",
+            plural(report.other_tags as usize, "tag", "tags"),
+            report.project
+        );
     }
     for early in report.early.iter().filter(|e| e.newly) {
         println!("  early      {} on {}", early.version, early.date);
@@ -179,4 +189,5 @@ fn print_sync(report: &sync::Report, many: bool) {
     if quiet {
         println!("  nothing changed");
     }
+    true
 }

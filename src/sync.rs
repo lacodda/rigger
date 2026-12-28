@@ -38,6 +38,9 @@ pub struct Report {
     /// Early builds of a version still being built, as `v2.0.0-alpha.1`: they
     /// went out, and the version is not closed by them.
     pub early: Vec<Shipped>,
+    /// Tags that name no release of this project: a package beside it, a day,
+    /// a pointer that moves.
+    pub other_tags: u32,
     /// Tags whose version the plan never mentioned.
     pub unplanned: Vec<String>,
     /// Versions the plan closed without a tag to show for it.
@@ -208,6 +211,7 @@ struct Read {
     remote: Option<String>,
     early: Vec<Tag>,
     tags: Vec<Tag>,
+    other_tags: u32,
     history: Result<History>,
 }
 
@@ -217,7 +221,7 @@ fn read(project: &Project) -> Said {
     let repo = crate::git::open(&project.path).map_err(|why| format!("{} is not a git repository rigger can read ({why})", project.path))?;
     // A reference that does not read fails the listing of all of them; the
     // sync says so rather than failing, as it does for a missing repository.
-    let tags = read_tags(&repo, &Own::of(project)).map_err(|err| format!("the tags of {} do not read ({err:#})", project.path))?;
+    let (tags, other_tags) = read_tags(&repo, &Own::of(project)).map_err(|err| format!("the tags of {} do not read ({err:#})", project.path))?;
     // An early build has the numbers of the version it leads to. Everything
     // below matches by numbers, so it is told apart here, once: it closes
     // nothing, and the commits since a release are not counted from it.
@@ -232,6 +236,7 @@ fn read(project: &Project) -> Said {
         remote,
         early,
         tags,
+        other_tags,
         history,
     })
 }
@@ -248,6 +253,7 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
         remote,
         early,
         tags,
+        other_tags,
         history,
     } = match said {
         Ok(read) => read,
@@ -263,6 +269,8 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
         db.set_remote(project.id, &remote)?;
         report.remote = Some(remote);
     }
+
+    report.other_tags = other_tags;
 
     // Taken before anything is written: once a tag has been recorded, its
     // version is in the record, and "did the plan know about this?" can no
@@ -377,11 +385,15 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
 /// own at all, so the commit is the only date both kinds share. An annotated
 /// tag is peeled through to its commit; a tag on a tree or a blob is not a
 /// release of anything and is left out.
-fn read_tags(repo: &Repository, own: &Own) -> Result<Vec<Tag>> {
+fn read_tags(repo: &Repository, own: &Own) -> Result<(Vec<Tag>, u32)> {
     let refs = repo.refs().context("cannot read the repository's references")?;
     let mut tags = Vec::new();
+    let mut others = 0;
     for tag in refs.tags {
-        let Some(version) = own.version(&tag.name) else { continue };
+        let Some(version) = own.version(&tag.name) else {
+            others += 1;
+            continue;
+        };
         let Some(commit) = crate::git::commit(repo, &tag.target)? else { continue };
         tags.push(Tag {
             version,
@@ -390,7 +402,7 @@ fn read_tags(repo: &Repository, own: &Own) -> Result<Vec<Tag>> {
             moment: moment(commit.committer.seconds),
         });
     }
-    Ok(tags)
+    Ok((tags, others))
 }
 
 /// What history says: what has landed since the newest release, and the
