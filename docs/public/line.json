@@ -1,0 +1,202 @@
+{
+  "generator": "rigger",
+  "version": "0.57.0",
+  "products": [
+    {
+      "name": "austeris",
+      "about": "Self-hosted home finance: accounts, entries, assets and liabilities in one place",
+      "mark": "au",
+      "accent": "#C25BD9",
+      "form": "web",
+      "repository": "https://github.com/lacodda/austeris",
+      "release": "v0.19.0",
+      "released_at": "2026-12-07",
+      "docs": "https://lacodda.github.io/austeris/"
+    },
+    {
+      "name": "dowel",
+      "about": "The lacodda line design system: theme tokens and React primitives, distributed as a shadcn-compatible registry.",
+      "mark": "dw",
+      "accent": "#E8862D",
+      "form": "library",
+      "repository": "https://github.com/lacodda/dowel",
+      "release": "v1.5.0",
+      "released_at": "2026-12-11",
+      "docs": "https://lacodda.github.io/dowel/"
+    },
+    {
+      "name": "efema",
+      "about": "A sync relay for local-first apps: it keeps changes in order and cannot read them",
+      "mark": "ef",
+      "accent": "#5470E8",
+      "form": "service",
+      "repository": "https://github.com/lacodda/efema",
+      "release": "v0.14.0",
+      "released_at": "2026-12-10",
+      "docs": "https://lacodda.github.io/efema/"
+    },
+    {
+      "name": "furca",
+      "about": "A fast git client that stays out of your way.",
+      "mark": "fr",
+      "accent": "#D9704A",
+      "accent2": "#C0B83A",
+      "form": "desktop",
+      "repository": "https://github.com/lacodda/furca",
+      "release": "v0.20.0",
+      "released_at": "2026-12-10",
+      "docs": "https://lacodda.github.io/furca/"
+    },
+    {
+      "name": "hilvan",
+      "about": "A self-hosted language tutor: grammar formulas, spaced repetition and audio lessons compiled from what you already know",
+      "mark": "hv",
+      "accent": "#D64550",
+      "form": "web",
+      "repository": "https://github.com/lacodda/hilvan",
+      "release": "v0.14.0",
+      "released_at": "2026-12-08"
+    },
+    {
+      "name": "kasl",
+      "about": "Work activity tracker CLI: automatic workday and break detection, task management with Jira/GitLab integration, productivity reports and exports",
+      "mark": "ka",
+      "accent": "#A9C23F",
+      "form": "cli",
+      "repository": "https://github.com/lacodda/kasl",
+      "release": "v1.29.0",
+      "released_at": "2026-12-11",
+      "docs": "https://kasl.lacodda.com/"
+    },
+    {
+      "name": "kasl-server",
+      "about": "Team server for kasl: collects work-time data from employees' kasl agents and turns it into dashboards, reports, and personal pages",
+      "mark": "ks",
+      "accent": "#D9A82E",
+      "form": "web",
+      "repository": "https://github.com/lacodda/kasl-server",
+      "release": "v0.37.0",
+      "released_at": "2026-12-11",
+      "docs": "https://lacodda.github.io/kasl-server/"
+    },
+    {
+      "name": "kilna",
+      "about": "A desktop workbench for content makers — from raw idea to shipped work.",
+      "mark": "ki",
+      "accent": "#D9569E",
+      "form": "desktop",
+      "repository": "https://github.com/lacodda/kilna",
+      "release": "v1.40.0",
+      "released_at": "2026-12-26",
+      "docs": "https://lacodda.github.io/kilna/"
+    },
+    {
+      "name": "lyrid",
+      "about": "A music universe: a canonical sky of artists and genres you explore through real listening",
+      "mark": "ly",
+      "accent": "#4A8FE8",
+      "form": "web",
+      "repository": "https://github.com/lacodda/lyrid",
+      "release": "v0.31.0",
+      "released_at": "2026-12-11"
+    },
+    {
+      "name": "lyrn",
+      "about": "Start a new web application on the lacodda line's stack with one command",
+      "mark": "ln",
+      "accent": "#6D7BF2",
+      "form": "cli",
+      "repository": "https://github.com/lacodda/lyrn",
+      "release": "v2.28.0",
+      "released_at": "2026-12-13",
+      "docs": "https://lyrn.lacodda.com/"
+    },
+    {
+      "name": "midda",
+      "about": "A disk space analyzer for Windows that tells you not just what is large, but what is safe to delete",
+      "mark": "mi",
+      "accent": "#A46BE8",
+      "form": "desktop",
+      "repository": "https://github.com/lacodda/midda",
+      "release": "v0.19.0",
+      "released_at": "2026-12-10"
+    },
+    {
+      "name": "nitid",
+      "about": "A fast image viewer for Windows with honest color and HDR: first pixels in milliseconds, ICC on the GPU, modern formats",
+      "mark": "nd",
+      "accent": "#3FA9D9",
+      "form": "desktop",
+      "repository": "https://github.com/lacodda/nitid",
+      "release": "v0.49.0",
+      "released_at": "2026-12-14"
+    },
+    {
+      "name": "nooma",
+      "about": "Local semantic search over your files: find a document by what it is about, fully offline",
+      "mark": "nm",
+      "accent": "#3FA873",
+      "form": "cli",
+      "repository": "https://github.com/lacodda/nooma",
+      "release": "v0.18.0",
+      "released_at": "2026-12-05",
+      "docs": "https://lacodda.github.io/nooma/"
+    },
+    {
+      "name": "rhapsod",
+      "about": "A self-hosted reader for a markdown library: progress, notes and spaced repetition",
+      "mark": "rh",
+      "accent": "#6CB14E",
+      "form": "web",
+      "repository": "https://github.com/lacodda/rhapsod",
+      "release": "v0.15.9",
+      "released_at": "2026-11-10"
+    },
+    {
+      "name": "rigger",
+      "about": "One seat for all your projects and tasks: a local record of what is done, what is next and when it ships - read by you and your coding assistant",
+      "mark": "rr",
+      "accent": "#8A62F0",
+      "accent2": "#2FB3C6",
+      "form": "cli",
+      "repository": "https://github.com/lacodda/rigger",
+      "release": "v0.57.0",
+      "released_at": "2026-12-28",
+      "docs": "https://lacodda.github.io/rigger/"
+    },
+    {
+      "name": "scheda",
+      "about": "A markdown notepad that turns into a vault when there is a folder around it.",
+      "mark": "sc",
+      "accent": "#D9704A",
+      "accent2": "#2FAF8C",
+      "form": "desktop",
+      "repository": "https://github.com/lacodda/scheda",
+      "release": "v0.20.0",
+      "released_at": "2026-11-06",
+      "docs": "https://lacodda.github.io/scheda/"
+    },
+    {
+      "name": "sefy",
+      "about": "An inconspicuous encrypted store for notes, credentials and files",
+      "mark": "se",
+      "accent": "#35A8A0",
+      "form": "cli",
+      "repository": "https://github.com/lacodda/sefy",
+      "release": "v0.23.0",
+      "released_at": "2026-12-11",
+      "docs": "https://lacodda.github.io/sefy/"
+    },
+    {
+      "name": "turnout",
+      "about": "A developer's switchyard: point local apps at any backend stand, keep servers and secrets at hand, build and deploy from any directory",
+      "mark": "tn",
+      "accent": "#E85B72",
+      "form": "cli",
+      "repository": "https://github.com/lacodda/turnout",
+      "release": "v1.8.0",
+      "released_at": "2026-12-10",
+      "docs": "https://lacodda.github.io/turnout/"
+    }
+  ]
+}

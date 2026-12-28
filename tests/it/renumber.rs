@@ -98,7 +98,7 @@ const PLAN: &str =
     "# План\n\n## v0.2.0 · First\n\n- [ ] one\n\n## v0.3.0 · Second\n\n- [ ] alpha\n- [ ] beta\n- [ ] gamma\n\n## v0.4.0 · Third\n\n- [ ] delta\n";
 const SHIFTED: &str = "# План\n\n## v0.2.0 · First\n\n- [ ] one\n\n## v0.3.0 · New\n\n- [ ] fresh\n\n## v0.4.0 · Second\n\n- [ ] alpha\n- [ ] beta\n- [ ] gamma\n\n## v0.5.0 · Third\n\n- [ ] delta\n";
 
-/// kilna, 27.09: a generated plan edited by hand, its tail shifted to make room
+/// Seen on 27.09: a generated plan edited by hand, its tail shifted to make room
 /// for a stage. Nothing was struck, because a generated plan strikes nothing,
 /// and eleven tasks stood in two or three neighbouring stages at once.
 #[test]
@@ -119,7 +119,7 @@ fn a_stage_inserted_into_a_generated_plan_leaves_no_duplicates() {
     assert_eq!(id_of(data.path(), "v0.5.0", "delta"), delta);
 }
 
-/// dowel, 24.09: a new stage took over the number of a stage with finished
+/// Seen on 24.09: a new stage took over the number of a stage with finished
 /// work. Its tasks took the new words and kept `done`, and the real ones turned
 /// up a stage later as new cards closed at the moment of the import.
 #[test]
@@ -184,8 +184,8 @@ fn a_generated_plan_strikes_nothing_from_a_stage_that_kept_its_title() {
     assert_eq!(titles(data.path(), "v0.3.0"), ["alpha", "beta", "gamma"]);
 }
 
-/// A line standing in two stages is two tasks. nitid and midda both repeat a
-/// line in neighbouring stages on purpose: a stage adding the same words must
+/// A line standing in two stages is two tasks. Plans repeat a line in
+/// neighbouring stages on purpose: a stage adding the same words must
 /// not take them from a stage that still lists them.
 #[test]
 fn the_same_words_in_two_stages_are_two_tasks() {

@@ -409,6 +409,15 @@ pub(crate) enum Command {
         #[arg(long)]
         list: bool,
     },
+    /// Bring this rigger up to the newest release
+    Update {
+        /// Only say whether there is a newer one
+        #[arg(long)]
+        check: bool,
+        /// Follow another channel from now on: stable, or alpha for the early builds of the next major version as well
+        #[arg(long)]
+        channel: Option<crate::releases::Channel>,
+    },
     /// Show the database path, schema version and record counts
     Doctor {
         /// Also check the hubs the record generates against what is on disk
@@ -492,9 +501,9 @@ pub(crate) enum LinkCommand {
     /// Record a tie between two projects, or two of their versions
     ///
     /// Each side is a project, or a project and a version written
-    /// `kasl@v1.13.0`. The version is part of one argument rather than a
+    /// `sample@v1.13.0`. The version is part of one argument rather than a
     /// positional of its own: with two optional versions between two
-    /// projects, `rigger link kasl v1.13.0 kasl-server` has two readings
+    /// projects, `rigger link sample v1.13.0 gadget` has two readings
     /// and a command line that guesses would anchor the wrong half.
     Add {
         /// Project on this side, optionally `project@version`
@@ -891,6 +900,16 @@ pub(crate) enum TrayCommand {
         /// Take recordings too; they are listed and left where they are otherwise
         #[arg(long)]
         video: bool,
+    },
+    /// Lay a screen recording out as one picture in the tray, nine frames of it side by side
+    Video {
+        /// The recording: a path, or the name of one in the tray
+        file: PathBuf,
+        /// Card key, alias or id; the card in hand when omitted
+        task: Option<String>,
+        /// Take the frame at this moment whole instead: 1:23, or a number of seconds; may be given more than once
+        #[arg(long, value_name = "MOMENT", value_parser = crate::recording::moment)]
+        at: Vec<f64>,
     },
     /// Sorting is over: the material goes to the card's archive, and the form back to blank
     Done {
@@ -1426,9 +1445,9 @@ pub(crate) fn command_line() -> clap::Command {
 mod tests {
     /// Quoted to say what not to type, each with why it is quoted.
     const COUNTEREXAMPLES: [&str; 1] = [
-        // The reason a version is written `kasl@v1.13.0`: two optional
+        // The reason a version is written `sample@v1.13.0`: two optional
         // positionals would have two readings.
-        "rigger link kasl v1.13.0 kasl-server",
+        "rigger link sample v1.13.0 gadget",
     ];
 
     /// What a quoted command would be typed as: placeholders filled with a
@@ -1572,7 +1591,7 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 41] = [
+    const WORDS: [&str; 43] = [
         "ACCENT",
         "ACCENT2",
         "ALIAS",
@@ -1580,6 +1599,7 @@ mod tests {
         "BRANCH",
         "BUDGET",
         "CHANGE",
+        "CHANNEL",
         "CODE",
         "COMMAND",
         "DAY",
@@ -1595,6 +1615,7 @@ mod tests {
         "KIND",
         "LIMIT",
         "MB",
+        "MOMENT",
         "N",
         "NAME",
         "PATH",

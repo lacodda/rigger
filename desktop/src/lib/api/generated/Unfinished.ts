@@ -36,9 +36,9 @@ assembled: string | null,
  */
 undelivered: string | null, 
 /**
- * How its main branch is red, in a few words.
+ * The branches whose checks call for work, each in a few words.
  */
-red: string | null, 
+checks: Array<string>, 
 /**
  * When the sitting left open began.
  */

@@ -2,9 +2,9 @@
 import type { End } from "./End";
 
 /**
- * A check that did not pass.
+ * A check that ended and did not pass.
  */
-export type Failed = { 
+export type Unpassed = { 
 /**
  * The workflow it is a job of; a status another service set has none.
  */

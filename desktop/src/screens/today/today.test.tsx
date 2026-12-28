@@ -14,7 +14,7 @@ const row = (project: string, more: Partial<Row> = {}): Row => ({
   shipped: { version: 'v0.2.0', title: null, date: '2026-12-01' },
   lately: [],
   release: null,
-  checks: null,
+  checks: [],
   assembled: [],
   gap_limit: 2,
   stable: { version: 'v0.3.0', title: 'Second light', done: 2, themes: 7, conditions: null },
@@ -26,11 +26,12 @@ const row = (project: string, more: Partial<Row> = {}): Row => ({
 const checks = (more: Partial<Checks> = {}): Checks => ({
   standing: 'green',
   branch: 'main',
+  main: true,
   commit: 'c0ffee',
   subject: 'feat: draw the header',
   done: 5,
   total: 5,
-  failed: [],
+  unpassed: [],
   red_since: null,
   read_at: '2026-12-22T12:00:00Z',
   ...more,
@@ -38,7 +39,7 @@ const checks = (more: Partial<Checks> = {}): Checks => ({
 const red = checks({
   standing: 'red',
   red_since: '2026-12-07T12:00:00Z',
-  failed: [{ workflow: 'CI', job: 'macOS', how: 'failed', url: null }],
+  unpassed: [{ workflow: 'CI', job: 'macOS', how: 'failed', url: null }],
 })
 const turn = (project: string, more: Partial<Turn> = {}): Turn => ({
   project,
@@ -70,7 +71,7 @@ const nothingLeft = {
   untagged: [],
   assembled: null,
   undelivered: null,
-  red: null,
+  checks: [],
   sitting: null,
   sitting_live: null,
 }
@@ -92,8 +93,8 @@ it('puts what goes out, what is red, the gap and the week in four cards', async 
   const out = (version: string) => ({ version, title: null, date: '2026-12-21' })
   openWindow('/today', {
     line: () => [
-      row('sample', { release, assembled: ['v0.3.0'], checks: checks({ standing: 'running' }) }),
-      row('widget', { checks: red }),
+      row('sample', { release, assembled: ['v0.3.0'], checks: [checks({ standing: 'running' })] }),
+      row('widget', { checks: [red] }),
       row('gadget', { lately: [out('v1.4.2'), out('v1.4.1'), out('v1.4.0')] }),
     ],
   })
@@ -113,10 +114,36 @@ it('tells a line that is green from one nobody asked about', async () => {
   expect(await screen.findByText(/GitHub was not asked/)).toBeTruthy()
   expect(screen.queryByText('Nothing is red')).toBeNull()
   unmount()
-  openWindow('/today', { line: () => [row('sample', { checks: checks() })] })
+  openWindow('/today', { line: () => [row('sample', { checks: [checks()] })] })
   expect(await screen.findByText(/^GitHub was asked at/)).toBeTruthy()
   expect(screen.getByText('Nothing is red')).toBeTruthy()
   expect(screen.queryByRole('link', { name: /^Red/ })).toBeNull()
+})
+
+it('tells checks GitHub cut short from a branch that is red', async () => {
+  const cut = checks({
+    standing: 'cut-short',
+    branch: 'next',
+    main: false,
+    unpassed: [{ workflow: 'CI', job: 'macOS', how: 'cancelled', url: null }],
+  })
+  const { unmount } = openWindow('/today', {
+    line: () => [row('sample', { checks: [checks(), cut] })],
+  })
+  const cards = within(await screen.findByRole('region', { name: 'At a glance' }))
+  expect(cards.getByRole('heading', { name: 'Not checked to the end: 1' })).toBeTruthy()
+  expect(cards.getByText('sample - next: macOS')).toBeTruthy()
+  expect(within(await lineOf('sample')).getByText('not checked to the end')).toBeTruthy()
+  // Nothing is broken, so the bar over every screen is quiet.
+  expect(screen.queryByRole('link', { name: /^Red/ })).toBeNull()
+  unmount()
+
+  openWindow('/today', { line: () => [row('sample', { checks: [red, cut] })] })
+  const both = within(await screen.findByRole('region', { name: 'At a glance' }))
+  expect(both.getByRole('heading', { name: 'Red: 1' })).toBeTruthy()
+  expect(both.getByText('sample - macOS, since 12/07')).toBeTruthy()
+  expect(both.getByText('sample - next: macOS, not checked to the end')).toBeTruthy()
+  expect(within(await lineOf('sample')).getByText('red')).toBeTruthy()
 })
 
 it('names each turn by what it is about, and says why it is next', async () => {
@@ -135,7 +162,10 @@ it('names each turn by what it is about, and says why it is next', async () => {
       }),
       turn('widget', { reason: 'moved', moved }),
       turn('gadget', { last_turn: null }),
-      turn('acme', { reason: 'unfinished', unfinished: { ...nothingLeft, red: 'main is red' } }),
+      turn('acme', {
+        reason: 'unfinished',
+        unfinished: { ...nothingLeft, checks: ['main is red'] },
+      }),
       turn('delta', { version: 'unplanned', title: null, theme: null, waited: 1 }),
     ],
   })
@@ -145,7 +175,7 @@ it('names each turn by what it is about, and says why it is next', async () => {
     '1sasample - the release of 0.3.0why: 0.3 is assembled, and its release comes first; 2 files not committed',
     '2wiwidget - “A page to read” (0.3, theme 3 of 7)why: The format moved [41] and 1 more',
     '3gagadget - “A page to read” (0.3, theme 3 of 7)why: it has had no turn yet',
-    '4acacme - mend its main branchwhy: its main branch is red',
+    '4acacme - see to its checkswhy: its checks did not pass',
     '5dedelta - nothing planned, something unfinishedwhy: its turn: 1 turn since its last, weight 2',
   ])
 })
@@ -155,7 +185,7 @@ it('gives every project a row, counted in themes and then in conditions', async 
   openWindow('/today', {
     line: () => [
       row('sample', {
-        checks: red,
+        checks: [red],
         alpha: { version: 'v2.0.0', title: 'A window', done: 8, themes: 8, conditions },
       }),
       row('widget', {

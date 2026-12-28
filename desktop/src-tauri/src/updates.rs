@@ -5,15 +5,18 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use rigger::releases::{self, Channel, is_newer};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Url};
 use tauri_plugin_updater::{Error as Cause, Update, UpdaterExt};
 
 use crate::problem::{Problem, Result, aside};
-use crate::releases::{self, Channel, is_newer};
 
 /// The event a download says how far it is on: a share from 0 to 1.
 const EVENT: &str = "update-progress";
+/// The file of a release that says what window it brings and how that is
+/// signed. A release without one is the command line alone, as every 1.x is.
+const FEED: &str = "latest.json";
 /// How often it says so.
 const SAY_EVERY: Duration = Duration::from_millis(200);
 
@@ -67,11 +70,11 @@ pub fn set_update_channel(app: AppHandle, channel: Channel) -> Result<Channel> {
 async fn newer(app: &AppHandle) -> Result<Option<Update>> {
     let current = version_of(app);
     let channel = update_channel(app.clone())?;
-    let newest = aside(move || releases::newest_of(channel)).await?;
+    let newest = aside(move || Ok(releases::newest_of(channel, &|_, file| file == FEED)?)).await?;
     let Some(newest) = newest.filter(|newest| is_newer(newest, &current)) else {
         return Ok(None);
     };
-    let feed = Url::parse(&releases::feed_of(&newest)).map_err(|cause| Problem::NoAnswer { cause: cause.to_string() })?;
+    let feed = Url::parse(&releases::file_of(&newest, FEED)).map_err(|cause| Problem::NoAnswer { cause: cause.to_string() })?;
     let updater = app.updater_builder().endpoints(vec![feed]).and_then(|builder| builder.build());
     updater.map_err(problem_of)?.check().await.map_err(problem_of)
 }

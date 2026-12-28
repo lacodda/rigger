@@ -175,7 +175,7 @@ pub fn why(task: i64) -> Result<OfTask> {
     of_task(&db, &db.project_of_task(task)?, task)
 }
 
-/// Asks GitHub how the main branches stand, where the last answer has grown
+/// Asks GitHub how the branches stand, where the last answer has grown
 /// old, and keeps it in the record. Without `gh` or a network nothing changes.
 pub fn look() -> Result<()> {
     let db = open()?;
@@ -184,7 +184,7 @@ pub fn look() -> Result<()> {
     let mut resting = Vec::new();
     for project in projects {
         let checks = db.checks(project.id)?;
-        match checks.is_some_and(|checks| checks.standing == checks::Standing::Running) {
+        match checks.iter().any(|checks| checks.standing == checks::Standing::Running) {
             true => running.push(project),
             false => resting.push(project),
         }

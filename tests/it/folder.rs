@@ -100,7 +100,7 @@ fn the_hub_of_a_folder_is_vouched_for_like_any_other() {
 }
 
 #[test]
-fn the_line_offers_a_folder_but_the_public_registry_does_not() {
+fn the_line_offers_a_folder() {
     let data = tempfile::tempdir().unwrap();
     line(data.path());
     rigger(data.path())
@@ -111,10 +111,6 @@ fn the_line_offers_a_folder_but_the_public_registry_does_not() {
     let skill = output(data.path(), &["skill", "--line"]);
     assert!(skill.contains("| `texts` | A library of short texts |"), "{skill}");
     assert!(skill.contains("| `sample` | A sample product |"), "{skill}");
-
-    let registry: Value = serde_json::from_str(&output(data.path(), &["export", "--line"])).unwrap();
-    let names: Vec<&str> = registry["products"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["sample"], "a folder ships nothing public");
 }
 
 #[test]

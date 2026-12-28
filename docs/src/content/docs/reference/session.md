@@ -22,7 +22,7 @@ Session open on sample. Everything recorded now belongs to it.
 
 Nothing else has to change. [`note`](/rigger/reference/note/), `wish`, and the [MCP](/rigger/reference/mcp/) recording tools work exactly as before; the record applies the boundary itself.
 
-For a project on GitHub it also asks how the [checks of its main branch](/rigger/reference/sync/#the-checks-of-the-main-branch) stand, when the answer in the record is older than ten minutes, so that the packet read next says a red one.
+For a project on GitHub it also asks how the [checks of its branches](/rigger/reference/sync/#the-checks-of-the-branches) stand, when the answer in the record is older than ten minutes, so that the packet read next says a red one.
 
 The name may be left out, in which case it is the project the working directory sits in - or the nearest one above it.
 
@@ -328,10 +328,10 @@ A sitting that ends is when the code has just changed and nobody is waiting, so 
 Some projects end a session by doing something: publishing what was written, running a linter over it, pushing a stand. [`project set --on-session-end`](/rigger/reference/project/) states it once, and `session end` runs it after the sitting is written down, records the outcome as a change, and says how it went:
 
 ```console
-$ rigger session end rhapsod
-Session on rhapsod closed, open since 2026-09-19T08:12:04Z.
+$ rigger session end gadget
+Session on gadget closed, open since 2026-09-19T08:12:04Z.
 ...
-pnpm publish:novellas: green in 6 seconds
+pnpm publish:pages: green in 6 seconds
 ```
 
 A red result does not fail the close - the session is already over and already recorded - but it is listed among what the ritual still asks for, so it is not something the next sitting discovers for itself.

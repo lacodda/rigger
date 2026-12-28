@@ -24,6 +24,7 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger why`](/rigger/reference/why/) | v0.8.0 | What led to a version, to a task, or to a project as it is |
 | [`rigger inbox`](/rigger/reference/inbox/) | v0.9.0 | Questions waiting for your answer |
 | [`rigger today`](/rigger/reference/today/) | v0.57.0 | The morning of the line: what goes out, what is red, what comes next, where every project stands |
+| [`rigger update`](/rigger/reference/update/) | v0.58.0 | Bring this rigger up to the newest release, stable or alpha |
 | [`rigger digest`](/rigger/reference/digest/) | v0.9.0 | What moved lately, five lines per project |
 | [`rigger version`](/rigger/reference/version/) | v0.10.0 | Plan a stage and read one whole |
 | [`rigger session`](/rigger/reference/session/) | v0.13.0 | Start and end a sitting; the end writes the journal |
@@ -41,6 +42,7 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger session draft`](/rigger/reference/session/#session-draft) | v0.23.0 | The diary entry the open sitting would leave, to edit before `end --entry` |
 | [`rigger version add`](/rigger/reference/version/#version-add) | v0.27.0 | Plan a stage and its tasks without a hub |
 | [`rigger tray`](/rigger/reference/tray/) | v0.25.0 | A card's tray: the material that arrives for a task - fetched, taken in, sorted into the card's archive |
+| [`rigger tray video`](/rigger/reference/tray/#tray-video) | v0.58.0 | A screen recording as one picture in the tray, or a frame of it whole |
 | [`rigger project retire`](/rigger/reference/project/#project-retire) | v0.29.0 | Take a project out of the work for good, keeping its history readable; `unretire` brings it back |
 | [`rigger project add`](/rigger/reference/project/#project-add) on a folder | v0.30.0 | Record work that lives in a folder with no repository; git is never asked, and its skill has a template of its own |
 | [`rigger project set --about`](/rigger/reference/project/#--about) | v0.30.0 | One line about a project whose manifest says nothing |

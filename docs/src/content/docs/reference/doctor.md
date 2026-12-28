@@ -211,7 +211,7 @@ A project that has never been synced is named rather than judged: without a sync
 
 ```console
 wishes left in Хотелки.md (1):
-  atlas        1 wish
+  attic        1 wish
   the file is no longer read at every session: `rigger import <project> --hub <dir>` takes them in
 ```
 

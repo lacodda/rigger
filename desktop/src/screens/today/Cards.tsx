@@ -12,7 +12,7 @@ import { cn } from 'dowel-ui'
 import { useDays } from '@/lib/days'
 import { bare, spoken } from '@/lib/versions'
 import type { Morning } from '@/screens/today/digest'
-import { outOf, redOf, stepOf } from '@/screens/today/words'
+import { outOf, stepOf, unpassedOf } from '@/screens/today/words'
 
 /** How many lines a card holds before it says how many more there are. */
 const HELD = 4
@@ -22,7 +22,8 @@ const HELD = 4
 export function Cards({ morning }: { morning: Morning }) {
   const { t } = useTranslation()
   const days = useDays()
-  const { releasing, red, gap, out, askedAt } = morning
+  const { releasing, red, cut, gap, out, askedAt } = morning
+  const bad = red.length > 0
   const [most] = gap
   return (
     <section
@@ -43,12 +44,24 @@ export function Cards({ morning }: { morning: Morning }) {
         ))}
       </Card>
       <Card
-        icon={red.length > 0 ? TriangleAlert : askedAt === undefined ? CircleHelp : CircleCheck}
-        tone={red.length > 0 ? 'text-bad' : askedAt === undefined ? 'text-dim' : 'text-good'}
+        icon={
+          bad || cut.length > 0 ? TriangleAlert : askedAt === undefined ? CircleHelp : CircleCheck
+        }
+        tone={
+          bad
+            ? 'text-bad'
+            : cut.length > 0
+              ? 'text-warn'
+              : askedAt === undefined
+                ? 'text-dim'
+                : 'text-good'
+        }
         title={
-          red.length > 0
+          bad
             ? t('today.red', { count: red.length })
-            : t(askedAt === undefined ? 'today.unknown' : 'today.green')
+            : cut.length > 0
+              ? t('today.cut', { count: cut.length })
+              : t(askedAt === undefined ? 'today.unknown' : 'today.green')
         }
         nothing={
           askedAt === undefined
@@ -56,9 +69,10 @@ export function Cards({ morning }: { morning: Morning }) {
             : t('today.askedAt', { time: days.time(askedAt) })
         }
       >
-        {red.map(({ project, checks }) => (
-          <p key={project}>
-            {project} - {redOf(t, days, checks)}
+        {[...red, ...cut].map(({ project, checks }) => (
+          <p key={project + checks.branch}>
+            {project} - {unpassedOf(t, days, checks)}
+            {bad && checks.standing === 'cut-short' && `, ${t('today.isCut')}`}
           </p>
         ))}
       </Card>

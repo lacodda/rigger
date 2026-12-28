@@ -353,8 +353,8 @@ pub const MIGRATIONS: &[&str] = &[
     // found by its name as often as by a sentence inside it.
     //
     // The hook is a column on the project rather than a setting of the
-    // profile: what has to happen when a sitting on rhapsod ends (publish
-    // the novellas) has nothing to do with what has to happen on kasl.
+    // profile: what has to happen when a sitting on one project ends (publish
+    // the texts) has nothing to do with what has to happen on another.
     "
     ALTER TABLE projects ADD COLUMN on_session_end TEXT;
     CREATE VIRTUAL TABLE documents_fts USING fts5(
@@ -401,9 +401,9 @@ pub const MIGRATIONS: &[&str] = &[
     // a decision stands on, and which neighbour asked for a wish.
     //
     // Eighteen projects were eighteen separate lists, and everything they
-    // share lived in prose: that kasl and kasl-server are two halves of one
-    // thing, that lyrid draws on dowel, that rhapsod's HTTPS door is what
-    // hilvan is waiting for. Prose cannot be checked, so the halves drifted
+    // share lived in prose: that an agent and its server are two halves of one
+    // thing, that an application draws on a library, that the door one product
+    // built is what another is waiting for. Prose cannot be checked, so the halves drifted
     // and only a review caught it - twice.
     //
     // A table of its own rather than a column on `versions`. A pair is
@@ -697,8 +697,8 @@ pub const MIGRATIONS: &[&str] = &[
     ",
     // v38: a tie is held one way round. A donor is a consumer written from the
     // other end, and a pair reads the same in either order, but the row kept
-    // them as typed - so `link add dowel lyrid --kind donor` beside `lyrid
-    // dowel --kind consumer` was a second row for one tie, and the index that
+    // them as typed - so `link add widget gadget --kind donor` beside `gadget
+    // widget --kind consumer` was a second row for one tie, and the index that
     // says a link exists once could not see it. Every tie is now kept as a
     // consumer, or as a pair with the lower project id first, and the table
     // refuses any other shape: a double from the far end cannot be written.
@@ -1041,5 +1041,48 @@ pub const MIGRATIONS: &[&str] = &[
         INSERT INTO earlier_texts (document_id, title, body, written_at, written_by)
         VALUES (old.id, old.title, old.body, old.updated_at, old.written_by);
     END;
+    ",
+    // v51: the checks of the branch a milestone is built in, beside those of the
+    // main one. A red alpha was found out when its build was due, as a red main
+    // branch had been before v48. And a check that was stopped is no longer one
+    // that failed: it is kept as it ended, with those that did not pass, and a
+    // branch with nothing worse has never been red.
+    "
+    CREATE TABLE branch_checks (
+        project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        branch      TEXT NOT NULL,
+        main        INTEGER NOT NULL CHECK (main IN (0, 1)),
+        commit_hash TEXT NOT NULL,
+        subject     TEXT NOT NULL,
+        done        INTEGER NOT NULL,
+        total       INTEGER NOT NULL,
+        red_since   TEXT,
+        read_at     TEXT NOT NULL,
+        PRIMARY KEY (project_id, branch),
+        CHECK (done BETWEEN 0 AND total)
+    );
+    CREATE TABLE unpassed_checks (
+        project_id INTEGER NOT NULL,
+        branch     TEXT NOT NULL,
+        position   INTEGER NOT NULL,
+        workflow   TEXT,
+        job        TEXT NOT NULL,
+        how        TEXT NOT NULL CHECK (how IN ('failed', 'cancelled', 'timed-out')),
+        url        TEXT,
+        PRIMARY KEY (project_id, branch, position),
+        FOREIGN KEY (project_id, branch) REFERENCES branch_checks(project_id, branch) ON DELETE CASCADE
+    );
+    INSERT INTO branch_checks (project_id, branch, main, commit_hash, subject, done, total, red_since, read_at)
+    SELECT c.project_id, c.branch, 1, c.commit_hash, c.subject, c.done, c.total,
+           CASE WHEN EXISTS (SELECT 1 FROM failed_checks f WHERE f.project_id = c.project_id)
+                 AND NOT EXISTS (SELECT 1 FROM failed_checks f WHERE f.project_id = c.project_id AND f.how <> 'cancelled')
+                THEN NULL ELSE c.red_since END,
+           c.read_at
+      FROM checks c;
+    INSERT INTO unpassed_checks (project_id, branch, position, workflow, job, how, url)
+    SELECT f.project_id, c.branch, f.position, f.workflow, f.job, f.how, f.url
+      FROM failed_checks f JOIN checks c ON c.project_id = f.project_id;
+    DROP TABLE failed_checks;
+    DROP TABLE checks;
     ",
 ];

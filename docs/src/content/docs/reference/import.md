@@ -141,7 +141,7 @@ Before a plan is reworked the owner is handed a page: a few forks with the optio
   "answered": "2026-09-11",
   "forks": [{
     "question": "Where knowledge of the code comes from",
-    "chosen": "nooma as a library",
+    "chosen": "the index as a library",
     "against": ["a tree-sitter index of its own", "asking an assistant each time"],
     "why": "One index for the line, not one per product."
   }],

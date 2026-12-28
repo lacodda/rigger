@@ -46,7 +46,7 @@ An order of reasons. The first reason that holds for a project is its reason, an
 
 | Reason | Holds when | Within it, first |
 | --- | --- | --- |
-| `unfinished` | a turn begun and not over: work not committed or not pushed, an operation git left halfway, a feature or a fix that no closed task and no release covers, a version with every task closed and no tag, a release that did not get out, a [red main branch](/rigger/reference/sync/#the-checks-of-the-main-branch), a sitting left open | the one waiting longest |
+| `unfinished` | a turn begun and not over: work not committed or not pushed, an operation git left halfway, a feature or a fix that no closed task and no release covers, a version with every task closed and no tag, a release that did not get out, a [branch that is red or cut short](/rigger/reference/sync/#the-checks-of-the-branches), a sitting left open | the one waiting longest |
 | `moved` | something asked for it to come first, and it has not shipped since: the owner's word or a neighbour's stage waiting on it at once, what a neighbour did once it has [waited its share](#its-share) | the one moved longest ago |
 | `turn` | nothing presses | the highest `(waited + 1) * weight` |
 
@@ -181,7 +181,8 @@ Every field is named here, and the test suite fails when the JSON prints one thi
 | `order[].unfinished.untagged[]` | string | One change's subject line. |
 | `order[].unfinished.assembled` | string or null | The version whose every task is closed and that has no tag; `null` when none is that far. |
 | `order[].unfinished.undelivered` | string or null | How the last release fell short of getting out, in a few words. |
-| `order[].unfinished.red` | string or null | How the [checks of its main branch](/rigger/reference/sync/#the-checks-of-the-main-branch) are red, in a few words. |
+| `order[].unfinished.checks` | array | The branches whose [checks](/rigger/reference/sync/#the-checks-of-the-branches) call for work: red, or cut short. |
+| `order[].unfinished.checks[]` | string | One of them, in a few words. |
 | `order[].unfinished.sitting` | string or null | When the sitting left open began. |
 | `order[].unfinished.sitting_live` | boolean or null | Whether anyone is at that sitting: `true` while the [`go`](/rigger/reference/go/#who-is-at-a-sitting) or the assistant's `rigger mcp` that holds it runs, `false` once it has gone, `null` when nothing held it or no sitting is open. |
 | `order[].moved` | array | Everything that asks for it to come first, while it stands, whatever `reason` says: the owner's word first, then its neighbours', each oldest first. Empty when nothing does. What a neighbour did moves it only once it has [waited its share](#its-share), so a project whose `reason` is `turn` can have something here: what that turn takes up. |

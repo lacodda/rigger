@@ -2,9 +2,9 @@
 //! have drifted apart.
 //!
 //! Eighteen projects were eighteen separate lists. Everything they share
-//! lived in prose - that kasl and kasl-server are two halves of one thing,
-//! that lyrid draws its primitives from dowel, that the HTTPS door rhapsod
-//! built is what hilvan is waiting for - and prose is not checked by
+//! lived in prose - that an agent and its server are two halves of one thing,
+//! that an application draws its primitives from a library, that the door one
+//! product built is what another is waiting for - and prose is not checked by
 //! anything. So the halves drifted, and both times it was a review that
 //! noticed, weeks later, by reading two hubs side by side.
 //!
@@ -13,7 +13,7 @@
 //!
 //! - a **pair** is symmetric. Two products ship one capability between
 //!   them, and neither is finished without the other.
-//! - a **consumer** points at what it draws on: lyrid consumes dowel.
+//! - a **consumer** points at what it draws on: an application and its library.
 //! - a **donor** is the same tie written from the other end, so that a
 //!   project can state either side of a relationship it knows about
 //!   without having to open the neighbour's record to do it.
@@ -182,8 +182,8 @@ pub fn area(text: &str) -> Result<String, String> {
 
 /// The other links that state the same tie as `link`, anchored differently.
 ///
-/// The version anchors are part of a link's identity on purpose: kasl v1.12
-/// <-> kasl-server v0.22 and v1.13 <-> v0.23 are the history of a pair, and a
+/// The version anchors are part of a link's identity on purpose: sample v1.12
+/// <-> sample-server v0.22 and v1.13 <-> v0.23 are the history of a pair, and a
 /// record that rewrote one into the other would lose it. But a tie recorded
 /// bare and the same tie recorded with versions read to a person as one fact,
 /// and the list printed both. So a link is alike when it joins the same two
@@ -379,11 +379,11 @@ mod tests {
 
     #[test]
     fn a_half_that_shipped_without_the_other_is_the_loudest_signal() {
-        let drifted = parted(&[pair(end("kasl", "v1.12.0", true), end("kasl-server", "v0.22.0", false), 0, 0)]);
+        let drifted = parted(&[pair(end("sample", "v1.12.0", true), end("sample-server", "v0.22.0", false), 0, 0)]);
         assert_eq!(drifted.len(), 1);
         assert_eq!(drifted[0].drift, Drift::ShippedAlone);
-        assert_eq!(drifted[0].ahead.project, "kasl");
-        assert_eq!(drifted[0].behind.project, "kasl-server");
+        assert_eq!(drifted[0].ahead.project, "sample");
+        assert_eq!(drifted[0].behind.project, "sample-server");
     }
 
     /// Recorded from either end, the report reads the same. The row has a
@@ -391,14 +391,14 @@ mod tests {
     /// whichever order it was noticed in.
     #[test]
     fn the_side_a_pair_was_recorded_from_does_not_change_what_it_says() {
-        let drifted = parted(&[pair(end("kasl-server", "v0.22.0", false), end("kasl", "v1.12.0", true), 0, 0)]);
-        assert_eq!(drifted[0].ahead.project, "kasl");
-        assert_eq!(drifted[0].behind.project, "kasl-server");
+        let drifted = parted(&[pair(end("sample-server", "v0.22.0", false), end("sample", "v1.12.0", true), 0, 0)]);
+        assert_eq!(drifted[0].ahead.project, "sample");
+        assert_eq!(drifted[0].behind.project, "sample-server");
     }
 
     #[test]
     fn a_pair_that_shipped_both_halves_is_the_pair_working() {
-        assert!(parted(&[pair(end("kasl", "v1.12.0", true), end("kasl-server", "v0.22.0", true), 0, 0)]).is_empty());
+        assert!(parted(&[pair(end("sample", "v1.12.0", true), end("sample-server", "v0.22.0", true), 0, 0)]).is_empty());
     }
 
     /// One version apart is the shape of the work, not a fault: a pair is
@@ -425,16 +425,16 @@ mod tests {
         assert_eq!(drifted[0].versions, Some(3));
     }
 
-    /// A consumer is not a pair. lyrid releasing four times between two
-    /// releases of dowel is lyrid working, and a brief that said so every
+    /// A consumer is not a pair. gadget releasing four times between two
+    /// releases of widget is gadget working, and a brief that said so every
     /// week would be a brief nobody reads.
     #[test]
     fn a_consumer_running_ahead_is_not_reported() {
-        let mut p = pair(end("lyrid", "v0.12.0", false), end("dowel", "v0.26.0", false), 5, 0);
+        let mut p = pair(end("gadget", "v0.12.0", false), end("widget", "v0.26.0", false), 5, 0);
         p.link.kind = Kind::Consumer;
         assert!(parted(&[p]).is_empty());
         // Nor does a consumer half out in the world: that is a release.
-        let mut p = pair(end("lyrid", "v0.12.0", true), end("dowel", "v0.26.0", false), 0, 0);
+        let mut p = pair(end("gadget", "v0.12.0", true), end("widget", "v0.26.0", false), 0, 0);
         p.link.kind = Kind::Consumer;
         assert!(parted(&[p]).is_empty());
     }
@@ -479,8 +479,8 @@ mod tests {
     /// versions. Found from either of the two, since either can come second.
     #[test]
     fn a_bare_tie_and_the_same_tie_with_versions_are_alike() {
-        let bare_one = tie(1, Kind::Pair, bare("kasl"), bare("kasl-server"));
-        let anchored = tie(2, Kind::Pair, end("kasl", "v1.13", false), end("kasl-server", "v0.23.0", false));
+        let bare_one = tie(1, Kind::Pair, bare("sample"), bare("sample-server"));
+        let anchored = tie(2, Kind::Pair, end("sample", "v1.13", false), end("sample-server", "v0.23.0", false));
         let links = vec![bare_one.clone(), anchored.clone()];
         assert_eq!(alike(&links, &anchored).iter().map(|l| l.id).collect::<Vec<_>>(), vec![1]);
         assert_eq!(alike(&links, &bare_one).iter().map(|l| l.id).collect::<Vec<_>>(), vec![2]);
@@ -490,9 +490,9 @@ mod tests {
     /// says anything the other contradicts.
     #[test]
     fn one_side_anchored_is_alike_where_the_other_side_is_silent() {
-        let half = tie(3, Kind::Pair, end("kasl", "v1.13", false), bare("kasl-server"));
-        let full = tie(2, Kind::Pair, end("kasl", "v1.13", false), end("kasl-server", "v0.23.0", false));
-        let other_half = tie(4, Kind::Pair, end("kasl", "v1.12", true), bare("kasl-server"));
+        let half = tie(3, Kind::Pair, end("sample", "v1.13", false), bare("sample-server"));
+        let full = tie(2, Kind::Pair, end("sample", "v1.13", false), end("sample-server", "v0.23.0", false));
+        let other_half = tie(4, Kind::Pair, end("sample", "v1.12", true), bare("sample-server"));
         let links = vec![half.clone(), full, other_half];
         assert_eq!(alike(&links, &half).iter().map(|l| l.id).collect::<Vec<_>>(), vec![2]);
     }
@@ -501,8 +501,8 @@ mod tests {
     /// versions, and the record keeps every one.
     #[test]
     fn two_ties_anchored_to_different_versions_are_history() {
-        let then = tie(1, Kind::Pair, end("kasl", "v1.12", true), end("kasl-server", "v0.22.0", true));
-        let now = tie(2, Kind::Pair, end("kasl", "v1.13", false), end("kasl-server", "v0.23.0", false));
+        let then = tie(1, Kind::Pair, end("sample", "v1.12", true), end("sample-server", "v0.22.0", true));
+        let now = tie(2, Kind::Pair, end("sample", "v1.13", false), end("sample-server", "v0.23.0", false));
         assert!(alike(&[then, now.clone()], &now).is_empty());
     }
 

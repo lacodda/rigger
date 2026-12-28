@@ -103,7 +103,7 @@ Below the questions, the orders one product has placed with another - a [wish re
 
 ```console
 Neighbours are asking for:
-dowel        [88] 2026-09-18  A status colour that is not the accent — lyrid
+widget       [88] 2026-09-18  A status colour that is not the accent — gadget
 ```
 
 These are not questions and nothing is being asked of you to decide: they are work one product is waiting on another to do. They are on this screen because it is where you look for what is waiting, and in a group of their own because answering a question and doing a piece of work are not the same job.

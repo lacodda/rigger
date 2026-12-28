@@ -382,15 +382,15 @@ mod tests {
         // The case this exists for: three hubs carrying one question about
         // the release calendar, and the owner answering it three times.
         let questions = vec![
-            waiting("austeris", "**Место в производственном календаре:** ярус не назначен."),
-            waiting("dowel", "**Место в производственном календаре** — ярус B."),
-            waiting("kasl-server", "**Место в производственном календаре:** в какой ярус."),
-            waiting("kilna", "**Публичный анонс** — привязан к v1.0.0."),
+            waiting("gadget", "**Место в производственном календаре:** ярус не назначен."),
+            waiting("widget", "**Место в производственном календаре** — ярус B."),
+            waiting("delta", "**Место в производственном календаре:** в какой ярус."),
+            waiting("sample", "**Публичный анонс** — привязан к v1.0.0."),
         ];
         let shared = shared_subjects(&questions);
         assert_eq!(shared.len(), 1, "{shared:?}");
         assert_eq!(shared[0].projects.len(), 3);
-        assert!(shared[0].projects.contains(&"dowel".to_string()));
+        assert!(shared[0].projects.contains(&"widget".to_string()));
         // A question only one project asks is not a group.
         assert!(!shared.iter().any(|s| s.subject.contains("анонс")), "{shared:?}");
     }
@@ -400,8 +400,8 @@ mod tests {
         // Grouping is about an answer that settles several projects at once;
         // two questions in one project are just two questions.
         let questions = vec![
-            waiting("dowel", "**The same subject.** First."),
-            waiting("dowel", "**The same subject.** Second."),
+            waiting("widget", "**The same subject.** First."),
+            waiting("widget", "**The same subject.** Second."),
         ];
         assert!(shared_subjects(&questions).is_empty());
     }

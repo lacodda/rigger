@@ -4,11 +4,12 @@ use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
 use crate::card;
-use crate::commands::plural;
 use crate::commands::task::card_or_in_hand;
+use crate::commands::{plural, print_json};
 use crate::db::Db;
 use crate::doc;
 use crate::paths;
+use crate::recording;
 use crate::tray;
 
 pub(crate) fn tray_rules(max_mb: u64, video: bool) -> tray::Rules {
@@ -159,6 +160,62 @@ fn report_taken(card: &card::Card, dir: &Path, taken: &tray::Taken, json: bool) 
         ));
     }
     println!("{line}\n  tray: {}", dir.display());
+    Ok(())
+}
+
+pub(crate) fn tray_video(file: &Path, task: Option<&str>, at: &[f64], json: bool) -> Result<()> {
+    let (card, dir, _) = open_tray(task, "tray video")?;
+    let given = if file.exists() { file.to_path_buf() } else { dir.join(file) };
+    if !given.is_file() {
+        bail!("there is no recording {}, here or in the tray of {}", file.display(), card.key);
+    }
+    let path = dunce::canonicalize(&given).with_context(|| format!("cannot read {}", given.display()))?;
+    let name = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+    let length = recording::length(&path)?;
+    if let Some(past) = at.iter().find(|moment| **moment >= length) {
+        bail!(
+            "{} is {} long; there is nothing at {}",
+            path.display(),
+            recording::spoken(length),
+            recording::spoken(*past)
+        );
+    }
+    let mut pictures = Vec::new();
+    if at.is_empty() {
+        let moments = recording::moments(length);
+        let kept = tray::keep_frames(&dir, &format!("{name}.jpg"), |to| recording::sheet(&path, &moments, to))?;
+        pictures.push((kept, moments));
+    }
+    for moment in at {
+        let named = format!("{name} {}.jpg", recording::spoken(*moment).replace(':', "-"));
+        let kept = tray::keep_frames(&dir, &named, |to| recording::frame(&path, *moment, to))?;
+        pictures.push((kept, vec![*moment]));
+    }
+    let said = |moments: &[f64]| moments.iter().map(|moment| recording::spoken(*moment)).collect::<Vec<_>>();
+    if json {
+        let pictures: Vec<_> = pictures
+            .iter()
+            .map(|(kept, moments)| serde_json::json!({ "path": kept.path, "bytes": kept.bytes, "moments": said(moments) }))
+            .collect();
+        return print_json(&serde_json::json!({
+            "card": card.key,
+            "path": dir.display().to_string(),
+            "recording": path.display().to_string(),
+            "seconds": length,
+            "pictures": pictures,
+        }));
+    }
+    println!("{} is {} long", path.display(), recording::spoken(length));
+    for (kept, moments) in &pictures {
+        println!("  {}  {}", kept.path, tray::size(kept.bytes));
+        for row in said(moments).chunks(recording::SIDE).filter(|_| at.is_empty()) {
+            println!("    {}", row.iter().map(|moment| format!("{moment:<9}")).collect::<String>().trim_end());
+        }
+    }
+    if at.is_empty() {
+        println!("--at <MOMENT> takes one of them whole");
+    }
+    println!("  tray: {}", dir.display());
     Ok(())
 }
 

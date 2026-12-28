@@ -160,21 +160,23 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `state.delivery_short` | string | How far the newest version got past its tag, when that falls short of installable: `tag-only`, `no-assets`, `released`, `publish-running` or `publish-failed`. Absent when delivery is complete. |
 | `state.owed` | array | What the newest version's `release.toml` promises for after the publish and nobody has [said was done](/rigger/reference/note/#installed-deployed). Absent when it owes nothing. |
 | `state.owed[]` | string | `install` or `deploy`. |
-| `state.red` | object | How the [checks of its main branch](/rigger/reference/sync/#the-checks-of-the-main-branch) stand, when they say it is red. Absent otherwise. |
-| `state.red.standing` | string | `unchecked`, `running`, `green` or `red`. |
-| `state.red.branch` | string | The main branch, as GitHub names it. |
-| `state.red.commit` | string | The hash of its newest commit. |
-| `state.red.subject` | string | That commit's subject. |
-| `state.red.done` | integer | How many of its checks have ended. |
-| `state.red.total` | integer | How many there are. |
-| `state.red.failed` | array | The checks that did not pass. |
-| `state.red.failed[]` | object | One of them. |
-| `state.red.failed[].workflow` | string or null | The workflow it is a job of; `null` for a status another service set. |
-| `state.red.failed[].job` | string | Its name. |
-| `state.red.failed[].how` | string | `failed`, `cancelled` or `timed-out`. |
-| `state.red.failed[].url` | string or null | Where to read about it. |
-| `state.red.red_since` | string or null | Since when the branch has been red, in RFC 3339 UTC. It stays while the checks of a newer commit run. |
-| `state.red.read_at` | string | When GitHub was asked, in RFC 3339 UTC. |
+| `state.checks` | array | The branches whose [checks](/rigger/reference/sync/#the-checks-of-the-branches) call for work: red, or cut short. Absent when there are none. |
+| `state.checks[]` | object | One of them. |
+| `state.checks[].standing` | string | `unchecked`, `running`, `green`, `cut-short` - none failed, and one was cancelled before it said anything - or `red`. |
+| `state.checks[].branch` | string | The branch, as GitHub names it. |
+| `state.checks[].main` | boolean | Whether it is the main one, and not `next`, where a milestone is built. |
+| `state.checks[].commit` | string | The hash of its newest commit. |
+| `state.checks[].subject` | string | That commit's subject. |
+| `state.checks[].done` | integer | How many of its checks have ended. |
+| `state.checks[].total` | integer | How many there are. |
+| `state.checks[].unpassed` | array | Those that ended and did not pass. |
+| `state.checks[].unpassed[]` | object | One of them. |
+| `state.checks[].unpassed[].workflow` | string or null | The workflow it is a job of; `null` for a status another service set. |
+| `state.checks[].unpassed[].job` | string | Its name. |
+| `state.checks[].unpassed[].how` | string | `failed`, `cancelled` or `timed-out`. |
+| `state.checks[].unpassed[].url` | string or null | Where to read about it. |
+| `state.checks[].red_since` | string or null | Since when the branch has been red, in RFC 3339 UTC. It stays until its checks have all passed. |
+| `state.checks[].read_at` | string | When GitHub was asked, in RFC 3339 UTC. |
 | `state.early` | object | The newest [early build](/rigger/reference/sync/#early-builds) of a version not out yet. Absent when there is none. |
 | `state.early.version` | string | Its tag, as `v2.0.0-alpha.1`. |
 | `state.early.shipped_at` | string | The day it went out, `YYYY-MM-DD`. |

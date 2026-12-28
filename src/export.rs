@@ -57,7 +57,7 @@ pub struct Written {
 /// The parser drops such a line on the way in - it is not a question - so
 /// the export puts it back. Without it a hub with nothing waiting lost the
 /// line on every run, and the file churned between two shapes. A hub that
-/// wrote its own wording keeps it: turnout says `_Пусто._`.
+/// wrote its own wording keeps it: `_Пусто._`, for one.
 pub const EMPTY_QUEUE: &str = "- (пусто)";
 
 /// The marker that says a file is generated.
@@ -426,9 +426,8 @@ fn item_marker(line: &str) -> Option<&str> {
 /// whether a blank line stands between them.
 ///
 /// The record holds the questions, not their shape, and writing one shape
-/// for everybody rewrote every hub that had chosen another - furca and
-/// scheda pack their numbered items, this project's own hub spaces them,
-/// austeris and nooma use bullets. What a person chose stays chosen.
+/// for everybody rewrote every hub that had chosen another - some pack
+/// their numbered items, some space them, some use bullets. What a person chose stays chosen.
 struct ListStyle<'a> {
     marker: &'a str,
     spaced: bool,
@@ -476,7 +475,7 @@ fn empty_marker(body: &str) -> String {
     if let Some(line) = body.lines().find(|l| crate::hub::says_nothing_waits(l)) {
         return line.trim().to_string();
     }
-    // Prose, and no list: turnout writes `_Пусто._` this way, and `after`
+    // Prose, and no list: a hub writes `_Пусто._` this way, and `after`
     // already holds it - adding a placeholder would print the same fact
     // twice.
     match !body.trim().is_empty() && !body.lines().any(|l| item_marker(l).is_some()) {
@@ -487,9 +486,8 @@ fn empty_marker(body: &str) -> String {
 
 /// The prose that stood before the list and the prose that stood after it.
 ///
-/// A hub may introduce its queue and may close it: austeris ends the
-/// section with a rule, nooma follows the list with a paragraph, and
-/// putting either on the wrong side of the list reorders the section.
+/// A hub may introduce its queue and may close it: one ends the section
+/// with a rule, another follows the list with a paragraph, and putting either on the wrong side of the list reorders the section.
 fn split_around_list(body: &str) -> (String, String) {
     let lines: Vec<&str> = body.lines().collect();
     let first = lines.iter().position(|l| item_marker(l).is_some());
@@ -543,7 +541,7 @@ fn write_questions(out: &mut String, run: &Prose, questions: &[String]) {
     // question - so the export has to put it back, or a hub with nothing
     // waiting would lose it on every run. Which line to put back comes
     // from the body, which still carries it: hubs write `- (пусто)`, and
-    // turnout writes `_Пусто._` as prose, where it needs no help.
+    // some write `_Пусто._` as prose, where it needs no help.
     if questions.is_empty() && !placeholder.is_empty() {
         out.push_str(&placeholder);
         out.push_str("\n\n");
@@ -821,8 +819,8 @@ mod tests {
         assert!(shape("- [ ] Старый первый.").contains("- [ ] Первый?"), "checkboxes");
     }
 
-    /// Prose on either side of the queue stays on its side. austeris closes
-    /// the section with a rule and nooma follows the list with a paragraph;
+    /// Prose on either side of the queue stays on its side. One hub closes
+    /// the section with a rule and one follows the list with a paragraph;
     /// writing both after the list reordered whichever came first.
     #[test]
     fn prose_around_the_queue_keeps_its_side() {

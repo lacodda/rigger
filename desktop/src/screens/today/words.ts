@@ -15,8 +15,8 @@ const plain = (line: string) => line.replaceAll('`', '')
 
 /** What a turn is about: its release, a theme, a refactoring, a version. */
 export function aboutOf(t: TFunction, turn: Turn): string {
-  // Nothing can go out of a red branch: mending it is what the turn begins with.
-  if (turn.unfinished?.red != null) return t('today.about.mend')
+  // Nothing goes out past checks that did not pass: the turn begins with them.
+  if (turn.unfinished && turn.unfinished.checks.length > 0) return t('today.about.mend')
   const version = spoken(turn.version)
   if (turn.assembled > 0) return t('today.about.release', { version: bare(turn.version) })
   if (turn.refactor) return t('today.about.refactor')
@@ -57,7 +57,7 @@ function leftOver(t: TFunction, days: Days, left: Unfinished | null): string[] {
   const files = left.changed + left.untracked
   return [
     left.assembled !== null && t('today.why.assembled', { version: spoken(left.assembled) }),
-    left.red !== null && t('today.why.red'),
+    left.checks.length > 0 && t('today.why.checks'),
     left.undelivered !== null && t('today.why.undelivered'),
     left.operation !== null && t('today.why.operation', { operation: left.operation }),
     files > 0 && t('today.why.files', { count: files }),
@@ -70,10 +70,12 @@ function leftOver(t: TFunction, days: Days, left: Unfinished | null): string[] {
   ].filter((said) => said !== false)
 }
 
-/** What failed, by the names of the checks, and since when. */
-export function redOf(t: TFunction, days: Days, checks: Checks): string {
-  const [first, second, ...rest] = checks.failed.map((one) => one.job)
-  const named = [first, second].filter(Boolean).join(', ')
+/** What did not pass, by the names of the checks, and since when: with the
+ *  branch, when it is the one a milestone is built in. */
+export function unpassedOf(t: TFunction, days: Days, checks: Checks): string {
+  const [first, second, ...rest] = checks.unpassed.map((one) => one.job)
+  const jobs = [first, second].filter(Boolean).join(', ')
+  const named = checks.main ? jobs : `${checks.branch}: ${jobs}`
   const what =
     rest.length === 0 ? named : t('today.why.andMore', { said: named, count: rest.length })
   return checks.red_since === null

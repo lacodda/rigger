@@ -67,7 +67,7 @@ export function Titlebar() {
   const navigate = useNavigate()
   const [searching, setSearching] = useState(false)
   const line = useQuery(queries.line()).data ?? []
-  const red = line.filter((row) => row.checks?.standing === 'red').length
+  const red = line.flatMap((row) => row.checks).filter((one) => one.standing === 'red').length
   useCommand({
     id: 'palette',
     label: t('palette.open'),

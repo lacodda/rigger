@@ -4,6 +4,7 @@
 //! has words for comes as a kind. What the record itself refuses comes in the
 //! words the command line would have printed.
 
+use rigger::releases::Unanswered;
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
@@ -28,6 +29,15 @@ pub enum Problem {
 impl From<anyhow::Error> for Problem {
     fn from(cause: anyhow::Error) -> Self {
         Self::Refused { said: format!("{cause:#}") }
+    }
+}
+
+impl From<Unanswered> for Problem {
+    fn from(why: Unanswered) -> Self {
+        match why {
+            Unanswered::NoAnswer(cause) => Self::NoAnswer { cause },
+            Unanswered::AskedTooOften => Self::AskedTooOften,
+        }
     }
 }
 

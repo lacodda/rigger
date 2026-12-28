@@ -16,7 +16,7 @@ use crate::repo;
 /// Writes the line's public registry.
 pub(crate) fn export_line(to: Option<&Path>, check: bool, json_out: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
-    let registry = line::build(&db, repo::about)?;
+    let (registry, left_out) = line::build(&db, repo::about)?;
     // Before the file is written, every time. The one mistake this command
     // can make is publishing something private, and that one cannot be
     // taken back.
@@ -27,6 +27,12 @@ pub(crate) fn export_line(to: Option<&Path>, check: bool, json_out: bool) -> Res
         serde_json::to_string_pretty(&registry)?
     );
 
+    // Beside the registry and not in it: the names are nobody's but the owner's.
+    if !json_out || to.is_none() {
+        for left in &left_out {
+            eprintln!("{} is left out: {}", left.project, left.why.describe());
+        }
+    }
     let Some(path) = to else {
         print!("{json}");
         return Ok(());
@@ -36,6 +42,7 @@ pub(crate) fn export_line(to: Option<&Path>, check: bool, json_out: bool) -> Res
         print_json(&serde_json::json!({
             "path": path,
             "product_count": registry.products.len(),
+            "left_out": left_out,
             "changed": changed,
             "written": written,
         }))

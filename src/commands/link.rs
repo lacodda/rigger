@@ -10,8 +10,8 @@ use crate::link;
 use crate::paths;
 use crate::queue;
 
-/// One side of a link as it is written on a command line: `kasl@v1.13.0`,
-/// or just `kasl`.
+/// One side of a link as it is written on a command line: `sample@v1.13.0`,
+/// or just `sample`.
 pub(crate) fn link_side(text: &str) -> (&str, Option<&str>) {
     match text.split_once('@') {
         Some((project, version)) if !version.is_empty() => (project, Some(version)),

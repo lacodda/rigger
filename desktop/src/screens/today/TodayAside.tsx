@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Clock, TriangleAlert } from 'lucide-react'
+import { cn } from 'dowel-ui'
 import { ProjectMark } from '@/components/ProjectMark'
 import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -9,9 +10,9 @@ import type { Row } from '@/lib/api'
 import { useDays } from '@/lib/days'
 import { queries } from '@/lib/query'
 import { bare, spoken } from '@/lib/versions'
-import { morningOf } from '@/screens/today/digest'
+import { morningOf, type Branch } from '@/screens/today/digest'
 import { Turns } from '@/screens/today/Turns'
-import { outOf, redOf, stepOf } from '@/screens/today/words'
+import { outOf, stepOf, unpassedOf } from '@/screens/today/words'
 
 /** How many releases the column names: it is a word beside the questions, and
  *  the screen of the day has them all. */
@@ -23,7 +24,7 @@ export function TodayAside() {
   const days = useDays()
   const { data: rows } = useQuery(queries.line())
   if (rows === undefined || rows.length === 0) return null
-  const { releasing, red, gap, out } = morningOf(rows)
+  const { releasing, red, cut, gap, out } = morningOf(rows)
   return (
     <ScrollArea
       render={<aside aria-label={t('screen.today')} />}
@@ -61,24 +62,8 @@ export function TodayAside() {
         <Part title={t('today.nextShort')}>
           <Turns narrow />
         </Part>
-        {red.length > 0 && (
-          <Part
-            title={t('today.red', { count: red.length })}
-            icon={<TriangleAlert aria-hidden className="size-4 text-bad" />}
-          >
-            <ul className="flex flex-col gap-2 text-xs">
-              {red.map(({ project, checks }) => (
-                <li key={project} className="flex gap-2">
-                  <ProjectMark project={project} size={18} />
-                  <p>
-                    <b className="font-semibold">{project}</b>{' '}
-                    <span className="text-dim">- {redOf(t, days, checks)}</span>
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </Part>
-        )}
+        <Branches of={red} title={t('today.red', { count: red.length })} tone="text-bad" />
+        <Branches of={cut} title={t('today.cut', { count: cut.length })} tone="text-warn" />
         <div className="flex flex-col gap-2 border-t border-line pt-3 text-xs text-dim">
           <p>
             <b className="font-semibold text-text">{t('today.gapIs')}</b>{' '}
@@ -126,5 +111,27 @@ function Part({ title, icon, children }: { title: string; icon?: ReactNode; chil
       </h3>
       {children}
     </section>
+  )
+}
+
+/** The branches that call for work alike, each by what did not pass on it. */
+function Branches({ of, title, tone }: { of: Branch[]; title: string; tone: string }) {
+  const { t } = useTranslation()
+  const days = useDays()
+  if (of.length === 0) return null
+  return (
+    <Part title={title} icon={<TriangleAlert aria-hidden className={cn('size-4', tone)} />}>
+      <ul className="flex flex-col gap-2 text-xs">
+        {of.map(({ project, checks }) => (
+          <li key={project + checks.branch} className="flex gap-2">
+            <ProjectMark project={project} size={18} />
+            <p>
+              <b className="font-semibold">{project}</b>{' '}
+              <span className="text-dim">- {unpassedOf(t, days, checks)}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Part>
   )
 }

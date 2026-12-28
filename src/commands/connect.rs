@@ -20,6 +20,8 @@ use crate::{open, paths, settings, skill};
 /// What a sitting is closed by when the assistant stops: the form for a hook,
 /// which says nothing unless a sitting was open and lacks something.
 const STOP_HOOK: &str = "rigger session end --remind";
+/// What such a hook is known by, whichever rigger wrote it.
+const HOOKED: &str = "rigger session end";
 
 /// What was done with one part, and why not when it was not.
 #[derive(Debug, Serialize)]
@@ -139,6 +141,13 @@ fn register(assistant: &str) -> Result<Part> {
     Ok(Part::done(if was { "updated" } else { "added" }, ourselves))
 }
 
+/// Whether an assistant was connected to the record before: what is done anew
+/// with every install that follows, and never for whoever kept it apart.
+pub(crate) fn connected() -> bool {
+    let settings = skill::assistant_dir().map(|dir| dir.join("settings.json"));
+    settings.is_ok_and(|path| std::fs::read_to_string(path).is_ok_and(|text| text.contains(HOOKED)))
+}
+
 /// This program by the name it is installed under: `rgr` is a second name for
 /// it that an install can leave out.
 fn ourselves() -> Result<PathBuf> {
@@ -168,7 +177,7 @@ fn add_hook(path: &Path) -> Result<Part> {
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(why) => return Err(why).context("it cannot be read"),
     };
-    let Some(after) = settings::with_stop_hook(&before, STOP_HOOK, "rigger session end")? else {
+    let Some(after) = settings::with_stop_hook(&before, STOP_HOOK, HOOKED)? else {
         return Ok(Part::done("unchanged", path.to_path_buf()));
     };
     if let Some(dir) = path.parent() {

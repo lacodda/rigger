@@ -107,7 +107,7 @@ const ROW: Row = {
   shipped: { version: 'v1.2.0', title: null, date: '2026-12-01' },
   lately: [],
   release: null,
-  checks: null,
+  checks: [],
   assembled: ['v1.3.0'],
   gap_limit: 2,
   stable: null,

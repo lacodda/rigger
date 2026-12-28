@@ -317,7 +317,7 @@ pub enum Why {
 impl Why {
     pub fn describe(self) -> &'static str {
         match self {
-            Why::Video => "a recording; describe what it shows, or take it with --video",
+            Why::Video => "a recording; `rigger tray video` lays its frames out on one picture, --video takes it as it is",
             Why::TooBig => "larger than the limit; work with it where it is, or raise --max-mb",
             Why::Present => "already in the tray",
             Why::Differs => "a different file of that name is in the tray; left where it is",
@@ -545,6 +545,38 @@ fn free_name(dir: &Path, name: &str) -> PathBuf {
         .map(|n| dir.join(format!("{stem} ({n}){ext}")))
         .find(|p| !p.exists())
         .expect("an unused name")
+}
+
+/// The folder of a tray the frames of recordings go to.
+pub const FRAMES: &str = "frames";
+
+/// What `make` writes, kept among the frames under `name`. The same picture
+/// taken again is the one already there; another of that name - of a second
+/// `screen.mp4` - lies beside it.
+pub fn keep_frames(dir: &Path, name: &str, make: impl FnOnce(&Path) -> Result<()>) -> Result<Item> {
+    let frames = dir.join(FRAMES);
+    std::fs::create_dir_all(&frames).with_context(|| format!("cannot create {}", frames.display()))?;
+    let fresh = frames.join(format!("unfinished-{}.jpg", std::process::id()));
+    let kept = make(&fresh).and_then(|()| {
+        let bytes = std::fs::read(&fresh).with_context(|| format!("cannot read {}", fresh.display()))?;
+        let mut kept = frames.join(name);
+        if std::fs::read(&kept).ok().as_ref() != Some(&bytes) {
+            kept = free_name(&frames, name);
+            std::fs::rename(&fresh, &kept).with_context(|| format!("cannot write {}", kept.display()))?;
+        }
+        Ok(kept)
+    });
+    let _ = std::fs::remove_file(&fresh);
+    // A folder made for a picture that did not come is nobody's.
+    let _ = std::fs::remove_dir(&frames);
+    let kept = kept?;
+    let meta = std::fs::metadata(&kept).with_context(|| format!("cannot read {}", kept.display()))?;
+    let name = kept.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(Item {
+        path: format!("{FRAMES}/{name}"),
+        bytes: meta.len(),
+        modified: meta.modified().ok().and_then(utc),
+    })
 }
 
 /// Every tray under the root, by folder name.

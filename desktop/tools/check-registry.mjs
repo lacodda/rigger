@@ -2,7 +2,7 @@
 //
 // A lowercase file there is a copy of a dowel component and is not edited; a
 // PascalCase one is this project's own. Without a check that is only a
-// convention, and kilna found out what that is worth: a dozen copies had
+// convention, and another window of the line found out its worth: a dozen had
 // drifted - patched in place, or left behind by an upgrade - and nothing said
 // so until somebody happened to run `dowel diff`. A copy that differs is either
 // a fix dowel should have, or a copy of an older dowel than the one installed;

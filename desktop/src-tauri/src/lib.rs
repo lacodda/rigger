@@ -8,7 +8,6 @@
 
 pub mod commands;
 pub mod problem;
-pub mod releases;
 pub mod updates;
 
 use std::hash::{DefaultHasher, Hash, Hasher};

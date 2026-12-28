@@ -1,7 +1,7 @@
 //! What a repository says about itself: its name and its origin remote.
 //!
 //! The name is the directory name. A manifest often declares something else -
-//! the crate `kasl-cli` for the product `kasl`, a `*-workspace` root for a
+//! the crate `sample-cli` for the product `sample`, a `*-workspace` root for a
 //! monorepo - and that is the publishing name, not the one the owner uses in
 //! conversation. `--name` overrides when the directory is not it either.
 //!
@@ -82,8 +82,8 @@ pub fn about(project: &crate::db::Project) -> Option<String> {
 /// one does not say "no description" - it says something confidently wrong.
 /// A desktop app built with Tauri keeps the product's line in the root
 /// `package.json` beside a Cargo workspace with none, and reading the
-/// workspace's members first named furca after its command-line crate and
-/// midda after its scanning engine.
+/// workspace's members first named one product after its command-line crate
+/// and another after its scanning engine.
 pub fn detect_about(root: &Path) -> Option<String> {
     let cargo = std::fs::read_to_string(root.join("Cargo.toml")).ok();
     let npm = std::fs::read_to_string(root.join("package.json"))
@@ -96,8 +96,8 @@ pub fn detect_about(root: &Path) -> Option<String> {
         // A workspace states what its members share in `[workspace.package]`,
         // and that is where a product split into crates keeps its own line:
         // members inherit it with `description.workspace = true`. Read before
-        // any member, because a member speaks for its crate - efema came
-        // back as "The wire format of efema", true of the first member and
+        // any member, because a member speaks for its crate - a relay
+        // came back as "The wire format of the relay", true of the first member and
         // false of the product.
         if let Some(about) = section_description(text, "[workspace.package]") {
             return Some(about);
@@ -228,7 +228,7 @@ fn section_description(text: &str, section: &str) -> Option<String> {
 /// product - the rest are the library it is built on and the plugins it
 /// loads. Their descriptions describe those parts, so picking the wrong
 /// member does not say "no description": it says something confidently
-/// wrong. sefy came back as "Core library for sefy", which is true of the
+/// wrong. widget came back as "Core library for widget", which is true of the
 /// crate and false of the product.
 ///
 /// So the member is chosen, in order: the one named after the project,
@@ -305,22 +305,22 @@ mod tests {
     #[test]
     fn a_workspace_is_described_by_the_member_that_is_the_product() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join("nooma");
-        std::fs::create_dir_all(root.join("crates").join("nooma")).unwrap();
-        std::fs::create_dir_all(root.join("crates").join("nooma-core")).unwrap();
+        let root = dir.path().join("sample");
+        std::fs::create_dir_all(root.join("crates").join("sample")).unwrap();
+        std::fs::create_dir_all(root.join("crates").join("sample-core")).unwrap();
         std::fs::write(
             root.join("Cargo.toml"),
-            "[workspace]\nmembers = [\"crates/nooma\", \"crates/nooma-core\"]\nresolver = \"3\"\n\n[workspace.package]\nversion = \"0.2.0\"\n",
+            "[workspace]\nmembers = [\"crates/sample\", \"crates/sample-core\"]\nresolver = \"3\"\n\n[workspace.package]\nversion = \"0.2.0\"\n",
         )
         .unwrap();
         std::fs::write(
-            root.join("crates").join("nooma").join("Cargo.toml"),
-            "[package]\nname = \"nooma\"\ndescription = \"Local semantic search\"\n",
+            root.join("crates").join("sample").join("Cargo.toml"),
+            "[package]\nname = \"sample\"\ndescription = \"Local semantic search\"\n",
         )
         .unwrap();
         std::fs::write(
-            root.join("crates").join("nooma-core").join("Cargo.toml"),
-            "[package]\nname = \"nooma-core\"\ndescription = \"The library behind it\"\n",
+            root.join("crates").join("sample-core").join("Cargo.toml"),
+            "[package]\nname = \"sample-core\"\ndescription = \"The library behind it\"\n",
         )
         .unwrap();
 
@@ -332,47 +332,47 @@ mod tests {
     /// on one line or over many, both of which are in this line's
     /// repositories.
     ///
-    /// Picking the wrong member is worse than picking none: sefy came back
-    /// as "Core library for sefy", which is true of the crate and false of
+    /// Picking the wrong member is worse than picking none: widget came back
+    /// as "Core library for widget", which is true of the crate and false of
     /// the product, and reads as an answer rather than as a gap.
     #[test]
     fn the_crate_that_ships_wins_over_the_library_it_sits_on() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join("sefy");
-        for member in ["sefy-core", "sefy-cli"] {
+        let root = dir.path().join("widget");
+        for member in ["widget-core", "widget-cli"] {
             std::fs::create_dir_all(root.join("crates").join(member)).unwrap();
         }
         std::fs::write(
             root.join("Cargo.toml"),
-            "[workspace]\nmembers = [\n    \"crates/sefy-core\",\n    \"crates/sefy-cli\",\n]\nresolver = \"2\"\n",
+            "[workspace]\nmembers = [\n    \"crates/widget-core\",\n    \"crates/widget-cli\",\n]\nresolver = \"2\"\n",
         )
         .unwrap();
         std::fs::write(
-            root.join("crates").join("sefy-core").join("Cargo.toml"),
-            "[package]\nname = \"sefy-core\"\ndescription = \"Core library for sefy\"\n",
+            root.join("crates").join("widget-core").join("Cargo.toml"),
+            "[package]\nname = \"widget-core\"\ndescription = \"Core library for widget\"\n",
         )
         .unwrap();
         std::fs::write(
-            root.join("crates").join("sefy-cli").join("Cargo.toml"),
-            "[package]\nname = \"sefy-cli\"\ndescription = \"An inconspicuous encrypted store\"\n",
+            root.join("crates").join("widget-cli").join("Cargo.toml"),
+            "[package]\nname = \"widget-cli\"\ndescription = \"An inconspicuous encrypted store\"\n",
         )
         .unwrap();
         assert_eq!(detect_about(&root).as_deref(), Some("An inconspicuous encrypted store"));
 
         // And a member named exactly after the project outranks even that.
-        let named = dir.path().join("nooma");
-        for member in ["nooma-cli", "nooma"] {
+        let named = dir.path().join("sample");
+        for member in ["sample-cli", "sample"] {
             std::fs::create_dir_all(named.join("crates").join(member)).unwrap();
         }
-        std::fs::write(named.join("Cargo.toml"), "[workspace]\nmembers = [\"crates/nooma-cli\", \"crates/nooma\"]\n").unwrap();
+        std::fs::write(named.join("Cargo.toml"), "[workspace]\nmembers = [\"crates/sample-cli\", \"crates/sample\"]\n").unwrap();
         std::fs::write(
-            named.join("crates").join("nooma-cli").join("Cargo.toml"),
-            "[package]\nname = \"nooma-cli\"\ndescription = \"The wrapper\"\n",
+            named.join("crates").join("sample-cli").join("Cargo.toml"),
+            "[package]\nname = \"sample-cli\"\ndescription = \"The wrapper\"\n",
         )
         .unwrap();
         std::fs::write(
-            named.join("crates").join("nooma").join("Cargo.toml"),
-            "[package]\nname = \"nooma\"\ndescription = \"The product\"\n",
+            named.join("crates").join("sample").join("Cargo.toml"),
+            "[package]\nname = \"sample\"\ndescription = \"The product\"\n",
         )
         .unwrap();
         assert_eq!(detect_about(&named).as_deref(), Some("The product"));
@@ -383,7 +383,7 @@ mod tests {
     #[test]
     fn a_workspace_with_one_described_member_means_that_one() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join("austeris");
+        let root = dir.path().join("gadget");
         std::fs::create_dir_all(root.join("crates").join("api")).unwrap();
         std::fs::write(root.join("Cargo.toml"), "[workspace]\nmembers = [\"crates/api\"]\n").unwrap();
         std::fs::write(

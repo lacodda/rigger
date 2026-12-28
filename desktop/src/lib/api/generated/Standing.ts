@@ -3,4 +3,4 @@
 /**
  * How a branch's checks stand, taken together.
  */
-export type Standing = "unchecked" | "running" | "green" | "red";
+export type Standing = "unchecked" | "running" | "green" | "cut-short" | "red";

@@ -5,7 +5,7 @@
 //! recordings and large files where they are - saying so; `intake` takes
 //! what was written lately in the screenshot and download folders; `done`
 //! moves everything into the card's archive and sets the form back to
-//! blank; the tray follows the card when its key changes; and the card's
+//! blank; `video` lays a recording out as one picture; the tray follows the card when its key changes; and the card's
 //! screen and packet say what waits in it. Nothing here reaches past the
 //! scratch record: the folders `intake` reads are named by the test.
 
@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime};
 
 use predicates::prelude::*;
 
-use crate::common::{output, rigger};
+use crate::common::{ffmpeg, output, program, rigger};
 
 fn json(data: &Path, args: &[&str]) -> serde_json::Value {
     serde_json::from_str(&output(data, args)).unwrap()
@@ -197,7 +197,7 @@ fn intake_takes_what_was_written_lately_and_nothing_older() {
 
     // What an installer or a browser leaves is not material: a shortcut, a
     // download still under way, the folder's own file about itself.
-    for noise in ["kilna.lnk", "tracker.url", "big.iso.crdownload", "desktop.ini"] {
+    for noise in ["gadget.lnk", "tracker.url", "big.iso.crdownload", "desktop.ini"] {
         write(&shots.join(noise), 10);
     }
     let out = rigger(data.path())
@@ -212,7 +212,7 @@ fn intake_takes_what_was_written_lately_and_nothing_older() {
         0,
         "noise is not even listed: {noisy:#}"
     );
-    for noise in ["kilna.lnk", "tracker.url", "big.iso.crdownload", "desktop.ini"] {
+    for noise in ["gadget.lnk", "tracker.url", "big.iso.crdownload", "desktop.ini"] {
         assert!(!tray.join(noise).exists(), "{noise} is not material");
     }
 
@@ -353,4 +353,64 @@ fn the_profile_says_where_the_trays_are() {
     assert!(elsewhere.join("ACME-7310").join("incoming.md").is_file());
     let profile = output(data.path(), &["profile", "show"]);
     assert!(profile.contains("trays:") && profile.contains("elsewhere"), "{profile}");
+}
+
+/// Runs `tray video` with an ffmpeg of its own.
+fn video(data: &Path, ffmpeg: &Path, args: &[&str]) -> assert_cmd::assert::Assert {
+    rigger(data).env("RIGGER_FFMPEG", ffmpeg).args(["tray", "video"]).args(args).assert()
+}
+
+#[test]
+fn a_recording_becomes_one_picture_in_the_tray_and_stays_where_it_is() {
+    let data = tempfile::tempdir().unwrap();
+    desk(data.path());
+    let ffmpeg = ffmpeg(data.path());
+    let recording = data.path().join("share").join("screen.mp4");
+    write(&recording, 100);
+    let recording = recording.to_str().unwrap();
+    let made = |args: &[&str]| -> serde_json::Value {
+        let out = video(data.path(), &ffmpeg, args).success();
+        serde_json::from_slice(&out.get_output().stdout).unwrap()
+    };
+
+    let sheet = made(&[recording, "--json"]);
+    assert_eq!(sheet["seconds"], 90.0);
+    assert_eq!(sheet["pictures"][0]["path"], "frames/screen.jpg");
+    let moments = sheet["pictures"][0]["moments"].as_array().unwrap();
+    assert_eq!((moments.len(), &moments[0], &moments[8]), (9, &"0:05".into(), &"1:25".into()));
+    let frames = tray_dir(data.path()).join("frames");
+    assert!(frames.join("screen.jpg").is_file());
+    assert!(!tray_dir(data.path()).join("screen.mp4").exists());
+
+    // The same picture taken again is the one there; a second recording of
+    // that name has a picture of its own.
+    assert_eq!(made(&[recording, "--json"])["pictures"][0]["path"], "frames/screen.jpg");
+    std::fs::write(frames.join("screen.jpg"), "another picture").unwrap();
+    assert_eq!(made(&[recording, "--json"])["pictures"][0]["path"], "frames/screen (2).jpg");
+    assert_eq!(std::fs::read_to_string(frames.join("screen.jpg")).unwrap(), "another picture");
+
+    let whole = made(&[recording, "ACME-7310", "--at", "0:35", "--at", "41.5", "--json"]);
+    let paths: Vec<_> = whole["pictures"].as_array().unwrap().iter().map(|p| p["path"].clone()).collect();
+    assert_eq!(paths, ["frames/screen 0-35.jpg", "frames/screen 0-41.5.jpg"]);
+    assert_eq!(whole["pictures"][1]["moments"], serde_json::json!(["0:41.5"]));
+}
+
+#[test]
+fn a_recording_that_gives_no_picture_leaves_nothing_in_the_tray() {
+    let data = tempfile::tempdir().unwrap();
+    desk(data.path());
+    let recording = data.path().join("screen.mp4");
+    write(&recording, 100);
+    let recording = recording.to_str().unwrap();
+    let nothing = |ffmpeg: &Path, args: &[&str], why: &str| {
+        video(data.path(), ffmpeg, args).failure().stderr(predicate::str::contains(why));
+        assert!(!tray_dir(data.path()).join("frames").exists(), "{why}");
+    };
+    let works = ffmpeg(data.path());
+    nothing(&works, &[recording, "--at", "2:00"], "is 1:30 long; there is nothing at 2:00");
+    nothing(&works, &["other.mp4"], "there is no recording other.mp4, here or in the tray of ACME-7310");
+    nothing(&data.path().join("nowhere").join("ffmpeg"), &[recording], "it is not here");
+    // It says it went well, and wrote nothing.
+    let silent = program(data.path(), "ffmpeg", "exit /b 0", "exit 0");
+    nothing(&silent, &[recording], "ffmpeg found no frame there");
 }

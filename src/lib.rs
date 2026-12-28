@@ -51,8 +51,10 @@ mod paths;
 mod profile;
 mod prose;
 mod queue;
+mod recording;
 mod refactor;
 mod releasefile;
+pub mod releases;
 mod repo;
 mod rewritten;
 mod search;
@@ -109,7 +111,8 @@ use crate::commands::theme::{
     theme_clear, theme_close, theme_mockup_approved, theme_mockup_none, theme_mockup_shown, theme_mockup_wanted, theme_rename, theme_set,
 };
 use crate::commands::today::today_across_the_line;
-use crate::commands::tray::{tray_done, tray_edit, tray_fetch, tray_intake, tray_list, tray_rules, tray_show};
+use crate::commands::tray::{tray_done, tray_edit, tray_fetch, tray_intake, tray_list, tray_rules, tray_show, tray_video};
+use crate::commands::update::update;
 use crate::commands::version::{
     Leftover, NewVersion, version_add, version_drop, version_fold, version_leftovers, version_list, version_move, version_renumber, version_show, version_take,
 };
@@ -332,6 +335,7 @@ fn run(cli: Cli) -> Result<()> {
             TrayCommand::Edit { task } => tray_edit(task.as_deref(), json),
             TrayCommand::Fetch { task, from, max_mb, video } => tray_fetch(task.as_deref(), &from, tray_rules(max_mb, video), json),
             TrayCommand::Intake { task, since, max_mb, video } => tray_intake(task.as_deref(), &since, tray_rules(max_mb, video), json),
+            TrayCommand::Video { file, task, at } => tray_video(&file, task.as_deref(), &at, json),
             TrayCommand::Done { task } => tray_done(task.as_deref(), json),
             TrayCommand::List {} => tray_list(json),
         },
@@ -405,6 +409,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Sync { project } => sync_projects(project.as_deref(), json),
         Command::Inbox { project } => inbox(project.as_deref(), json),
         Command::Today => today_across_the_line(json),
+        Command::Update { check, channel } => update(check, channel, json),
         Command::Digest { project, since, md } => digest(project.as_deref(), &since, md.as_deref(), json),
         Command::Find {
             query,

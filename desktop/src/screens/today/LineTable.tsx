@@ -7,6 +7,7 @@ import { ProjectMark } from '@/components/ProjectMark'
 import type { Row } from '@/lib/api'
 import type { Stretch } from '@/lib/api/generated/Stretch'
 import { bare, spoken } from '@/lib/versions'
+import { calls } from '@/screens/today/digest'
 
 /** A project to a row: what is out, what is being built on its stable line and
  *  beside it, what waits for its release and for the person. */
@@ -52,6 +53,7 @@ const CELL = 'border-b border-line px-2 py-1 align-middle break-words'
 function Line({ row }: { row: Row }) {
   const { t } = useTranslation()
   const waits = row.assembled.length
+  const called = calls(row)
   return (
     <tr className="hover:bg-softer">
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
@@ -64,9 +66,13 @@ function Line({ row }: { row: Row }) {
             {row.project}
           </Link>
         </span>
-        {row.checks?.standing === 'red' && (
-          <Note tone="text-bad" className="pl-6.5" icon={<TriangleAlert aria-hidden />}>
-            {t('today.isRed')}
+        {called !== undefined && (
+          <Note
+            tone={called === 'red' ? 'text-bad' : 'text-warn'}
+            className="pl-6.5"
+            icon={<TriangleAlert aria-hidden />}
+          >
+            {t(called === 'red' ? 'today.isRed' : 'today.isCut')}
           </Note>
         )}
       </th>

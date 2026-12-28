@@ -928,7 +928,7 @@ pub(crate) fn parse_stages(text: &str) -> Vec<Stage> {
                     let tail = &head[version.len()..];
                     stages.push(Stage {
                         // A stage may be numbered differently from the release
-                        // it became: kasl writes `v1.9 · Title - closed, shipped
+                        // it became: a hub writes `v1.9 · Title - closed, shipped
                         // **v1.9.0**`. The tag is what git will confirm, so the
                         // released number wins when the heading names one.
                         version: released_version(tail).unwrap_or(version).to_string(),
@@ -1605,7 +1605,7 @@ mod tests {
 
     #[test]
     fn a_stage_takes_the_number_it_shipped_as() {
-        // kasl numbers stages and releases apart; git will carry the release.
+        // Some number stages and releases apart; git will carry the release.
         let stages = parse_stages("## v1.9 · Очередь и backfill — закрыт 2026-09-03, выпущен **v1.9.0**\n");
         assert_eq!(stages[0].version, "v1.9.0");
         assert_eq!(stages[0].title.as_deref(), Some("Очередь и backfill"));
@@ -1626,7 +1626,7 @@ mod tests {
 
     #[test]
     fn headings_without_a_version_are_not_stages() {
-        // atlas numbers its sessions S118 and has no versions at all.
+        // A hub that numbers its sessions, S118, has no versions at all.
         let stages = parse_stages("## S118 · Транскрипт (2026-08-06)\n- [ ] a\n## Блок «Читаю»\n");
         assert!(stages.is_empty());
     }

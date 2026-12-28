@@ -447,12 +447,12 @@ mod tests {
     fn nothing_found_says_where_it_looked() {
         let kinds = vec!["decision".to_string()];
         let narrow = Narrow {
-            project: Some("kasl"),
+            project: Some("sample"),
             kinds: &kinds,
             since: None,
         };
         let msg = nothing_found(Some("budget"), &narrow);
-        assert!(msg.contains("kasl") && msg.contains("decision"), "{msg}");
+        assert!(msg.contains("sample") && msg.contains("decision"), "{msg}");
         // And how to search further, since a bare word already searches
         // as a prefix - repeating that advice would be useless.
         assert!(msg.contains("prefix"), "{msg}");

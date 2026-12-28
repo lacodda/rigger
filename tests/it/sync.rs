@@ -208,6 +208,17 @@ fn a_version_closed_without_a_tag_is_reported_not_corrected() {
         .assert()
         .success()
         .stdout(predicate::str::contains("closed in the plan, no tag in git (1)"));
+
+    // However many there are, a run says it in one line.
+    hub(
+        &root.join("hub"),
+        "# План\n\n## v0.3.0 · Next\n\n- [ ] a task\n",
+        "# Изменения\n\n## v0.2.1 · Mend — выпущен 2026-01-03\n\n## v0.2.0 · Second — выпущен 2026-01-02\n\n## v0.1.0 · First — выпущен 2026-01-01\n",
+    );
+    rigger(data.path()).args(["import", "proj", "--hub"]).arg(root.join("hub")).assert().success();
+    let said = output(data.path(), &["sync", "proj"]);
+    let lines: Vec<_> = said.lines().filter(|line| line.contains("no tag")).collect();
+    assert_eq!(lines, ["  no tag     v0.2.1 and 1 more are closed in the plan; `rigger doctor` names them"]);
 }
 
 #[test]

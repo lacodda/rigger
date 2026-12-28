@@ -4,6 +4,8 @@
 set -eu
 
 REPO="lacodda/rigger"
+# RIGGER_RELEASES names another place that answers as these pages do.
+RELEASES="${RIGGER_RELEASES:-https://github.com/$REPO/releases}"
 
 case "$(uname -s)-$(uname -m)" in
     Linux-x86_64) TARGET="x86_64-unknown-linux-gnu" ;;
@@ -30,7 +32,7 @@ esac
 # RIGGER_VERSION pins a specific release.
 TAG="${RIGGER_VERSION:-}"
 if [ -z "$TAG" ]; then
-    LOCATION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" || true)
+    LOCATION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$RELEASES/latest" || true)
     TAG="${LOCATION##*/}"
 fi
 case "$TAG" in
@@ -42,7 +44,7 @@ case "$TAG" in
 esac
 
 NAME="rigger-$TAG-$TARGET"
-URL="https://github.com/$REPO/releases/download/$TAG/$NAME.tar.gz"
+URL="$RELEASES/download/$TAG/$NAME.tar.gz"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 

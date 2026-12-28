@@ -23,9 +23,10 @@ lately: Array<Out>,
  */
 release: Release | null, 
 /**
- * How the checks of its main branch stood when GitHub was last asked.
+ * How the checks of its branches stood when GitHub was last asked, the main
+ * one first.
  */
-checks: Checks | null, 
+checks: Array<Checks>, 
 /**
  * Versions with nothing left but their release, the first to go out first.
  */

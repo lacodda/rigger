@@ -38,7 +38,7 @@ fn export_all(dir: &Path) {
         rigger::window::Kept,
         rigger::window::Journal,
         rigger_desktop::problem::Problem,
-        rigger_desktop::releases::Channel,
+        rigger::releases::Channel,
         rigger_desktop::updates::NewRigger,
     );
 }

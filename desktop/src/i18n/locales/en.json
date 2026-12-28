@@ -110,6 +110,7 @@
     "ofChecks": "{{done}} of {{total}} checks done",
     "checksOf": "Checks of the release of {{project}}",
     "red": "Red: {{count}}",
+    "cut": "Not checked to the end: {{count}}",
     "green": "Nothing is red",
     "unknown": "The checks are not known",
     "redSince": "{{what}}, since {{day}}",
@@ -133,7 +134,7 @@
     "noTurns": "The queue is empty: no project has a version begun or planned.",
     "whyIs": "why: {{why}}",
     "about": {
-      "mend": "mend its main branch",
+      "mend": "see to its checks",
       "release": "the release of {{version}}",
       "refactor": "a refactoring",
       "theme": "“{{theme}}” ({{version}}, theme {{place}} of {{of}})",
@@ -147,7 +148,7 @@
       "lookAgain": "look again at what stopped it: {{what}} [{{id}}]",
       "andMore": "{{said}} and {{count}} more",
       "assembled": "{{version}} is assembled, and its release comes first",
-      "red": "its main branch is red",
+      "checks": "its checks did not pass",
       "undelivered": "its last release did not reach the shops",
       "operation": "a {{operation}} left halfway",
       "files_one": "{{count}} file not committed",
@@ -170,6 +171,7 @@
       "gap": "gap",
       "waits": "waits for you"
     },
+    "isCut": "not checked to the end",
     "isRed": "red",
     "noPlan": "nothing planned",
     "noAlpha": "none",

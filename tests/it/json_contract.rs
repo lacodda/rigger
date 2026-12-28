@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command as TestCommand;
 use serde_json::Value;
 
-use crate::common::{commit, git, program};
+use crate::common::{commit, ffmpeg, git, program, releases};
 
 /// Commands with no `--json` document of their own, and why.
 const EXEMPT: &[(&str, &str)] = &[("mcp", "it speaks JSON-RPC on stdin and stdout; there is no one document to print")];
@@ -410,11 +410,11 @@ fn fill(r: &mut Record, data: &Path) {
     )
     .unwrap();
     let kasl = program(&bin, "kasl", &format!("type \"{}\"", inbox.display()), &format!("cat '{}'", inbox.display()));
-    // GitHub's answer about the main branch of alpha, the only project there.
+    // GitHub's answer about the branches of alpha, the only project there.
     let checks = bin.join("checks.json");
     std::fs::write(
         &checks,
-        r#"{"data":{"r0":{"defaultBranchRef":{"name":"main","target":{"oid":"0000000000000000000000000000000000000001","messageHeadline":"feat: read the first file","statusCheckRollup":{"contexts":{"nodes":[
+        r#"{"data":{"r0":{"isPrivate":false,"url":"https://github.com/acme/alpha","latestRelease":{"tagName":"v0.2.0","publishedAt":"2026-09-20T09:00:00Z"},"defaultBranchRef":{"name":"main","target":{"oid":"0000000000000000000000000000000000000001","messageHeadline":"feat: read the first file","statusCheckRollup":{"contexts":{"nodes":[
   {"name":"linux","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-09-20T09:00:00Z","completedAt":"2026-09-20T09:05:00Z","detailsUrl":"https://example.com/linux","checkSuite":{"workflowRun":{"workflow":{"name":"CI"}}}},
   {"context":"preview","state":"ERROR","createdAt":"2026-09-20T09:00:00Z","targetUrl":null}
 ]}}}}}}}"#,
@@ -455,6 +455,9 @@ fn fill(r: &mut Record, data: &Path) {
     r.with("RIGGER_GH", &gh);
     r.with("RIGGER_EDITOR", editor.as_os_str());
     r.with("RIGGER_ASSISTANT", &assistant);
+    r.with("RIGGER_FFMPEG", ffmpeg(&bin));
+    let current = concat!("v", env!("CARGO_PKG_VERSION"));
+    r.with("RIGGER_RELEASES", releases(current, &[current, "v99.0.0-alpha.1"], &bin));
 
     // ---- the record and its projects ------------------------------------
     r.json("init", &["init"]);
@@ -556,6 +559,8 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("import", &["import", "alpha", "--answers", answers.to_str().unwrap()]);
 
     r.json("sync", &["sync"]);
+    // Its repository has another spelling of its address since.
+    git(&alpha, &["remote", "set-url", "origin", "https://github.com/acme/alpha"]);
     r.json("sync", &["sync", "alpha"]);
 
     r.json(
@@ -958,6 +963,7 @@ fn fill(r: &mut Record, data: &Path) {
     std::fs::write(intake.join("capture.mp4"), [0u8; 64]).unwrap();
     r.with("RIGGER_INTAKE_DIRS", &intake);
     r.json("tray intake", &["tray", "intake", "ACME-7310", "--since", "1d"]);
+    r.json("tray video", &["tray", "video", drop.join("recording.mp4").to_str().unwrap(), "ACME-7310"]);
     r.json("tray list", &["tray", "list"]);
     let form = r.json("task handoff", &["task", "handoff", "ACME-7310", "--to", "alerts-api"]);
     if let Some(form) = form["files"]["form"].as_str() {
@@ -1119,6 +1125,8 @@ fn fill(r: &mut Record, data: &Path) {
     // ---- the pick ----------------------------------------------------------------
     // gamma has a change no release has taken.
     r.json("queue", &["queue"]);
+    r.json("update", &["update", "--check"]);
+    r.json("update", &["update", "--check", "--channel", "alpha"]);
     r.json("today", &["today"]);
     // With its neighbours blocked, gamma itself is first, with all it carries,
     // and a sitting open on it stops `go`.
