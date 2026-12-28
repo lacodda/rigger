@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::common::{commit, git, rigger};
+use crate::common::{commit, git, program, rigger};
 
 /// A stand-in for nooma: it logs what it is asked, and answers with what is in
 /// a file - or, with none, refuses as nooma does before it has read anything.
@@ -22,30 +22,13 @@ struct Nooma {
 impl Nooma {
     fn new(data: &Path) -> Nooma {
         let (log, answer) = (data.join("nooma.log"), data.join("summary.json"));
-        let program = if cfg!(windows) {
-            let path = data.join("nooma.cmd");
-            let script = format!(
-                "@echo off\r\necho %*>>\"{log}\"\r\nif not exist \"{answer}\" (echo not indexed 1>&2& exit /b 1)\r\ntype \"{answer}\"\r\n",
-                log = log.display(),
-                answer = answer.display(),
-            );
-            std::fs::write(&path, script).unwrap();
-            path
-        } else {
-            let path = data.join("nooma");
-            let script = format!(
-                "#!/bin/sh\necho \"$*\" >> '{log}'\nif [ ! -f '{answer}' ]; then echo 'not indexed' >&2; exit 1; fi\ncat '{answer}'\n",
-                log = log.display(),
-                answer = answer.display(),
-            );
-            std::fs::write(&path, script).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-            }
-            path
-        };
+        let (said, held) = (log.display(), answer.display());
+        let program = program(
+            data,
+            "nooma",
+            &format!("echo %*>>\"{said}\"\nif not exist \"{held}\" (echo not indexed 1>&2& exit /b 1)\ntype \"{held}\""),
+            &format!("echo \"$*\" >> '{said}'\nif [ ! -f '{held}' ]; then echo 'not indexed' >&2; exit 1; fi\ncat '{held}'"),
+        );
         Nooma { program, log, answer }
     }
 

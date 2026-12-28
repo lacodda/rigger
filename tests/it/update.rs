@@ -121,7 +121,7 @@ fn a_program_another_hand_put_there_is_left_to_it() {
         let dir = installed.dir.path().join(place);
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join(NAME);
-        std::fs::copy(&installed.exe, &exe).unwrap();
+        put_program(&installed.exe, &exe);
         let why = installed.refused(&exe);
         assert!(why.contains(command), "{why}");
     }
