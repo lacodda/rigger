@@ -264,7 +264,9 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
     let mut unsynced = Vec::new();
     let mut doubled = Vec::new();
     let mut left_open = Vec::new();
+    let mut long_rules = Vec::new();
     for project in db.projects()? {
+        long_rules.extend(crate::commands::doc::long_rules(&db, &project)?);
         // A plan is a plan whether git answers for it or not.
         for found in db.doubled_tasks(project.id)? {
             doubled.push((project.name.clone(), found));
@@ -365,6 +367,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                     .map(|(project, closed, tagged)| serde_json::json!({ "project": project, "closed": closed, "tagged": tagged }))
                     .collect::<Vec<_>>(),
                 "never_synced": unsynced,
+                "long_rules": long_rules,
                 "doubled_tasks": doubled
                     .iter()
                     .map(|(project, found)| serde_json::json!({ "project": project, "title": found.title, "tasks": found.tasks }))
@@ -414,6 +417,16 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
         }
     }
 
+    if !long_rules.is_empty() {
+        println!("\nrules longer than one answer ({}):", long_rules.len());
+        for one in &long_rules {
+            println!("  {:<16} {:>3} KB, {} answers", one.project, one.bytes / 1000, one.answers);
+        }
+        println!(
+            "  an assistant is shown {} KB at a time, and reads them at the start of every sitting",
+            crate::fit::SHOWN / 1000
+        );
+    }
     if !unsynced.is_empty() {
         println!(
             "

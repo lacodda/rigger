@@ -172,6 +172,8 @@ The cells are read one by one, and each asks how far it runs.
 (1 shown; --limit for more)
 ```
 
+To an assistant, whose shell cuts a long answer, as many are given as [arrive whole](/rigger/reference/rules/#in-parts-for-an-assistant), and the last line names the commands that read the rest. A long list of matches without `--whole` ends the same way.
+
 ## How a query is read
 
 A word is looked for as it was typed and without its ending, each as the beginning of a word. Searching a real record for `бюджет` found two events where eight spoke of one, as `бюджета`, `бюджету`, `бюджетом`; and `миграция` as it stands finds none of `миграций`. A stem of three letters begins too many words, so a short noun is looked for in its forms one by one: `тема` finds `тем` and `темы`, and not `температура`. In English the endings are `-s`, `-es`, `-ies`, `-ed` and `-ing`. `ё` and `е` are one letter.

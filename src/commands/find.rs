@@ -1,11 +1,14 @@
 //! `rigger find`: searching the record.
 
+use std::fmt::Write as _;
+
 use anyhow::{Context, Result};
 
 use crate::commands::doc::text_at;
 use crate::commands::{open_project, print_json};
 use crate::context;
 use crate::db::{self, Db, Narrow};
+use crate::fit;
 use crate::search::{self, Hits, Numbered, Provider as _};
 
 /// Searches every project's events at once; with no word, lists the newest.
@@ -118,60 +121,71 @@ fn read_whole(db: &Db, hits: &mut Hits, words: &[&str]) -> Result<()> {
 }
 
 fn print(db: &Db, hits: &Hits, query: Option<&str>, narrow: &Narrow, limit: u32, whole: bool) -> Result<()> {
+    let text = printed(db, hits, query, narrow, limit, whole)?;
+    // What is read whole has been fitted already, by its answers.
+    print!("{}", if whole { text } else { fit::list(&text) });
+    Ok(())
+}
+
+fn printed(db: &Db, hits: &Hits, query: Option<&str>, narrow: &Narrow, limit: u32, whole: bool) -> Result<String> {
+    let mut out = String::new();
     match &hits.read_as {
         Some(phrase) if phrase.starts_with('"') => {
-            println!("(read as the phrase {phrase}: FTS5 could not parse the query as it was written)");
+            writeln!(out, "(read as the phrase {phrase}: FTS5 could not parse the query as it was written)")?;
         }
-        Some(command) => println!("(read as `rigger find {command}`: nothing says the name beside the words)"),
+        Some(command) => writeln!(out, "(read as `rigger find {command}`: nothing says the name beside the words)")?,
         None => {}
     }
     if let Some(numbered) = &hits.numbered {
         if let Some(event) = &numbered.event {
-            println!(
+            writeln!(
+                out,
                 "Event {0} of {1} is {2}: `rigger event {0}` reads it whole.",
                 event.id, event.project, event.kind
-            );
+            )?;
         }
         if let Some(task) = &numbered.task {
-            println!("Task {} of {} is {}: {}", task.id, task.project, task.status, task.title);
+            writeln!(out, "Task {} of {} is {}: {}", task.id, task.project, task.status, task.title)?;
         }
         if hits.is_empty() {
-            return Ok(());
+            return Ok(out);
         }
-        println!();
+        writeln!(out)?;
     }
     if hits.is_empty() || hits.nearest.is_some() {
-        println!("{}", search::nothing_found(query, narrow));
+        writeln!(out, "{}", search::nothing_found(query, narrow))?;
         if let Some(nearest) = hits.nearest.as_ref().map(search::how_near).filter(|said| !said.is_empty()) {
-            println!("{nearest}");
+            writeln!(out, "{nearest}")?;
         }
     }
     if hits.is_empty() {
         if query.is_some() {
-            println!("{}", search::try_other_words());
+            writeln!(out, "{}", search::try_other_words())?;
         }
         if hits.undated > 0 {
-            println!("{}", search::left_out(hits.undated));
+            writeln!(out, "{}", search::left_out(hits.undated))?;
         }
-        return Ok(());
+        return Ok(out);
     }
     // Each list is cut at the limit by itself, so each says so where it ends.
-    let cut = |shown: usize| {
-        if shown as u32 == limit {
-            println!("({limit} shown; --limit for more)");
-        }
+    let cut = |shown: usize| match shown as u32 == limit {
+        true => format!("({limit} shown; --limit for more)\n"),
+        false => String::new(),
     };
     // The project column is dead weight when the search was for one project.
     let show_project = narrow.project.is_none();
     if whole {
-        let events = hits.events.iter().map(|event| Ok(context::render_whole(&context::read(db, event.id)?)));
-        print!("{}", events.collect::<Result<Vec<_>>>()?.join("\n"));
-    } else {
-        for event in &hits.events {
-            print!("{}", search::render_event(event, show_project));
+        out.push_str(&read_out(db, hits)?);
+        out.push_str(&cut(hits.events.len().max(hits.documents.len())));
+        if hits.undated > 0 {
+            writeln!(out, "{}", search::left_out(hits.undated))?;
         }
+        return Ok(out);
     }
-    cut(hits.events.len());
+    for event in &hits.events {
+        write!(out, "{}", search::render_event(event, show_project))?;
+    }
+    out.push_str(&cut(hits.events.len()));
     // Documents under the events, and named: a vision and a decision are
     // different kinds of answer, and one that has to be opened with a
     // second command should say so rather than look like a line of the
@@ -184,26 +198,44 @@ fn print(db: &Db, hits: &Hits, query: Option<&str>, narrow: &Narrow, limit: u32,
             continue;
         }
         if above {
-            println!();
+            writeln!(out)?;
         }
-        println!("{name}");
+        writeln!(out, "{name}")?;
         for doc in &docs {
-            if whole {
-                println!("\n{} · {}\n\n{}", doc.project, search::open_command(doc), doc.snippet.trim_end());
-                continue;
-            }
-            print!("{}", search::render_document(doc, show_project));
-            println!("             {}", search::open_command(doc));
+            write!(out, "{}", search::render_document(doc, show_project))?;
+            writeln!(out, "             {}", search::open_command(doc))?;
         }
-        cut(docs.len());
+        out.push_str(&cut(docs.len()));
         above = true;
     }
     if hits.undated > 0 {
-        println!("{}", search::left_out(hits.undated));
+        writeln!(out, "{}", search::left_out(hits.undated))?;
     }
-    if !hits.events.is_empty() && !whole {
-        println!("{}", search::read_whole());
+    if !hits.events.is_empty() {
+        writeln!(out, "{}", search::read_whole())?;
     }
 
-    Ok(())
+    Ok(out)
+}
+
+/// Everything found, read whole: the events, and under them the texts, each
+/// with the command that opens it.
+fn read_out(db: &Db, hits: &Hits) -> Result<String> {
+    let events = hits.events.iter().map(|event| Ok(context::render_whole(&context::read(db, event.id)?)));
+    let mut answers = events.collect::<Result<Vec<String>>>()?;
+    let (documents, prose) = hits.texts();
+    let texts = documents.iter().chain(&prose);
+    let commands: Vec<String> = texts.clone().map(|doc| search::open_command(doc)).collect();
+    answers.extend(
+        texts
+            .zip(&commands)
+            .map(|(doc, open)| format!("{} · {open}\n\n{}\n", doc.project, doc.snippet.trim_end())),
+    );
+    let rest = |shown: usize| {
+        let ids: Vec<String> = hits.events.iter().skip(shown).map(|event| event.id.to_string()).collect();
+        let events = (!ids.is_empty()).then(|| format!("rigger event {}", ids.join(" ")));
+        let texts = commands.iter().skip(shown.saturating_sub(hits.events.len())).cloned();
+        events.into_iter().chain(texts).collect::<Vec<_>>().join("`, `")
+    };
+    Ok(fit::several(&answers, "\n", rest))
 }

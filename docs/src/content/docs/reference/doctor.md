@@ -93,6 +93,11 @@ Before `init`, only `profile`, `database` and `initialised` (false) are printed.
 | `one_step_apart[].tagged` | string | Its neighbour: a tag the plan never named a stage for. |
 | `never_synced` | array | Projects `sync` has never read. |
 | `never_synced[]` | string | A project's name. |
+| `long_rules` | array | Projects whose rituals, the line's included, reach an assistant in more than one answer. |
+| `long_rules[]` | object | One such project. |
+| `long_rules[].project` | string | The project's name. |
+| `long_rules[].bytes` | integer | How long what `rules` prints for it is. |
+| `long_rules[].answers` | integer | How many answers it takes. |
 | `doubled_tasks` | array | Texts that stand as a task in more than one open stage of a project. |
 | `doubled_tasks[]` | object | One such text. |
 | `doubled_tasks[].project` | string | The project's name. |
@@ -124,6 +129,20 @@ backup:    none - one file, no copy of it; run `rigger backup`
 ```
 
 The age is read from the moment in the copy's name, not from the file's own timestamp, which says when it was last moved rather than when its contents were true. See [`backup`](/rigger/reference/backup/).
+
+## Rules longer than one answer
+
+An assistant reads the rituals at the start of every sitting, and is shown them [a part at a time](/rigger/reference/rules/#in-parts-for-an-assistant) when they are longer than its shell shows. The projects where that happens are listed with what it costs:
+
+```console
+$ rigger doctor
+...
+rules longer than one answer (1):
+  sample            62 KB, 3 answers
+  an assistant is shown 28 KB at a time, and reads them at the start of every sitting
+```
+
+The line's own rituals stand in every project's, so when most of the list is there for them, they are what to shorten.
 
 ## Where the plan and git disagree
 

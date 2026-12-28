@@ -5,7 +5,7 @@ description: The handwritten texts of a project, kept in the record - and the pr
 
 ```
 rigger doc list [project] [--kind KIND] [--json]
-rigger doc show <project> <slug> [words]... [--at EDIT] [--json]
+rigger doc show <project> <slug> [words]... [--at EDIT] [--part N] [--json]
 rigger doc history <project> <slug> [EDIT] [--json]
 rigger doc add  <project> <title> [--kind KIND] [--slug SLUG] [--body TEXT|-]
 rigger doc edit <project> <slug> [--title TITLE] [--body TEXT|-]
@@ -65,6 +65,10 @@ $ rigger doc show rigger vision-of-rigger > vision.md
 Words after the slug print only the passages that say them, each whole and under its heading, the way [`rules`](/rigger/reference/rules/#one-thing-out-of-many) does: `rigger doc show rigger vision-of-rigger offline`. That is a part of the text, so it is for reading and not for `doc edit --body -`.
 
 With `--json` it prints the whole row instead - kind, title, body, and the days it was created and last written.
+
+### A long one
+
+A document longer than an assistant's shell shows of an answer is still printed whole, because it is saved and written back, and a part of it saved for the whole would lose the rest. What the assistant gets is a line on standard error ahead of the text, saying it will arrive cut, and the command that reads it [a part at a time](/rigger/reference/rules/#in-parts-for-an-assistant): `rigger doc show rigger vision-of-rigger --part 1`.
 
 ## Writing
 

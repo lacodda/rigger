@@ -9,7 +9,7 @@ use std::path::Path;
 
 use predicates::prelude::*;
 
-use crate::common::rigger;
+use crate::common::{output, rigger};
 
 fn repo(root: &Path, name: &str) {
     std::fs::create_dir_all(root).unwrap();
@@ -158,4 +158,44 @@ fn a_repository_named_after_the_profile_is_refused_rather_than_used() {
         .assert()
         .success()
         .stdout(predicate::str::contains("has not written down how the work is done"));
+}
+
+/// The line keeps its text against a project of the profile's name, and asked
+/// of by that name it is the same one text, not that text twice.
+#[test]
+fn the_line_asked_of_by_its_name_is_read_once() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    record(data.path(), work.path(), "widget");
+    write_rituals(data.path(), "line", "Rituals", "A stage ends in a tag.");
+    let named = output(data.path(), &["rules", "line"]);
+    assert_eq!(named.matches("A stage ends in a tag.").count(), 1, "{named}");
+    assert_eq!(named, output(data.path(), &["rules"]));
+}
+
+/// Rules are read at the start of every sitting, so whoever makes them longer
+/// than one answer hears of it there and then, and `doctor` keeps saying it.
+#[test]
+fn rules_that_outgrow_one_answer_are_said_to_their_writer() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let data = data.path();
+    record(data, work.path(), "widget");
+    write_rituals(data, "line", "Rituals", &"A stage ends in a tag.\n\n".repeat(700));
+    let short = output(data, &["doc", "add", "widget", "Rituals", "--kind", "rituals", "--body", "Measure first."]);
+    assert!(!short.contains("note:"), "{short}");
+    assert!(!output(data, &["doctor"]).contains("rules longer than one answer"));
+
+    let long = "Widgets are measured before they are claimed.\n\n".repeat(400);
+    let said = output(data, &["doc", "edit", "widget", "rituals", "--body", &long]);
+    assert!(
+        said.contains("note: `rigger rules widget` runs to 35 KB and reaches an assistant in 2 answers"),
+        "{said}"
+    );
+    let doctor = output(data, &["doctor"]);
+    let listed = doctor.split_once("rules longer than one answer (1):").expect(&doctor).1;
+    assert!(listed.trim_start().starts_with("widget ") && listed.contains("35 KB, 2 answers"), "{doctor}");
+    // Another kind of text is as long as it is.
+    let research = output(data, &["doc", "add", "widget", "Notes", "--kind", "research", "--body", &long]);
+    assert!(!research.contains("note:"), "{research}");
 }

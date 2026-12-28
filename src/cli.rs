@@ -438,6 +438,9 @@ pub(crate) enum Command {
         project: Option<String>,
         /// Only the passages that say these words, each whole and under its heading
         about: Vec<String>,
+        /// One part of a text too long to arrive whole, by its number
+        #[arg(long, value_name = "N", conflicts_with = "json")]
+        part: Option<usize>,
     },
     /// Copy the database aside, stamped with the moment and its schema
     Backup {

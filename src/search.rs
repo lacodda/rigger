@@ -346,7 +346,7 @@ pub fn open_command(doc: &FoundDoc) -> String {
 /// it: printed bare, the command would open something else or nothing. In
 /// double quotes, or in single ones where a shell would read something inside
 /// the double.
-fn as_typed(address: &str) -> String {
+pub(crate) fn as_typed(address: &str) -> String {
     let plain = |c: char| c.is_alphanumeric() || "-_./#".contains(c);
     if !address.is_empty() && !address.starts_with('#') && address.chars().all(plain) {
         return address.to_string();
