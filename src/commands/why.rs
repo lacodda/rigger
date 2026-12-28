@@ -14,6 +14,8 @@ pub(crate) struct Asked<'a> {
     /// A project, or a task by its id or a card's key.
     pub(crate) of: Option<&'a str>,
     pub(crate) version: Option<&'a str>,
+    /// All of a project's decisions, and not the latest.
+    pub(crate) all: bool,
     pub(crate) principle: Option<&'a str>,
     pub(crate) principles: bool,
 }
@@ -33,11 +35,18 @@ pub(crate) fn why(asked: &Asked, json: bool) -> Result<()> {
         return why_version(&db, &open_project(&db, of)?, version, json);
     }
     match db.project_by_name(of)? {
-        Some(project) => why_project(&db, &project, json),
+        Some(project) => why_project(&db, &project, asked.all, json),
         None => match about(&db, of) {
             Ok(task) => why_task(&db, &task.project, task.id, json),
             Err(_) => {
-                bail!("'{of}' is neither a project nor a task; `rigger project list` names the projects, `rigger version show <project>` the tasks by id")
+                let known = db.all_projects()?;
+                let known: Vec<&str> = known.iter().map(|project| project.name.as_str()).collect();
+                match crate::nearest::did_you_mean(of, &known).as_str() {
+                    "" => bail!(
+                        "'{of}' is neither a project nor a task; `rigger project list` names the projects, `rigger version show <project>` the tasks by id"
+                    ),
+                    meant => bail!("'{of}' is neither a project nor a task{meant}"),
+                }
             }
         },
     }
@@ -146,8 +155,24 @@ fn task_line(task: &TaskFacts) -> String {
     format!("[{}] {state} · {}", task.id, trim_to(&task.title, 200))
 }
 
+/// How many decisions a project's journal prints before it stops at the end of
+/// a version: what is asked of a project is how it came to be as it is now, and
+/// thirteen hundred lines of it scroll that away.
+const LATEST: usize = 30;
+
+/// How many of the versions, the newest first, hold the latest decisions: each
+/// whole, and at least one.
+fn latest(chapters: &[why::Chapter]) -> usize {
+    let mut told = 0;
+    let enough = chapters.iter().position(|chapter| {
+        told += chapter.themes.iter().map(|decided| decided.decisions.len()).sum::<usize>();
+        told >= LATEST
+    });
+    enough.map_or(chapters.len(), |at| at + 1)
+}
+
 /// The decisions of a project, by version and theme.
-fn why_project(db: &Db, project: &Project, json: bool) -> Result<()> {
+fn why_project(db: &Db, project: &Project, all: bool, json: bool) -> Result<()> {
     let journal = why::journal(db, project)?;
     if json {
         return print_json(&journal);
@@ -159,7 +184,9 @@ fn why_project(db: &Db, project: &Project, json: bool) -> Result<()> {
         );
         return Ok(());
     }
-    for (at, chapter) in journal.versions.iter().enumerate() {
+    let shown = if all { journal.versions.len() } else { latest(&journal.versions) };
+    let (shown, before) = journal.versions.split_at(shown);
+    for (at, chapter) in shown.iter().enumerate() {
         if at > 0 {
             println!();
         }
@@ -170,6 +197,13 @@ fn why_project(db: &Db, project: &Project, json: bool) -> Result<()> {
             }
             list(&decided.decisions);
         }
+    }
+    if !before.is_empty() {
+        let name = &journal.project;
+        println!(
+            "\n{} before that: `rigger why {name} --all`, or one of them, `rigger why {name} <version>`",
+            plural(before.len(), "version", "versions")
+        );
     }
     println!("{}", search::read_whole());
     Ok(())

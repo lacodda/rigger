@@ -143,8 +143,8 @@ pub(crate) fn project_show(name: &str, json: bool) -> Result<()> {
     if let Some(about) = &project.about {
         println!("  about:   {about}");
     }
-    println!("  since:   {}", project.created_at);
-    if let Some(at) = &project.retired_at {
+    println!("  since:   {}", db::day_of(&project.created_at));
+    if let Some(at) = project.retired_at.as_deref().map(db::day_of) {
         match project.retired_by {
             Some(id) => println!("  retired: {at} - why in [{id}], `rigger event {id}`"),
             None => println!("  retired: {at}"),

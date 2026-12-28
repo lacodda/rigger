@@ -428,12 +428,14 @@ fn run(cli: Cli) -> Result<()> {
         Command::Why {
             project,
             version,
+            all,
             principle,
             principles,
         } => why(
             &Asked {
                 of: project.as_deref(),
                 version: version.as_deref(),
+                all,
                 principle: principle.as_deref(),
                 principles,
             },

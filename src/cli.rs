@@ -220,10 +220,13 @@ pub(crate) enum Command {
     /// What led to a version, to a task, or to a project as it is: what was decided, found and hit
     Why {
         /// Project name, or a task: the id `plan` lists or a card's key. Omitted when reading a principle across the line
-        #[arg(value_name = "PROJECT_OR_TASK")]
+        #[arg(value_name = PROJECT_OR_TASK)]
         project: Option<String>,
-        /// Version, as the record spells it; without one, a project's decisions by version and theme
+        /// Version, as the record spells it; without one, a project's decisions by version and theme, the latest of them
         version: Option<String>,
+        /// Every decision of the project, from the first
+        #[arg(long, requires = "project", conflicts_with_all = ["version", "principle", "principles"])]
+        all: bool,
         /// Read one principle across every project instead of one version
         #[arg(long, value_name = "NAME")]
         principle: Option<String>,
@@ -1419,6 +1422,8 @@ fn value_name(arg: &clap::Arg) -> String {
 
 /// What a project is called where one is asked for.
 const PROJECT: &str = "PROJECT";
+/// Where a task will do as well.
+const PROJECT_OR_TASK: &str = "PROJECT_OR_TASK";
 
 /// A project's name as it was typed, or for `.` the name of the project the
 /// current directory is in.
@@ -1435,7 +1440,7 @@ pub(crate) fn full_command_line() -> clap::Command {
     fn read_as_meant(command: clap::Command) -> clap::Command {
         command
             .mut_args(|arg| match (arg.get_action().takes_values(), value_name(&arg).as_str()) {
-                (true, PROJECT) => arg.value_parser(project_name),
+                (true, PROJECT | PROJECT_OR_TASK) => arg.value_parser(project_name),
                 (true, name) if FREE_TEXT.contains(&name) => arg.allow_hyphen_values(true),
                 _ => arg,
             })
