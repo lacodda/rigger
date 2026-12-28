@@ -119,6 +119,18 @@ pub fn program(dir: &Path, name: &str, windows: &str, unix: &str) -> PathBuf {
     }
 }
 
+/// An ffmpeg that takes every recording for one of ninety seconds and every
+/// frame of it for the same picture, for `RIGGER_FFMPEG`.
+pub fn ffmpeg(dir: &Path) -> PathBuf {
+    program(dir, "ffprobe", "echo video,90.000000", "echo video,90.000000");
+    program(
+        dir,
+        "ffmpeg",
+        "setlocal enabledelayedexpansion\nfor %%a in (%*) do set \"last=%%~a\"\necho a picture> \"!last!\"",
+        "for last; do :; done\necho 'a picture' > \"$last\"",
+    )
+}
+
 /// A page of releases on this machine that answers as GitHub does: the newest
 /// stable one by where `latest` leads, all of them as a list of `tags`, and the
 /// files that lie in `files`. Gives back its address, for `RIGGER_RELEASES`.

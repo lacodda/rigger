@@ -8,6 +8,7 @@ rigger tray show [<CARD>] [--json]
 rigger tray edit [<CARD>]
 rigger tray fetch [<CARD>] [--from <PATH>]... [--max-mb <MB>] [--video] [--json]
 rigger tray intake [<CARD>] [--since <WINDOW>] [--max-mb <MB>] [--video] [--json]
+rigger tray video <FILE> [<CARD>] [--at <MOMENT>]... [--json]
 rigger tray done [<CARD>] [--json]
 rigger tray list [--json]
 ```
@@ -68,7 +69,7 @@ $ rigger tray fetch --from \\fileserver\testers\2026\0915\3
 Into the tray of ACME-7310 from \\fileserver\testers\2026\0915\3:
   took shot-142229.png  212 KB
   took logs/app.log  48 KB
-  left \\fileserver\testers\2026\0915\3\screen.mp4 (31.4 MB): a recording; describe what it shows, or take it with --video
+  left \\fileserver\testers\2026\0915\3\screen.mp4 (31.4 MB): a recording; `rigger tray video` lays its frames out on one picture, --video takes it as it is
 Took 2 files (260 KB); left 1 file where it is
   tray: C:\...\trays\ACME-7310
 ```
@@ -79,7 +80,7 @@ What is not copied is always said, with where it is, so it can be worked with in
 
 | Left behind | Why |
 | --- | --- |
-| a recording (`mp4`, `avi`, `mkv`, `mov`, `webm`, `wmv`) | an assistant cannot read one; `--video` takes it anyway |
+| a recording (`mp4`, `avi`, `mkv`, `mov`, `webm`, `wmv`) | an assistant cannot read one, but can [as pictures](#tray-video); `--video` takes it anyway |
 | a file over `--max-mb` (25 by default) | a thirty-megabyte log archive is unpacked where it is, not copied to be unpacked again |
 | a file of the same name that is a different file | the tray's copy is kept; nothing in a tray is overwritten |
 
@@ -98,6 +99,35 @@ Took 2 files (215 KB)
 Takes what was written lately in the places a person's own material lands: the screenshots folder, the downloads and the desktop, as the system names them - moved by the owner or not. `--since` is `4h` by default, and takes `90m`, `1d`, `2w`, or a bare number of hours. The folders are not walked into: a folder in the downloads was put there on purpose, and is fetched by name. What lands there without being anybody's material is passed over without a word: a shortcut an installer left on the desktop (`.lnk`, `.url`), a download still under way (`.crdownload`, `.part`, `.partial`, `.download`, `.tmp`), and a folder's files about itself.
 
 `RIGGER_INTAKE_DIRS` - a list of directories, separated as `PATH` is - replaces the three, for a person whose screenshots land elsewhere. A scratch record (`RIGGER_DATA_DIR` set) takes from no folder unless it names one there, so a test never reads the downloads of the machine it runs on.
+
+## `tray video`
+
+```console
+$ rigger tray video \\fileserver\testers\2026\0915\3\screen.mp4
+\\fileserver\testers\2026\0915\3\screen.mp4 is 1:30 long
+  frames/screen.jpg  141 KB
+    0:05     0:15     0:25
+    0:35     0:45     0:55
+    1:05     1:15     1:25
+--at <MOMENT> takes one of them whole
+  tray: C:\...\trays\ACME-7310
+```
+
+Lays a screen recording out as one picture in the tray's `frames/` (v0.58.0): nine frames of it side by side, left to right and down, each a ninth of the recording after the last. The recording stays where it is. An assistant reads a picture and not a recording, and the whole of it on one costs about what one screenshot does.
+
+The printed moments stand as the frames do. What a small frame only hints at is taken whole, in the recording's own size:
+
+```console
+$ rigger tray video screen.mp4 --at 0:35 --at 0:41
+C:\...\screen.mp4 is 1:30 long
+  frames/screen 0-35.jpg  212 KB
+  frames/screen 0-41.jpg  215 KB
+  tray: C:\...\trays\ACME-7310
+```
+
+`--at` takes `1:23`, `1:02:03` or a number of seconds, with a fraction if it matters. The file is a path, or the name of a recording that is in the tray already. The same picture taken twice is kept once; a second recording of the same name gets a picture of its own beside the first.
+
+It is [ffmpeg](https://ffmpeg.org/) that reads the recording: `ffmpeg` and `ffprobe` on the `PATH`, or the ffmpeg that `RIGGER_FFMPEG` names with its ffprobe beside it. Without them the command says how to get them, and nothing else in rigger needs them.
 
 ## `tray done`
 
@@ -179,6 +209,22 @@ A card with a tray says so on its [screen and in its packet](/rigger/reference/t
 | `skipped[].path` | string | Where the file is. |
 | `skipped[].bytes` | integer | The size in bytes. |
 | `skipped[].why` | string | Why it was left: `video`, `too-big`, `present` or `differs`. |
+
+`video` prints the pictures it made.
+
+<!-- json: tray video -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `card` | string | The card's key. |
+| `path` | string | The tray's directory. |
+| `recording` | string | Where the recording is. |
+| `seconds` | number | How long it is. |
+| `pictures` | array | The pictures: the sheet, or one for each `--at`. |
+| `pictures[]` | object | One picture. |
+| `pictures[].path` | string | The file's path relative to the tray. |
+| `pictures[].bytes` | integer | The size in bytes. |
+| `pictures[].moments` | array | The moments its frames were taken at, in the order they stand. |
+| `pictures[].moments[]` | string | One moment, as `--at` takes it. |
 
 `done` prints what it moved.
 

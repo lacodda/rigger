@@ -34,7 +34,7 @@ pub fn program(name: &str, env: &str) -> Option<OsString> {
 /// Both of its streams are read while it runs, each on a thread of its own:
 /// a long answer is more than a pipe holds, and a program blocked on writing to
 /// a pipe nobody reads would look exactly like one that does not answer.
-pub fn run(program: &OsStr, args: &[&str], patience: Duration) -> Ran {
+pub fn run(program: &OsStr, args: &[impl AsRef<OsStr>], patience: Duration) -> Ran {
     let name = std::path::Path::new(program).file_stem().unwrap_or(program).to_string_lossy().into_owned();
     let child = Command::new(program)
         .args(args)

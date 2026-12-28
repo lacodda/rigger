@@ -901,6 +901,16 @@ pub(crate) enum TrayCommand {
         #[arg(long)]
         video: bool,
     },
+    /// Lay a screen recording out as one picture in the tray, nine frames of it side by side
+    Video {
+        /// The recording: a path, or the name of one in the tray
+        file: PathBuf,
+        /// Card key, alias or id; the card in hand when omitted
+        task: Option<String>,
+        /// Take the frame at this moment whole instead: 1:23, or a number of seconds; may be given more than once
+        #[arg(long, value_name = "MOMENT", value_parser = crate::recording::moment)]
+        at: Vec<f64>,
+    },
     /// Sorting is over: the material goes to the card's archive, and the form back to blank
     Done {
         /// Card key, alias or id; the card in hand when omitted
@@ -1581,7 +1591,7 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 42] = [
+    const WORDS: [&str; 43] = [
         "ACCENT",
         "ACCENT2",
         "ALIAS",
@@ -1605,6 +1615,7 @@ mod tests {
         "KIND",
         "LIMIT",
         "MB",
+        "MOMENT",
         "N",
         "NAME",
         "PATH",

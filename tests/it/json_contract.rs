@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command as TestCommand;
 use serde_json::Value;
 
-use crate::common::{commit, git, program, releases};
+use crate::common::{commit, ffmpeg, git, program, releases};
 
 /// Commands with no `--json` document of their own, and why.
 const EXEMPT: &[(&str, &str)] = &[("mcp", "it speaks JSON-RPC on stdin and stdout; there is no one document to print")];
@@ -455,6 +455,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.with("RIGGER_GH", &gh);
     r.with("RIGGER_EDITOR", editor.as_os_str());
     r.with("RIGGER_ASSISTANT", &assistant);
+    r.with("RIGGER_FFMPEG", ffmpeg(&bin));
     let current = concat!("v", env!("CARGO_PKG_VERSION"));
     r.with("RIGGER_RELEASES", releases(current, &[current, "v99.0.0-alpha.1"], &bin));
 
@@ -962,6 +963,7 @@ fn fill(r: &mut Record, data: &Path) {
     std::fs::write(intake.join("capture.mp4"), [0u8; 64]).unwrap();
     r.with("RIGGER_INTAKE_DIRS", &intake);
     r.json("tray intake", &["tray", "intake", "ACME-7310", "--since", "1d"]);
+    r.json("tray video", &["tray", "video", drop.join("recording.mp4").to_str().unwrap(), "ACME-7310"]);
     r.json("tray list", &["tray", "list"]);
     let form = r.json("task handoff", &["task", "handoff", "ACME-7310", "--to", "alerts-api"]);
     if let Some(form) = form["files"]["form"].as_str() {
