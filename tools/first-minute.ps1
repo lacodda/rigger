@@ -11,7 +11,14 @@ function Typed([string]$begins) {
     Invoke-Expression $line
     if ($LASTEXITCODE -ne 0) { throw "$line left with $LASTEXITCODE" }
 }
-Typed "irm .*install\.ps1"
+# GitHub answers 503 now and then, and that is not what is looked at here.
+foreach ($try in 1..3) {
+    try { Typed "irm .*install\.ps1"; break } catch {
+        if ($try -eq 3) { throw }
+        Write-Host $_.Exception.Message
+        Start-Sleep 20
+    }
+}
 
 # What a new terminal has.
 $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + [Environment]::GetEnvironmentVariable("Path", "Machine")

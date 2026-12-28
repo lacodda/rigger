@@ -19,7 +19,11 @@ typed() {
     printf '\n$ %s\n' "$line"
     sh -c "$line"
 }
-typed 'curl .*install.sh'
+# GitHub answers 503 now and then, and that is not what is looked at here.
+for try in 1 2 3; do
+    typed 'curl .*install.sh' && [ -x "$HOME/.local/bin/rigger" ] && break
+    sleep 20
+done
 
 # What the installer says to do, when it is not in the PATH yet.
 export PATH="$HOME/.local/bin:$PATH"

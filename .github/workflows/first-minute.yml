@@ -4,10 +4,10 @@ name: First minute
 # the README's own line installs the newest release, and what it installed
 # takes a first project and a first version. rigger did not start on Ubuntu
 # 22.04 for seventy releases, and no check of the repository could see it.
+#
+# Asked for by publish.yml by name: what a run started with GITHUB_TOKEN ends
+# in starts no other, so waiting for it to complete waited for ever.
 on:
-  workflow_run:
-    workflows: [Publish]
-    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,6 @@ permissions:
 jobs:
   linux:
     name: ${{ matrix.image }}
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -31,7 +30,6 @@ jobs:
 
   windows:
     name: windows (${{ matrix.shell }})
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: windows-latest
     strategy:
       fail-fast: false
