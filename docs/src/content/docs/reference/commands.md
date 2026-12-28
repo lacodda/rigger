@@ -52,6 +52,7 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger version move`](/rigger/reference/version/#version-move) | v0.44.0 | Give a stage another number in the record, shifting what stands in its way |
 | [`rigger version renumber`](/rigger/reference/version/#version-renumber) | v0.56.0 | Close the gaps in the numbers of the plan |
 | [`rigger version fold`](/rigger/reference/version/#version-fold) | v0.56.0 | Say that versions went out in another's release, or will |
+| [`rigger version take`](/rigger/reference/version/#version-take) | v0.57.0 | Move a theme to another version, or to another place in it |
 | [`rigger version drop`](/rigger/reference/version/#version-drop) | v0.56.0 | Strike a version nobody will build |
 | [`rigger version leftovers`](/rigger/reference/version/#version-leftovers) | v0.56.0 | The tasks releases left open, settled in one go |
 | [`rigger note --installed`, `--deployed`](/rigger/reference/note/#installed-deployed) | v0.45.0 | A release installed for the owner or deployed, said as a fact; what the newest version still owes shows on the screens |

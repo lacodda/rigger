@@ -220,3 +220,100 @@ fn the_packet_and_the_forecast_go_by_themes() {
     let ships: Vec<bool> = ahead["ahead"].as_array().unwrap().iter().map(|t| t["ships"].as_bool().unwrap()).collect();
     assert_eq!(ships[..3], [false, false, true], "{ahead}");
 }
+
+/// The tasks of a version by title, in the order they stand.
+fn stands(data: &Path, version: &str) -> Vec<String> {
+    titles(&json(data, &["version", "show", "sample", version]))
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn a_theme_moves_whole_to_another_version_and_to_its_place_there() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    let ids = planned(data);
+    output(data, &["theme", "set", "Reading", &ids[0], &ids[3]]);
+    output(data, &["version", "add", "sample", "v0.2.0", "--task", "six", "--task", "seven"]);
+
+    // Named by any line of it, a theme comes with the others.
+    let said = output(data, &["version", "take", "sample", "v0.2.0", &ids[3], "--at", "2"]);
+    assert_eq!(said.trim_end(), "v0.2.0 2 of 3: Reading");
+    assert_eq!(stands(data, "v0.2.0"), ["six", "one", "four", "seven"]);
+    assert_eq!(stands(data, "v0.1.0"), ["two", "three", "five"]);
+
+    // Several at once stand in the order they are named, and last when no
+    // place is given.
+    let said = json(data, &["version", "take", "sample", "v0.2.0", &ids[4], &ids[1]]);
+    assert_eq!(
+        said["taken"],
+        serde_json::json!([ids[4].parse::<i64>().unwrap(), ids[1].parse::<i64>().unwrap()])
+    );
+    assert_eq!(stands(data, "v0.2.0"), ["six", "one", "four", "seven", "five", "two"]);
+
+    // Within one version it is another place, and one past the end is the last.
+    output(data, &["version", "take", "sample", "v0.2.0", &ids[0], "--at", "99"]);
+    assert_eq!(stands(data, "v0.2.0"), ["six", "seven", "five", "two", "one", "four"]);
+    output(data, &["version", "take", "sample", "v0.2.0", &ids[1], "--at", "1"]);
+    assert_eq!(stands(data, "v0.2.0"), ["two", "six", "seven", "five", "one", "four"]);
+}
+
+#[test]
+fn what_is_done_of_a_theme_stays_and_two_of_one_title_become_one() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    let ids = planned(data);
+    output(data, &["theme", "set", "Reading", &ids[0], &ids[3]]);
+    output(data, &["task", "status", &ids[0], "done"]);
+    output(data, &["version", "add", "sample", "v0.2.0", "--theme", "Reading", "--task", "six"]);
+    output(data, &["version", "add", "sample", "v0.2.0", "--task", "seven"]);
+
+    output(data, &["version", "take", "sample", "v0.2.0", &ids[3], "--at", "2"]);
+    assert_eq!(stands(data, "v0.1.0"), ["one", "two", "three", "five"]);
+    let shown = json(data, &["version", "show", "sample", "v0.2.0"]);
+    assert_eq!(titles(&shown), ["six", "four", "seven"]);
+    assert_eq!(themes(&shown), ["Reading", "Reading", ""]);
+    assert_eq!(shown["themes"], 2, "two themes of one title in one version: {shown:#}");
+
+    let refused = |args: &[&str], why: &str| {
+        let said = refusal(data, args);
+        assert!(said.contains(why), "{args:?}: {said}");
+    };
+    refused(&["version", "take", "sample", "v0.2.0", &ids[0]], "is done, and stays where it is");
+    refused(&["version", "take", "sample", "v0.9.0", &ids[1]], "has no version v0.9.0");
+    refused(&["version", "take", "sample", "v0.2.0", "999"], "no task [999]");
+}
+
+#[test]
+fn a_task_in_reserve_is_drawn_into_a_version() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    planned(data);
+    output(
+        data,
+        &[
+            "later",
+            "add",
+            "sample",
+            "Small things",
+            "--kind",
+            "reserve",
+            "--task",
+            "six",
+            "--task",
+            "seven",
+        ],
+    );
+    let later = json(data, &["later", "list", "sample"]);
+    let six = later["projects"][0]["later"][0]["tasks"][0]["id"].to_string();
+    output(data, &["version", "take", "sample", "v0.1.0", &six, "--at", "1"]);
+    assert_eq!(stands(data, "v0.1.0"), ["six", "one", "two", "three", "four", "five"]);
+    assert_eq!(
+        json(data, &["later", "list", "sample"])["projects"][0]["later"][0]["tasks"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}

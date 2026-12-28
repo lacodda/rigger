@@ -203,6 +203,36 @@ Refused: a version that had a release of its own - a tag git has, or a release t
 | `versions[].assembled` | boolean | It has nothing left but its release. |
 | `versions[].alpha` | boolean | It is the milestone [built beside the stable line](/rigger/reference/milestone/#milestone-alpha). |
 
+## `version take`
+
+```
+rigger version take <PROJECT> <VERSION> <ID>... [--at <PLACE>] [--json]
+```
+
+Brings [themes](/rigger/reference/theme/) into a version still to come: from another version, from what waits [outside the plan](/rigger/reference/later/), or from another place in the same version (v0.57.0). A theme is named by the id of any task in it, as `version show` prints them, and a task in no theme is one of its own:
+
+```console
+$ rigger version take sample v0.4.0 12
+v0.4.0 7 of 7: a query language
+
+$ rigger version take sample v0.4.0 12 --at 1
+v0.4.0 1 of 7: a query language
+```
+
+The place is counted among the version's themes, from 1; without `--at` they go last. Several come together, in the order they are named.
+
+What is done of a theme stays in the version it was done in and goes out from there, so a theme half done [is split](/rigger/reference/theme/#a-theme-split-by-a-release): its open tasks move. A version that has a theme of the same title takes them into it. A task that is done, and one struck from the plan, move nowhere.
+
+<!-- json: version take -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `project` | string | The project. |
+| `version` | string | The version they are in now. |
+| `taken` | array | The tasks brought, in the order they stand. |
+| `taken[]` | integer | One task's id. |
+| `tasks` | array | Every task of the version, in the order they stand now. |
+| `tasks[]` | integer | One task's id. |
+
 ## `version drop`
 
 ```

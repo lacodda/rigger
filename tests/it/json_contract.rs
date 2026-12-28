@@ -1149,6 +1149,8 @@ fn fill(r: &mut Record, data: &Path) {
     // Two versions wait and go out as one; a third went out in the next one's
     // release, with a task of a theme left open in it.
     r.json("version add", &["version", "add", "delta", "--title", "Wiring", "--task", "the cable"]);
+    let cable = r.json("version show", &["version", "show", "delta", "v0.3.0"])["tasks"][0]["id"].to_string();
+    r.json("version take", &["version", "take", "delta", "v0.3.0", &cable, "--at", "1"]);
     r.json("version drop", &["version", "drop", "delta", "v0.3.0"]);
     r.json("version add", &["version", "add", "delta", "v0.9.0", "--task", "the fuse"]);
     r.json("version renumber", &["version", "renumber", "delta"]);

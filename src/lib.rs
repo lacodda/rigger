@@ -107,7 +107,7 @@ use crate::commands::theme::{
 use crate::commands::today::today_across_the_line;
 use crate::commands::tray::{tray_done, tray_edit, tray_fetch, tray_intake, tray_list, tray_rules, tray_show};
 use crate::commands::version::{
-    Leftover, NewVersion, version_add, version_drop, version_fold, version_leftovers, version_list, version_move, version_renumber, version_show,
+    Leftover, NewVersion, version_add, version_drop, version_fold, version_leftovers, version_list, version_move, version_renumber, version_show, version_take,
 };
 
 /// The stack the work runs on.
@@ -445,6 +445,7 @@ fn run(cli: Cli) -> Result<()> {
                 into,
                 title,
             } => version_fold(&project, &versions, &into, title.as_deref(), json),
+            VersionCommand::Take { project, version, tasks, at } => version_take(&project, &version, &tasks, at, json),
             VersionCommand::Drop { project, version } => version_drop(&project, &version, json),
             VersionCommand::Leftovers {
                 project,
