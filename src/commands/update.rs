@@ -127,6 +127,7 @@ pub(crate) fn update(check: bool, channel: Option<Channel>, json: bool) -> Resul
         bail!("rigger {version} is out, and {hand}: `{command}` brings it in");
     }
     install(version, &program, json)?;
+    connect_again(&program, json);
     if json {
         return answer(true);
     }
@@ -158,24 +159,10 @@ fn install(version: &str, program: &Path, quiet: bool) -> Result<()> {
         .arg(&script)
         .env("RIGGER_VERSION", format!("v{version}"))
         .env("RIGGER_INSTALL_DIR", dir)
+        // The program is replaced where it is: whether that is on the PATH was
+        // settled when it was put there.
+        .env("RIGGER_NO_PATH", "1")
         .stdin(Stdio::null());
-    // Kept out of the PATH once, it stays out.
-    let on_path =
-        std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|entry| dunce::canonicalize(entry).is_ok_and(|entry| entry == dir)));
-    if !on_path {
-        command.env("RIGGER_NO_PATH", "1");
-    }
-    // What was connected before follows the new one; what a person kept apart
-    // stays apart.
-    let connected: Vec<&str> = Assistant::ALL
-        .into_iter()
-        .filter(|one| one.is_connected() && one.is_here())
-        .map(Assistant::command)
-        .collect();
-    match connected.is_empty() {
-        true => command.env("RIGGER_NO_REGISTER", "1"),
-        false => command.env("RIGGER_CONNECT", connected.join(" ")),
-    };
     // What it says is news to a person, and in the way of a program.
     if quiet {
         command.stdout(std::io::stderr());
@@ -187,6 +174,29 @@ fn install(version: &str, program: &Path, quiet: bool) -> Result<()> {
         bail!("the installer did not bring in rigger {version}; this one is where it was");
     }
     Ok(())
+}
+
+/// Has the new program connect the assistants that were connected before: a
+/// skill and hooks go with a release. One a person kept apart stays apart.
+///
+/// Never fatal: the update is done, and `doctor` says what is behind.
+fn connect_again(program: &Path, quiet: bool) {
+    let connected: Vec<&str> = Assistant::ALL
+        .into_iter()
+        .filter(|one| one.is_connected() && one.is_here())
+        .map(Assistant::command)
+        .collect();
+    if connected.is_empty() {
+        return;
+    }
+    let mut command = Command::new(program);
+    command.arg("connect").args(&connected).stdin(Stdio::null());
+    if quiet {
+        command.stdout(std::io::stderr());
+    }
+    if !command.status().is_ok_and(|ran| ran.success()) {
+        eprintln!("The assistants were not connected again: run `rigger connect {}`", connected.join(" "));
+    }
 }
 
 #[cfg(test)]

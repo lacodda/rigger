@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command;
 use serde_json::Value;
 
-use crate::common::{put_program, releases};
+use crate::common::{program, put_program, releases, without_assistants};
 
 /// This program copied to where an installer would have put it, over a page of
 /// releases of its own.
@@ -29,9 +29,17 @@ impl Installed {
     }
 
     fn run_from(&self, exe: &Path, args: &[&str]) -> Command {
+        let dir = self.dir.path();
+        let path = std::iter::once(dir.join("assistants")).chain(std::env::split_paths(without_assistants()));
         let mut run = Command::new(exe);
-        run.env("RIGGER_DATA_DIR", self.dir.path().join("data"))
+        run.env("RIGGER_DATA_DIR", dir.join("data"))
             .env("RIGGER_RELEASES", &self.place)
+            .env("CLAUDE_CONFIG_DIR", dir.join("claude"))
+            .env("CODEX_HOME", dir.join("codex"))
+            .env("GEMINI_CLI_HOME", dir)
+            .env("PATH", std::env::join_paths(path).unwrap())
+            .env_remove("RIGGER_ASSISTANT")
+            .env_remove("RIGGER_SKILLS_DIR")
             .arg("update")
             .args(args);
         run
@@ -49,7 +57,7 @@ impl Installed {
     }
 
     /// Puts out the archive of a release for this machine, with `rigger` in it.
-    fn put_out(&self, tag: &str, rigger: &str) {
+    fn put_out(&self, tag: &str, rigger: &[u8]) {
         let target = match std::env::consts::OS {
             "windows" => "x86_64-pc-windows-msvc",
             "macos" => "aarch64-apple-darwin",
@@ -79,10 +87,29 @@ fn a_newer_release_takes_the_place_of_the_program_that_asked_for_it() {
     let said = installed.said(&["--check"]);
     assert!(said.contains("rigger 99.0.0 is out") && said.contains("`rigger update` brings it in"), "{said}");
     assert!(said.contains("/releases/tag/v99.0.0"), "{said}");
-    installed.put_out("v99.0.0", "the new rigger");
+    installed.put_out("v99.0.0", b"the new rigger");
     let said = installed.said(&[]);
     assert!(said.contains(&format!("Updated rigger from {} to 99.0.0", env!("CARGO_PKG_VERSION"))), "{said}");
     assert_eq!(std::fs::read(&installed.exe).unwrap(), b"the new rigger");
+}
+
+/// The new rigger is connected to those the old one was connected to: a person
+/// who kept one of their assistants apart is not asked again at every release.
+#[test]
+fn an_update_goes_to_the_assistants_that_were_connected() {
+    let installed = Installed::new("v99.0.0", &["v99.0.0"]);
+    let home = installed.dir.path();
+    std::fs::create_dir_all(home.join("assistants")).unwrap();
+    for name in ["claude", "codex"] {
+        program(&home.join("assistants"), name, "exit /b 0", "exit 0");
+        std::fs::create_dir_all(home.join(name)).unwrap();
+    }
+    let hooks = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"rigger session end --remind"}]}]}}"#;
+    std::fs::write(home.join("codex").join("hooks.json"), hooks).unwrap();
+    installed.put_out("v99.0.0", &std::fs::read(&installed.exe).unwrap());
+    let said = installed.said(&[]);
+    assert!(home.join("codex/skills/line/SKILL.md").is_file(), "{said}");
+    assert_eq!(std::fs::read_dir(home.join("claude")).unwrap().count(), 0, "one nobody connected was connected");
 }
 
 #[test]
