@@ -13,9 +13,13 @@ else
     apk add -q curl git
 fi
 
-line=$(grep -m1 '^curl .*install.sh' "$here/README.md")
-echo "\$ $line"
-sh -c "$line"
+# Types the line of the README that begins so.
+typed() {
+    line=$(grep -m1 "^$1" "$here/README.md")
+    printf '\n$ %s\n' "$line"
+    sh -c "$line"
+}
+typed 'curl .*install.sh'
 
 # What the installer says to do, when it is not in the PATH yet.
 export PATH="$HOME/.local/bin:$PATH"
@@ -24,8 +28,8 @@ say rigger --version
 mkdir -p "$HOME/dev/sample"
 cd "$HOME/dev/sample"
 git init -q
-say rigger project add .
-say rigger version add sample v0.1.0 --title "First light" --task "read a sheet"
+typed 'rigger project add'
+typed 'rigger version add'
 say rigger plan
 say rigger
 rigger context | grep -q 'read a sheet'
