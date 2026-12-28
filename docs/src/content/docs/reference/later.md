@@ -43,7 +43,7 @@ sample
 
 ## `later add`
 
-Keeps something for later. The same title again is the same thing: new tasks are added to it, another `--kind` changes what it waits as, and `--notes` replaces what is written about it.
+Keeps something for later. The same title again is the same thing: new tasks are added to it, another `--kind` changes what it waits as, and `--notes` replaces what is written about it; `-` reads it from standard input (v0.69.0).
 
 ```console
 $ rigger later add sample "Small things" --kind reserve --task "a shortcut"

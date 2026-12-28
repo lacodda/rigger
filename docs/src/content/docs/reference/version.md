@@ -25,7 +25,7 @@ $ rigger version add sample --title "Export" --task "to a sheet"
 Added v0.2.0 to sample, with 1 task
 ```
 
-Asked again, it adds what is new and nothing else. A stage is found by value - `v0.1` is `v0.1.0` - and a task by its text, so naming tasks it already has adds none, and a new one goes last in its list. A title given replaces the stage's title; one left out keeps it.
+Asked again, it adds what is new and nothing else. A stage is found by value - `v0.1` is `v0.1.0`, and so is `0.1.0` typed without the `v` (v0.69.0) - and a task by its text, so naming tasks it already has adds none, and a new one goes last in its list. A title given replaces the stage's title; one left out keeps it.
 
 ```console
 $ rigger version add sample v0.1 --task "read the sheet" --task "draw the chart"
@@ -48,7 +48,7 @@ $ rigger version add sample v0.2.0 --theme "Export" --task "to a sheet" --task "
 Added v0.2.0 to sample, with 2 tasks
 ```
 
-`--notes` keeps what there is to know about the version beyond its tasks: where it begins, what it waits for, what was decided about it. [`version show`](#version-show) prints it, and the [packet](/rigger/reference/context/) says that it is there. A text given again replaces the one before, and an empty one takes it away.
+`--notes` keeps what there is to know about the version beyond its tasks: where it begins, what it waits for, what was decided about it; `-` reads it from standard input (v0.69.0). [`version show`](#version-show) prints it, and the [packet](/rigger/reference/context/) says that it is there. A text given again replaces the one before, and an empty one takes it away.
 
 ```console
 $ rigger version add sample v0.2.0 --notes "Begins when the format is settled."

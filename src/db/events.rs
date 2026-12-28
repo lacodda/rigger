@@ -73,9 +73,27 @@ pub struct EventWritten {
     /// The question it was put into, and is asked in now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asked_in: Option<i64>,
+    /// The decision that answers it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answer: Option<Beside>,
+    /// What it is the answer to: a question, or a wish or a blocker it closed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answers: Option<Beside>,
     /// What it said before it was put right, oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub corrected: Vec<Correction>,
+}
+
+/// What the packet's "recent" section draws on.
+const RECENT: &str = "kind NOT IN ('question', 'wish', 'next', 'withdrawn', 'idea', 'declined')
+     AND NOT EXISTS (SELECT 1 FROM events said WHERE said.answers = e.id)";
+
+/// The event at the other end of an answer, whole.
+#[derive(Debug, Clone, Serialize)]
+pub struct Beside {
+    pub id: i64,
+    pub kind: String,
+    pub body: String,
 }
 
 /// The line a sitting left for the next one.
@@ -337,8 +355,11 @@ impl Db {
                 self.record_event(project.id, "change", &text, &now(), "assistant")?;
             }
             Some(answer) => {
-                let text = format!("{body}\n\n{answer}");
-                self.record_event(project.id, "decision", &text, &now(), "owner")?;
+                let text = crate::context::answer_to(answer, &kind, id, &body);
+                if self.record_event(project.id, "decision", &text, &now(), "owner")? == Change::Added {
+                    let decision = self.conn.last_insert_rowid();
+                    self.conn.execute("UPDATE events SET answers = ?2 WHERE id = ?1", params![decision, id])?;
+                }
             }
             None => {}
         }
@@ -609,13 +630,12 @@ impl Db {
 
     /// The most recent events worth reading at the start of a session:
     /// what was decided, found, tripped over or changed. Questions and
-    /// wishes have their own sections, and the next step its own line.
+    /// wishes have their own sections, and the next step its own line. What
+    /// was answered is read in its answer.
     pub fn recent_events(&self, project_id: i64, limit: u32) -> Result<Vec<RecentEvent>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT kind, created_at, body, author, id FROM events
-             WHERE project_id = ?1 AND kind NOT IN ('question', 'wish', 'next', 'withdrawn', 'idea', 'declined')
-             ORDER BY created_at DESC, id DESC LIMIT ?2",
-        )?;
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT kind, created_at, body, author, id FROM events e WHERE project_id = ?1 AND {RECENT} ORDER BY created_at DESC, id DESC LIMIT ?2"
+        ))?;
         let rows = stmt.query_map(params![project_id, limit], |r| {
             let date: String = r.get(1)?;
             let author: String = r.get(3)?;
@@ -685,7 +705,7 @@ impl Db {
     /// it can say how many it left out rather than quietly ending its list.
     pub fn count_recent_events(&self, project_id: i64) -> Result<u64> {
         let n: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM events WHERE project_id = ?1 AND kind NOT IN ('question', 'wish', 'next', 'withdrawn', 'idea', 'declined')",
+            &format!("SELECT COUNT(*) FROM events e WHERE project_id = ?1 AND {RECENT}"),
             [project_id],
             |r| r.get(0),
         )?;
@@ -755,6 +775,8 @@ impl Db {
                             waits_for: waits_for(r, 10)?,
                             ask: None,
                             asked_in: None,
+                            answer: None,
+                            answers: None,
                             corrected: Vec::new(),
                         },
                         r.get::<_, Option<i64>>(2)?,
@@ -771,8 +793,27 @@ impl Db {
             event.ask = Some(self.ask_of(event.id)?);
             event.asked_in = self.asked_within(event.id)?;
         }
+        event.answer = self.beside("e.answers = ?1", event.id)?;
+        event.answers = self.beside("e.id = (SELECT answers FROM events WHERE id = ?1)", event.id)?;
         event.corrected = self.corrections_of(event.id)?;
         Ok(Some(event))
+    }
+
+    fn beside(&self, which: &str, id: i64) -> Result<Option<Beside>> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT e.id, e.kind, e.body FROM events e WHERE {which} ORDER BY e.id DESC LIMIT 1"),
+                [id],
+                |r| {
+                    Ok(Beside {
+                        id: r.get(0)?,
+                        kind: r.get(1)?,
+                        body: r.get(2)?,
+                    })
+                },
+            )
+            .optional()?)
     }
 
     /// Whether the record holds a wish with this text, open or sorted. A wish

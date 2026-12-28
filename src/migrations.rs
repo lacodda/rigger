@@ -1131,4 +1131,37 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE asks ADD COLUMN within INTEGER REFERENCES events(id) ON DELETE SET NULL;
     CREATE INDEX asks_within ON asks(within) WHERE within IS NOT NULL;
     ",
+    // 58: what a release is called in its repository, where that is not what
+    // the version is called here: `1.60.0`, `jq-1.8.2`. And a stage read from
+    // `(as v0.4.1)` is not called `v0.4.1)`.
+    "
+    ALTER TABLE versions ADD COLUMN tag TEXT;
+    UPDATE OR IGNORE versions SET name = rtrim(name, ')],;:.') WHERE name <> rtrim(name, ')],;:.');
+    ",
+    // 59: what a decision is the answer to. An answer used to be kept as the
+    // question with the answer under it, so every list of decisions showed the
+    // question again; now the decision is what was said, and it knows of what.
+    // Found by the moment: an answer is written as its question closes. Walking
+    // the decisions for the texts took seventeen seconds on a grown record.
+    "
+    ALTER TABLE events ADD COLUMN answers INTEGER REFERENCES events(id) ON DELETE SET NULL;
+    CREATE INDEX events_by_answered ON events(answers) WHERE answers IS NOT NULL;
+    CREATE TEMP TABLE said AS
+        SELECT given.id AS decision, max(asked.id) AS asked
+        FROM events asked CROSS JOIN events given
+        WHERE asked.kind IN ('answered', 'sorted', 'cleared', 'returned')
+          AND given.project_id = asked.project_id
+          AND given.created_at BETWEEN asked.resolved_at AND strftime('%Y-%m-%dT%H:%M:%SZ', asked.resolved_at, '+5 seconds')
+          AND given.kind = 'decision'
+          AND length(given.body) > length(asked.body) + 2
+          AND substr(given.body, 1, length(asked.body) + 2) = asked.body || char(10) || char(10)
+        GROUP BY given.id;
+    UPDATE events SET answers = (SELECT asked FROM said WHERE decision = events.id)
+        WHERE id IN (SELECT decision FROM said);
+    DROP TABLE said;
+    UPDATE events SET body = (
+        SELECT answer_to(substr(events.body, length(asked.body) + 3), asked.kind, asked.id, asked.body)
+        FROM events asked WHERE asked.id = events.answers)
+    WHERE answers IS NOT NULL;
+    ",
 ];

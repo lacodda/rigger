@@ -26,7 +26,12 @@ sample:
   nothing changed
 ```
 
-In a run over every project, a project with nothing to report prints nothing at all - seventeen "nothing changed" lines would hide the one that matters.
+In a run over every project, a project with nothing to report prints nothing at all - seventeen "nothing changed" lines would hide the one that matters. When none has anything, one line says it for all of them (v0.69.0):
+
+```console
+$ rigger sync
+Nothing changed in 2 projects
+```
 
 ## A tag outranks the plan
 
@@ -65,13 +70,31 @@ A project that has never been synced is named there too: before the first run, `
 
 ## What counts as a release
 
-A tag is a release when it is `v` followed by a digit - `v0.5.0`, `v1.9`. Everything else in a repository's tags is left alone: `latest` and `nightly` move, and recording one as a version would put a phantom release in the record and on the calendar.
+The record names every version the same way, `v1.2.0`. Repositories name them in several, and `sync` reads them all (v0.69.0):
+
+| Tag | Version |
+| --- | --- |
+| `v1.2.0`, `v1.9`, `v4` | the same |
+| `1.2.0` | `v1.2.0` |
+| `sample-1.2.0`, `sample@1.2.0`, `sample1.2.0`, `sample-1_2_0`, `@acme/sample@1.2.0` | `v1.2.0`, in the project `sample` |
+| `release-1.2`, `REL_1_2` | `v1.2` |
+
+The name before the numbers has to be the project's own: what it is called in the record, its directory, or its repository. In a repository of several packages `sample-core-0.7.0` is a release of another one, and says nothing about `sample`. The tag's own name is kept, because GitHub knows the release by it.
+
+Everything else in a repository's tags is left alone: `latest` and `nightly` move, a date is not a version, and recording one as a version would put a phantom release in the record and on the calendar. A tag moved along with its releases, as `v4` is with `v4.2.0`, is not one of them either. Where a repository has tags and none of them names a release of the project, `sync` says so instead of nothing:
+
+```console
+$ rigger sync gadget
+gadget:
+  tags       2 tags here, and none names a release of gadget
+  nothing changed
+```
 
 A release the plan never mentioned is reported as `(not in the plan)` - but only when it is above the oldest version the plan knows. Every hub starts somewhere, and a repository usually reaches further back than the notes about it; naming twenty releases from two years ago buries the patch that shipped yesterday without a stage.
 
 ### Early builds
 
-A tag with a word after its numbers - `v2.0.0-alpha.1`, `v1.0.0-rc1` - is an early build of the version it leads to, and closes nothing (v0.55.0): the version stays in the plan with its tasks, and the commits since the last release are still counted from the release ([ADR 0012](https://github.com/lacodda/rigger/blob/main/docs/adr/0012-an-early-build-closes-no-version.md)). It is recorded and said once:
+A tag with a word after its numbers - `v2.0.0-alpha.1`, `v1.0.0-rc1`, and since v0.69.0 Python's `6.1rc1` and `3.2.0.dev0` - is an early build of the version it leads to, and closes nothing (v0.55.0): the version stays in the plan with its tasks, and the commits since the last release are still counted from the release ([ADR 0012](https://github.com/lacodda/rigger/blob/main/docs/adr/0012-an-early-build-closes-no-version.md)). It is recorded and said once:
 
 ```console
 $ rigger sync sample
@@ -154,6 +177,8 @@ The line writes [Conventional Commits](https://www.conventionalcommits.org/), so
 
 Only what changed the product is recorded: `feat`, `fix`, and anything marked breaking with `!` or a `BREAKING CHANGE:` footer. `chore`, `docs`, `test`, `refactor`, `style` and `ci` are how the work was done rather than what shipped - they are in git, which is where a question about them belongs. A message that does not follow the convention at all is not an error; it is simply not a fact this can read.
 
+Most repositories keep no convention, and there the first line of a message is the change (v0.69.0). `sync` learns which kind it is reading: where fewer than half of the last 300 commits name a type - and there are ten of them to tell by - every commit is recorded as its first line says it. Merges and the commits of robots are left out, and so is a line that only names a release, which its tag has said. A message that does name a type is still read by it, so a `docs:` among them records nothing. In a [profile of tickets](/rigger/reference/profile/) nothing of this happens: a commit without a type speaks of a card there.
+
 An event is dated by its commit, not by the sync that read it, so a project synced for the first time arrives with its history spread across the months it actually happened in.
 
 The commit's hash is what makes recording it twice impossible - not its text, since two commits may well say the same.
@@ -194,14 +219,17 @@ Under `--json` it prints an array with one report per project read.
 | `[].remote` | string | The address of its repository, when the record had another or none; absent otherwise. |
 | `[].shipped` | array | Versions this run recorded as shipped, because a tag proves it. |
 | `[].shipped[]` | object | One version a tag closed. |
-| `[].shipped[].version` | string | The version, as the tag spells it. |
+| `[].shipped[].version` | string | The version, as the record names one: `v1.2.0`. |
+| `[].shipped[].tag` | string | What the release is called in the repository: `v1.2.0`, `1.2.0`, `sample-1.2.0`. |
 | `[].shipped[].date` | string | The day the tag's commit was made, `YYYY-MM-DD`. |
 | `[].shipped[].newly` | boolean | Whether this run is what closed the version. |
 | `[].early` | array | Early builds the tags name, as `v2.0.0-alpha.1`. |
 | `[].early[]` | object | One early build. |
-| `[].early[].version` | string | Its tag. |
+| `[].early[].version` | string | Its name, as the record names a version. |
+| `[].early[].tag` | string | What it is called in the repository. |
 | `[].early[].date` | string | The day the tag's commit was made, `YYYY-MM-DD`. |
 | `[].early[].newly` | boolean | Whether this run is what recorded it. |
+| `[].other_tags` | integer | Tags that name no release of the project: a package beside it, a day, a pointer that moves. |
 | `[].unplanned` | array | Tags whose version the plan never mentioned. |
 | `[].unplanned[]` | string | A version. |
 | `[].untagged` | array | Versions the plan closed with no tag to show for it. |

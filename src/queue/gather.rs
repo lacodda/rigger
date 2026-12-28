@@ -57,7 +57,7 @@ fn outside(project: &crate::db::Project, latest: Option<&crate::db::Delivered>, 
         Some(_) => None,
         // No word on how far it got, so the one thing that can be asked
         // cheaply is: did the tag leave this machine at all?
-        None => (crate::git::tag_on_remote(&repo, &latest.version) == Some(false)).then(|| format!("{}: the tag is not on the remote", latest.version)),
+        None => (crate::git::tag_on_remote(&repo, &latest.tag) == Some(false)).then(|| format!("{}: the tag is not on the remote", latest.version)),
     });
     // Checks speak of a commit: of one that something was pushed after, nobody
     // knows yet.

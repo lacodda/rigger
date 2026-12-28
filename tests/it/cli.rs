@@ -5,7 +5,7 @@ use std::path::Path;
 use assert_cmd::Command;
 use predicates::prelude::*;
 
-use crate::common::{json, output, process, program, refusal, rigger};
+use crate::common::{init, json, output, process, program, refusal, rigger};
 
 fn repo(root: &Path) {
     std::fs::create_dir_all(root).unwrap();
@@ -592,6 +592,24 @@ Second paragraph.";
         .assert()
         .success()
         .stdout(predicate::str::contains("Which one?"));
+
+    // What there is to know about a stage, and what a ritual came to, are
+    // texts as much as a decision is.
+    assert_eq!(piped(&["version", "add", "proj", "v0.2.0", "--notes", "-"])["notes"], text);
+    piped(&["later", "add", "proj", "Charts", "--kind", "reserve", "--notes", "-"]);
+    piped(&["ideas", "add", "proj", "-"]);
+    piped(&["tail", "done", "proj", "-"]);
+    piped(&["refactor", "done", "proj", "-"]);
+    let said = rigger(data.path()).args(["find", "Second paragraph", "--json"]).assert().success();
+    let said = String::from_utf8(said.get_output().stdout.clone()).unwrap();
+    for kind in ["idea", "tail", "refactor"] {
+        assert!(said.contains(&format!("\"{kind}\"")), "no {kind} says it: {said}");
+    }
+    rigger(data.path())
+        .args(["later", "list", "proj"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Second paragraph."));
 
     // Nothing down the pipe is nothing to record.
     rigger(data.path())
@@ -1747,4 +1765,28 @@ fn a_group_without_a_word_is_its_list() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("no project recorded at"));
+}
+
+/// The first thing typed after an install is the name alone, and it has to say
+/// what to type next.
+#[test]
+fn rigger_alone_says_how_to_begin_before_there_is_a_record() {
+    let data = tempfile::tempdir().unwrap();
+    let said = output(data.path(), &[]);
+    for next in [
+        "There is no record on this computer yet",
+        "rigger init",
+        "rigger project add <PATH>",
+        "rigger adopt <ROOT>",
+    ] {
+        assert!(said.contains(next), "{said}");
+    }
+    for typed in ["today", "show", "update"] {
+        assert!(
+            said.lines().any(|line| line.trim_start().starts_with(typed)),
+            "{typed} is not in the short help: {said}"
+        );
+    }
+    init(data.path());
+    assert!(!output(data.path(), &[]).contains("There is no record"));
 }

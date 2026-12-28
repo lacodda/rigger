@@ -231,13 +231,19 @@ pub(crate) fn show_ahead(turns: usize, json: bool) -> Result<()> {
 }
 
 /// What `rigger` alone does: the queue, the one thing worth seeing without
-/// asking. Before there is a record there is no queue, and the help says how
-/// to start one.
+/// asking. Before there is a record there is no queue, and what there is to
+/// see is how to begin.
 pub(crate) fn bare(json: bool) -> Result<()> {
     if paths::db_path()?.is_file() {
         return show_queue(None, json);
     }
     short_command_line().print_help()?;
+    println!(
+        "\nThere is no record on this computer yet:\n  \
+         rigger init                  makes one\n  \
+         rigger project add <PATH>    puts a project into it\n  \
+         rigger adopt <ROOT>          puts in every repository of a folder"
+    );
     Ok(())
 }
 

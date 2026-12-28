@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use crate::common::{json, output, refusal};
+use crate::common::{init, json, output, refusal};
+use crate::old_record;
 
 /// A record with a project in it.
 fn record() -> tempfile::TempDir {
@@ -55,9 +56,20 @@ fn a_question_offers_what_there_is_to_choose() {
     refused(data.path(), &["resolve", "999", "--approve"], "no event [999]");
     let decisions = json(data.path(), &["find", "warning", "--kind", "decision"]);
     let decided = decisions["events"][0]["body"].as_str().unwrap_or_default();
-    assert!(decided.starts_with(question), "{decisions}");
-    let whole = output(data.path(), &["event", &decisions["events"][0]["id"].to_string()]);
-    assert!(whole.contains("Live with the warning\n\nAsk again in spring."), "{whole}");
+    // The answer, with the question beside it: a list shows one line of it.
+    assert!(decided.starts_with(&format!("Live with the warning - {question} [{id}]")), "{decisions}");
+    let decision = decisions["events"][0]["id"].to_string();
+    let whole = output(data.path(), &["event", &decision]);
+    assert!(whole.contains("\n\nAsk again in spring."), "{whole}");
+    assert!(whole.contains(&format!("[{id}] answered · whole:\n\n{question}")), "{whole}");
+    let asked = output(data.path(), &["event", &id]);
+    assert!(asked.contains(&format!("answered in [{decision}]: Live with the warning")), "{asked}");
+    // The two are one thing in the packet, and the answer is the one to read.
+    let packet = output(data.path(), &["context", "sample"]);
+    assert!(
+        packet.contains("· decision · Live with the warning") && !packet.contains("· answered ·"),
+        "{packet}"
+    );
 }
 
 #[test]
@@ -350,4 +362,43 @@ fn a_question_asked_again_names_the_one_that_waits() {
     output(data, &["resolve", &first, "It does."]);
     let third = json(data, &["ask", "sample", "Does the installer replace a running copy? Try release three."]);
     assert_eq!(third["known"], serde_json::json!([]), "{third}");
+}
+
+/// An older rigger kept an answer as its question with the answer under it.
+#[test]
+fn answers_kept_under_their_questions_become_answers() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    let db = old_record::path(data.path());
+    let conn = old_record::at(&db, old_record::before("ADD COLUMN answers"));
+    let asked = "Which day is the release?\n\nIt decides the notes.";
+    conn.execute(
+        "INSERT INTO projects (name, path, kind, created_at) VALUES ('sample', 'C:/dev/sample', 'folder', '2026-12-01T00:00:00Z')",
+        [],
+    )
+    .unwrap();
+    let event = |kind: &str, body: &str, at: &str, resolved: Option<&str>| {
+        conn.execute(
+            "INSERT INTO events (project_id, kind, body, author, created_at, resolved_at) VALUES (1, ?1, ?2, 'owner', ?3, ?4)",
+            rusqlite::params![kind, body, at, resolved],
+        )
+        .unwrap();
+        conn.last_insert_rowid().to_string()
+    };
+    let question = event("answered", asked, "2026-12-01T10:00:00Z", Some("2026-12-02T10:00:00Z"));
+    let answer = event("decision", &format!("{asked}\n\nFriday"), "2026-12-02T10:00:01Z", None);
+    // The same words by themselves, written another day, are nobody's answer.
+    let other = event("decision", &format!("{asked}\n\nNobody knows"), "2026-12-20T10:00:00Z", None);
+    drop(conn);
+
+    let answer = json(data.path(), &["event", &answer]);
+    assert_eq!(answer["event"]["body"], format!("Friday - Which day is the release? [{question}]"));
+    assert_eq!(answer["event"]["answers"]["body"], asked);
+    let other = json(data.path(), &["event", &other]);
+    assert!(
+        other["event"]["answers"].is_null() && other["event"]["body"].as_str().unwrap().starts_with(asked),
+        "{other}"
+    );
+    // Found by the words it says now.
+    assert!(output(data.path(), &["find", "Friday", "--kind", "decision"]).contains("Friday - Which day"));
 }

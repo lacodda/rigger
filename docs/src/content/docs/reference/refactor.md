@@ -65,7 +65,7 @@ Says a project was refactored, or looked at and did not need it, with what was m
 | `standings` | array | Every project it applies to, the longest gone first. |
 | `standings[]` | object | One of them. |
 | `standings[].project` | string | The project. |
-| `standings[].versions` | integer | Versions shipped since its last refactoring, or ever. |
+| `standings[].versions` | integer | Versions shipped since its last refactoring, or since the record knows the project. |
 | `standings[].min_versions` | integer | How many it takes to be considered. |
 | `standings[].last` | string or null | When it was last done. |
 | `standings[].midway` | string or null | The version it is in the middle of, some of its tasks closed: a refactoring waits for its release. |

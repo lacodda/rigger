@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 
 use crate::commands::milestone::condition_state;
-use crate::commands::version::names_a_version;
+use crate::commands::version::named;
 use crate::commands::{open_project, plural, print_json, working_project};
 use crate::context;
 use crate::db::{self, Change, Db, Later, LaterKind};
@@ -101,8 +101,7 @@ pub(crate) fn later_plan(id: i64, into: Option<&str>, json: bool) -> Result<()> 
         bail!("'{}' happened already", one.title);
     }
     let version = match into {
-        Some(version) if !names_a_version(version) => bail!("'{version}' is not a version; write it as a tag would be, such as v0.3.0"),
-        Some(version) => version.to_string(),
+        Some(version) => named(version)?,
         None => db.free_number(one.project_id, one.kind == LaterKind::Candidate)?,
     };
     let (name, change) = db.bring_in(&one, &version)?;

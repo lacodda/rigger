@@ -27,6 +27,7 @@ use crate::git::{day, moment};
 use crate::db::{Change, Db, Project, is_early, version_order};
 use crate::delivery::Delivery;
 use crate::github::Unread;
+use crate::tags::{Own, told_once};
 
 /// What one project's repository says, and what changed in the record.
 #[derive(Debug, Default, Serialize)]
@@ -37,6 +38,9 @@ pub struct Report {
     /// Early builds of a version still being built, as `v2.0.0-alpha.1`: they
     /// went out, and the version is not closed by them.
     pub early: Vec<Shipped>,
+    /// Tags that name no release of this project: a package beside it, a day,
+    /// a pointer that moves.
+    pub other_tags: u32,
     /// Tags whose version the plan never mentioned.
     pub unplanned: Vec<String>,
     /// Versions the plan closed without a tag to show for it.
@@ -79,6 +83,8 @@ pub struct DeliveryNote {
 #[derive(Debug, Serialize)]
 pub struct Shipped {
     pub version: String,
+    /// What it is called in the repository.
+    pub tag: String,
     pub date: String,
     /// Whether this run is what closed it.
     pub newly: bool,
@@ -120,12 +126,12 @@ impl Report {
 /// `Ok(None)` when there was nothing to ask: no GitHub remote, nothing
 /// shipped, or a repository that makes no releases at all.
 ///
-/// GitHub is asked about the tag, spelt as the tag is: `tags` are the ones
-/// the repository has. A plan writes `v1.13` where the tag says `v1.13.0`,
-/// the record matches the two by value, and GitHub does not - asked about
-/// the plan's spelling, it answered "no release" for a version released the
-/// day before. Found on the first run over the real line.
-pub fn read_delivery(db: &Db, project: &Project, tags: &[&str]) -> Result<Result<Option<DeliveryNote>, Unread>> {
+/// GitHub is asked about the tag by the tag's own name. A plan writes `v1.13`
+/// where the tag says `v1.13.0`, the record matches the two by value, and
+/// GitHub does not - asked about the plan's spelling, it answered "no release"
+/// for a version released the day before. Found on the first run over the real
+/// line.
+pub fn read_delivery(db: &Db, project: &Project) -> Result<Result<Option<DeliveryNote>, Unread>> {
     let Some(repo) = project.remote.as_deref().and_then(crate::github::repo_of) else {
         return Ok(Ok(None));
     };
@@ -135,9 +141,7 @@ pub fn read_delivery(db: &Db, project: &Project, tags: &[&str]) -> Result<Result
     if latest.by.as_deref() == Some("engine") || latest.delivery == Some(Delivery::Published) {
         return Ok(Ok(None));
     }
-    let wanted = version_order(&latest.version);
-    let tag = tags.iter().find(|t| version_order(t) == wanted).copied().unwrap_or(&latest.version);
-    let state = match crate::delivery::read(&repo, tag) {
+    let state = match crate::delivery::read(&repo, &latest.tag) {
         Ok(Some(state)) => state,
         Ok(None) => return Ok(Ok(None)),
         Err(unread) => return Ok(Err(unread)),
@@ -153,6 +157,8 @@ pub fn read_delivery(db: &Db, project: &Project, tags: &[&str]) -> Result<Result
 /// A tag that names a version, and the day its commit was made.
 struct Tag {
     version: String,
+    /// What it is called itself.
+    name: String,
     date: String,
     /// The commit's whole timestamp. The day is what a changelog speaks in,
     /// but this line ships several versions on one day, so the moment is
@@ -205,6 +211,7 @@ struct Read {
     remote: Option<String>,
     early: Vec<Tag>,
     tags: Vec<Tag>,
+    other_tags: u32,
     history: Result<History>,
 }
 
@@ -214,13 +221,14 @@ fn read(project: &Project) -> Said {
     let repo = crate::git::open(&project.path).map_err(|why| format!("{} is not a git repository rigger can read ({why})", project.path))?;
     // A reference that does not read fails the listing of all of them; the
     // sync says so rather than failing, as it does for a missing repository.
-    let tags = read_tags(&repo).map_err(|err| format!("the tags of {} do not read ({err:#})", project.path))?;
+    let (tags, other_tags) = read_tags(&repo, &Own::of(project)).map_err(|err| format!("the tags of {} do not read ({err:#})", project.path))?;
     // An early build has the numbers of the version it leads to. Everything
     // below matches by numbers, so it is told apart here, once: it closes
     // nothing, and the commits since a release are not counted from it.
     let (early, tags): (Vec<Tag>, Vec<Tag>) = tags.into_iter().partition(|tag| is_early(&tag.version));
+    let tags = told_once(tags, |tag| &tag.version, |tag| &tag.moment);
     let newest = tags.iter().max_by_key(|tag| version_order(&tag.version));
-    let history = read_history(&repo, newest.map(|tag| tag.version.as_str()));
+    let history = read_history(&repo, newest.map(|tag| tag.name.as_str()));
     let remote = crate::repo::detect_remote(Path::new(&project.path));
     Ok(Read {
         repo,
@@ -228,6 +236,7 @@ fn read(project: &Project) -> Said {
         remote,
         early,
         tags,
+        other_tags,
         history,
     })
 }
@@ -244,6 +253,7 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
         remote,
         early,
         tags,
+        other_tags,
         history,
     } = match said {
         Ok(read) => read,
@@ -260,6 +270,8 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
         report.remote = Some(remote);
     }
 
+    report.other_tags = other_tags;
+
     // Taken before anything is written: once a tag has been recorded, its
     // version is in the record, and "did the plan know about this?" can no
     // longer be asked. Nor, once this read is recorded, "is it the first?".
@@ -271,6 +283,7 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
             let change = db.mark_early(project.id, &tag.version, &tag.date, &tag.moment, "tag")?;
             report.early.push(Shipped {
                 version: tag.version,
+                tag: tag.name,
                 date: tag.date,
                 newly: change != Change::Unchanged,
             });
@@ -280,9 +293,10 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
             // With no such version in the plan, the tag is a fact all the same
             // and is recorded. Whether that is worth reporting depends on where
             // it falls - see `unplanned` below.
-            let change = db.mark_shipped(project.id, &tag.version, &tag.date, &tag.moment)?;
+            let change = db.mark_shipped(project.id, &tag.version, &tag.name, &tag.date, &tag.moment)?;
             report.shipped.push(Shipped {
                 version: tag.version.clone(),
+                tag: tag.name.clone(),
                 date: tag.date.clone(),
                 newly: change != Change::Unchanged,
             });
@@ -329,9 +343,12 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
     // Changes are recorded oldest first, so that the record reads forwards
     // even though history is walked backwards.
     let before = db.newest_event()?;
+    // Where the work is told by task cards, a commit without a type speaks of
+    // a card, and there it is read.
+    let line = crate::profile::Config::load()?.current()?.1.kind == crate::profile::Kind::Line;
     let mut added = 0;
     db.at_once(|| {
-        for change in history.changes.iter().rev() {
+        for change in history.changes.iter().rev().filter(|change| change.typed || line) {
             // The timestamp is the commit's own: an event about a change that
             // landed in August must not date from the sync that read it, and a
             // change made after a tag must not sort before it. The sitting is
@@ -368,28 +385,24 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
 /// own at all, so the commit is the only date both kinds share. An annotated
 /// tag is peeled through to its commit; a tag on a tree or a blob is not a
 /// release of anything and is left out.
-fn read_tags(repo: &Repository) -> Result<Vec<Tag>> {
+fn read_tags(repo: &Repository, own: &Own) -> Result<(Vec<Tag>, u32)> {
     let refs = repo.refs().context("cannot read the repository's references")?;
     let mut tags = Vec::new();
-    for tag in refs.tags.into_iter().filter(|t| names_a_version(&t.name)) {
+    let mut others = 0;
+    for tag in refs.tags {
+        let Some(version) = own.version(&tag.name) else {
+            others += 1;
+            continue;
+        };
         let Some(commit) = crate::git::commit(repo, &tag.target)? else { continue };
         tags.push(Tag {
-            version: tag.name,
+            version,
+            name: tag.name,
             date: day(&commit.committer),
             moment: moment(commit.committer.seconds),
         });
     }
-    Ok(tags)
-}
-
-/// Whether a tag names a version: `v` and then a digit.
-///
-/// Deliberately narrow. A repository carries tags that are not releases -
-/// `latest`, `nightly`, a name someone tagged a branch point with - and
-/// treating one of those as a version would put a phantom release in the
-/// record and on the calendar.
-fn names_a_version(name: &str) -> bool {
-    name.strip_prefix('v').is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+    Ok((tags, others))
 }
 
 /// What history says: what has landed since the newest release, and the
@@ -412,6 +425,8 @@ struct History {
 /// A commit that changed the product, ready to be recorded.
 struct CommitChange {
     hash: String,
+    /// Whether the message named its type.
+    typed: bool,
     body: String,
     /// The commit's whole timestamp. The day alone would place every change
     /// of a day at midnight, before any tag made that day - and `why` bounds
@@ -425,7 +440,7 @@ struct CommitChange {
 /// project's recent history, shallow enough that syncing the whole line
 /// stays a thing you run at the start of a session. Older changes are not
 /// lost - they are in git, which is where a question about 2024 belongs.
-const READ_DEPTH: usize = 300;
+pub const READ_DEPTH: usize = 300;
 
 fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> {
     let head = repo.log(Tips::Head, 1).context("cannot read HEAD")?;
@@ -454,17 +469,27 @@ fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> 
     let commits_since_tag = u32::try_from(since_tag).unwrap_or(u32::MAX);
 
     let mut whole = true;
-    let mut changes = Vec::new();
+    let mut manner = crate::commit::Manner::default();
+    let mut said = Vec::new();
     let walk = repo.history(None).context("cannot walk the history")?;
     for step in walk.take(READ_DEPTH) {
         let Ok(commit) = step else {
             whole = false;
             break;
         };
-        if let Some(change) = read_change(repo, &commit) {
-            changes.push(change);
+        let Ok(message) = repo.message(&commit.id) else { continue };
+        // Worded by git or by a robot, and no work of anyone here.
+        let by_hand = commit.parents.len() < 2 && !commit.author.name.ends_with("[bot]");
+        if by_hand {
+            manner.hear(&message);
         }
+        said.push((commit, message, by_hand));
     }
+    let plain = manner.is_plain();
+    let changes = said
+        .iter()
+        .filter_map(|(commit, message, by_hand)| read_change(commit, message, plain && *by_hand))
+        .collect();
     Ok(History {
         whole,
         commits_since_tag,
@@ -473,34 +498,19 @@ fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> 
     })
 }
 
-/// A commit, if its message says it changed the product.
-fn read_change(repo: &Repository, commit: &Commit) -> Option<CommitChange> {
-    let message = repo.message(&commit.id).ok()?;
-    let parsed = crate::commit::parse(&message)?;
-    if !parsed.is_a_change() {
-        return None;
-    }
+/// A commit, if its message says it changed the product. In a repository that
+/// keeps no convention a message with no type says so as well.
+fn read_change(commit: &Commit, message: &str, plain: bool) -> Option<CommitChange> {
+    let parsed = crate::commit::parse(message).filter(|parsed| !plain || parsed.is_typed());
+    let (typed, body) = match parsed {
+        Some(parsed) => (true, parsed.is_a_change().then(|| parsed.body())),
+        None => (false, plain.then(|| crate::commit::plain(message).map(str::to_string)).flatten()),
+    };
     Some(CommitChange {
         hash: commit.id.clone(),
-        body: parsed.body(),
+        typed,
+        body: body?,
         moment: moment(commit.committer.seconds),
         authored: moment(commit.author.seconds),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_tags_that_name_a_version_are_releases() {
-        assert!(names_a_version("v0.5.0"));
-        assert!(names_a_version("v1.9"));
-        // A repository carries tags that are not releases; treating one as a
-        // version would put a phantom release on the calendar.
-        assert!(!names_a_version("latest"));
-        assert!(!names_a_version("nightly"));
-        assert!(!names_a_version("v-final"));
-        assert!(!names_a_version("release-1.0"));
-    }
 }

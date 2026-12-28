@@ -179,8 +179,8 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tail: Option<String>,
     pub tasks_open: u64,
-    /// Days since anything was recorded about this project. A project that
-    /// has gone quiet is worth noticing at the top of a session.
+    /// Days since anything was recorded about this project or committed to it.
+    /// A project that has gone quiet is worth noticing at the top of a session.
     pub days_quiet: Option<i64>,
     /// Commits since the newest tag, as the last `sync` read them.
     pub commits_since_tag: Option<u32>,
@@ -391,6 +391,7 @@ pub struct Cost {
 
 pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     let activity = db.activity(project.id)?;
+    let days_since_commit = activity.as_ref().and_then(|a| a.last_commit_at.as_deref()).and_then(days_since_day);
     let state = State {
         // A place the record keeps for itself has no location, and its path
         // column holds a marker rather than a directory. The packet opens
@@ -419,9 +420,12 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
             .map(|_| crate::tail::of(db, project).map(|t| t.line()))
             .transpose()?,
         tasks_open: db.count_open_tasks(project.id)?,
-        days_quiet: db.last_event_at(project.id)?.as_deref().and_then(days_since),
+        days_quiet: [db.last_event_at(project.id)?.as_deref().and_then(days_since), days_since_commit]
+            .into_iter()
+            .flatten()
+            .min(),
         commits_since_tag: activity.as_ref().map(|a| a.commits_since_tag),
-        days_since_commit: activity.as_ref().and_then(|a| a.last_commit_at.as_deref()).and_then(days_since_day),
+        days_since_commit,
         since_last_session: since_last_session(db, project)?,
         gate: crate::gate::stated(project).map(|gate| gate.command),
         retired: match &project.retired_at {
@@ -727,6 +731,8 @@ fn without_gate<'a>(kind: &str, body: &'a str, gate: Option<&str>) -> std::borro
 pub fn headline(text: &str) -> String {
     let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
     let first = first.trim_start_matches('#').trim_start();
+    // Written in a list, it came with the mark of the list.
+    let first = first.strip_prefix("- ").or(first.strip_prefix("* ")).unwrap_or(first).trim_start();
     if let Some(rest) = first.strip_prefix("**")
         && let Some(end) = rest.find("**")
     {
@@ -736,6 +742,32 @@ pub fn headline(text: &str) -> String {
         }
     }
     shorten(&first_sentence(&first.replace("**", "")), HEAD_CHARS)
+}
+
+/// A first line of this many characters or fewer says little without what it
+/// answers.
+const SHORT_ANSWER: usize = 60;
+
+/// The decision an answer is: what was said, and of what.
+///
+/// A list shows the first line of a decision. A short one - "yes", "the second
+/// one" - has its question beside it there; a long one speaks for itself, and
+/// the question is named under the answer.
+pub fn answer_to(answer: &str, kind: &str, id: i64, asked: &str) -> String {
+    let answer = answer.trim();
+    let asked = headline(asked);
+    let (first, rest) = answer.split_once('\n').unwrap_or((answer, ""));
+    if first.chars().count() <= SHORT_ANSWER {
+        let rest = if rest.is_empty() { String::new() } else { format!("\n{rest}") };
+        return format!("{} - {asked} [{id}]{rest}", first.trim_end().trim_end_matches(['.', ':']));
+    }
+    let of = match kind {
+        "wish" | "sorted" => "wish",
+        "blocker" | "cleared" => "blocker",
+        "moved" | "returned" => "place in the queue",
+        _ => "question",
+    };
+    format!("{answer}\n\nOn the {of} [{id}]: {asked}")
 }
 
 /// What the packet says when the budget left questions out. They are the
@@ -1420,9 +1452,15 @@ pub fn render_whole(event: &EventWritten) -> String {
             out.push_str(&format!("put off until {day}\n"));
         }
     }
+    if let Some(answer) = &event.answer {
+        out.push_str(&format!("answered in [{}]: {}\n", answer.id, headline(&answer.body)));
+    }
     out.push('\n');
     out.push_str(event.body.trim_end());
     out.push('\n');
+    if let Some(asked) = &event.answers {
+        out.push_str(&format!("\n[{}] {} · whole:\n\n{}\n", asked.id, asked.kind, asked.body.trim_end()));
+    }
     // Newest first: each is what stood until the one above it was written.
     for before in event.corrected.iter().rev() {
         let day = crate::db::day_of(&before.at);
@@ -1489,6 +1527,22 @@ mod tests {
     }
 
     #[test]
+    fn a_short_answer_has_its_question_beside_it_and_a_long_one_under_it() {
+        let asked = "**Which day is the release?**\n\nIt decides the notes.";
+        assert_eq!(answer_to("Friday.", "question", 7, asked), "Friday - Which day is the release? [7]");
+        assert_eq!(
+            answer_to("Friday\n\nAsk again in spring.", "question", 7, asked),
+            "Friday - Which day is the release? [7]\n\nAsk again in spring."
+        );
+        let long = "Friday, because the notes are read on a weekend and the support is awake on Monday.";
+        assert_eq!(
+            answer_to(long, "answered", 7, asked),
+            format!("{long}\n\nOn the question [7]: Which day is the release?")
+        );
+        assert!(answer_to(long, "sorted", 7, "Read ODS too").ends_with("\n\nOn the wish [7]: Read ODS too"));
+    }
+
+    #[test]
     fn a_wish_is_known_by_its_bold_heading() {
         let wish = "**05.09.2026 · Read ODS too** (from the review)\n\nSome of the sheets arrive from LibreOffice.";
         assert_eq!(headline(wish), "05.09.2026 · Read ODS too");
@@ -1505,6 +1559,8 @@ mod tests {
         let wish = "`rigger why <task>` - only versions today. A task has no bounds in time.\n\nMore detail.";
         assert_eq!(headline(wish), "`rigger why <task>` - only versions today.");
         assert_eq!(headline("# A title line\n\nbody"), "A title line");
+        assert_eq!(headline("- **Read ODS too**\n\n  Some arrive so."), "Read ODS too");
+        assert_eq!(headline("* read ODS too"), "read ODS too");
     }
 
     #[test]

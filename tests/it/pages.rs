@@ -261,3 +261,45 @@ fn a_day_on_the_front_page_is_what_happens() {
         }
     });
 }
+
+/// The hub of the guide: a plan, a changelog, a decision and a wish, and a
+/// repository with the release the changelog tells of.
+fn hub(machine: &Machine) {
+    let notes = machine.dev.join("notes").join("sample");
+    std::fs::create_dir_all(&notes).unwrap();
+    for (file, text) in [
+        (
+            "План.md",
+            "# План\n\n## v0.2.0 · Charts\n\n- [x] draw the chart\n- [ ] label the axes\n\n## v0.3.0 · Formats\n\n- [ ] read a CSV\n",
+        ),
+        (
+            "Изменения.md",
+            "# Изменения\n\n## v0.1.0 · First light — выпущена 2026-10-07\n\nReads a sheet.\n",
+        ),
+        (
+            "Решения.md",
+            "# Решения\n\n## 2026-09-04 · One library for every format\n\nTwo readers drifted apart within a week.\n",
+        ),
+        (
+            "Хотелки.md",
+            "# Хотелки\n\n---\n\n- **05.09.2026 · Read ODS too**\n\n  Some of the sheets arrive from LibreOffice.\n",
+        ),
+    ] {
+        std::fs::write(notes.join(file), text).unwrap();
+    }
+    let sample = machine.sample();
+    commit(&sample, "src/sheet.rs", "feat: read a sheet");
+    commit(&sample, "src/cells.rs", "fix: keep merged cells");
+    git(&sample, &["tag", "v0.1.0"]);
+    commit(&sample, "README.md", "docs: say how");
+}
+
+#[test]
+fn a_hub_moves_in_as_the_guide_says() {
+    walk("docs/src/content/docs/guides/from-a-hub.md", &Machine::new(), |line, machine| {
+        if line.starts_with("rigger project add") {
+            hub(machine);
+            machine.types("rigger init");
+        }
+    });
+}

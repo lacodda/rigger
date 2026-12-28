@@ -114,6 +114,15 @@ fn a_stage_takes_the_number_it_shipped_as() {
 }
 
 #[test]
+fn a_version_is_read_without_the_sentence_around_it() {
+    let stages = parse_stages("## v0.11.0 · Charts — выпущен 2026-08-27 (как v0.11.2)\n");
+    assert_eq!(stages[0].version, "v0.11.2");
+    for head in ["v0.4.0: Charts", "v0.4.0, Charts", "v0.4.0. Charts", "v0.4.0) Charts"] {
+        assert_eq!(leading_version(head), Some("v0.4.0"), "{head}");
+    }
+}
+
+#[test]
 fn a_stage_without_a_separate_release_keeps_its_own_number() {
     let stages = parse_stages("## v0.2.0 · Три формы — выпущена 2026-09-03\n");
     assert_eq!(stages[0].version, "v0.2.0");

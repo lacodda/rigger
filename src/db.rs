@@ -58,7 +58,7 @@ pub use numbers::Renumbered;
 pub use plan::{CurrentStage, PlanNow};
 pub use projects::{Kind, Mark, Project};
 pub use prose::{ProseFrom, written_heading};
-pub use releases::{Delivered, EarlyBuild, VersionFacts, is_early, named_order};
+pub use releases::{Delivered, EarlyBuild, VersionFacts, is_early, leads_to, named_order};
 pub use search::{ComposedTexts, Found, FoundDoc, Narrow};
 pub use sessions::{Session, ToNeighbour, conversation};
 pub use stretch::{Stretch, WorkedOn};
@@ -170,6 +170,11 @@ impl Db {
         // of which day a moment fell on.
         conn.create_scalar_function("day", 1, FunctionFlags::SQLITE_UTF8, |given| {
             Ok(given.get::<Option<String>>(0)?.as_deref().map(day_of))
+        })?;
+        // `answer_to(answer, kind, id, body)`: the decision an answer is.
+        conn.create_scalar_function("answer_to", 4, FunctionFlags::SQLITE_UTF8, |given| {
+            let text = |n| given.get::<String>(n);
+            Ok(crate::context::answer_to(&text(0)?, &text(1)?, given.get(2)?, &text(3)?))
         })?;
         Ok(Db {
             conn,

@@ -41,7 +41,7 @@ Answered [1]: Pick the release day.
 
 Without one it stays open: closed in silence, it would read as answered with nobody knowing what was said. A question nobody needs any more is answered with that; one to be asked again later is [put off](#not-now).
 
-The decision keeps the question above it, so the reasoning reads as a whole later.
+The decision is what was said, and it knows of what (v0.69.0): lists show the answer rather than the question again, with the question beside an answer too short to stand alone. [`event`](/rigger/reference/event/) prints the two together, from either end.
 
 A question asked with [options](/rigger/reference/ask/) is answered by the number of one (v0.56.0). Words beside it are kept with it:
 
