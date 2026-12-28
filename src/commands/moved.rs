@@ -33,6 +33,21 @@ fn moved(path: &str, from: &str, to: &Path) -> Option<PathBuf> {
     Some(path[from.len()..].iter().fold(to.to_path_buf(), |at, part| at.join(part)))
 }
 
+/// A folder as it was named, and as it is once every link on the way to it is
+/// followed: a project is recorded by the second, a setting by what was typed.
+/// The folder itself may be gone, so the links are those of what is left of
+/// its path.
+fn spellings(folder: &str) -> Vec<String> {
+    let mut spellings = vec![folder.to_string()];
+    let path = Path::new(folder);
+    let followed = path
+        .ancestors()
+        .filter(|_| path.is_absolute())
+        .find_map(|there| Some(dunce::canonicalize(there).ok()?.join(path.strip_prefix(there).ok()?)));
+    spellings.extend(followed.map(|path| path.to_string_lossy().into_owned()).filter(|path| path != folder));
+    spellings
+}
+
 /// A project at its new place.
 #[derive(Serialize)]
 struct Moved {
@@ -56,6 +71,8 @@ pub(crate) fn project_moved(from: &str, to: &Path, json: bool) -> Result<()> {
         _ if from.starts_with('/') => from.to_string(),
         _ => std::path::absolute(from)?.to_string_lossy().into_owned(),
     };
+    let spellings = spellings(&from);
+    let moved = |path: &str| spellings.iter().find_map(|from| moved(path, from, &to));
     let db = Db::current()?;
     let projects = db.all_projects()?;
     let text = |path: PathBuf| path.to_string_lossy().into_owned();
@@ -63,12 +80,8 @@ pub(crate) fn project_moved(from: &str, to: &Path, json: bool) -> Result<()> {
     let mut places = Vec::new();
     for project in &projects {
         // A place the record keeps for itself has a marker for a path.
-        let path = if project.kind.has_a_place() {
-            moved(&project.path, &from, &to).map(text)
-        } else {
-            None
-        };
-        let hub = project.hub_path.as_deref().and_then(|hub| moved(hub, &from, &to)).map(text);
+        let path = if project.kind.has_a_place() { moved(&project.path).map(text) } else { None };
+        let hub = project.hub_path.as_deref().and_then(moved).map(text);
         if path.is_none() && hub.is_none() {
             continue;
         }
@@ -90,7 +103,7 @@ pub(crate) fn project_moved(from: &str, to: &Path, json: bool) -> Result<()> {
     }
 
     let mut config = Config::load()?;
-    let settings = move_settings(&mut config, &from, &to)?;
+    let settings = move_settings(&mut config, moved)?;
     if done.is_empty() && settings.is_empty() {
         bail!("nothing in the record lies under {from}; its projects lie in {}", parents(&projects));
     }
@@ -118,14 +131,14 @@ pub(crate) fn project_moved(from: &str, to: &Path, json: bool) -> Result<()> {
 }
 
 /// Moves the folders the profile names, and says which it moved.
-fn move_settings(config: &mut Config, from: &str, to: &Path) -> Result<Vec<&'static str>> {
+fn move_settings(config: &mut Config, moved: impl Fn(&str) -> Option<PathBuf>) -> Result<Vec<&'static str>> {
     let (name, _) = config.current()?;
     let Some(profile) = config.profiles.get_mut(&name) else {
         return Ok(Vec::new());
     };
     let mut gone = Vec::new();
     let mut shift = |key: &'static str, dir: &mut PathBuf| {
-        if let Some(new) = moved(&dir.to_string_lossy(), from, to) {
+        if let Some(new) = moved(&dir.to_string_lossy()) {
             *dir = new;
             if !gone.contains(&key) {
                 gone.push(key);

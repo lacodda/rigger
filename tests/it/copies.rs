@@ -261,6 +261,24 @@ fn a_record_comes_back_on_another_computer() {
     assert_eq!(copies(&only_folder(&cloud)).len(), 2);
 }
 
+/// A project is recorded by where it truly lies, and named by whatever leads
+/// there: on macOS every folder of the system's is behind a link.
+#[cfg(unix)]
+#[test]
+fn a_folder_is_moved_by_the_link_that_led_to_it() {
+    let home = tempfile::tempdir().unwrap();
+    let (data, code, _) = line(home.path());
+    let link = home.path().join("link");
+    std::os::unix::fs::symlink(home.path(), &link).unwrap();
+    let to = home.path().join("to");
+    std::fs::rename(&code, &to).unwrap();
+    let from = link.join("code");
+    let moved = json(&data, &["project", "moved", from.to_str().unwrap(), to.to_str().unwrap()]);
+    let present = |one: &Value| one["present"] == true;
+    let projects = moved["projects"].as_array().unwrap();
+    assert!(projects.len() == 2 && projects.iter().all(present), "{moved}");
+}
+
 #[test]
 fn a_folder_the_record_knows_nothing_of_is_not_moved() {
     let home = tempfile::tempdir().unwrap();
