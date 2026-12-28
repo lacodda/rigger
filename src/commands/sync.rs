@@ -16,11 +16,15 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
         Some(name) => vec![working_project(&db, name)?],
         None => db.projects()?,
     };
-    // Where a repository is comes before what is asked of it there.
-    let mut moved = Vec::new();
-    for project in &mut projects {
-        moved.push(sync::read_remote(&db, project)?);
+    // Git first: where a repository is comes before what is asked of it there.
+    let read: Vec<_> = projects.iter().filter(|project| project.kind.reads_git()).collect();
+    let git_says = sync::sync_all(&db, &read)?;
+    for report in &git_says {
+        if let (Some(remote), Some(project)) = (&report.remote, projects.iter_mut().find(|project| project.name == report.project)) {
+            project.remote = Some(remote.clone());
+        }
     }
+    let mut git_says = git_says.into_iter();
     let mut reports = Vec::new();
     // Why GitHub stopped being asked, once it has. Offline, every project
     // would fail the same way, and eighteen lines saying so hide the one
@@ -40,9 +44,7 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
             Vec::new()
         }
     };
-    let read: Vec<_> = projects.iter().filter(|project| project.kind.reads_git()).collect();
-    let mut git_says = sync::sync_all(&db, &read)?.into_iter();
-    for (project, remote) in projects.iter().zip(moved) {
+    for project in &projects {
         // A place the record keeps for itself has no repository, and asking
         // git about it would warn on every run about a project working
         // exactly as intended. Named on its own it says so once, rather
@@ -57,7 +59,6 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
             continue;
         }
         let mut report = git_says.next().context("a repository nobody read")?;
-        report.remote = remote;
         if unreachable.is_none() {
             let tags: Vec<&str> = report.shipped.iter().map(|s| s.version.as_str()).collect();
             match sync::read_delivery(&db, project, &tags)? {

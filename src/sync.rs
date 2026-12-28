@@ -158,24 +158,6 @@ struct Tag {
     moment: String,
 }
 
-/// Takes up the address a repository was given, or moved to, after its project
-/// was recorded, and gives it back when it is news. A checkout that is not
-/// there, or has no address, takes nothing away.
-pub fn read_remote(db: &Db, project: &mut Project) -> Result<Option<String>> {
-    if !project.kind.reads_git() {
-        return Ok(None);
-    }
-    let Some(remote) = crate::repo::detect_remote(std::path::Path::new(&project.path)) else {
-        return Ok(None);
-    };
-    if project.remote.as_deref() == Some(remote.as_str()) {
-        return Ok(None);
-    }
-    db.set_remote(project.id, &remote)?;
-    project.remote = Some(remote.clone());
-    Ok(Some(remote))
-}
-
 pub fn sync(db: &Db, project: &Project) -> Result<Report> {
     write(db, project, read(project))
 }
@@ -198,6 +180,8 @@ type Said = std::result::Result<Read, String>;
 
 struct Read {
     repo: Repository,
+    /// Where it is kept; `None` when the checkout does not say.
+    remote: Option<String>,
     early: Vec<Tag>,
     tags: Vec<Tag>,
     history: Result<History>,
@@ -215,7 +199,14 @@ fn read(project: &Project) -> Said {
     let (early, tags): (Vec<Tag>, Vec<Tag>) = tags.into_iter().partition(|tag| is_early(&tag.version));
     let newest = tags.iter().max_by_key(|tag| version_order(&tag.version));
     let history = read_history(&repo, newest.map(|tag| tag.version.as_str()));
-    Ok(Read { repo, early, tags, history })
+    let remote = crate::repo::detect_remote(std::path::Path::new(&project.path));
+    Ok(Read {
+        repo,
+        remote,
+        early,
+        tags,
+        history,
+    })
 }
 
 fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
@@ -224,13 +215,26 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
         ..Report::default()
     };
 
-    let Read { repo, early, tags, history } = match said {
+    let Read {
+        repo,
+        remote,
+        early,
+        tags,
+        history,
+    } = match said {
         Ok(read) => read,
         Err(why) => {
             report.warnings.push(why);
             return Ok(report);
         }
     };
+
+    // The address a repository was given, or moved to, after its project was
+    // recorded. A checkout that has none takes nothing away.
+    if let Some(remote) = remote.filter(|remote| project.remote.as_ref() != Some(remote)) {
+        db.set_remote(project.id, &remote)?;
+        report.remote = Some(remote);
+    }
 
     // Taken before anything is written: once a tag has been recorded, its
     // version is in the record, and "did the plan know about this?" can no
