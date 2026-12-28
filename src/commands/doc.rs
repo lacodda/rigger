@@ -4,8 +4,9 @@ use anyhow::{Context, Result, bail};
 
 use crate::commands::{days_since_utc, first_line, open_project, plural, print_json, working_project};
 use crate::db;
-use crate::db::Db;
+use crate::db::{Db, NewText, Writer};
 use crate::doc;
+use crate::history::{self, Edit, How};
 use crate::paths;
 use crate::profile;
 use crate::prose;
@@ -162,10 +163,13 @@ fn last_changed(moment: Option<&str>) -> String {
     }
 }
 
-pub(crate) fn doc_show(project: &str, slug: &str, json: bool) -> Result<()> {
+pub(crate) fn doc_show(project: &str, slug: &str, at: Option<usize>, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let project = open_project(&db, project)?;
     if let Some(piece) = open_piece(&db, &project, slug)? {
+        if at.is_some() {
+            bail!("{NO_HISTORY}");
+        }
         if !piece.is_written() {
             bail!(
                 "{} has no prose in {} yet; `rigger doc edit {} {}` writes its opening",
@@ -181,15 +185,97 @@ pub(crate) fn doc_show(project: &str, slug: &str, json: bool) -> Result<()> {
         println!("{}", piece.text);
         return Ok(());
     }
-    let doc = open_document(&db, &project, slug)?;
+    let mut doc = open_document(&db, &project, slug)?;
+    if let Some(number) = at {
+        let then = open_edit(&db, &project, &doc, number)?;
+        doc.title = then.edit.title;
+        doc.body = then.body;
+        doc.updated_at = then.edit.at;
+        doc.written_by = then.edit.by;
+    }
     if json {
-        println!("{}", serde_json::to_string_pretty(&doc)?);
-        return Ok(());
+        return print_json(&doc);
     }
     // The body alone, so that `rigger doc show x vision > vision.md` gives
     // back a file rather than a screen with a header glued to the top.
     println!("{}", doc.body.trim_end());
     Ok(())
+}
+
+/// Why a piece of prose is asked for its history in vain.
+const NO_HISTORY: &str = "the record keeps the earlier texts of documents, and not of the prose in the hub's own files";
+
+pub(crate) fn doc_history(project: &str, slug: &str, number: Option<usize>, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let project = open_project(&db, project)?;
+    if open_piece(&db, &project, slug)?.is_some() {
+        bail!("{NO_HISTORY}");
+    }
+    let doc = open_document(&db, &project, slug)?;
+    let Some(number) = number else {
+        let edits = history::edits(&db, &doc)?;
+        if json {
+            return print_json(&edits);
+        }
+        println!("{}, {}:", doc.title, plural(edits.len(), "edit", "edits"));
+        for edit in &edits {
+            println!("  {:>3}  {}  {:<9}  {}", edit.number, day(&edit.at), writer(edit), what_changed(edit));
+        }
+        return Ok(());
+    };
+    let whole = open_edit(&db, &project, &doc, number)?;
+    if json {
+        return print_json(&whole);
+    }
+    let edit = &whole.edit;
+    println!("Edit {number} of {}, {} by {}: {}", doc.title, day(&edit.at), writer(edit), what_changed(edit));
+    for section in &whole.changes {
+        println!("\n{}", section.heading.as_deref().unwrap_or("(above the first heading)"));
+        for line in &section.lines {
+            match line.how {
+                How::Added => println!("+ {}", line.text),
+                How::Removed => println!("- {}", line.text),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// An edit by its number, with the numbers there are when it is not one.
+fn open_edit(db: &Db, project: &db::Project, doc: &db::Document, number: usize) -> Result<history::Whole> {
+    history::edit(db, doc, number)?.with_context(|| {
+        format!(
+            "{} has no edit {number}; `rigger doc history {} {}` lists them",
+            doc.slug, project.name, doc.slug
+        )
+    })
+}
+
+fn day(moment: &str) -> &str {
+    moment.split('T').next().unwrap_or(moment)
+}
+
+fn writer(edit: &Edit) -> &'static str {
+    edit.by.map_or("unknown", Writer::word)
+}
+
+/// What an edit changed, in a line: the sections, and how much of them.
+fn what_changed(edit: &Edit) -> String {
+    if edit.number == 1 {
+        return "the text it begins with".to_string();
+    }
+    let mut said = Vec::new();
+    if edit.renamed {
+        said.push(format!("called \"{}\"", edit.title));
+    }
+    if !edit.sections.is_empty() {
+        let sections: Vec<&str> = edit.sections.iter().map(|heading| heading.as_deref().unwrap_or("the opening")).collect();
+        said.push(format!("{} (+{} -{})", sections.join(", "), edit.added, edit.removed));
+    }
+    match said.is_empty() {
+        true => "blank lines alone".to_string(),
+        false => said.join("; "),
+    }
 }
 
 pub(crate) fn doc_add(project: &str, title: &str, kind: &str, slug: Option<&str>, body: Option<&str>, json: bool) -> Result<()> {
@@ -242,7 +328,17 @@ pub(crate) fn doc_add(project: &str, title: &str, kind: &str, slug: Option<&str>
         println!("Nothing was written; no document was made.");
         return Ok(());
     }
-    let written = db.write_document(project.id, kind, &slug, title, &text)?;
+    let written = db.write_document(
+        project.id,
+        &NewText {
+            kind,
+            slug: &slug,
+            title,
+            body: &text,
+            source: None,
+            by: Writer::of_command(),
+        },
+    )?;
     if json {
         return print_json(&serde_json::json!({ "document": written, "changed": true }));
     }
@@ -287,7 +383,17 @@ pub(crate) fn doc_edit(project: &str, slug: &str, title: Option<&str>, body: Opt
             doc.slug
         );
     }
-    let written = db.write_document(project.id, &doc.kind, &doc.slug, title, &text)?;
+    let written = db.write_document(
+        project.id,
+        &NewText {
+            kind: &doc.kind,
+            slug: &doc.slug,
+            title,
+            body: &text,
+            source: None,
+            by: Writer::of_command(),
+        },
+    )?;
     if json {
         return print_json(&serde_json::json!({ "document": written, "changed": true }));
     }

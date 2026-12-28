@@ -93,6 +93,7 @@ impl Piece {
             "created_at": null,
             "updated_at": self.updated_at,
             "source_file": self.file,
+            "written_by": null,
         })
     }
 

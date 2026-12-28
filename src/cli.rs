@@ -572,6 +572,18 @@ pub(crate) enum DocCommand {
         project: String,
         /// The text's address, as `list` prints it; the start of a heading is enough
         slug: String,
+        /// The document as an earlier edit left it, by the number `history` gives it
+        #[arg(long, value_name = "EDIT")]
+        at: Option<usize>,
+    },
+    /// Say who edited a document, when and in which sections, or what one edit changed
+    History {
+        /// Project name
+        project: String,
+        /// The document's address, as `list` prints it
+        slug: String,
+        /// The number of an edit, to see the lines it added and removed
+        edit: Option<usize>,
     },
     /// Write a new document, in $EDITOR unless a body is given
     Add {
@@ -1560,7 +1572,7 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 40] = [
+    const WORDS: [&str; 41] = [
         "ACCENT",
         "ACCENT2",
         "ALIAS",
@@ -1572,6 +1584,7 @@ mod tests {
         "COMMAND",
         "DAY",
         "DIR",
+        "EDIT",
         "FILE",
         "FORM",
         "FROM",

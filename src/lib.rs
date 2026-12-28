@@ -31,6 +31,7 @@ mod git;
 mod github;
 mod go;
 mod handoff;
+mod history;
 mod hold;
 mod hook;
 mod hub;
@@ -77,7 +78,7 @@ use crate::cli::{
 };
 use crate::commands::ask::ask;
 use crate::commands::connect::connect;
-use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
+use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line};
 use crate::commands::find::find;
@@ -647,7 +648,8 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Doc { command } => match command {
             DocCommand::List { project, kind } => doc_list(&project, kind.as_deref(), json),
-            DocCommand::Show { project, slug } => doc_show(&project, &slug, json),
+            DocCommand::Show { project, slug, at } => doc_show(&project, &slug, at, json),
+            DocCommand::History { project, slug, edit } => doc_history(&project, &slug, edit, json),
             DocCommand::Add {
                 project,
                 title,

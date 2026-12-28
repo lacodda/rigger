@@ -720,6 +720,7 @@ fn fill(r: &mut Record, data: &Path) {
     );
     r.json("doc list", &["doc", "list", "alpha"]);
     r.json("doc show", &["doc", "show", "alpha", "vision"]);
+    r.json("doc show", &["doc", "show", "alpha", "vision", "--at", "1"]);
     r.json("doc edit", &["doc", "edit", "alpha", "vision", "--title", "Vision of alpha"]);
     r.json("doc edit", &["doc", "edit", "alpha", "vision", "--title", "Vision of alpha"]);
     r.json("doc remove", &["doc", "remove", "alpha", "scratch"]);
@@ -727,6 +728,12 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("doc show", &["doc", "show", "alpha", "План.md"]);
     let opening = "# План\n\nOne theme per version.\n\n## Потом\n\nLater.";
     r.json("doc edit", &["doc", "edit", "alpha", "План.md", "--body", opening]);
+    r.json(
+        "doc edit",
+        &["doc", "edit", "alpha", "vision", "--body", "Above every heading.\n\n# Vision\n\nWhy it is."],
+    );
+    r.json("doc history", &["doc", "history", "alpha", "vision"]);
+    r.json("doc history", &["doc", "history", "alpha", "vision", "3"]);
     r.json("doc remove", &["doc", "remove", "alpha", "План.md#Потом"]);
     r.json("doc files", &["doc", "files", "alpha"]);
     r.json("doc remove", &["doc", "remove", "alpha", "Исследования/bench/scratch.bin"]);

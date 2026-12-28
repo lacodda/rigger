@@ -24,7 +24,7 @@ use serde_json::{Map, Value, json};
 
 use crate::commands::note::{about, write_about};
 use crate::context;
-use crate::db::{Db, Project};
+use crate::db::{Db, NewText, Project, Writer};
 use crate::hold;
 use crate::paths;
 use crate::prose;
@@ -960,7 +960,17 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 .or_else(|| existing.as_ref().map(|d| d.title.clone()))
                 .unwrap_or_else(|| slug.to_string());
             crate::doc::check_kind(&kind)?;
-            let written = db.write_document(project.id, &kind, slug, &title, body)?;
+            let written = db.write_document(
+                project.id,
+                &NewText {
+                    kind: &kind,
+                    slug,
+                    title: &title,
+                    body,
+                    source: None,
+                    by: Writer::Assistant,
+                },
+            )?;
             Ok(match existing {
                 Some(_) => format!("Rewrote {} ({}), {} bytes", written.slug, written.kind, written.body.len()),
                 None => format!("Wrote {} ({}), {} bytes", written.slug, written.kind, written.body.len()),

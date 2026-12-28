@@ -1017,4 +1017,29 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE events ADD COLUMN authored_at TEXT;
     ALTER TABLE task_commits ADD COLUMN authored_at TEXT;
     ",
+    // v50: what a document said before each edit, and whose edit it was.
+    //
+    // The vaults these texts came from were never under version control, and
+    // neither was the record: an edit replaced the text, and the one before it
+    // lived on in a backup if at all. The text a document has stays where it was
+    // and the ones it had stand beside it, so that neither is a copy of the
+    // other. A trigger puts them there: whoever writes a document, today or in a
+    // later version, cannot forget to.
+    "
+    ALTER TABLE documents ADD COLUMN written_by TEXT CHECK (written_by IN ('person', 'assistant', 'hub'));
+    CREATE TABLE earlier_texts (
+        id          INTEGER PRIMARY KEY,
+        document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        title       TEXT NOT NULL,
+        body        TEXT NOT NULL,
+        written_at  TEXT NOT NULL,
+        written_by  TEXT CHECK (written_by IN ('person', 'assistant', 'hub'))
+    );
+    CREATE INDEX earlier_texts_by_document ON earlier_texts (document_id, id);
+    CREATE TRIGGER documents_keep_earlier BEFORE UPDATE OF title, body ON documents
+    WHEN old.title <> new.title OR old.body <> new.body BEGIN
+        INSERT INTO earlier_texts (document_id, title, body, written_at, written_by)
+        VALUES (old.id, old.title, old.body, old.updated_at, old.written_by);
+    END;
+    ",
 ];

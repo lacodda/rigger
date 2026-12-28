@@ -5,7 +5,8 @@ description: The handwritten texts of a project, kept in the record - and the pr
 
 ```
 rigger doc list <project> [--kind KIND] [--json]
-rigger doc show <project> <slug> [--json]
+rigger doc show <project> <slug> [--at EDIT] [--json]
+rigger doc history <project> <slug> [EDIT] [--json]
 rigger doc add  <project> <title> [--kind KIND] [--slug SLUG] [--body TEXT|-]
 rigger doc edit <project> <slug> [--title TITLE] [--body TEXT|-]
 rigger doc remove <project> <slug|file>
@@ -107,6 +108,41 @@ $ rigger doc add rigger "Notes" --body -
 Leaving the editor without writing anything makes no document. On `edit`, emptying an existing one is refused: removing a document is `doc remove`, and it should be said rather than implied.
 
 `--title` on its own renames a document without opening an editor. A rewrite keeps the day the document was started; only its `updated_at` moves.
+
+## What it said before
+
+An edit replaces the text, and the record keeps the one it replaced. `history` lists the edits of a document, newest first: when each was made, by whom, and which sections it touched.
+
+```console
+$ rigger doc history sample vision
+Vision of sample, 3 edits:
+    3  2026-12-24  person     Boundaries (+1 -1)
+    2  2026-12-23  assistant  What it is made of, Boundaries (+6 -2)
+    1  2026-12-20  hub        the text it begins with
+```
+
+With the number of an edit it prints the lines that edit added and removed, under the headings they stand below:
+
+```console
+$ rigger doc history sample vision 3
+Edit 3 of Vision of sample, 2026-12-24 by person: Boundaries (+1 -1)
+
+Boundaries
+- Not a tracker.
++ Not a tracker of time.
+```
+
+`show --at` prints the document as an edit left it, whole. That is also how a text is brought back:
+
+```console
+$ rigger doc show sample vision --at 2 | rigger doc edit sample vision --body -
+```
+
+The return is an edit like any other, so nothing is lost by it either. The numbers count from the first text and never move.
+
+Who made an edit is `person`, `assistant` or `hub`. A text written through [MCP](/rigger/reference/mcp/) is an assistant's, and so is one written by a command run from an assistant's terminal, which says in its environment that it is one (`AI_AGENT`, or the assistant's own variable). `hub` is a text an [`import`](/rigger/reference/import/) read out of a file, where either may have written it. What was written before v0.58.0 is `unknown`, and of the edits made until then only the last text is there: the record did not keep the others.
+
+Writing the same words again is no edit. A document that is removed takes its history with it, and the pieces of prose in the hub's own files have none.
 
 ## The prose of the hub's own files
 
@@ -220,6 +256,42 @@ The text is edited through a file in a directory of that rigger process's own, u
 | `created_at` | string or null | The moment the document was started, in RFC 3339 UTC; null for prose. |
 | `updated_at` | string or null | The moment it was last written, in RFC 3339 UTC; null for a piece of prose whose day the record does not know. |
 | `source_file` | string or null | The hub file the text was read from, when it came from one; null for a document written here. |
+| `written_by` | string or null | Whose hand the text is by: `person`, `assistant` or `hub`; null for prose, and for a text written before the record kept it. |
+
+With `--at` the title, the body, the moment and the hand are those of that edit.
+
+`doc history` prints an array with one row per edit, the newest first. With the number of an edit it prints that one alone, with what it changed.
+
+<!-- json: doc history -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `[]` | object | One edit, of the list. |
+| `[].number` | integer | Which edit it is, counted from the first text. |
+| `[].at` | string | The moment it was made, in RFC 3339 UTC. |
+| `[].by` | string or null | `person`, `assistant` or `hub`; null for a text written before the record kept it. |
+| `[].title` | string | The title the document had from then on. |
+| `[].renamed` | boolean | Whether it had another before. |
+| `[].sections` | array | The headings of the sections it touched, in the order of the text. |
+| `[].sections[]` | string or null | One heading; null for what is above the first. |
+| `[].added` | integer | How many lines it added, blank ones aside. |
+| `[].removed` | integer | How many it removed. |
+| `number` | integer | With a number given: the edit, whose fields down to `removed` are those above. |
+| `at` | string | The moment it was made. |
+| `by` | string or null | Whose hand it is by. |
+| `title` | string | The title the document had from then on. |
+| `renamed` | boolean | Whether it had another before. |
+| `sections` | array | The headings of the sections it touched. |
+| `sections[]` | string or null | One heading; null for what is above the first. |
+| `added` | integer | How many lines it added. |
+| `removed` | integer | How many it removed. |
+| `changes` | array | What it changed, by section; empty for the first text. |
+| `changes[]` | object | One section. |
+| `changes[].heading` | string or null | Its heading; null for what is above the first. |
+| `changes[].lines` | array | The lines only one of the two texts has. |
+| `changes[].lines[]` | object | One line. |
+| `changes[].lines[].how` | string | `added` or `removed`. |
+| `changes[].lines[].text` | string | The line. |
+| `body` | string | The whole text as it was from then on. |
 
 `doc add` and `doc edit` print the document they wrote. For a piece of prose whose new text holds several headings it is the first of the pieces; `doc list` names the rest.
 
@@ -237,6 +309,7 @@ The text is edited through a file in a directory of that rigger process's own, u
 | `document.created_at` | string or null | The moment the document was started, in RFC 3339 UTC; null for prose. |
 | `document.updated_at` | string or null | The moment it was last written, in RFC 3339 UTC; null for a piece of prose whose day the record does not know. |
 | `document.source_file` | string or null | The hub file the text was read from, when it came from one; null for a document written here. |
+| `document.written_by` | string or null | Whose hand the text is by: `person`, `assistant` or `hub`; null for prose, and for a text written before the record kept it. |
 
 `doc remove` says what it removed: a document or a piece of prose by its kind and address, a kept file by its path.
 

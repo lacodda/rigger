@@ -18,6 +18,7 @@ use crate::owner::Said;
 mod asks;
 mod checks;
 mod commits;
+mod documents;
 mod later;
 mod leftovers;
 mod milestone;
@@ -28,6 +29,7 @@ mod theme;
 mod why;
 
 pub use asks::{Ask, AskKind, Asking};
+pub use documents::{DOC_KINDS, DocLine, Document, NewText, SINGULAR_DOC_KINDS, Text, Writer};
 pub use later::{Later, LaterCount, LaterKind};
 pub use leftovers::Leftovers;
 pub use milestone::{Condition, Milestone, is_milestone};
@@ -56,18 +58,6 @@ pub struct CardRead {
 /// The place a desk keeps its cards: a project the record keeps for
 /// itself, made on first use.
 pub const DESK: &str = "desk";
-
-/// The kinds a document can be.
-///
-/// `vision` and `rituals` are one per project and `decisions` is the prose
-/// preamble of its journal - the entries themselves are events, not a
-/// document. `research` is many, and `other` is the escape hatch for a text
-/// that is none of these rather than a reason to invent a kind.
-pub const DOC_KINDS: [&str; 5] = ["vision", "decisions", "research", "rituals", "other"];
-
-/// The kinds a project has at most one of, so that `doc add` can say so
-/// rather than quietly making a second vision nobody reads.
-pub const SINGULAR_DOC_KINDS: [&str; 3] = ["vision", "decisions", "rituals"];
 
 /// The kind of document `rules` reads.
 pub const RULES_KIND: &str = "rituals";
@@ -116,40 +106,6 @@ pub struct Attachment {
     pub digest: String,
     /// When the record last took it in.
     pub updated_at: String,
-}
-
-/// A handwritten text of a project: its vision, its rituals, a research
-/// note. What a hub kept as a file, the record keeps as a row.
-#[derive(Debug, Clone, Serialize)]
-pub struct Document {
-    pub id: i64,
-    pub project_id: i64,
-    pub kind: String,
-    /// What addresses it: `vision`, `rituals`, `2026-09-04-the-tool`.
-    pub slug: String,
-    pub title: String,
-    pub body: String,
-    pub created_at: String,
-    pub updated_at: String,
-    /// The file in a hub this was read from, when it came from one, so an
-    /// export can write it back to the same name rather than composing one.
-    pub source_file: Option<String>,
-}
-
-impl Document {
-    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            id: row.get(0)?,
-            project_id: row.get(1)?,
-            kind: row.get(2)?,
-            slug: row.get(3)?,
-            title: row.get(4)?,
-            body: row.get(5)?,
-            created_at: row.get(6)?,
-            updated_at: row.get(7)?,
-            source_file: row.get(8)?,
-        })
-    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -555,15 +511,6 @@ pub struct Mark {
     pub accent2: Option<String>,
     pub form: Option<String>,
     pub docs_url: Option<String>,
-}
-
-/// A document as the packet names it: kind, title, when it last changed.
-#[derive(Debug, Clone, Serialize)]
-pub struct DocLine {
-    pub kind: String,
-    pub slug: String,
-    pub title: String,
-    pub updated_at: String,
 }
 
 /// What the record knows about one version.
@@ -1213,111 +1160,6 @@ impl Db {
         Ok(newest.file_name().and_then(|n| stamp_of(&n.to_string_lossy())))
     }
 
-    /// Every document of a project, newest first within each kind, in the
-    /// order the kinds are declared: a vision before the research notes.
-    pub fn documents(&self, project_id: i64, kind: Option<&str>) -> Result<Vec<Document>> {
-        let mut sql = String::from("SELECT id, project_id, kind, slug, title, body, created_at, updated_at, source_file FROM documents WHERE project_id = ?1");
-        if kind.is_some() {
-            sql.push_str(" AND kind = ?2");
-        }
-        let mut stmt = self.conn.prepare(&sql)?;
-        let rows = match kind {
-            Some(kind) => stmt.query_map(params![project_id, kind], Document::from_row)?.collect::<Result<Vec<_>, _>>()?,
-            None => stmt.query_map(params![project_id], Document::from_row)?.collect::<Result<Vec<_>, _>>()?,
-        };
-        let mut rows = rows;
-        // Ordered in Rust rather than SQL: "the order the kinds are
-        // declared" is a fact about DOC_KINDS, and a CASE in the query
-        // would be a second copy of it to keep in step.
-        rows.sort_by_key(|d| {
-            let kind = DOC_KINDS.iter().position(|k| *k == d.kind).unwrap_or(DOC_KINDS.len());
-            (kind, std::cmp::Reverse(d.updated_at.clone()))
-        });
-        Ok(rows)
-    }
-
-    /// One document, by the slug that addresses it.
-    pub fn document(&self, project_id: i64, slug: &str) -> Result<Option<Document>> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT id, project_id, kind, slug, title, body, created_at, updated_at, source_file
-                 FROM documents WHERE project_id = ?1 AND slug = ?2",
-                params![project_id, slug],
-                Document::from_row,
-            )
-            .optional()?)
-    }
-
-    /// The document read from one file of the hub, by that file's path.
-    ///
-    /// A text that has no kind of its own is addressed by the file it came
-    /// from, which is the one name it has: the slug is made from it, but a
-    /// slug can collide and a path within one hub cannot.
-    pub fn document_by_source(&self, project_id: i64, source_file: &str) -> Result<Option<Document>> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT id, project_id, kind, slug, title, body, created_at, updated_at, source_file
-                 FROM documents WHERE project_id = ?1 AND source_file = ?2 ORDER BY id LIMIT 1",
-                params![project_id, source_file],
-                Document::from_row,
-            )
-            .optional()?)
-    }
-
-    /// The one document of a kind a project has at most one of.
-    ///
-    /// By kind rather than by slug: the slug comes from the title, and a
-    /// title with no ASCII in it - every hub of this line is in Russian -
-    /// slugs to nothing and gets a made-up address instead. The kind is the
-    /// stable handle, and `SINGULAR_DOC_KINDS` is what makes "the one" true.
-    pub fn singular_document(&self, project_id: i64, kind: &str) -> Result<Option<Document>> {
-        debug_assert!(SINGULAR_DOC_KINDS.contains(&kind), "{kind} is not a kind a project has one of");
-        Ok(self.documents(project_id, Some(kind))?.into_iter().next())
-    }
-
-    /// Writes a document, making it if the slug is new and replacing its
-    /// title and body if it is not. `created_at` survives a rewrite: a
-    /// document keeps the day it was started.
-    pub fn write_document(&self, project_id: i64, kind: &str, slug: &str, title: &str, body: &str) -> Result<Document> {
-        self.write_document_from(project_id, kind, slug, title, body, None)
-    }
-
-    /// Writes a document, remembering the hub file it came from.
-    ///
-    /// `source` is only set when it is given: a document edited through
-    /// `doc edit` must not forget the file it is exported to.
-    pub fn write_document_from(&self, project_id: i64, kind: &str, slug: &str, title: &str, body: &str, source: Option<&str>) -> Result<Document> {
-        if !DOC_KINDS.contains(&kind) {
-            bail!("'{kind}' is not a kind of document; rigger knows {}", DOC_KINDS.join(", "));
-        }
-        // Without the blank lines a file ends with: the file is the body and
-        // one newline, and a body that kept them read back as changed.
-        let body = lf(body);
-        let body = body.trim_end();
-        let at = now();
-        self.conn.execute(
-            "INSERT INTO documents (project_id, kind, slug, title, body, created_at, updated_at, source_file)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)
-             ON CONFLICT (project_id, slug) DO UPDATE SET
-                 kind = excluded.kind, title = excluded.title, body = excluded.body, updated_at = excluded.updated_at,
-                 source_file = COALESCE(excluded.source_file, documents.source_file)",
-            params![project_id, kind, slug, title, body, at, source],
-        )?;
-        self.document(project_id, slug)?
-            .with_context(|| format!("the document '{slug}' was written but cannot be read back"))
-    }
-
-    /// Records which hub file a document came from, without touching what
-    /// it says: a document read before the record kept that column learns
-    /// it on the next import.
-    pub fn set_document_source(&self, id: i64, source_file: &str) -> Result<()> {
-        self.conn
-            .execute("UPDATE documents SET source_file = ?1 WHERE id = ?2", params![source_file, id])?;
-        Ok(())
-    }
-
     /// Every file a project's hub keeps that is not a text, by path, without
     /// the bytes: a listing is for finding one, and the bytes of a hub can
     /// run to megabytes.
@@ -1404,13 +1246,6 @@ impl Db {
             )
             .optional()?
             .is_some())
-    }
-
-    pub fn delete_document(&self, project_id: i64, slug: &str) -> Result<bool> {
-        Ok(self
-            .conn
-            .execute("DELETE FROM documents WHERE project_id = ?1 AND slug = ?2", params![project_id, slug])?
-            > 0)
     }
 
     pub fn schema_version(&self) -> Result<u32> {
@@ -3379,26 +3214,6 @@ impl Db {
                     title: row.get(3)?,
                     updated_at: row.get(4)?,
                     snippet: row.get(5)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
-    }
-
-    /// One line per document, for the packet: what a project has written
-    /// down that a session can go and read.
-    pub fn document_lines(&self, project_id: i64) -> Result<Vec<DocLine>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT kind, slug, title, updated_at FROM documents
-             WHERE project_id = ?1 ORDER BY kind, updated_at DESC",
-        )?;
-        let rows = stmt
-            .query_map(params![project_id], |row| {
-                Ok(DocLine {
-                    kind: row.get(0)?,
-                    slug: row.get(1)?,
-                    title: row.get(2)?,
-                    updated_at: row.get(3)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
