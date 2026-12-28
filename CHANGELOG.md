@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.0.0-alpha.2] - 2026-12-28
+
+Questions that can only be answered in one place - at a computer, in a room, with a device - stand together in the inbox, after everything you can answer where you are.
+
+Take it if you have rigger 0.68 or later: that one keeps a newer record, and alpha.1 leaves a newer record alone. It is installed over alpha.1 and keeps what the window remembers.
+
+### Features
+- Keep the questions of one place together
+
 ## [2.0.0-alpha.1] - 2026-12-28
 
 The first early build of rigger's window: what waits for you, how the line stands this morning, the plan and the documents of every project, and the calendar of what came out. It works on the record the command line keeps, and the two can be used side by side.
