@@ -6,7 +6,7 @@ description: The decisions, findings and changes that led to a version, to a tas
 ```
 rigger why <PROJECT> <VERSION> [--json]
 rigger why <TASK> [--json]
-rigger why <PROJECT> [--json]
+rigger why <PROJECT> [--all] [--json]
 rigger why [PROJECT] --principle <NAME> [--json]
 rigger why --principles [--json]
 ```
@@ -87,7 +87,7 @@ Three things are told apart, because they are not equally certain:
 
 ## A project
 
-Without a version, `why` prints every decision of a project, by the version it led to and the theme it is about:
+Without a version, `why` prints the decisions of a project, by the version each led to and the theme it is about, the newest first:
 
 ```console
 $ rigger why sample
@@ -102,6 +102,8 @@ v0.3.0 — shipped 2026-09-04
 ```
 
 The version is drawn by the same window as above. The theme is only ever one that was said: a decision about none stands directly under its version.
+
+It stops at the end of the version where the thirtieth decision is, and says how many versions stand before that one. `--all` goes back to the first. Under `--json` every decision is there without it.
 
 ## JSON
 

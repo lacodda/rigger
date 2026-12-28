@@ -81,7 +81,10 @@ fn leaves() -> Vec<String> {
                 .skip_while(|l| !l.starts_with("Usage:"))
                 .take_while(|l| !l.trim().is_empty())
                 .collect();
-            if help.contains("[COMMAND]") || usage.iter().any(|l| !l.contains("<COMMAND>")) {
+            // A group that lists what it has when no word is given prints what
+            // its `list` does: see `cli::a_group_without_a_word_is_its_list`.
+            let bare = help.contains("[COMMAND]") || usage.iter().any(|l| !l.contains("<COMMAND>"));
+            if bare && !subs.iter().any(|sub| sub == "list") {
                 out.push(top.clone());
             }
             out.extend(subs.into_iter().map(|s| format!("{top} {s}")));

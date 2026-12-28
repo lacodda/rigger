@@ -83,7 +83,7 @@ A retired project is listed with the day it left: `attic  C:\dev\attic  (retired
 ## `project show`
 
 ```
-rigger project show <NAME> [--json]
+rigger project show <PROJECT> [--json]
 ```
 
 ```console
@@ -91,7 +91,7 @@ $ rigger project show sample
 sample
   path:    C:\dev\sample
   remote:  https://github.com/acme/sample.git
-  since:   2026-09-04T07:41:10Z
+  since:   2026-09-04
 
 $ rigger project show sample --json
 {

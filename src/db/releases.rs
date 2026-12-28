@@ -81,9 +81,18 @@ pub fn is_early(name: &str) -> bool {
 /// An early build ships no version, whoever says it went out.
 fn refuse_early(version: &str) -> Result<()> {
     if is_early(version) {
-        bail!("{version} is an early build: the version it leads to is still being built");
+        let leads_to = version.split('-').next().unwrap_or_default();
+        bail!("{version} is an early build, not a version: {leads_to} is what it leads to");
     }
     Ok(())
+}
+
+/// The numbers of a version somebody named, to find it by. The name of an early
+/// build is refused: by its numbers alone, striking `v2.0.0-alpha.1` struck the
+/// milestone.
+pub fn named_order(name: &str) -> Result<(u32, u32, u32)> {
+    refuse_early(name)?;
+    Ok(version_order(name))
 }
 
 impl Db {
@@ -95,7 +104,7 @@ impl Db {
         let mut all = self.version_facts(project_id)?;
         all.sort_by_key(|v| version_order(&v.name));
 
-        let wanted = version_order(name);
+        let wanted = named_order(name)?;
         let at = all.iter().position(|v| version_order(&v.name) == wanted);
         let Some(at) = at else { return Ok(None) };
 

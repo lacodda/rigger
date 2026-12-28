@@ -1098,7 +1098,7 @@ fn a_wrong_address_is_answered_with_the_addresses_there_are() {
         .assert()
         .success();
     rigger(data.path())
-        .args(["doc", "show", "demo", "visoin"])
+        .args(["doc", "show", "demo", "plan"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("it has vision"));
@@ -1688,4 +1688,28 @@ fn a_reader_that_leaves_early_is_not_an_error() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "a closed pipe ended the run with {:?}: {stderr}", out.status);
     assert!(!stderr.contains("panicked"), "{stderr}");
+}
+
+/// `rigger later` used to print its help and fail, when what was asked is what
+/// there is.
+#[test]
+fn a_group_without_a_word_is_its_list() {
+    let data = tempfile::tempdir().unwrap();
+    let root = imported_project(data.path());
+    let said = |args: &[&str]| {
+        let out = rigger(data.path()).current_dir(&root).args(args).assert().success();
+        String::from_utf8(out.get_output().stdout.clone()).unwrap()
+    };
+    for group in ["project", "profile", "task", "tray", "version", "later", "link", "doc"] {
+        let bare = said(&[group, "--json"]);
+        assert_eq!(bare, said(&[group, "list", "--json"]), "{group}");
+        assert!(bare.trim_start().starts_with(['{', '[']), "{group}: {bare}");
+    }
+    // Where there is no project here, the ones about a project say what to name.
+    rigger(data.path())
+        .current_dir(data.path())
+        .arg("version")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("no project recorded at"));
 }

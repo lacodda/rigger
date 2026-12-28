@@ -38,6 +38,7 @@ mod mcp;
 mod milestone;
 mod moves;
 mod names;
+mod names_typed;
 mod one_skill;
 mod owner;
 mod plan;

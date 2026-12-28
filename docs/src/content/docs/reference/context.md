@@ -4,8 +4,10 @@ description: Print what an assistant needs to start a session on a project.
 ---
 
 ```
-rigger context <PROJECT> [--json] [--explain] [--budget <TOKENS>]
+rigger context [PROJECT] [--json] [--explain] [--budget <TOKENS>]
 ```
+
+Without a name it is the project of the directory you are in.
 
 Prints the context packet: where the project stands, what is being built, what waits for you, what happened lately, and the one line the last session left behind. This is what an assistant reads instead of a project's notes, and it is the reason the record lives in a database.
 

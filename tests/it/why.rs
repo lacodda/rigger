@@ -172,3 +172,32 @@ fn the_decisions_of_a_project_stand_by_version_and_theme() {
         ]
     );
 }
+
+/// What is asked of a project is how it came to be as it is; a year of
+/// decisions scrolls that off the screen.
+#[test]
+fn a_long_journal_stops_at_the_latest_versions_and_says_so() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    worked(data);
+    record(data)
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 9)
+             INSERT INTO versions (project_id, name, status, shipped_at, shipped_ts)
+             SELECT p.id, 'v0.0.' || n.i, 'shipped', '2020-01-0' || n.i, '2020-01-0' || n.i || 'T12:00:00Z' FROM projects p, n WHERE p.name = 'sample';
+             WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 89)
+             INSERT INTO events (project_id, kind, body, author, created_at)
+             SELECT p.id, 'decision', 'Settled ' || n.i, 'assistant', '2020-01-0' || (1 + n.i / 10) || 'T11:00:' || printf('%02d', n.i % 10) || 'Z'
+               FROM projects p, n WHERE p.name = 'sample';",
+        )
+        .unwrap();
+    let whole = output(data, &["why", "sample", "--all"]);
+    assert!(whole.contains("Settled 0\n") && !whole.contains("before that"), "{whole}");
+
+    let latest = output(data, &["why", "sample"]);
+    // The version the thirtieth is in is told to its end.
+    assert!(latest.contains("v0.0.7") && latest.contains("Settled 60\n"), "{latest}");
+    assert!(!latest.contains("v0.0.6"), "{latest}");
+    assert!(latest.contains("6 versions before that: `rigger why sample --all`"), "{latest}");
+    assert_eq!(json(data, &["why", "sample"])["versions"].as_array().unwrap().len(), 10);
+}

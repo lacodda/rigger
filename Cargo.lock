@@ -4116,7 +4116,7 @@ dependencies = [
 
 [[package]]
 name = "rigger"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -4132,6 +4132,7 @@ dependencies = [
  "serde",
  "serde_json",
  "similar",
+ "strsim",
  "tempfile",
  "toml",
  "ts-rs",
@@ -4141,7 +4142,7 @@ dependencies = [
 
 [[package]]
 name = "rigger-desktop"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "anyhow",
  "rigger",

@@ -7,7 +7,7 @@ use std::process::Command;
 
 use predicates::prelude::*;
 
-use crate::common::{git, rigger};
+use crate::common::{git, init, output, refusal, rigger};
 
 /// A repository whose commits carry the given messages, in order.
 fn repo_with_commits(root: &Path, messages: &[&str]) {
@@ -314,6 +314,24 @@ fn an_answer_goes_to_the_project_whose_question_it_is() {
             .failure()
             .stderr(predicate::str::contains(usage));
     }
+}
+
+/// Closed without a word, it left the inbox as answered, and nobody could say
+/// what the answer was.
+#[test]
+fn a_question_is_not_closed_without_its_answer() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("proj");
+    std::fs::create_dir_all(&root).unwrap();
+    init(data.path());
+    output(data.path(), &["project", "add", &root.to_string_lossy()]);
+    output(data.path(), &["ask", "proj", "Which day does it go out?"]);
+    let said = refusal(data.path(), &["resolve", "1"]);
+    assert!(said.contains("[1] is a question, and it is closed by its answer"), "{said}");
+    refusal(data.path(), &["resolve", "1", "  "]);
+    assert!(output(data.path(), &["inbox"]).contains("Which day does it go out?"));
+    output(data.path(), &["resolve", "1", "Friday."]);
+    assert!(!output(data.path(), &["inbox"]).contains("Which day does it go out?"));
 }
 
 #[test]

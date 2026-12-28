@@ -23,10 +23,13 @@ pub(super) const TURNS: &str = "WITH done AS (
 
 /// Up to when a project's changes belong to a closed task: see
 /// [`Db::last_task_moment`].
-pub(super) const LAST_TASK: &str = "SELECT MAX(COALESCE((SELECT MAX(s.ended_at) FROM sessions s
-                           WHERE s.project_id = t.project_id AND s.started_at <= t.closed_at AND s.ended_at >= t.closed_at), t.closed_at))
-       FROM tasks t
-      WHERE t.project_id = ?1 AND t.status = 'done' AND t.version_id IS NOT NULL";
+///
+/// Only the task closed last is looked at: a sitting that held an earlier one
+/// and ended later than this one was closed held this one too.
+pub(super) const LAST_TASK: &str = "SELECT COALESCE((SELECT MAX(s.ended_at) FROM sessions s
+                       WHERE s.project_id = ?1 AND s.started_at <= t.closed_at AND s.ended_at >= t.closed_at), t.closed_at)
+       FROM (SELECT MAX(closed_at) AS closed_at FROM tasks
+              WHERE project_id = ?1 AND status = 'done' AND version_id IS NOT NULL) t";
 
 /// A question or a wish still open.
 #[derive(Debug, Clone)]

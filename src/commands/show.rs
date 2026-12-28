@@ -2,15 +2,15 @@
 
 use anyhow::Result;
 
-use crate::commands::open_project;
+use crate::commands::project_here;
 use crate::context;
 use crate::db::Db;
 use crate::repo;
 use crate::show;
 
-pub(crate) fn show_project(project: &str, json: bool) -> Result<()> {
+pub(crate) fn show_project(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let project = open_project(&db, project)?;
+    let project = project_here(&db, project)?;
     let about = repo::about(&project);
     let screen = show::build(&db, &project, about)?;
     if json {
@@ -21,9 +21,9 @@ pub(crate) fn show_project(project: &str, json: bool) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn show_context(project: &str, json: bool, explain: bool, budget: usize) -> Result<()> {
+pub(crate) fn show_context(project: Option<&str>, json: bool, explain: bool, budget: usize) -> Result<()> {
     let db = Db::current()?;
-    let project = open_project(&db, project)?;
+    let project = project_here(&db, project)?;
     let packet = context::build(&db, &project, budget)?;
 
     if json {

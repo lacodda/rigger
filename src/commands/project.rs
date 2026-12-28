@@ -123,9 +123,7 @@ fn where_it_lives(project: &db::Project) -> String {
 
 pub(crate) fn project_show(name: &str, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let Some(project) = db.project_by_name(name)? else {
-        bail!("no project named '{name}'; see `rigger project list`");
-    };
+    let project = db.project_named(name)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&as_it_stands(project))?);
         return Ok(());
@@ -145,8 +143,8 @@ pub(crate) fn project_show(name: &str, json: bool) -> Result<()> {
     if let Some(about) = &project.about {
         println!("  about:   {about}");
     }
-    println!("  since:   {}", project.created_at);
-    if let Some(at) = &project.retired_at {
+    println!("  since:   {}", db::day_of(&project.created_at));
+    if let Some(at) = project.retired_at.as_deref().map(db::day_of) {
         match project.retired_by {
             Some(id) => println!("  retired: {at} - why in [{id}], `rigger event {id}`"),
             None => println!("  retired: {at}"),

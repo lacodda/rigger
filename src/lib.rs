@@ -43,6 +43,7 @@ mod line;
 mod link;
 mod mcp;
 mod migrations;
+mod nearest;
 mod neighbour;
 mod nooma;
 mod open;
@@ -90,7 +91,7 @@ use crate::commands::inbox::{digest, inbox};
 use crate::commands::later::{later_add, later_end, later_list, later_move, later_plan, later_put};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
-use crate::commands::note::{note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_event, still_blocked, wish};
+use crate::commands::note::{note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{backup, init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -188,16 +189,19 @@ fn is_a_closed_pipe(message: &str) -> bool {
 fn work() -> ExitCode {
     // Only as `rigger --help --all`: `--all` means other things to the commands
     // that take it.
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let args = cli::as_meant(std::env::args_os().skip(1).collect());
     if args.len() == 2 && args.iter().any(|a| a == "--all") && args.iter().any(|a| a == "--help" || a == "-h") {
         return match full_command_line().print_help() {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,
         };
     }
-    let cli = match command_line().try_get_matches().and_then(|matches| Cli::from_arg_matches(&matches)) {
+    let cli = match command_line()
+        .try_get_matches_from(std::iter::once(&"rigger".into()).chain(&args))
+        .and_then(|matches| Cli::from_arg_matches(&matches))
+    {
         Ok(cli) => cli,
-        Err(err) => return usage_error(err),
+        Err(err) => return usage_error(cli::explained(err, &args)),
     };
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
@@ -229,6 +233,11 @@ fn usage_error(err: clap::Error) -> ExitCode {
     }
 }
 
+/// Words typed one after another, as the one text they are.
+fn one_text(first: String, more: &[String]) -> String {
+    std::iter::once(first).chain(more.iter().cloned()).collect::<Vec<_>>().join(" ")
+}
+
 fn run(cli: Cli) -> Result<()> {
     let json = cli.json;
     let Some(command) = cli.command else {
@@ -236,7 +245,7 @@ fn run(cli: Cli) -> Result<()> {
     };
     match command {
         Command::Init => init(json),
-        Command::Project { command } => match command {
+        Command::Project { command } => match command.unwrap_or(ProjectCommand::List {}) {
             ProjectCommand::Add { path, name } => project_add(path, name, json),
             ProjectCommand::Service { name } => project_service(&name, json),
             ProjectCommand::List {} => project_list(json),
@@ -288,7 +297,7 @@ fn run(cli: Cli) -> Result<()> {
             Some(answers) => import_answers(&project, &answers, check, json),
             None => import_hub(&project, hub.as_deref(), check, json),
         },
-        Command::Profile { command } => match command {
+        Command::Profile { command } => match command.unwrap_or(ProfileCommand::List {}) {
             ProfileCommand::List {} => profile_list(json),
             ProfileCommand::Show { name } => profile_show(name.as_deref(), json),
             ProfileCommand::Use { name } => profile_use(&name, json),
@@ -302,7 +311,10 @@ fn run(cli: Cli) -> Result<()> {
             } => profile_add(&name, profile::Profile { kind, roots, hubs, trays }, r#use, json),
             ProfileCommand::Set { name, roots, hubs, trays } => profile_set(name.as_deref(), roots, hubs, trays, json),
         },
-        Command::Task { command } => match command {
+        Command::Task { command } => match command.unwrap_or(TaskCommand::List {
+            status: "open".to_string(),
+            snoozed: false,
+        }) {
             TaskCommand::New {
                 title,
                 key,
@@ -311,7 +323,7 @@ fn run(cli: Cli) -> Result<()> {
                 branch,
                 summary,
             } => task_new(&title, key.as_deref(), &aliases, &projects, branch.as_deref(), summary.as_deref(), json),
-            TaskCommand::Find { query } => task_find(&query, json),
+            TaskCommand::Find { query, more } => task_find(&one_text(query, &more), json),
             TaskCommand::Open { task } => task_open(&task, json),
             TaskCommand::Active {} => task_active(json),
             TaskCommand::Close { task, status } => task_close(task.as_deref(), &status, json),
@@ -331,7 +343,7 @@ fn run(cli: Cli) -> Result<()> {
             TaskCommand::Incoming { all } => task_incoming(all, json),
             TaskCommand::Take { key, projects, branch } => task_take(&key, &projects, branch.as_deref(), json),
         },
-        Command::Tray { command } => match command {
+        Command::Tray { command } => match command.unwrap_or(TrayCommand::List {}) {
             TrayCommand::Show { task } => tray_show(task.as_deref(), json),
             TrayCommand::Edit { task } => tray_edit(task.as_deref(), json),
             TrayCommand::Fetch { task, from, max_mb, video } => tray_fetch(task.as_deref(), &from, tray_rules(max_mb, video), json),
@@ -348,8 +360,8 @@ fn run(cli: Cli) -> Result<()> {
             template,
             print_template,
         } => write_skill(install || dir.is_some(), dir.as_deref(), replace, template.as_deref(), print_template, json),
-        Command::Show { project } => show_project(&project, json),
-        Command::Context { project, explain, budget } => show_context(&project, json, explain, budget),
+        Command::Show { project } => show_project(project.as_deref(), json),
+        Command::Context { project, explain, budget } => show_context(project.as_deref(), json, explain, budget),
         Command::Go { project, force } => go_on(project.as_deref(), force, json),
         Command::Note {
             project,
@@ -405,27 +417,37 @@ fn run(cli: Cli) -> Result<()> {
         Command::Digest { project, since, md } => digest(project.as_deref(), &since, md.as_deref(), json),
         Command::Find {
             query,
+            more,
             project,
             kind,
             since,
             limit,
-        } => find(query.as_deref(), project.as_deref(), &kind, since.as_deref(), limit, json),
+        } => find(
+            query.map(|first| one_text(first, &more)).as_deref(),
+            project.as_deref(),
+            &kind,
+            since.as_deref(),
+            limit,
+            json,
+        ),
         Command::Why {
             project,
             version,
+            all,
             principle,
             principles,
         } => why(
             &Asked {
                 of: project.as_deref(),
                 version: version.as_deref(),
+                all,
                 principle: principle.as_deref(),
                 principles,
             },
             json,
         ),
-        Command::Version { command } => match command {
-            VersionCommand::List { project, all } => version_list(&project, all, json),
+        Command::Version { command } => match command.unwrap_or(VersionCommand::List { project: None, all: false }) {
+            VersionCommand::List { project, all } => version_list(project.as_deref(), all, json),
             VersionCommand::Show { project, version } => version_show(&project, version.as_deref(), json),
             VersionCommand::Add {
                 project,
@@ -484,7 +506,7 @@ fn run(cli: Cli) -> Result<()> {
             MilestoneCommand::Drop { id } => milestone_drop(id, json),
             MilestoneCommand::Alpha { project, version, off: _ } => milestone_alpha(&project, version.as_deref(), json),
         },
-        Command::Later { command } => match command {
+        Command::Later { command } => match command.unwrap_or(LaterCommand::List { project: None, kind: None }) {
             LaterCommand::List { project, kind } => later_list(project.as_deref(), kind, json),
             LaterCommand::Add {
                 project,
@@ -592,7 +614,7 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Connect => connect(json),
         Command::Mcp => mcp::serve(),
-        Command::Event { id } => show_event(id, json),
+        Command::Event { ids } => show_events(&ids, json),
         Command::Resolve { id, still: true, .. } => still_blocked(id, json),
         Command::Resolve { id, later: Some(day), .. } => put_off(id, &day, json),
         Command::Resolve {
@@ -630,7 +652,7 @@ fn run(cli: Cli) -> Result<()> {
             from_project,
             waits,
         } => wish(&project, &event_text(&text)?, from_project.as_deref(), waits, json),
-        Command::Link { command } => match command {
+        Command::Link { command } => match command.unwrap_or(LinkCommand::List { project: None }) {
             LinkCommand::Add {
                 from,
                 to,
@@ -645,8 +667,8 @@ fn run(cli: Cli) -> Result<()> {
             LinkCommand::Drift {} => link_drift(json),
             LinkCommand::Uses { project } => link_uses(project.as_deref(), json),
         },
-        Command::Doc { command } => match command {
-            DocCommand::List { project, kind } => doc_list(&project, kind.as_deref(), json),
+        Command::Doc { command } => match command.unwrap_or(DocCommand::List { project: None, kind: None }) {
+            DocCommand::List { project, kind } => doc_list(project.as_deref(), kind.as_deref(), json),
             DocCommand::Show { project, slug, at } => doc_show(&project, &slug, at, json),
             DocCommand::History { project, slug, edit } => doc_history(&project, &slug, edit, json),
             DocCommand::Add {

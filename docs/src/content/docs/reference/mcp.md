@@ -147,7 +147,7 @@ The prompt wraps the packet in the instruction that tells an assistant what it i
 A tool that runs and fails answers with its reason and `isError`, so the model reads what went wrong and can act on it:
 
 ```
-no project named 'ghost'; the projects are listed by `rigger project list`
+no project named 'ghost'; `rigger project list` lists them
 ```
 
 So does a call of a tool there is not, with the names of those there are, and one that ran into a defect in rigger itself, which says so.

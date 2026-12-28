@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.60.0] - 2026-12-28
+
+### Bug Fixes
+- Give the registry its release days in UTC
+
+### Features
+- Tell a neighbour's doing in parts beside the line
+- Take names as they are typed
+- List what a group has when no second word is given
+- Stop at the latest decisions of a project
+- Answer to the words that are typed most
+
+### Performance
+- Read only the repositories that have changed
+
+### Refactoring
+- Split the order by what each part decides
+
 ## [0.59.0] - 2026-12-28
 
 ### Breaking Changes

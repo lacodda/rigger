@@ -704,3 +704,79 @@ fn changes_recorded_twice_by_an_older_rigger_become_one() {
     let hash: String = db.query_row("SELECT commit_hash FROM events WHERE id = ?1", [left[0].0], |r| r.get(0)).unwrap();
     assert_eq!(hash, git(&root, &["rev-parse", "HEAD"]));
 }
+
+/// The names of the projects whose git the queue could not read.
+fn unread(data: &Path) -> serde_json::Value {
+    json(data, &["queue"])["unread"].clone()
+}
+
+/// Told from its history being gone: a repository that is read says so, and one
+/// that has nothing new is not read.
+#[test]
+fn the_order_reads_only_the_repositories_that_have_changed() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("sample");
+    repo_with_history(&root, &[("feat: first", "v0.1.0"), ("feat: second", "")]);
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    assert_eq!(unread(data.path()), serde_json::json!([]));
+
+    let objects = root.join(".git").join("objects");
+    let away = data.path().join("objects");
+    std::fs::rename(&objects, &away).unwrap();
+    std::fs::create_dir(&objects).unwrap();
+    assert_eq!(unread(data.path()), serde_json::json!([]), "nothing has changed, so nothing is read");
+
+    // A tag is a change, though it points at a commit that was there.
+    let refs = root.join(".git").join("refs");
+    std::fs::copy(refs.join("heads").join("main"), refs.join("tags").join("v0.2.0")).unwrap();
+    assert_eq!(unread(data.path()), serde_json::json!(["sample"]));
+
+    // Read badly, it is not taken for read.
+    std::fs::remove_dir(&objects).unwrap();
+    std::fs::rename(&away, &objects).unwrap();
+    assert_eq!(unread(data.path()), serde_json::json!([]));
+    assert!(output(data.path(), &["context", "sample"]).contains("Last shipped: v0.2.0"));
+}
+
+/// The history has not moved, but what it is read for has: a card taken today
+/// was worked in the commits of yesterday.
+#[test]
+fn a_card_made_after_its_commits_is_found_by_the_next_look() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("sample");
+    repo_with_history(&root, &[("fix(ACME-1): read the header", "")]);
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    output(data.path(), &["queue"]);
+    output(data.path(), &["task", "new", "The header is not read", "--id", "ACME-1"]);
+    output(data.path(), &["queue"]);
+    assert_eq!(json(data.path(), &["task", "show", "ACME-1"])["links"][0]["project"], "sample");
+}
+
+/// By its numbers `v2.0.0-alpha.1` is `v2.0.0`: striking the one struck the
+/// other, a milestone with everything still to do in it.
+#[test]
+fn an_early_build_is_not_taken_for_the_version_it_leads_to() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("sample");
+    std::fs::create_dir_all(&root).unwrap();
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    output(
+        data.path(),
+        &["version", "add", "sample", "v2.0.0", "--title", "The window", "--task", "a screen"],
+    );
+    for command in [
+        vec!["version", "drop", "sample", "v2.0.0-alpha.1"],
+        vec!["version", "move", "sample", "v2.0.0-alpha.1", "v3.0.0"],
+        vec!["version", "show", "sample", "v2.0.0-alpha.1"],
+        vec!["version", "fold", "sample", "v2.0.0-alpha.1", "--into", "v2.0.0"],
+        vec!["why", "sample", "v2.0.0-alpha.1"],
+    ] {
+        rigger(data.path()).args(&command).assert().failure().stderr(predicate::str::contains(
+            "v2.0.0-alpha.1 is an early build, not a version: v2.0.0 is what it leads to",
+        ));
+    }
+    assert!(output(data.path(), &["version", "show", "sample", "v2.0.0"]).contains("a screen"));
+}

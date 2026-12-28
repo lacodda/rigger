@@ -116,6 +116,21 @@ impl Db {
         Ok(out.into_iter().map(|(_, together)| together).collect())
     }
 
+    /// The paths the commit behind a recorded change touched, if they were ever
+    /// read. A commit never changes them, so once is enough.
+    pub fn commit_paths(&self, event_id: i64) -> Result<Option<Vec<String>>> {
+        let kept: Option<String> = self.conn.query_row("SELECT commit_paths FROM events WHERE id = ?1", [event_id], |r| r.get(0))?;
+        Ok(kept.map(|paths| serde_json::from_str(&paths)).transpose()?)
+    }
+
+    pub fn set_commit_paths(&self, event_id: i64, paths: &[String]) -> Result<()> {
+        self.conn.execute(
+            "UPDATE events SET commit_paths = ?2 WHERE id = ?1",
+            params![event_id, serde_json::to_string(paths)?],
+        )?;
+        Ok(())
+    }
+
     /// Makes one change of the several a rewritten commit was recorded as. The
     /// first of them stays, since that is the one notes and sittings know, and
     /// says what the commit says now.
@@ -130,7 +145,7 @@ impl Db {
                 tx.execute("DELETE FROM events WHERE id = ?1", [id])?;
             }
             tx.execute(
-                "UPDATE events SET commit_hash = ?2, body = ?3, created_at = ?4 WHERE id = ?1",
+                "UPDATE events SET commit_hash = ?2, body = ?3, created_at = ?4, commit_paths = NULL WHERE id = ?1",
                 params![one.kept, hash, body, created_at],
             )?;
         }
@@ -164,4 +179,32 @@ pub(super) fn forget_rewritten(tx: &Transaction, project_id: i64, seen: &[Commit
         }
     }
     Ok(replaced)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::db::tests::scratch;
+    use crate::rewritten::OneCommit;
+
+    #[test]
+    fn the_paths_of_a_commit_are_kept_until_it_is_made_anew() {
+        let (_dir, db, project) = scratch();
+        let at = "2026-01-01T10:00:00Z";
+        db.record_commit_event(project, "aaaa", "breaking: feat!: drop it", at, at, None).unwrap();
+        let old = db.newest_event().unwrap();
+        assert_eq!(db.commit_paths(old).unwrap(), None);
+        let paths = vec!["src/lib.rs".to_string(), "a name\nof two lines".to_string()];
+        db.set_commit_paths(old, &paths).unwrap();
+        assert_eq!(db.commit_paths(old).unwrap(), Some(paths));
+
+        db.record_commit_event(project, "bbbb", "breaking: feat!: drop it", at, at, None).unwrap();
+        let now = db.newest_event().unwrap();
+        db.make_one(&[OneCommit {
+            kept: old,
+            now,
+            given_up: vec![now],
+        }])
+        .unwrap();
+        assert_eq!(db.commit_paths(old).unwrap(), None, "a filter may have dropped files from it");
+    }
 }

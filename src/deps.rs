@@ -149,7 +149,8 @@ pub fn reaches(homes: &BTreeSet<String>, drawn: &BTreeSet<String>, paths: &[Stri
 /// A package two projects both publish is nobody's to claim, and left out rather
 /// than guessed at: a wrong tie moves the wrong project.
 pub fn uses(projects: &[(String, PathBuf)]) -> Vec<Use> {
-    let read: Vec<(&String, Manifests)> = projects.iter().map(|(name, path)| (name, self::read(path))).collect();
+    let manifests = crate::git::side_by_side(projects, |(_, path)| self::read(path));
+    let read: Vec<(&String, Manifests)> = projects.iter().map(|(name, _)| name).zip(manifests).collect();
     let mut publishers: BTreeMap<&str, Vec<(&String, &String)>> = BTreeMap::new();
     for (name, manifests) in &read {
         for (package, directory) in &manifests.published {

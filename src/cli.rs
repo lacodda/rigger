@@ -1,5 +1,6 @@
 //! The command line: what a person or an assistant types, and how clap reads it.
 
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{CommandFactory, Parser, Subcommand};
 use std::path::PathBuf;
 
@@ -35,7 +36,7 @@ pub(crate) enum Command {
     /// Add, list and show projects
     Project {
         #[command(subcommand)]
-        command: ProjectCommand,
+        command: Option<ProjectCommand>,
     },
     /// Read a notes hub into versions, tasks and events
     Import {
@@ -54,17 +55,17 @@ pub(crate) enum Command {
     /// Switch, list and add profiles: one record per way of working
     Profile {
         #[command(subcommand)]
-        command: ProfileCommand,
+        command: Option<ProfileCommand>,
     },
     /// Task cards: make, find and show them, take them from kasl's inbox, give a task a status
     Task {
         #[command(subcommand)]
-        command: TaskCommand,
+        command: Option<TaskCommand>,
     },
     /// A card's tray: the material that arrives for a task, and where it goes once sorted
     Tray {
         #[command(subcommand)]
-        command: TrayCommand,
+        command: Option<TrayCommand>,
     },
     /// Record every repository under a directory, with its hub and its tags
     Adopt {
@@ -97,13 +98,13 @@ pub(crate) enum Command {
     },
     /// The project's screen: what it is, where it stands, what it has written
     Show {
-        /// Project name
-        project: String,
+        /// Project name; the project of the current directory when omitted
+        project: Option<String>,
     },
     /// Print what an assistant needs to start a session on a project
     Context {
-        /// Project name
-        project: String,
+        /// Project name; the project of the current directory when omitted
+        project: Option<String>,
         /// Show what each section of the packet costs
         #[arg(long)]
         explain: bool,
@@ -197,9 +198,13 @@ pub(crate) enum Command {
         md: Option<PathBuf>,
     },
     /// Search the record: where was this decided, when was that fixed
+    #[command(alias = "search")]
     Find {
-        /// What to look for; FTS5 syntax, so `budget AND packet` works. Without it, the newest events
+        /// What to look for, one word or several; FTS5 syntax, so `budget OR packet` works. Without it, the newest events
         query: Option<String>,
+        /// The words after the first
+        #[arg(hide = true)]
+        more: Vec<String>,
         /// Only this project
         #[arg(long)]
         project: Option<String>,
@@ -216,10 +221,13 @@ pub(crate) enum Command {
     /// What led to a version, to a task, or to a project as it is: what was decided, found and hit
     Why {
         /// Project name, or a task: the id `plan` lists or a card's key. Omitted when reading a principle across the line
-        #[arg(value_name = "PROJECT_OR_TASK")]
+        #[arg(value_name = PROJECT_OR_TASK)]
         project: Option<String>,
-        /// Version, as the record spells it; without one, a project's decisions by version and theme
+        /// Version, as the record spells it; without one, a project's decisions by version and theme, the latest of them
         version: Option<String>,
+        /// Every decision of the project, from the first
+        #[arg(long, requires = "project", conflicts_with_all = ["version", "principle", "principles"])]
+        all: bool,
         /// Read one principle across every project instead of one version
         #[arg(long, value_name = "NAME")]
         principle: Option<String>,
@@ -228,9 +236,10 @@ pub(crate) enum Command {
         principles: bool,
     },
     /// One version whole, and adding stages to the plan
+    #[command(alias = "plan")]
     Version {
         #[command(subcommand)]
-        command: VersionCommand,
+        command: Option<VersionCommand>,
     },
     /// What a major version promises, when it is ready, and which one is the alpha
     Milestone {
@@ -240,7 +249,7 @@ pub(crate) enum Command {
     /// What waits outside the plan: milestones, events and a reserve of small things
     Later {
         #[command(subcommand)]
-        command: LaterCommand,
+        command: Option<LaterCommand>,
     },
     /// Which tasks of a plan make up one theme: one coherent thing, done in one turn
     Theme {
@@ -334,9 +343,9 @@ pub(crate) enum Command {
     Mcp,
     /// Read one recorded event whole: a wish, a question, a decision the packet shortened
     Event {
-        /// Id of the event, as the packet, the queue or a search lists it in brackets
-        #[arg(value_parser = event_id)]
-        id: i64,
+        /// Ids of the events, as the packet, the queue or a search lists them in brackets
+        #[arg(value_parser = event_id, required = true, value_name = "ID")]
+        ids: Vec<i64>,
     },
     /// Answer a question, sort a wish or clear a blocker, so it leaves the packet
     Resolve {
@@ -375,14 +384,15 @@ pub(crate) enum Command {
         waits: bool,
     },
     /// Tie two projects together: a pair, what one draws on, what draws on it
+    #[command(alias = "links")]
     Link {
         #[command(subcommand)]
-        command: LinkCommand,
+        command: Option<LinkCommand>,
     },
     /// The handwritten texts of a project: vision, rituals, research
     Doc {
         #[command(subcommand)]
-        command: DocCommand,
+        command: Option<DocCommand>,
     },
     /// Run the command that says a project is fit to commit, and record how it went
     Gate {
@@ -566,8 +576,8 @@ pub(crate) enum LinkCommand {
 pub(crate) enum DocCommand {
     /// List the documents of a project, and the prose of its hub's own files
     List {
-        /// Project name
-        project: String,
+        /// Project name; the project of the current directory when omitted
+        project: Option<String>,
         /// Only this kind: vision, decisions, research, rituals, other, prose
         #[arg(long)]
         kind: Option<String>,
@@ -705,7 +715,7 @@ pub(crate) enum TaskCommand {
         #[arg(long = "alias", value_name = "TEXT")]
         aliases: Vec<String>,
         /// A project the task is worked in; may be given more than once
-        #[arg(long = "project", value_name = "NAME")]
+        #[arg(long = "project", value_name = PROJECT)]
         projects: Vec<String>,
         /// The branch it is worked on, in every project given
         #[arg(long)]
@@ -718,6 +728,9 @@ pub(crate) enum TaskCommand {
     Find {
         /// The task as it was handed over: id, title, numbers, any of them
         query: String,
+        /// The words after the first
+        #[arg(hide = true)]
+        more: Vec<String>,
     },
     /// Make a card the open one, so that the record knows what is in hand
     Open {
@@ -850,7 +863,7 @@ pub(crate) enum TaskCommand {
         /// The ticket's key, such as ACME-7310
         key: String,
         /// A project the task is worked in; may be given more than once
-        #[arg(long = "project", value_name = "NAME")]
+        #[arg(long = "project", value_name = PROJECT)]
         projects: Vec<String>,
         /// The branch it is worked on, in every project given
         #[arg(long)]
@@ -937,11 +950,13 @@ pub(crate) enum ProjectCommand {
     /// Show one project
     Show {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
     },
     /// Set what the record keeps about a project
     Set {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
         /// The command that says the project is fit to commit, as a shell would run it
         #[arg(long, value_name = "COMMAND")]
@@ -965,6 +980,7 @@ pub(crate) enum ProjectCommand {
     /// Record how a product looks from outside: its mark, colours, form and docs
     Mark {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
         /// The two-letter code of its mark
         #[arg(long)]
@@ -988,6 +1004,7 @@ pub(crate) enum ProjectCommand {
     /// Take a project out of the work for good, keeping its history readable
     Retire {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
         /// Why it leaves the work; recorded as a decision against it
         #[arg(long, value_name = "TEXT")]
@@ -996,6 +1013,7 @@ pub(crate) enum ProjectCommand {
     /// Bring a retired project back into the work
     Unretire {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
         /// Why it comes back; recorded as a decision against it
         #[arg(long, value_name = "TEXT")]
@@ -1041,8 +1059,8 @@ pub(crate) enum SessionCommand {
 pub(crate) enum VersionCommand {
     /// The whole plan of a project: every version to come, in order
     List {
-        /// Project name
-        project: String,
+        /// Project name; the project of the current directory when omitted
+        project: Option<String>,
         /// With the versions already shipped
         #[arg(long)]
         all: bool,
@@ -1405,17 +1423,167 @@ fn value_name(arg: &clap::Arg) -> String {
     }
 }
 
-/// The whole command line, every free text taking what it is given.
-pub(crate) fn full_command_line() -> clap::Command {
-    fn free_text(command: clap::Command) -> clap::Command {
-        command
-            .mut_args(|arg| match arg.get_action().takes_values() && FREE_TEXT.contains(&value_name(&arg).as_str()) {
-                true => arg.allow_hyphen_values(true),
-                false => arg,
-            })
-            .mut_subcommands(free_text)
+/// What a project is called where one is asked for.
+const PROJECT: &str = "PROJECT";
+/// Where a task will do as well.
+const PROJECT_OR_TASK: &str = "PROJECT_OR_TASK";
+
+/// A project's name as it was typed, or for `.` the name of the project the
+/// current directory is in.
+fn project_name(typed: &str) -> anyhow::Result<String> {
+    match typed {
+        "." => Ok(crate::commands::project_here(&crate::db::Db::current()?, None)?.name),
+        name => Ok(name.to_string()),
     }
-    free_text(Cli::command())
+}
+
+/// The whole command line, every free text taking what it is given and every
+/// project taking `.` for the one here.
+pub(crate) fn full_command_line() -> clap::Command {
+    fn read_as_meant(command: clap::Command) -> clap::Command {
+        command
+            .mut_args(|arg| match (arg.get_action().takes_values(), value_name(&arg).as_str()) {
+                (true, PROJECT | PROJECT_OR_TASK) => arg.value_parser(project_name),
+                (true, name) if FREE_TEXT.contains(&name) => arg.allow_hyphen_values(true),
+                _ => arg,
+            })
+            .mut_subcommands(read_as_meant)
+    }
+    read_as_meant(Cli::command())
+}
+
+/// The words as they were typed, with the second word put in where a name
+/// stands in its place: `version sample` is `version list sample`, and
+/// `task 12` is `why 12`.
+///
+/// Only a name the record has is read so, whole; anything else is left for
+/// clap to refuse. The record is opened for a word that is no command alone.
+pub(crate) fn as_meant(mut args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    let words: Vec<(usize, String)> = args
+        .iter()
+        .enumerate()
+        .filter_map(|(at, arg)| Some((at, arg.to_str().filter(|arg| !arg.starts_with('-'))?.to_string())))
+        .collect();
+    let [(group_at, group), (at, name), more @ ..] = words.as_slice() else {
+        return args;
+    };
+    let line = Cli::command();
+    let Some(group) = line.find_subcommand(group).filter(|group| group.has_subcommands()) else {
+        return args;
+    };
+    if name == "help" || group.find_subcommand(name).is_some() {
+        return args;
+    }
+    if name == "list" && !group.is_subcommand_required_set() {
+        // `ideas` says what it has by itself.
+        args.remove(*at);
+        return args;
+    }
+    // How many words a command takes, when the first of them is a project.
+    let takes = |second: &str| -> usize {
+        let Some(command) = group.find_subcommand(second) else { return 0 };
+        let mut taken = command.get_positionals().peekable();
+        match taken.peek().is_some_and(|first| value_name(first) == PROJECT) {
+            true => taken.count(),
+            false => 0,
+        }
+    };
+    let second = if group.get_name() == "task" {
+        if is_a_card(name) {
+            Some("show")
+        } else if name.bytes().all(|b| b.is_ascii_digit()) {
+            // A line of a plan has no card to show.
+            args[*group_at] = "why".into();
+            None
+        } else {
+            None
+        }
+    } else if name == "." || is_a_project(name) {
+        match (takes("list"), takes("show")) {
+            (_, 2..) if !more.is_empty() => Some("show"),
+            (1.., _) => Some("list"),
+            (0, 1..) => Some("show"),
+            (0, 0) => None,
+        }
+    } else {
+        None
+    };
+    if let Some(second) = second {
+        args.insert(*at, second.into());
+    }
+    args
+}
+
+/// What clap could not read, with a word about what was meant where the
+/// command line alone does not know it.
+pub(crate) fn explained(mut err: clap::Error, args: &[std::ffi::OsString]) -> clap::Error {
+    let word = |err: &clap::Error, kind| match err.get(kind) {
+        Some(ContextValue::String(word)) => Some(word.clone()),
+        _ => None,
+    };
+    let tip = match err.kind() {
+        ErrorKind::InvalidSubcommand => word(&err, ContextKind::InvalidSubcommand).and_then(|word| {
+            let first = args.iter().find(|arg| !arg.to_string_lossy().starts_with('-'))?;
+            match (first.to_str()?, word.as_str()) {
+                ("task", "add") => {
+                    Some("a line of a plan is added by `rigger version add <project> <version> --task <title>`, a card by `rigger task new`".to_string())
+                }
+                ("task", status) if crate::db::TASK_STATUSES.contains(&status) => Some(format!("`rigger task status <task> {status}`")),
+                (first, "stage" | "stages") if first == word => Some("a stage is a version: `rigger version`".to_string()),
+                (first, "status") if first == word => Some("`rigger today` says how things stand, `rigger queue` what comes next".to_string()),
+                (first, _) if first == word => is_a_project(&word).then(|| format!("{word} is a project: `rigger show {word}`")),
+                // A group is asked about a project by its name alone.
+                _ if err.get(ContextKind::SuggestedSubcommand).is_none() => near_a_project(&word),
+                _ => None,
+            }
+        }),
+        ErrorKind::UnknownArgument => word(&err, ContextKind::InvalidArg)
+            .filter(|word| !word.starts_with('-') && ends_in_a_text(args))
+            .map(|_| "the text is one argument: put it in quotes".to_string()),
+        _ => None,
+    };
+    if let Some(tip) = tip {
+        // The command spelt most like a project's name is not what was meant.
+        err.remove(ContextKind::SuggestedSubcommand);
+        err.insert(ContextKind::Suggested, ContextValue::StyledStrs(vec![tip.into()]));
+    }
+    err
+}
+
+/// Whether the record holds a project of this name. A record that is not there,
+/// or does not open, is no reason to say anything but what was asked.
+fn is_a_project(name: &str) -> bool {
+    crate::db::Db::current().is_ok_and(|db| matches!(db.project_by_name(name), Ok(Some(_))))
+}
+
+/// The project a word is a slip of, as a question.
+fn near_a_project(word: &str) -> Option<String> {
+    let projects = crate::db::Db::current().and_then(|db| db.all_projects()).ok()?;
+    let known: Vec<&str> = projects.iter().map(|project| project.name.as_str()).collect();
+    match crate::nearest::nearest(word, &known).as_slice() {
+        [one] => Some(format!("did you mean {one}?")),
+        _ => None,
+    }
+}
+
+/// Whether the record holds a card this word names.
+fn is_a_card(word: &str) -> bool {
+    crate::db::Db::current().is_ok_and(|db| matches!(db.card_by_ref(word), Ok(Some(_))))
+}
+
+/// Whether the command that was typed takes a text of somebody's own last.
+fn ends_in_a_text(args: &[std::ffi::OsString]) -> bool {
+    let mut command = full_command_line();
+    for arg in args {
+        match arg.to_str().and_then(|arg| command.find_subcommand(arg)) {
+            Some(next) => command = next.clone(),
+            None => break,
+        }
+    }
+    command
+        .get_positionals()
+        .last()
+        .is_some_and(|last| FREE_TEXT.contains(&value_name(last).as_str()))
 }
 
 /// The command line, with the help showing what a person needs of it.
@@ -1588,7 +1756,7 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 43] = [
+    const WORDS: [&str; 44] = [
         "ACCENT",
         "ACCENT2",
         "ALIAS",
@@ -1613,6 +1781,7 @@ mod tests {
         "LIMIT",
         "MB",
         "MOMENT",
+        "MORE",
         "N",
         "NAME",
         "PATH",

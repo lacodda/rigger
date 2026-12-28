@@ -5,6 +5,27 @@ description: The rigger command surface, one page per top-level command.
 
 The command surface arrives one release at a time. Each release adds its commands here, one page per top-level command, with subcommands on the page of their command.
 
+## Naming a project
+
+Wherever a command takes a project, `.` is the one whose directory you are in, however deep: `rigger doc show . vision`, `rigger wish sample "..." --from .`. `rigger show` and `rigger context` take the project here when no name is given at all.
+
+A name with a slip in it is not guessed at. rigger says which one it may have been and does nothing:
+
+```console
+$ rigger show smaple
+error: no project named 'smaple'; did you mean sample?
+```
+
+## A command without its second word
+
+A command made of several - `project`, `profile`, `task`, `tray`, `version`, `later`, `link`, `doc` - lists what it has when no second word is given: `rigger later` is `rigger later list`. `rigger version` and `rigger doc` list what the project here has.
+
+A project's name can stand in the place of that word: `rigger version sample` is `rigger version list sample`, `rigger project sample` is `rigger project show sample`, and with one more word it is the thing itself - `rigger version sample v0.4.0`, `rigger doc sample vision`. `rigger task 12` shows a card, or says [why](/rigger/reference/why/) of a line of a plan.
+
+Three commands answer to a second name: `rigger plan` is `rigger version`, `rigger links` is `rigger link`, `rigger search` is `rigger find`.
+
+## Every command
+
 | Command | Since | Purpose |
 | --- | --- | --- |
 | [`rigger init`](/rigger/reference/init/) | v0.1.0 | Create the database |
