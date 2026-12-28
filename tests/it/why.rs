@@ -154,23 +154,19 @@ fn the_decisions_of_a_project_stand_by_version_and_theme() {
     note(data, "Not a decision", "finding");
 
     let journal = json(data, &["why", "sample"]);
-    let told: Vec<(&str, Vec<(Option<&str>, Vec<&str>)>)> = journal["versions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|version| {
-            let themes = version["themes"].as_array().unwrap().iter();
-            (
-                version["version"]["name"].as_str().unwrap(),
-                themes.map(|t| (t["theme"].as_str(), bodies(&t["decisions"]))).collect(),
-            )
-        })
-        .collect();
+    let mut told = Vec::new();
+    for version in journal["versions"].as_array().unwrap() {
+        for decided in version["themes"].as_array().unwrap() {
+            let of = (version["version"]["name"].as_str().unwrap(), decided["theme"].as_str());
+            told.push((of, bodies(&decided["decisions"])));
+        }
+    }
     assert_eq!(
         told,
         [
-            ("v0.1.0", vec![(None, vec!["Built from scratch"]), (Some("Search"), vec!["One index"])]),
-            ("v0.0.1", vec![(None, vec!["Decided while the first was in hand"])]),
+            (("v0.1.0", None), vec!["Built from scratch"]),
+            (("v0.1.0", Some("Search")), vec!["One index"]),
+            (("v0.0.1", None), vec!["Decided while the first was in hand"]),
         ]
     );
 }
