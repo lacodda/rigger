@@ -34,14 +34,12 @@ use crate::hub::{DiaryEntry, Prose, Stage, StateLine};
 /// person's prose, and they live in the record as documents that
 /// `export --docs` writes back out unchanged rather than rebuilds.
 ///
-/// `Решения.md` is not here either, and building it is not a matter of
-/// writing it. The owner's journal groups a sitting's decisions under one
-/// themed heading (`2026-09-11 · Сверка планов линейки`) with bold
-/// subheadings inside, and an event carries no theme: a generated file was
-/// written, measured against the real hub, and would have replaced 147
-/// lines of structured prose with 367 flat ones. It was deleted rather than
-/// kept for later. The file stays the owner's until an event can carry a
-/// theme; its preamble already lives in the record as a document.
+/// `Решения.md` is not here either. The owner's journal groups a sitting's
+/// decisions under one themed heading (`2026-09-11 · Сверка планов линейки`)
+/// with bold subheadings inside, which the events they became do not hold: a
+/// generated file was measured against the real hub and would have replaced
+/// 147 lines of structured prose with 367 flat ones. The journal the record
+/// does hold, by version and theme, is what `rigger why <project>` prints.
 pub const GENERATED: [&str; 4] = ["План.md", "Изменения.md", "Дневник.md", "README.md"];
 
 /// A file the export produced.

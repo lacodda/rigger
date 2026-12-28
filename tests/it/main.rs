@@ -58,4 +58,5 @@ mod theme;
 mod today;
 mod tray;
 mod whole_hub;
+mod why;
 mod wishes;

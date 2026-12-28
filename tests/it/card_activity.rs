@@ -149,3 +149,24 @@ fn an_id_that_names_no_card_makes_none() {
     assert!(list.contains("ACME-7310"), "{list}");
     assert!(!list.contains("ACME-73100"), "a ticket nobody handed over is not a card: {list}");
 }
+
+/// A ticket's branch is rebased day after day, and each time its commits are new
+/// ones to git.
+#[test]
+fn a_rebased_branch_has_the_commits_it_had() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    let repo = desk(data);
+    output(data, &["sync", "webapp"]);
+
+    commit(&repo, "base.txt", "chore: a base");
+    git(&repo, &["rebase", "--quiet", "main", "fix/ACME-7310-rtf"]);
+    let out = output(data, &["sync", "webapp"]);
+    assert!(!out.contains("card "), "a rebase is no new work: {out}");
+    assert_eq!(show(data, "ACME-7310")["activity"][0]["commits"], 1);
+
+    commit(&repo, "e.txt", "fix(ACME-7310): the table too");
+    let out = output(data, &["sync", "webapp"]);
+    assert!(out.contains("ACME-7310: 1 new commit"), "{out}");
+    assert_eq!(show(data, "ACME-7310")["activity"][0]["commits"], 2);
+}

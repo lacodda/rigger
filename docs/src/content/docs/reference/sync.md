@@ -93,7 +93,7 @@ webapp:
   card       ACME-7310: 1 new commit, 1 branch, linked now
 ```
 
-A card whose branch is already known and that has no new commits says nothing: like activity, a branch is state, not news. A record with no cards - a line of products - skips the reading altogether. In `--json` each project's report carries `cards`, one entry per card git named, with its `key`, how many `branches` carry it, the `new_commits` this run added, and whether it was `linked_now`.
+A card whose branch is already known and that has no new commits says nothing: like activity, a branch is state, not news. A rebased commit takes the place of the one it was made from. A record with no cards - a line of products - skips the reading altogether. In `--json` each project's report carries `cards`, one entry per card git named, with its `key`, how many `branches` carry it, the `new_commits` this run added, and whether it was `linked_now`.
 
 ## Releases and publishing
 
@@ -153,7 +153,17 @@ Only what changed the product is recorded: `feat`, `fix`, and anything marked br
 
 An event is dated by its commit, not by the sync that read it, so a project synced for the first time arrives with its history spread across the months it actually happened in.
 
-The commit's hash is what makes recording it twice impossible - not its text, which can be amended between one sync and the next.
+The commit's hash is what makes recording it twice impossible - not its text, since two commits may well say the same.
+
+A rebase, an amended message or a filter over the whole history gives a commit another hash. `sync` finds such a change again by the moment its commit was authored, which a rewrite leaves alone (v0.57.0):
+
+```console
+$ rigger sync widget
+widget:
+  rewritten  101 changes found again under the commits' new hashes
+```
+
+The change stays the one it was - its id, the sitting it belongs to - and says what the commit says now, so a word taken out of the history is taken out of the record too. A change recorded twice by an older rigger becomes one again the same way. Two commits that are both in the history stay two changes, even when they were authored in the same second.
 
 A change read while a [sitting](/rigger/reference/session/) is open on the project belongs to that sitting, if its commit was made after the sitting before it ended: a commit made between two sittings is the work the second goes on with. The first read of a repository is its history, and belongs to none. See [which commits are a sitting's](/rigger/reference/session/#which-commits-are-the-sittings).
 
@@ -195,6 +205,7 @@ Under `--json` it prints an array with one report per project read.
 | `[].commits_since_tag` | integer | Commits the newest tag cannot reach. |
 | `[].last_commit_at` | string or null | The moment of the newest commit, RFC 3339 UTC; null when there is none. |
 | `[].changes_recorded` | integer | Changes read from commit messages that the record did not have yet. |
+| `[].changes_found_again` | integer | Changes whose commits a rewritten history gave new hashes, recognised and not recorded anew. |
 | `[].warnings` | array | Problems said rather than failed, such as a missing repository. |
 | `[].warnings[]` | string | One warning. |
 | `[].delivery` | object | What GitHub said about the newest shipped version; present only when it was asked. |
@@ -226,7 +237,7 @@ Under `--json` it prints an array with one report per project read.
 
 ## Schema
 
-Schema version 48 (v0.57.0) adds how the checks of each project's main branch stand.
+Schema version 48 (v0.57.0) adds how the checks of each project's main branch stand, and version 49 when each commit was authored.
 
 Schema version 35 (v0.45.0) adds when a version was [installed and deployed](/rigger/reference/note/#installed-deployed), and takes what the release engine had said of them in the text of its events: its own two sentences, not what a person wrote about a release in other words.
 

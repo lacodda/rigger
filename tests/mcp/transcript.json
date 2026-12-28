@@ -284,7 +284,7 @@
                   "type": "string"
                 },
                 "task": {
-                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "description": "What it is about, when that is one thing: the id `plan` lists for a line of the plan, or a card's key, alias or id",
                   "type": "string"
                 },
                 "text": {
@@ -315,7 +315,7 @@
                   "type": "string"
                 },
                 "task": {
-                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "description": "What it is about, when that is one thing: the id `plan` lists for a line of the plan, or a card's key, alias or id",
                   "type": "string"
                 },
                 "text": {
@@ -346,7 +346,7 @@
                   "type": "string"
                 },
                 "task": {
-                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "description": "What it is about, when that is one thing: the id `plan` lists for a line of the plan, or a card's key, alias or id",
                   "type": "string"
                 },
                 "text": {
@@ -414,7 +414,7 @@
                   "type": "string"
                 },
                 "task": {
-                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "description": "What it is about, when that is one thing: the id `plan` lists for a line of the plan, or a card's key, alias or id",
                   "type": "string"
                 },
                 "text": {
@@ -495,7 +495,7 @@
                   "type": "string"
                 },
                 "task": {
-                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "description": "What it is about, when that is one thing: the id `plan` lists for a line of the plan, or a card's key, alias or id",
                   "type": "string"
                 },
                 "text": {
@@ -554,7 +554,7 @@
                   "type": "string"
                 },
                 "task": {
-                  "description": "A card's key, alias or id, to write against the card instead of a project",
+                  "description": "What it is about, when that is one thing: the id `plan` lists for a line of the plan, or a card's key, alias or id",
                   "type": "string"
                 },
                 "text": {
@@ -2511,7 +2511,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a plan on ACME-7310.",
+            "text": "Recorded a step of the plan on ACME-7310.",
             "type": "text"
           }
         ]
@@ -2551,7 +2551,7 @@
       "result": {
         "content": [
           {
-            "text": "The next session on ACME-7310 starts from this line.",
+            "text": "Set the next step for ACME-7310.",
             "type": "text"
           }
         ]
@@ -2631,7 +2631,7 @@
       "result": {
         "content": [
           {
-            "text": "this tool needs a `project`, or a `task` to write against",
+            "text": "this tool needs a `project`, or a `task` it is about",
             "type": "text"
           }
         ],

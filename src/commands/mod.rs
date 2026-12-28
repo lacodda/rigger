@@ -25,6 +25,7 @@ pub(crate) mod theme;
 pub(crate) mod today;
 pub(crate) mod tray;
 pub(crate) mod version;
+pub(crate) mod why;
 
 use anyhow::{Context, Result, bail};
 

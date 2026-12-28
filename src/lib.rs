@@ -53,6 +53,7 @@ mod queue;
 mod refactor;
 mod releasefile;
 mod repo;
+mod rewritten;
 mod search;
 mod session;
 mod settings;
@@ -62,6 +63,7 @@ mod sync;
 mod tail;
 mod today;
 mod tray;
+mod why;
 pub mod window;
 
 use std::process::ExitCode;
@@ -78,13 +80,13 @@ use crate::commands::connect::connect;
 use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line};
-use crate::commands::find::{find, why};
+use crate::commands::find::find;
 use crate::commands::import::{adopt_root, import_answers, import_hub};
 use crate::commands::inbox::{digest, inbox};
 use crate::commands::later::{later_add, later_end, later_list, later_move, later_plan, later_put};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
-use crate::commands::note::{note, note_blocker, note_on_card, note_shipped, put_off, resolve, show_event, still_blocked, wish};
+use crate::commands::note::{note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_event, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{backup, init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -110,6 +112,7 @@ use crate::commands::tray::{tray_done, tray_edit, tray_fetch, tray_intake, tray_
 use crate::commands::version::{
     Leftover, NewVersion, version_add, version_drop, version_fold, version_leftovers, version_list, version_move, version_renumber, version_show, version_take,
 };
+use crate::commands::why::{Asked, why};
 
 /// The stack the work runs on.
 ///
@@ -314,7 +317,7 @@ fn run(cli: Cli) -> Result<()> {
             TaskCommand::Rename { task, key } => task_rename(&task, &key, json),
             TaskCommand::Alias { task, alias } => task_alias(&task, &alias, json),
             TaskCommand::Summary { task, text } => task_summary(&task, &text, json),
-            TaskCommand::Note { task, text, kind } => note_on_card(&task, kind.as_str(), &event_text(&text)?, json),
+            TaskCommand::Note { task, text, kind, principle } => note_on_task(&task, kind.as_str(), &event_text(&text)?, principle.as_deref(), json),
             TaskCommand::Status { task, status } => task_status(&task, &status, json),
             TaskCommand::Snooze { task, until } => task_snooze(&task, Some(&until), json),
             TaskCommand::Unsnooze { task } => task_snooze(&task, None, json),
@@ -414,7 +417,15 @@ fn run(cli: Cli) -> Result<()> {
             version,
             principle,
             principles,
-        } => why(project.as_deref(), version.as_deref(), principle.as_deref(), principles, json),
+        } => why(
+            &Asked {
+                of: project.as_deref(),
+                version: version.as_deref(),
+                principle: principle.as_deref(),
+                principles,
+            },
+            json,
+        ),
         Command::Version { command } => match command {
             VersionCommand::List { project, all } => version_list(&project, all, json),
             VersionCommand::Show { project, version } => version_show(&project, version.as_deref(), json),

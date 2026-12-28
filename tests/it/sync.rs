@@ -13,7 +13,7 @@ use std::process::Command;
 
 use predicates::prelude::*;
 
-use crate::common::{git, rigger};
+use crate::common::{git, git_at, json, output, rigger};
 
 /// A repository with one commit per name given, tagging where asked.
 ///
@@ -601,4 +601,95 @@ fn a_plan_one_step_ahead_of_its_tags_is_named_by_doctor() {
         .assert()
         .success()
         .stdout(predicate::str::contains("one step apart").not());
+}
+
+/// Every change recorded of a project, by id: its text.
+fn changes(data: &Path, project: &str) -> Vec<(i64, String)> {
+    let db = rusqlite::Connection::open(data.join("profiles/line/rigger.db")).unwrap();
+    let mut rows = db
+        .prepare("SELECT e.id, e.body FROM events e JOIN projects p ON p.id = e.project_id WHERE p.name = ?1 AND e.kind = 'change' ORDER BY e.id")
+        .unwrap();
+    let rows = rows.query_map([project], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    rows.collect::<Result<_, _>>().unwrap()
+}
+
+/// One commit of `file`, authored and committed at `at`.
+fn commit_at(root: &Path, file: &str, message: &str, at: &str) {
+    std::fs::write(root.join(file), message).unwrap();
+    git(root, &["add", "."]);
+    git_at(root, &["commit", "--quiet", "-m", message], at);
+}
+
+#[test]
+fn a_rewritten_history_brings_no_change_twice() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    let root = data.join("sample");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch", "main"]);
+    commit_at(&root, "a", "feat: begin", "2026-10-01T10:00:00Z");
+    commit_at(&root, "b", "feat: ACME-7 the header", "2026-10-02T10:00:00Z");
+    commit_at(&root, "c", "fix: a typo", "2026-10-03T10:00:00Z");
+    rigger(data).arg("init").assert().success();
+    rigger(data).args(["project", "add"]).arg(&root).assert().success();
+    assert_eq!(json(data, &["sync", "sample"])[0]["changes_recorded"], 3);
+    let before = changes(data, "sample");
+
+    // A base slipped under the last two, a week later, with one of them said in
+    // other words; and a change that is truly new, in the words of an old one.
+    git(&root, &["checkout", "--quiet", "-b", "anew", "HEAD~2"]);
+    commit_at(&root, "base", "chore: a base", "2026-10-10T09:00:00Z");
+    git_at(&root, &["cherry-pick", "main~1", "main"], "2026-10-10T10:00:00Z");
+    // `cherry-pick` keeps the author's moment; the environment above sets the
+    // committer's alone.
+    assert_eq!(git(&root, &["log", "-1", "--format=%aI"]), git(&root, &["log", "-1", "--format=%aI", "main"]));
+    git(&root, &["reset", "--quiet", "--hard", "HEAD~1"]);
+    git_at(&root, &["commit", "--quiet", "--amend", "-m", "feat: the header"], "2026-10-10T10:00:00Z");
+    git_at(&root, &["cherry-pick", "main"], "2026-10-10T10:00:00Z");
+    git(&root, &["branch", "--quiet", "-M", "main"]);
+    commit_at(&root, "d", "fix: a typo", "2026-10-11T10:00:00Z");
+
+    let said = output(data, &["sync", "sample"]);
+    assert!(said.contains("rewritten  2 changes found again under the commits' new hashes"), "{said}");
+    assert!(said.contains("read       1 change from commit messages"), "{said}");
+    let after = changes(data, "sample");
+    assert_eq!(after.len(), 4, "{after:?}");
+    // The ones they were, in the words the history has now.
+    assert_eq!(after[0], before[0]);
+    assert_eq!(after[1], (before[1].0, "feat: the header".to_string()));
+    assert_eq!(after[2], before[2]);
+
+    // Read again, it says nothing.
+    let again = json(data, &["sync", "sample"]);
+    assert_eq!((&again[0]["changes_found_again"], &again[0]["changes_recorded"]), (&0.into(), &0.into()));
+    assert_eq!(changes(data, "sample"), after);
+}
+
+/// What an older rigger left: every change twice, and no moment of the author's.
+#[test]
+fn changes_recorded_twice_by_an_older_rigger_become_one() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    let root = data.join("sample");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch", "main"]);
+    commit_at(&root, "a", "feat: begin", "2026-10-01T10:00:00Z");
+    rigger(data).arg("init").assert().success();
+    rigger(data).args(["project", "add"]).arg(&root).assert().success();
+    output(data, &["sync", "sample"]);
+    let db = rusqlite::Connection::open(data.join("profiles/line/rigger.db")).unwrap();
+    db.execute_batch(
+        "UPDATE events SET authored_at = NULL;
+         INSERT INTO events (project_id, kind, body, author, created_at, commit_hash)
+         SELECT project_id, kind, body, author, created_at, 'c0ffee' FROM events WHERE kind = 'change';",
+    )
+    .unwrap();
+    drop(db);
+    assert_eq!(changes(data, "sample").len(), 2);
+    assert_eq!(json(data, &["sync", "sample"])[0]["changes_found_again"], 1);
+    let left = changes(data, "sample");
+    assert_eq!(left.len(), 1);
+    let db = rusqlite::Connection::open(data.join("profiles/line/rigger.db")).unwrap();
+    let hash: String = db.query_row("SELECT commit_hash FROM events WHERE id = ?1", [left[0].0], |r| r.get(0)).unwrap();
+    assert_eq!(hash, git(&root, &["rev-parse", "HEAD"]));
 }

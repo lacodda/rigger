@@ -99,7 +99,7 @@ This is what lets an assistant write a research note or fix a vision into the re
 
 `link` states a tie between two products, anchoring a version on a side by writing it `kasl@v1.13.0`. Only pairs are checked for drift, and the drift is raised on the owner's own screens without anyone asking. A consumer's tie takes `reads`, the commit scopes and paths it reads of the other, and `waits`, for a reading still to come; said of a tie already recorded, they replace what it said. See [`link`](/rigger/reference/link/#what-a-consumer-reads).
 
-The recording tools - `record_decision`, `record_finding`, `record_pitfall`, `record_change`, `record_plan` and `set_next_step` - take a `task` instead of a `project`: the event is then written against that card, under the desk the cards live in.
+The recording tools - `record_decision`, `record_finding`, `record_pitfall`, `record_change`, `record_plan` and `set_next_step` - take a `task` instead of a `project`. Named by its key, alias or id, a card gets the event, under the desk the cards live in. The first four also take a line of a plan by the id `plan` lists: the event stays the project's and says what it is about, which is what [`why`](/rigger/reference/why/#a-task) reads back. A `project` given beside such a line has to be its own - an id is one digit away from another project's.
 
 A `project` is the name [`rigger project list`](/rigger/reference/project/) shows. The recording tools take a `text`; an empty one is refused, because a record with nothing in it helps nobody.
 

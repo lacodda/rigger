@@ -17,6 +17,7 @@ use crate::owner::Said;
 
 mod asks;
 mod checks;
+mod commits;
 mod later;
 mod leftovers;
 mod milestone;
@@ -24,6 +25,7 @@ mod mockups;
 mod numbers;
 mod plan;
 mod theme;
+mod why;
 
 pub use asks::{Ask, AskKind, Asking};
 pub use later::{Later, LaterCount, LaterKind};
@@ -35,6 +37,7 @@ pub use numbers::Renumbered;
 pub use plan::CurrentStage;
 use theme::{PLAN_ORDER, THEME_OF};
 pub use theme::{Theme, by_theme};
+pub use why::TaskFacts;
 
 /// What one read of a repository added to a card.
 #[derive(Debug, Default, Clone, serde::Serialize)]
@@ -406,6 +409,8 @@ pub struct EventWritten {
     pub project: String,
     /// The card it was written against, when it was.
     pub card: Option<String>,
+    /// The task of a plan it is about, by id.
+    pub task: Option<i64>,
     pub kind: String,
     pub body: String,
     pub created_at: String,
@@ -2603,9 +2608,13 @@ impl Db {
         // to be told to do this: the assistant records as it always has, and
         // the boundary is applied by the record.
         let session = self.open_session(project_id)?.map(|s| s.id);
+        let task = match author {
+            "assistant" if crate::why::REASONS.contains(&kind) => self.theme_in_hand(project_id)?,
+            _ => None,
+        };
         self.conn.execute(
-            "INSERT INTO events (project_id, session_id, kind, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![project_id, session, kind, body, author, created_at],
+            "INSERT INTO events (project_id, session_id, task_id, kind, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![project_id, session, task, kind, body, author, created_at],
         )?;
         Ok(Change::Added)
     }
@@ -2762,19 +2771,7 @@ impl Db {
     /// "Before it" is by number, not by date: two versions often ship on one
     /// day, and the plan's order is what "the work that led here" means.
     pub fn version_and_predecessor(&self, project_id: i64, name: &str) -> Result<Option<(VersionFacts, Option<VersionFacts>)>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT name, title, status, shipped_at, shipped_ts FROM versions WHERE project_id = ?1")?;
-        let rows = stmt.query_map([project_id], |r| {
-            Ok(VersionFacts {
-                name: r.get(0)?,
-                title: r.get(1)?,
-                status: r.get(2)?,
-                shipped_at: r.get(3)?,
-                shipped_ts: r.get(4)?,
-            })
-        })?;
-        let mut all: Vec<VersionFacts> = rows.collect::<rusqlite::Result<_>>()?;
+        let mut all = self.version_facts(project_id)?;
         all.sort_by_key(|v| version_order(&v.name));
 
         let wanted = version_order(name);
@@ -2919,42 +2916,6 @@ impl Db {
             |r| r.get(0),
         )?;
         Ok(n.unsigned_abs() as u32)
-    }
-
-    /// Records a change read from a commit, unless that commit is already
-    /// recorded.
-    ///
-    /// The hash is the key, not the text: `sync` reads the same history on
-    /// every run, and a message amended between runs would otherwise arrive
-    /// as a second event about one change. A unique index enforces it, so
-    /// two syncs racing cannot both insert.
-    ///
-    /// `session` is the sitting the commit belongs to, if any - see
-    /// `commit_sitting`. Given only to the first read: a commit read again
-    /// later, by a sitting that did not make it, keeps what it was given.
-    pub fn record_commit_event(&self, project_id: i64, hash: &str, body: &str, created_at: &str, session: Option<i64>) -> Result<Change> {
-        let changed = self.conn.execute(
-            "INSERT OR IGNORE INTO events (project_id, session_id, kind, body, author, created_at, commit_hash)
-             VALUES (?1, ?2, 'change', ?3, 'git', ?4, ?5)",
-            params![project_id, session, body, created_at, hash],
-        )?;
-        if changed > 0 {
-            return Ok(Change::Added);
-        }
-
-        // Already recorded - but perhaps by a rigger that kept only the day,
-        // which placed every change of a day at midnight, before any tag
-        // made that day. `why` bounds a version's work by tag moments, so a
-        // midnight stamp files a change under the wrong release. Correcting
-        // it is not a rewrite of history: it is the same commit, dated by
-        // itself rather than by what the reader could store at the time.
-        self.conn.execute(
-            "UPDATE events SET created_at = ?1
-             WHERE project_id = ?2 AND commit_hash = ?3 AND created_at <> ?1
-               AND substr(created_at, 1, 10) = substr(?1, 1, 10)",
-            params![created_at, project_id, hash],
-        )?;
-        Ok(Change::Unchanged)
     }
 
     /// The newest version the record says shipped, with its date.
@@ -3884,10 +3845,15 @@ impl Db {
         }
         for c in &seen.commits {
             let added = tx.execute(
-                "INSERT OR IGNORE INTO task_commits (task_id, project_id, hash, at, subject) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![c.task_id, project_id, c.hash, c.at, c.subject],
+                "INSERT INTO task_commits (task_id, project_id, hash, at, subject, authored_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT DO UPDATE SET authored_at = excluded.authored_at WHERE authored_at IS NULL",
+                params![c.task_id, project_id, c.hash, c.at, c.subject, c.authored_at],
             )?;
             entry(&mut out, c.task_id).new_commits += added as u32;
+        }
+        for task_id in commits::forget_rewritten(&tx, project_id, &seen.commits)? {
+            let read = entry(&mut out, task_id);
+            read.new_commits = read.new_commits.saturating_sub(1);
         }
         for read in &mut out {
             let branch = seen.branches.iter().find(|b| b.task_id == read.task_id).map(|b| b.name.as_str());
@@ -5235,7 +5201,7 @@ impl Db {
         Ok(self
             .conn
             .query_row(
-                "SELECT id FROM events WHERE project_id = ?1 AND task_id IS ?2 AND kind = ?3 AND body = ?4 ORDER BY id DESC LIMIT 1",
+                "SELECT id FROM events WHERE project_id = ?1 AND (?2 IS NULL OR task_id = ?2) AND kind = ?3 AND body = ?4 ORDER BY id DESC LIMIT 1",
                 params![project_id, task_id, kind, body],
                 |r| r.get(0),
             )
@@ -5258,6 +5224,7 @@ impl Db {
                             id: r.get(0)?,
                             project: r.get(1)?,
                             card: None,
+                            task: None,
                             kind: r.get(3)?,
                             body: r.get(4)?,
                             created_at: r.get(5)?,
@@ -5276,6 +5243,7 @@ impl Db {
         let Some((mut event, task_id)) = row else { return Ok(None) };
         if let Some(task_id) = task_id {
             event.card = self.card(task_id)?.map(|c| c.key);
+            event.task = event.card.is_none().then_some(task_id);
         }
         if matches!(event.kind.as_str(), "question" | "answered") {
             event.ask = Some(self.ask_of(event.id)?);
@@ -5320,18 +5288,6 @@ impl Db {
             )
             .optional()?
             .is_some())
-    }
-
-    /// The id of the event just recorded by this project, of this kind.
-    pub fn latest_event_id(&self, project_id: i64, kind: &str) -> Result<Option<i64>> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT id FROM events WHERE project_id = ?1 AND kind = ?2 ORDER BY created_at DESC, id DESC LIMIT 1",
-                params![project_id, kind],
-                |r| r.get(0),
-            )
-            .optional()?)
     }
 
     /// Every event standing on one principle, across every project.
@@ -5878,14 +5834,15 @@ mod tests {
         let (next, _) = db.start_session(project, "2026-11-02T15:00:00Z").unwrap();
         assert_eq!(db.commit_sitting(project).unwrap(), Some((next.id, "2026-11-02T12:00:00Z".to_string())));
         // Made between the two sittings and read in the second: its work.
-        db.record_commit_event(project, "a1", "feat: between", "2026-11-02T13:00:00Z", Some(next.id))
+        db.record_commit_event(project, "a1", "feat: between", "2026-11-02T13:00:00Z", "2026-11-02T13:00:00Z", Some(next.id))
             .unwrap();
         // Read with no sitting open, made in the first second of this one: the
         // window stands in, and its first second is the sitting's.
-        db.record_commit_event(project, "b2", "fix: at the start", "2026-11-02T15:00:00Z", None)
+        db.record_commit_event(project, "b2", "fix: at the start", "2026-11-02T15:00:00Z", "2026-11-02T15:00:00Z", None)
             .unwrap();
         // Read with no sitting open, made before it: not its work.
-        db.record_commit_event(project, "c3", "feat: before", "2026-11-02T14:59:59Z", None).unwrap();
+        db.record_commit_event(project, "c3", "feat: before", "2026-11-02T14:59:59Z", "2026-11-02T14:59:59Z", None)
+            .unwrap();
         assert_eq!(
             db.sitting_commits(&next, "2026-11-02T16:00:00Z").unwrap(),
             vec!["feat: between", "fix: at the start"]

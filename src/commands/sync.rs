@@ -3,7 +3,7 @@
 use anyhow::Result;
 
 use crate::checks;
-use crate::commands::{first_line, working_project};
+use crate::commands::{first_line, plural, working_project};
 use crate::db;
 use crate::db::Db;
 use crate::github::Unread;
@@ -103,9 +103,14 @@ fn print_sync(report: &sync::Report, many: bool) {
         println!("  early      {} on {}", early.version, early.date);
     }
     if report.changes_recorded > 0 {
-        let n = report.changes_recorded;
-        let plural = if n == 1 { "change" } else { "changes" };
-        println!("  read       {n} {plural} from commit messages");
+        let read = plural(report.changes_recorded as usize, "change", "changes");
+        println!("  read       {read} from commit messages");
+    }
+    if report.changes_found_again > 0 {
+        println!(
+            "  rewritten  {} found again under the commits' new hashes",
+            plural(report.changes_found_again as usize, "change", "changes")
+        );
     }
     for version in &report.untagged {
         println!("  no tag     {version} is closed in the plan");

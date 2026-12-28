@@ -71,6 +71,7 @@ The event that was recorded, as [`note`](/rigger/reference/note/#json) prints on
 | `event.id` | integer | Its id, as the packet prints it in brackets. |
 | `event.project` | string | The name of its project. |
 | `event.card` | string or null | The key of the card it was written against; null for a project. |
+| `event.task` | integer or null | The id of the line of a plan it is about; null when that is not said. |
 | `event.kind` | string | Its kind: `decision`, `finding`, `pitfall`, `change`, `question`, `wish`, `answered`, `sorted` and the rest. |
 | `event.body` | string | The whole text. |
 | `event.created_at` | string | The moment it was recorded, in RFC 3339 UTC. |
