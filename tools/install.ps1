@@ -69,8 +69,18 @@ try {
     $exe = Get-ChildItem $tmp -Recurse -Filter "rigger.exe" | Select-Object -First 1
     if (-not $exe) { throw "rigger.exe not found in the downloaded archive" }
     Clear-Aside $dir
+    # Started once before it takes the place of the one that is there: a program
+    # that does not run on this machine changes nothing on it.
+    $new = Join-Path $dir "rigger.new.exe"
+    Copy-Item $exe.FullName $new -Force
+    $starts = $false
+    try { & $new --version | Out-Null; $starts = $LASTEXITCODE -eq 0 } catch { Write-Host $_.Exception.Message }
+    if (-not $starts) {
+        Remove-Item $new -Force
+        throw "rigger $tag does not start on this system, so nothing was changed; build it here instead: cargo install rigger"
+    }
     Move-Aside (Join-Path $dir "rigger.exe")
-    Copy-Item $exe.FullName (Join-Path $dir "rigger.exe") -Force
+    Move-Item $new (Join-Path $dir "rigger.exe") -Force
 } finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

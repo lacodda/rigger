@@ -200,7 +200,7 @@ pub fn releases(stable: &str, tags: &[&str], files: &Path) -> String {
     use std::io::{BufRead, BufReader, Write};
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let place = format!("http://{}/releases", server.local_addr().unwrap());
-    let targets = ["x86_64-pc-windows-msvc.zip", "x86_64-unknown-linux-gnu.tar.gz", "aarch64-apple-darwin.tar.gz"];
+    let targets = ["x86_64-pc-windows-msvc.zip", "x86_64-unknown-linux-musl.tar.gz", "aarch64-apple-darwin.tar.gz"];
     let list: Vec<Value> = tags
         .iter()
         .map(|tag| {

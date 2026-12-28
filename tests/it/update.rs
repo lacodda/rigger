@@ -61,7 +61,7 @@ impl Installed {
         let target = match std::env::consts::OS {
             "windows" => "x86_64-pc-windows-msvc",
             "macos" => "aarch64-apple-darwin",
-            _ => "x86_64-unknown-linux-gnu",
+            _ => "x86_64-unknown-linux-musl",
         };
         let name = format!("rigger-{tag}-{target}");
         let folder = self.dir.path().join(&name);
@@ -87,10 +87,34 @@ fn a_newer_release_takes_the_place_of_the_program_that_asked_for_it() {
     let said = installed.said(&["--check"]);
     assert!(said.contains("rigger 99.0.0 is out") && said.contains("`rigger update` brings it in"), "{said}");
     assert!(said.contains("/releases/tag/v99.0.0"), "{said}");
-    installed.put_out("v99.0.0", b"the new rigger");
+    // A program that starts and is not the one there was.
+    let mut new = b"#!/bin/sh\n# ".to_vec();
+    if cfg!(windows) {
+        new = std::fs::read(&installed.exe).unwrap();
+    }
+    new.extend(b"the new rigger\n");
+    installed.put_out("v99.0.0", &new);
     let said = installed.said(&[]);
     assert!(said.contains(&format!("Updated rigger from {} to 99.0.0", env!("CARGO_PKG_VERSION"))), "{said}");
-    assert_eq!(std::fs::read(&installed.exe).unwrap(), b"the new rigger");
+    assert!(std::fs::read(&installed.exe).unwrap() == new, "the old program is still there");
+}
+
+/// The builds for Linux once asked for a newer system than most people have:
+/// an update to one took a rigger that worked away.
+#[test]
+fn a_release_that_does_not_start_here_leaves_the_program_as_it_was() {
+    let installed = Installed::new("v99.0.0", &["v99.0.0"]);
+    let before = std::fs::read(&installed.exe).unwrap();
+    installed.put_out("v99.0.0", b"not a program");
+    let why = installed.refused(&installed.exe);
+    assert!(why.contains("does not start on this system, so nothing was changed"), "{why}");
+    assert!(std::fs::read(&installed.exe).unwrap() == before, "the program was replaced");
+    let beside = std::fs::read_dir(installed.exe.parent().unwrap()).unwrap();
+    let left: Vec<_> = beside
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| name.to_string_lossy().contains(".new"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
 }
 
 /// The new rigger is connected to those the old one was connected to: a person

@@ -59,10 +59,18 @@ jobs:
         os: ${{ fromJSON(needs.plan.outputs.os) }}
     steps:
       - uses: actions/checkout@v7
+      # One archive for every Linux (docs/adr/0019): built with nothing asked of
+      # the C library there, and tested as it goes out.
+      - name: Build for any Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq musl-tools
+          echo "CARGO_BUILD_TARGET=x86_64-unknown-linux-musl" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin' || matrix.os == 'ubuntu-latest' && 'x86_64-unknown-linux-musl' || '' }}
       - uses: Swatinem/rust-cache@v2
       # What the build needs besides Rust - protoc, NASM - if the repository says.
       - if: hashFiles('.github/actions/prepare/action.yml') != ''
@@ -96,13 +104,16 @@ jobs:
           built=target/release
           case "$RUNNER_OS" in
             Windows) target=x86_64-pc-windows-msvc ;;
-            Linux) target=x86_64-unknown-linux-gnu ;;
+            Linux) target=x86_64-unknown-linux-musl; built="target/$target/release" ;;
             macOS) target=aarch64-apple-darwin; built="target/$target/release" ;;
           esac
           if [ "$RUNNER_OS" = macOS ]; then
             test "$(lipo -archs "$built/rigger")" = arm64
             # An arm64 program with no signature does not start at all.
             codesign --verify "$built/rigger"
+          elif [ "$RUNNER_OS" = Linux ]; then
+            # Anything it is linked to is something a machine may not have.
+            file "$built/rigger" | grep -E 'static(ally|-pie) linked'
           else
             test "$(rustc -vV | sed -n 's/^host: //p')" = "$target"
           fi

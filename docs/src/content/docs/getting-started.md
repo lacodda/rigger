@@ -35,7 +35,7 @@ Via cargo:
 cargo install rigger
 ```
 
-Or download the archive for your platform from [Releases](https://github.com/lacodda/rigger/releases/latest) (Windows x86_64, Linux x86_64, macOS arm64), unpack and put `rigger` on your `PATH`.
+Or download the archive for your platform from [Releases](https://github.com/lacodda/rigger/releases/latest) (Windows x86_64, Linux x86_64 of any distribution, macOS arm64), unpack and put `rigger` on your `PATH`.
 
 ### Staying up to date
 
@@ -107,7 +107,7 @@ versions:  0
 tasks:     0
 sessions:  0
 events:    0
-mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
+mcp:       answers - protocol 2026-07-28, 22 tools, 1 prompt
 backup:    none - one file, no copy of it; run `rigger backup`
 elsewhere: nowhere - every copy is on the disk the record is on; `rigger profile set --copies <DIR>` names a second place
 

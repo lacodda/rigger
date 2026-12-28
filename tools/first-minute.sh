@@ -1,0 +1,32 @@
+#!/bin/sh
+# The first minute of a new person on Linux, as the README tells it. Run by
+# first-minute.yml in a container that has nothing but its distribution.
+set -eu
+here=$(cd "$(dirname "$0")/.." && pwd)
+
+# What a person has already, and a bare image does not.
+if command -v apt-get >/dev/null; then
+    apt-get update -qq >/dev/null && apt-get install -y -qq curl ca-certificates git >/dev/null 2>&1
+elif command -v dnf >/dev/null; then
+    dnf install -y -q curl git tar >/dev/null
+else
+    apk add -q curl git
+fi
+
+line=$(grep -m1 '^curl .*install.sh' "$here/README.md")
+echo "\$ $line"
+sh -c "$line"
+
+# What the installer says to do, when it is not in the PATH yet.
+export PATH="$HOME/.local/bin:$PATH"
+say() { printf '\n$ %s\n' "$*"; "$@"; }
+say rigger --version
+mkdir -p "$HOME/dev/sample"
+cd "$HOME/dev/sample"
+git init -q
+say rigger project add .
+say rigger version add sample v0.1.0 --title "First light" --task "read a sheet"
+say rigger plan
+say rigger
+rigger context | grep -q 'read a sheet'
+say rigger doctor

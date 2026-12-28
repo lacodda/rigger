@@ -229,11 +229,11 @@ mod tests {
     fn installers_ask_for_targets_the_release_builds() {
         let workflow = read(".github/workflows/ci.yml");
         for (file, targets) in [
-            ("tools/install.sh", vec!["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]),
+            ("tools/install.sh", vec!["x86_64-unknown-linux-musl", "aarch64-apple-darwin"]),
             ("tools/install.ps1", vec!["x86_64-pc-windows-msvc"]),
             (
                 "npm/download.js",
-                vec!["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"],
+                vec!["x86_64-pc-windows-msvc", "x86_64-unknown-linux-musl", "aarch64-apple-darwin"],
             ),
         ] {
             let text = read(file);

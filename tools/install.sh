@@ -8,7 +8,7 @@ REPO="lacodda/rigger"
 RELEASES="${RIGGER_RELEASES:-https://github.com/$REPO/releases}"
 
 case "$(uname -s)-$(uname -m)" in
-    Linux-x86_64) TARGET="x86_64-unknown-linux-gnu" ;;
+    Linux-x86_64) TARGET="x86_64-unknown-linux-musl" ;;
     Darwin-arm64) TARGET="aarch64-apple-darwin" ;;
     # Git Bash, MSYS2 and Cygwin run this script happily on Windows, where it
     # has no business being: the Windows build is installed by install.ps1.
@@ -53,7 +53,18 @@ curl -fsSL "$URL" | tar xz -C "$TMP"
 
 BIN_DIR="${RIGGER_INSTALL_DIR:-$HOME/.local/bin}"
 mkdir -p "$BIN_DIR"
-install -m 755 "$TMP/$NAME/rigger" "$BIN_DIR/rigger"
+# Started once before it takes the place of the one that is there. An install
+# that ends well with a program that does not start is the worst first minute
+# there is: the builds for Linux used to ask for a newer C library than Ubuntu
+# 22.04 and Debian 12 have, and nobody was told. Started where it will live,
+# because nothing may be run from a temporary directory on some machines.
+install -m 755 "$TMP/$NAME/rigger" "$BIN_DIR/rigger.new"
+if ! "$BIN_DIR/rigger.new" --version >/dev/null; then
+    rm -f "$BIN_DIR/rigger.new"
+    echo "rigger $TAG does not start on this system, so nothing was changed; build it here instead: cargo install rigger" >&2
+    exit 1
+fi
+mv -f "$BIN_DIR/rigger.new" "$BIN_DIR/rigger"
 echo "Installed rigger $TAG to $BIN_DIR/rigger"
 
 # Short alias `rgr`, unless something else in PATH already answers to that name
@@ -82,7 +93,10 @@ fi
 
 case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
-    *) echo "Note: add $BIN_DIR to your PATH." ;;
+    *)
+        echo "$BIN_DIR is not in your PATH. This adds it, now and in new terminals:"
+        echo "  export PATH=\"$BIN_DIR:\$PATH\"; echo 'export PATH=\"$BIN_DIR:\$PATH\"' >> ~/.profile"
+        ;;
 esac
 
 # Connect the assistant: the record, the MCP server it reads and writes it

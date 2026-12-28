@@ -21,3 +21,4 @@ Technical decisions that shape rigger, in the order they were made. Format: Cont
 | [0016](0016-a-release-goes-out-in-one-pass.md) | A release goes out in one pass | accepted |
 | [0017](0017-a-migration-that-only-adds-locks-nobody-out.md) | A migration that only adds locks nobody out | accepted |
 | [0018](0018-what-is-leaned-on-is-written-down.md) | What is leaned on is written down | accepted |
+| [0019](0019-one-archive-for-every-linux.md) | One archive for every Linux | accepted |
