@@ -101,3 +101,13 @@ fn an_early_build_goes_out_from_its_own_branch_and_without_macos() {
         "nothing to put out: v1.0.0-alpha.2 goes out from next, not from main"
     );
 }
+
+/// A branch the workflow does not run on puts nothing out, and says nothing.
+#[test]
+fn the_workflow_runs_on_every_branch_a_release_goes_out_from() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let script = std::fs::read_to_string(root.join("tools/release-due.mjs")).unwrap();
+    assert!(script.contains("early ? 'next' : 'main'"), "the script names other branches now");
+    let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+    assert!(workflow.contains("branches: [main, next]"), "ci.yml does not run on both branches");
+}
