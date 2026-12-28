@@ -20,6 +20,6 @@ The window is built beside the stable line for months, as early builds of 2.0.0,
 
 ## Consequences
 
-- The key cannot be replaced: an installed window trusts the one it was built with.
+- The key cannot be replaced: an installed window trusts the one it was built with. An early build may go out before there is a key; such a window installs nothing by itself and says where the next one is to be taken from.
 - Going over to the alpha and back costs nothing, unlike in most programs: the record's schema moves on the stable line only, so both read it.
 - Before 2.0.0 the window and the command line are two installations of two numbers, unless there was no command line before the window. From 2.0.0 one installer brings both, and either can still be updated alone.

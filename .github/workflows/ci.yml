@@ -335,9 +335,15 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          for file in page/*-setup.exe page/*.AppImage page/*.deb page/*.rpm; do
-            npx --yes @tauri-apps/cli@2 signer sign "$file" > /dev/null
-          done
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            for file in page/*-setup.exe page/*.AppImage page/*.deb page/*.rpm; do
+              npx --yes @tauri-apps/cli@2 signer sign "$file" > /dev/null
+            done
+          elif [ "$EARLY" = true ]; then
+            echo "::warning::there is no key to sign with, so the windows take this one by hand"
+          else
+            echo "::error::a release is not put out unsigned" && exit 1
+          fi
           node desktop/tools/latest-json.mjs "$VERSION" page
       # Cut from CHANGELOG.md as written, not rendered again from the commits.
       - name: Write the release notes

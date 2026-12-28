@@ -14,6 +14,7 @@ notes: string,
 page: string, 
 /**
  * Whether this copy can install it: one built by hand was put here by no
- * installer and is not replaced.
+ * installer and is not replaced, and one built before there was a key has
+ * nothing to hold an update to.
  */
 installs: boolean, };

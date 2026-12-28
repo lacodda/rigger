@@ -5,8 +5,9 @@
 //
 // Every file an update can come as has to be there with its signature: a
 // system left out would never hear of an update. An early build is made for
-// Windows and Linux alone.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+// Windows and Linux alone, and may go out with none of them signed: the window
+// that reads of it then says where to take it by hand.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** How many versions back the notes reach: a window shows the ones it missed. */
@@ -26,9 +27,12 @@ const BUNDLES = {
   ...(!version.includes('-') && { 'darwin-aarch64': `rigger_${version}_aarch64.app.tar.gz` }),
 }
 
-const missing = Object.values(BUNDLES).filter((file) => !existsSync(join(folder, `${file}.sig`)))
+const early = version.includes('-')
+const unsigned = early && !readdirSync(folder).some((file) => file.endsWith('.sig'))
+const needed = Object.values(BUNDLES).flatMap((file) => (unsigned ? [file] : [file, `${file}.sig`]))
+const missing = needed.filter((file) => !existsSync(join(folder, file)))
 if (missing.length > 0) {
-  console.error(`no signature for ${missing.join(', ')}`)
+  console.error(`not there: ${missing.join(', ')}`)
   process.exit(1)
 }
 
@@ -49,11 +53,12 @@ const latest = {
     Object.entries(BUNDLES).map(([platform, file]) => [
       platform,
       {
-        signature: readFileSync(join(folder, `${file}.sig`), 'utf8').trim(),
+        signature: unsigned ? '' : readFileSync(join(folder, `${file}.sig`), 'utf8').trim(),
         url: `https://github.com/lacodda/rigger/releases/download/v${version}/${file}`,
       },
     ]),
   ),
 }
 writeFileSync(join(folder, 'latest.json'), `${JSON.stringify(latest, null, 2)}\n`)
-console.log(`latest.json: ${version}, ${Object.keys(BUNDLES).length} files to update from`)
+const how = unsigned ? 'to take by hand, none of them signed' : 'to update from'
+console.log(`latest.json: ${version}, ${Object.keys(BUNDLES).length} files ${how}`)

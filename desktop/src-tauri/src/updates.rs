@@ -29,7 +29,8 @@ pub struct NewRigger {
     /// The page to take it from by hand.
     pub page: String,
     /// Whether this copy can install it: one built by hand was put here by no
-    /// installer and is not replaced.
+    /// installer and is not replaced, and one built before there was a key has
+    /// nothing to hold an update to.
     pub installs: bool,
 }
 
@@ -43,6 +44,17 @@ fn version_of(app: &AppHandle) -> String {
 
 pub(crate) fn installs() -> bool {
     tauri::utils::platform::bundle_type().is_some()
+}
+
+/// Whether an update can be told from a file somebody else made: a window
+/// trusts the key it was built with, and the first early builds have none.
+fn knows_the_key(plugins: &tauri::utils::config::PluginConfig) -> bool {
+    let key = plugins.0.get("updater").and_then(|updater| updater.get("pubkey")).and_then(|key| key.as_str());
+    key.is_some_and(|key| !key.trim().is_empty())
+}
+
+fn updates_itself(app: &AppHandle) -> bool {
+    installs() && knows_the_key(&app.config().plugins)
 }
 
 /// What an update did not come for, for a person: no answer is told from an
@@ -87,7 +99,7 @@ pub async fn new_rigger(app: AppHandle) -> Result<Option<NewRigger>> {
         notes: since(update.body.as_deref().unwrap_or_default(), &current),
         page: releases::page_of(&update.version),
         version: update.version,
-        installs: installs(),
+        installs: updates_itself(&app),
     }))
 }
 
@@ -95,7 +107,7 @@ pub async fn new_rigger(app: AppHandle) -> Result<Option<NewRigger>> {
 /// new one opens in its place.
 #[tauri::command]
 pub async fn update_rigger(app: AppHandle) -> Result<()> {
-    if !installs() {
+    if !updates_itself(&app) {
         return Err(Problem::NotInstalled);
     }
     let update = newer(&app).await?.ok_or(Problem::NothingNewer)?;
@@ -157,6 +169,17 @@ fn since(text: &str, current: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_built_before_there_was_a_key_takes_no_update_by_itself() {
+        let with = |updater: serde_json::Value| {
+            let config = serde_json::json!({ "updater": updater });
+            serde_json::from_value::<tauri::utils::config::PluginConfig>(config).unwrap()
+        };
+        assert!(knows_the_key(&with(serde_json::json!({ "pubkey": "dW50cnVzdGVk" }))));
+        assert!(!knows_the_key(&with(serde_json::json!({ "pubkey": "" }))));
+        assert!(!knows_the_key(&with(serde_json::json!({}))));
+    }
 
     #[test]
     fn what_is_new_goes_by_the_order_versions_came_out_in() {

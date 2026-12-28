@@ -410,7 +410,7 @@
     "noAnswer": "GitHub did not answer: {{cause}}",
     "askedTooOften": "GitHub takes no more questions from your network for now. Try again within the hour.",
     "notSigned": "The update is not signed with rigger’s key and was not installed.",
-    "notInstalled": "This copy was not put here by an installer, so it does not replace itself: take the new one from its page.",
+    "notInstalled": "This copy does not update itself: take the new one from its page.",
     "nothingNewer": "There is nothing newer to install.",
     "notPutInPlace": "The update came down and could not be installed: {{cause}}"
   },
