@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.66.0] - 2026-12-28
+
+### Features
+- Leave no work outside a session
+- Say how old the next step is and what shipped since
+
+### Testing
+- Start the program outside the conversation the tests run in
+- Put a sitting and its events in one past moment
+
 ## [0.65.0] - 2026-12-28
 
 ### Features

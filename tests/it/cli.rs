@@ -5,7 +5,7 @@ use std::path::Path;
 use assert_cmd::Command;
 use predicates::prelude::*;
 
-use crate::common::{json, output, program, refusal, rigger};
+use crate::common::{json, output, process, program, refusal, rigger};
 
 fn repo(root: &Path) {
     std::fs::create_dir_all(root).unwrap();
@@ -1268,7 +1268,7 @@ fn two_processes_editing_the_same_document_name_do_not_share_a_scratch_file() {
     // An editor that takes its time, so the two overlap for certain.
     let slow = editor_script(a.path(), "slow", "sleep 1; cat \"$1\"", "ping -n 2 127.0.0.1 >nul & type %1");
 
-    let mut first = std::process::Command::new(assert_cmd::cargo::cargo_bin("rigger"));
+    let mut first = process();
     first
         .env("RIGGER_DATA_DIR", a.path())
         .env("RIGGER_EDITOR", slow)
@@ -1709,7 +1709,7 @@ fn a_reader_that_leaves_early_is_not_an_error() {
         .assert()
         .success();
 
-    let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin("rigger"))
+    let mut child = process()
         .args(["doc", "show", "sample", "long"])
         .env("RIGGER_DATA_DIR", data.path())
         .stdout(std::process::Stdio::piped())

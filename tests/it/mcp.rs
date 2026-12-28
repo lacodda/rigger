@@ -8,12 +8,11 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 
-use assert_cmd::cargo::CommandCargoExt;
 use serde_json::{Value, json};
 
-use crate::common::rigger;
+use crate::common::{process, rigger};
 
 /// A running server, with the pipes a client talks through.
 struct Server {
@@ -29,8 +28,7 @@ impl Server {
 
     /// Started in a directory, as a client starts it in the one it works in.
     fn start_in(data: &Path, dir: &Path) -> Server {
-        let mut child = Command::cargo_bin("rigger")
-            .unwrap()
+        let mut child = process()
             .arg("mcp")
             .current_dir(dir)
             .env("RIGGER_DATA_DIR", data)

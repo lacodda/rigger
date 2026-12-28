@@ -7,11 +7,11 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Command as Process, Stdio};
+use std::process::Stdio;
 
 use predicates::prelude::*;
 
-use crate::common::{output, rigger};
+use crate::common::{output, process, rigger};
 
 /// A desk with one repository the cards can be worked in.
 fn desk(data: &Path) {
@@ -173,7 +173,7 @@ fn over_mcp_a_card_is_found_read_and_written_against() {
     desk(data.path());
     output(data.path(), &["task", "new", "rtf files are not supported", "--id", "ACME-7310"]);
 
-    let mut child = Process::new(assert_cmd::cargo::cargo_bin("rigger"))
+    let mut child = process()
         .arg("mcp")
         .env("RIGGER_DATA_DIR", data.path())
         .stdin(Stdio::piped())
