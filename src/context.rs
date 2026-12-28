@@ -20,6 +20,7 @@ use crate::blocker::Blocker;
 use crate::commands::plural;
 use crate::config;
 use crate::db::{Db, DocLine, EventWritten, Milestone, Project, Task};
+use crate::lessons::{self, AboutTask};
 
 /// Tokens are approximated from characters. A tokeniser would be exact for
 /// one model and wrong for the next, and this number decides only how much
@@ -89,6 +90,9 @@ pub struct Packet {
     /// How many wishes the budget left out - the oldest of those no
     /// neighbour is waiting on.
     pub wishes_omitted: usize,
+    /// What the project knows about the tasks of the stage, a line at most for
+    /// each.
+    pub known: Vec<AboutTask>,
     pub events: Vec<Event>,
     /// One line per handwritten text the project has: what exists to be
     /// read, not the reading of it.
@@ -454,6 +458,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
         questions_omitted: 0,
         wishes: Vec::new(),
         wishes_omitted: 0,
+        known: Vec::new(),
         events: Vec::new(),
         documents,
         documents_omitted,
@@ -513,6 +518,11 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     let share = (left / 2).max(left.saturating_sub(wanted));
     spent += fill_queue(&mut packet, queue, share);
 
+    // What is known about the stage's own tasks comes before the chronicle: it
+    // is of whatever age, and the events below are only the newest.
+    packet.known = known(db, project, packet.current.as_ref(), budget.saturating_sub(spent) / 4)?;
+    spent += estimate_tokens(&render_known(&packet.known));
+
     // What the modules are, within a share of its own and never over a quarter
     // of what is left: the code can be read, and a decision cannot be read
     // anywhere but here.
@@ -531,6 +541,9 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     let mut git_left = budget.saturating_sub(spent) / 4;
 
     for (event, from_git, cost) in recent {
+        if packet.known.iter().any(|known| known.known.id == event.id) {
+            continue;
+        }
         let refused = if spent + cost > budget {
             Some("over the budget")
         } else if from_git && cost > git_left {
@@ -880,6 +893,10 @@ pub fn costs(packet: &Packet) -> Vec<Cost> {
             tokens: estimate_tokens(&render_wishes(packet)),
         },
         Cost {
+            section: "known",
+            tokens: estimate_tokens(&render_known(&packet.known)),
+        },
+        Cost {
             section: "events",
             tokens: packet.events.iter().map(|e| estimate_tokens(&render_event(e))).sum(),
         },
@@ -1224,6 +1241,25 @@ fn render_wishes(packet: &Packet) -> String {
     render_list(WISHES, &packet.wishes, footer)
 }
 
+/// What the project knows about the open tasks of a stage, within a share.
+fn known(db: &Db, project: &Project, stage: Option<&Stage>, share: usize) -> Result<Vec<AboutTask>> {
+    let Some(stage) = stage else { return Ok(Vec::new()) };
+    let tasks: Vec<(i64, &str)> = stage.tasks.iter().map(|task| (task.id, task.title.as_str())).collect();
+    let mut known = lessons::about_tasks(db, &project.name, &tasks, None)?;
+    while estimate_tokens(&render_known(&known)) > share {
+        known.pop();
+    }
+    Ok(known)
+}
+
+fn render_known(known: &[AboutTask]) -> String {
+    if known.is_empty() {
+        return String::new();
+    }
+    let lines: String = known.iter().map(|one| format!("- {}\n", one.line())).collect();
+    format!("\n## Known about these tasks\n{lines}")
+}
+
 fn render_event(event: &Event) -> String {
     format!("- [{}] {} · {} · {}\n", event.id, event.date, event.kind, event.body)
 }
@@ -1244,6 +1280,7 @@ pub fn render(packet: &Packet) -> String {
     out.push_str(&render_blockers(&packet.blockers));
     out.push_str(&render_questions(packet));
     out.push_str(&render_wishes(packet));
+    out.push_str(&render_known(&packet.known));
     if !packet.events.is_empty() || packet.events_omitted > 0 {
         out.push_str("\n## Recent\n");
         for event in &packet.events {
@@ -1253,7 +1290,7 @@ pub fn render(packet: &Packet) -> String {
     }
     // Said once, under the last list that carries ids: a line that names
     // a text is only as good as the way to read it.
-    if !packet.blockers.is_empty() || !packet.questions.is_empty() || !packet.wishes.is_empty() || !packet.events.is_empty() {
+    if !packet.blockers.is_empty() || !packet.questions.is_empty() || !packet.wishes.is_empty() || !packet.known.is_empty() || !packet.events.is_empty() {
         out.push_str(&read_whole());
     }
     out.push_str(&render_documents(packet));

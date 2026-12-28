@@ -361,6 +361,22 @@ fn the_help_is_read_whole() {
     }
 }
 
+const LESSON: &str = "The ruler counts twips and not points, so two margins drift apart";
+
+/// The same lesson from an earlier day, among enough others for the record to
+/// tell a rare word from a common one.
+fn learnt_before(data: &Path) {
+    let conn = rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db")).unwrap();
+    let on_the_day = "INSERT INTO events (project_id, kind, body, created_at) SELECT id, ?1, ?2, '2026-03-11T12:00:00Z' FROM projects WHERE name = ?3";
+    for n in 0..45 {
+        let text = format!("Tray{n} hides drawer{n} behind handle{n}");
+        conn.execute(on_the_day, ["finding", &text, "alpha"]).unwrap();
+    }
+    for project in ["alpha", "echo"] {
+        conn.execute(on_the_day, ["pitfall", LESSON, project]).unwrap();
+    }
+}
+
 #[test]
 fn every_command_prints_the_json_its_page_documents() {
     let data = tempfile::tempdir().unwrap();
@@ -486,6 +502,8 @@ fn fill(r: &mut Record, data: &Path) {
         )
         .unwrap();
 
+    let echo = data.join("echo");
+    std::fs::create_dir(&echo).unwrap();
     let repos = data.join("repos");
     let alpha = repos.join("alpha");
     let beta = repos.join("beta");
@@ -1329,6 +1347,18 @@ fn fill(r: &mut Record, data: &Path) {
         let id = note["event"]["id"].as_i64().unwrap().to_string();
         r.json("resolve", &["resolve", &id]);
     }
+    // A lesson learnt twice, and a stage something is known about.
+    r.json("project add", &["project", "add", echo.to_str().unwrap()]);
+    learnt_before(data);
+    r.json("note", &["note", "beta", LESSON, "--kind", "pitfall"]);
+    let again = r.json(
+        "task note",
+        &["task", "note", "ACME-7310", &format!("{LESSON}, on every page"), "--kind", "finding"],
+    );
+    r.json("event", &["event", &again["event"]["id"].to_string()]);
+    r.json("find", &["find", "--again"]);
+    r.json("version add", &["version", "add", "echo", "v0.1.0", "--task", "the ruler between two margins"]);
+    r.json("context", &["context", "echo"]);
     // A neighbour's stage waiting, and what it was waiting for built.
     let waited = r.json("wish", &["wish", "beta", "A reader block", "--from", "alpha", "--waits"]);
     r.json("context", &["context", "beta"]);

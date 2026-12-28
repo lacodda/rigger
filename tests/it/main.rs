@@ -34,6 +34,7 @@ mod hubview;
 mod incoming;
 mod json_contract;
 mod later;
+mod lessons;
 mod line;
 mod links;
 mod mcp;
