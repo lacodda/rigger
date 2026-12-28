@@ -83,7 +83,7 @@ A retired project is listed with the day it left: `attic  C:\dev\attic  (retired
 ## `project show`
 
 ```
-rigger project show <NAME> [--json]
+rigger project show <PROJECT> [--json]
 ```
 
 ```console

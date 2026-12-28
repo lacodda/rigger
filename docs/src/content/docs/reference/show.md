@@ -4,10 +4,10 @@ description: The project's screen - what it is, where it stands, what it has wri
 ---
 
 ```
-rigger show <PROJECT> [--json]
+rigger show [PROJECT] [--json]
 ```
 
-Everything a person wants when they open a project, on one screen:
+Everything a person wants when they open a project, on one screen. Without a name it is the project of the directory you are in:
 
 ```console
 $ rigger show sample

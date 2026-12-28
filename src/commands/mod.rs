@@ -33,17 +33,14 @@ use anyhow::{Context, Result, bail};
 use crate::db::Db;
 
 pub(crate) fn open_project(db: &Db, name: &str) -> Result<crate::db::Project> {
-    if let Some(project) = db.project_by_name(name)? {
-        return Ok(project);
-    }
     // The profile's own name is a place, not a typo: it is where facts
     // about every project go - the rituals of the line, a retro across all
     // of them. Made on demand rather than by a setup step nobody would know
     // to run, the way a desk makes itself the first time a card needs one.
-    if name == crate::profile::Config::load()?.current_name() {
+    if db.project_by_name(name)?.is_none() && name == crate::profile::Config::load()?.current_name() {
         return db.profile_project();
     }
-    bail!("no project named '{name}'; see `rigger project list`")
+    db.project_named(name)
 }
 
 /// A project in the work, for the commands that add to its history.

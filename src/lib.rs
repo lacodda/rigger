@@ -42,6 +42,7 @@ mod line;
 mod link;
 mod mcp;
 mod migrations;
+mod nearest;
 mod neighbour;
 mod nooma;
 mod open;
@@ -195,7 +196,7 @@ fn work() -> ExitCode {
     }
     let cli = match command_line().try_get_matches().and_then(|matches| Cli::from_arg_matches(&matches)) {
         Ok(cli) => cli,
-        Err(err) => return usage_error(err),
+        Err(err) => return usage_error(cli::explained(err, &args)),
     };
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
@@ -225,6 +226,11 @@ fn usage_error(err: clap::Error) -> ExitCode {
         true => ExitCode::FAILURE,
         false => ExitCode::SUCCESS,
     }
+}
+
+/// Words typed one after another, as the one text they are.
+fn one_text(first: String, more: &[String]) -> String {
+    std::iter::once(first).chain(more.iter().cloned()).collect::<Vec<_>>().join(" ")
 }
 
 fn run(cli: Cli) -> Result<()> {
@@ -309,7 +315,7 @@ fn run(cli: Cli) -> Result<()> {
                 branch,
                 summary,
             } => task_new(&title, key.as_deref(), &aliases, &projects, branch.as_deref(), summary.as_deref(), json),
-            TaskCommand::Find { query } => task_find(&query, json),
+            TaskCommand::Find { query, more } => task_find(&one_text(query, &more), json),
             TaskCommand::Open { task } => task_open(&task, json),
             TaskCommand::Active {} => task_active(json),
             TaskCommand::Close { task, status } => task_close(task.as_deref(), &status, json),
@@ -346,8 +352,8 @@ fn run(cli: Cli) -> Result<()> {
             template,
             print_template,
         } => write_skill(install || dir.is_some(), dir.as_deref(), replace, template.as_deref(), print_template, json),
-        Command::Show { project } => show_project(&project, json),
-        Command::Context { project, explain, budget } => show_context(&project, json, explain, budget),
+        Command::Show { project } => show_project(project.as_deref(), json),
+        Command::Context { project, explain, budget } => show_context(project.as_deref(), json, explain, budget),
         Command::Go { project, force } => go_on(project.as_deref(), force, json),
         Command::Note {
             project,
@@ -403,11 +409,19 @@ fn run(cli: Cli) -> Result<()> {
         Command::Digest { project, since, md } => digest(project.as_deref(), &since, md.as_deref(), json),
         Command::Find {
             query,
+            more,
             project,
             kind,
             since,
             limit,
-        } => find(query.as_deref(), project.as_deref(), &kind, since.as_deref(), limit, json),
+        } => find(
+            query.map(|first| one_text(first, &more)).as_deref(),
+            project.as_deref(),
+            &kind,
+            since.as_deref(),
+            limit,
+            json,
+        ),
         Command::Why {
             project,
             version,

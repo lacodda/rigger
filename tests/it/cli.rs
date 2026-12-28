@@ -1098,7 +1098,7 @@ fn a_wrong_address_is_answered_with_the_addresses_there_are() {
         .assert()
         .success();
     rigger(data.path())
-        .args(["doc", "show", "demo", "visoin"])
+        .args(["doc", "show", "demo", "plan"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("it has vision"));

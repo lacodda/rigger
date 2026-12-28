@@ -123,9 +123,7 @@ fn where_it_lives(project: &db::Project) -> String {
 
 pub(crate) fn project_show(name: &str, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let Some(project) = db.project_by_name(name)? else {
-        bail!("no project named '{name}'; see `rigger project list`");
-    };
+    let project = db.project_named(name)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&as_it_stands(project))?);
         return Ok(());

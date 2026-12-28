@@ -640,11 +640,11 @@ fn open_document(db: &Db, project: &db::Project, slug: &str) -> Result<db::Docum
     if known.is_empty() {
         bail!("{} has no document at '{slug}', and none at all yet{prose}", project.name);
     }
-    bail!(
-        "{} has no document at '{slug}'; it has {}{prose}",
-        project.name,
-        known.iter().map(|d| d.slug.as_str()).collect::<Vec<_>>().join(", ")
-    );
+    let known: Vec<&str> = known.iter().map(|d| d.slug.as_str()).collect();
+    match crate::nearest::did_you_mean(slug, &known).as_str() {
+        "" => bail!("{} has no document at '{slug}'; it has {}{prose}", project.name, known.join(", ")),
+        meant => bail!("{} has no document at '{slug}'{meant}", project.name),
+    }
 }
 
 /// An address for a document whose title gives none: the kind, then the

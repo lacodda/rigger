@@ -4,7 +4,7 @@ description: Search the record across every project at once.
 ---
 
 ```
-rigger find [QUERY] [--project <NAME>] [--kind <KIND>]... [--since <DAY>] [--limit <N>] [--json]
+rigger find [QUERY]... [--project <PROJECT>] [--kind <KIND>]... [--since <DAY>] [--limit <N>] [--json]
 ```
 
 Searches every event of every project - decisions, findings, pitfalls, and the changes read out of commit messages - every [document](/rigger/reference/doc/): the visions, the rituals, the research notes - and the [prose of the hubs' own files](#the-prose-of-the-hubs-own-files): the preamble of a plan, its map, the sections of a README. It exists because a record that has been accumulating for a year is past the point where anyone remembers where a thing was settled, and re-deciding something already argued through is the expensive kind of forgetting.
@@ -15,6 +15,8 @@ sample       2026-09-04  decision  [3] The budget is a gate, not a suggestion.
 sample       2026-09-04  pitfall   [5] A wide window hides what the budget dropped.
 (Any [id] above reads whole with `rigger event <id>`.)
 ```
+
+Several words need no quotes: `rigger find telegram bot` looks for what says both.
 
 Each line carries the id that [`event`](/rigger/reference/event/) reads it whole by, and shows the text around the match, not the start of the event. A decision in a real record runs to fifteen hundred characters and states its subject in a heading, so the first line often does not contain the word searched for - and a result you cannot see the reason for reads as a wrong result.
 

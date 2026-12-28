@@ -1,5 +1,6 @@
 //! The command line: what a person or an assistant types, and how clap reads it.
 
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{CommandFactory, Parser, Subcommand};
 use std::path::PathBuf;
 
@@ -97,13 +98,13 @@ pub(crate) enum Command {
     },
     /// The project's screen: what it is, where it stands, what it has written
     Show {
-        /// Project name
-        project: String,
+        /// Project name; the project of the current directory when omitted
+        project: Option<String>,
     },
     /// Print what an assistant needs to start a session on a project
     Context {
-        /// Project name
-        project: String,
+        /// Project name; the project of the current directory when omitted
+        project: Option<String>,
         /// Show what each section of the packet costs
         #[arg(long)]
         explain: bool,
@@ -198,8 +199,11 @@ pub(crate) enum Command {
     },
     /// Search the record: where was this decided, when was that fixed
     Find {
-        /// What to look for; FTS5 syntax, so `budget AND packet` works. Without it, the newest events
+        /// What to look for, one word or several; FTS5 syntax, so `budget OR packet` works. Without it, the newest events
         query: Option<String>,
+        /// The words after the first
+        #[arg(hide = true)]
+        more: Vec<String>,
         /// Only this project
         #[arg(long)]
         project: Option<String>,
@@ -705,7 +709,7 @@ pub(crate) enum TaskCommand {
         #[arg(long = "alias", value_name = "TEXT")]
         aliases: Vec<String>,
         /// A project the task is worked in; may be given more than once
-        #[arg(long = "project", value_name = "NAME")]
+        #[arg(long = "project", value_name = PROJECT)]
         projects: Vec<String>,
         /// The branch it is worked on, in every project given
         #[arg(long)]
@@ -718,6 +722,9 @@ pub(crate) enum TaskCommand {
     Find {
         /// The task as it was handed over: id, title, numbers, any of them
         query: String,
+        /// The words after the first
+        #[arg(hide = true)]
+        more: Vec<String>,
     },
     /// Make a card the open one, so that the record knows what is in hand
     Open {
@@ -850,7 +857,7 @@ pub(crate) enum TaskCommand {
         /// The ticket's key, such as ACME-7310
         key: String,
         /// A project the task is worked in; may be given more than once
-        #[arg(long = "project", value_name = "NAME")]
+        #[arg(long = "project", value_name = PROJECT)]
         projects: Vec<String>,
         /// The branch it is worked on, in every project given
         #[arg(long)]
@@ -937,11 +944,13 @@ pub(crate) enum ProjectCommand {
     /// Show one project
     Show {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
     },
     /// Set what the record keeps about a project
     Set {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
         /// The command that says the project is fit to commit, as a shell would run it
         #[arg(long, value_name = "COMMAND")]
@@ -965,6 +974,7 @@ pub(crate) enum ProjectCommand {
     /// Record how a product looks from outside: its mark, colours, form and docs
     Mark {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
         /// The two-letter code of its mark
         #[arg(long)]
@@ -988,6 +998,7 @@ pub(crate) enum ProjectCommand {
     /// Take a project out of the work for good, keeping its history readable
     Retire {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
         /// Why it leaves the work; recorded as a decision against it
         #[arg(long, value_name = "TEXT")]
@@ -996,6 +1007,7 @@ pub(crate) enum ProjectCommand {
     /// Bring a retired project back into the work
     Unretire {
         /// Project name
+        #[arg(value_name = PROJECT)]
         name: String,
         /// Why it comes back; recorded as a decision against it
         #[arg(long, value_name = "TEXT")]
@@ -1405,17 +1417,76 @@ fn value_name(arg: &clap::Arg) -> String {
     }
 }
 
-/// The whole command line, every free text taking what it is given.
-pub(crate) fn full_command_line() -> clap::Command {
-    fn free_text(command: clap::Command) -> clap::Command {
-        command
-            .mut_args(|arg| match arg.get_action().takes_values() && FREE_TEXT.contains(&value_name(&arg).as_str()) {
-                true => arg.allow_hyphen_values(true),
-                false => arg,
-            })
-            .mut_subcommands(free_text)
+/// What a project is called where one is asked for.
+const PROJECT: &str = "PROJECT";
+
+/// A project's name as it was typed, or for `.` the name of the project the
+/// current directory is in.
+fn project_name(typed: &str) -> anyhow::Result<String> {
+    match typed {
+        "." => Ok(crate::commands::project_here(&crate::db::Db::current()?, None)?.name),
+        name => Ok(name.to_string()),
     }
-    free_text(Cli::command())
+}
+
+/// The whole command line, every free text taking what it is given and every
+/// project taking `.` for the one here.
+pub(crate) fn full_command_line() -> clap::Command {
+    fn read_as_meant(command: clap::Command) -> clap::Command {
+        command
+            .mut_args(|arg| match (arg.get_action().takes_values(), value_name(&arg).as_str()) {
+                (true, PROJECT) => arg.value_parser(project_name),
+                (true, name) if FREE_TEXT.contains(&name) => arg.allow_hyphen_values(true),
+                _ => arg,
+            })
+            .mut_subcommands(read_as_meant)
+    }
+    read_as_meant(Cli::command())
+}
+
+/// What clap could not read, with a word about what was meant where the
+/// command line alone does not know it.
+pub(crate) fn explained(mut err: clap::Error, args: &[std::ffi::OsString]) -> clap::Error {
+    let word = |err: &clap::Error, kind| match err.get(kind) {
+        Some(ContextValue::String(word)) => Some(word.clone()),
+        _ => None,
+    };
+    let tip = match err.kind() {
+        ErrorKind::InvalidSubcommand => word(&err, ContextKind::InvalidSubcommand)
+            .filter(|word| args.first().is_some_and(|first| first == word.as_str()) && is_a_project(word))
+            .map(|name| format!("{name} is a project: `rigger show {name}`")),
+        ErrorKind::UnknownArgument => word(&err, ContextKind::InvalidArg)
+            .filter(|word| !word.starts_with('-') && ends_in_a_text(args))
+            .map(|_| "the text is one argument: put it in quotes".to_string()),
+        _ => None,
+    };
+    if let Some(tip) = tip {
+        // The command spelt most like a project's name is not what was meant.
+        err.remove(ContextKind::SuggestedSubcommand);
+        err.insert(ContextKind::Suggested, ContextValue::StyledStrs(vec![tip.into()]));
+    }
+    err
+}
+
+/// Whether the record holds a project of this name. A record that is not there,
+/// or does not open, is no reason to say anything but what was asked.
+fn is_a_project(name: &str) -> bool {
+    crate::db::Db::current().is_ok_and(|db| matches!(db.project_by_name(name), Ok(Some(_))))
+}
+
+/// Whether the command that was typed takes a text of somebody's own last.
+fn ends_in_a_text(args: &[std::ffi::OsString]) -> bool {
+    let mut command = full_command_line();
+    for arg in args {
+        match arg.to_str().and_then(|arg| command.find_subcommand(arg)) {
+            Some(next) => command = next.clone(),
+            None => break,
+        }
+    }
+    command
+        .get_positionals()
+        .last()
+        .is_some_and(|last| FREE_TEXT.contains(&value_name(last).as_str()))
 }
 
 /// The command line, with the help showing what a person needs of it.
@@ -1588,7 +1659,7 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 43] = [
+    const WORDS: [&str; 44] = [
         "ACCENT",
         "ACCENT2",
         "ALIAS",
@@ -1613,6 +1684,7 @@ mod tests {
         "LIMIT",
         "MB",
         "MOMENT",
+        "MORE",
         "N",
         "NAME",
         "PATH",

@@ -2610,7 +2610,7 @@
       "result": {
         "content": [
           {
-            "text": "no project named 'ghost'; the projects are listed by `rigger project list`",
+            "text": "no project named 'ghost'; `rigger project list` lists them",
             "type": "text"
           }
         ],
@@ -3020,7 +3020,7 @@
     "answer": {
       "error": {
         "code": -32602,
-        "message": "no project named 'ghost'; the projects are listed by `rigger project list`"
+        "message": "no project named 'ghost'; `rigger project list` lists them"
       }
     },
     "method": "prompts/get",
@@ -3064,7 +3064,7 @@
     "answer": {
       "error": {
         "code": -32602,
-        "message": "no project named 'ghost'; the projects are listed by `rigger project list`"
+        "message": "no project named 'ghost'; `rigger project list` lists them"
       }
     },
     "method": "resources/read",

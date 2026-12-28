@@ -61,6 +61,8 @@ lacodda-mcp = { version = "0.1.0", path = "crates/lacodda-mcp" }
 rusqlite = { version = "0.44", features = ["bundled", "backup", "functions"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+# How far a mistyped name is from the one that was meant; clap asks it too.
+strsim = "0.11"
 # What an edit of a document changed is worked out line by line.
 similar = "3"
 # The profile config is a file a person edits, so it is TOML rather than JSON.

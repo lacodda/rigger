@@ -5,6 +5,19 @@ description: The rigger command surface, one page per top-level command.
 
 The command surface arrives one release at a time. Each release adds its commands here, one page per top-level command, with subcommands on the page of their command.
 
+## Naming a project
+
+Wherever a command takes a project, `.` is the one whose directory you are in, however deep: `rigger doc show . vision`, `rigger wish sample "..." --from .`. `rigger show` and `rigger context` take the project here when no name is given at all.
+
+A name with a slip in it is not guessed at. rigger says which one it may have been and does nothing:
+
+```console
+$ rigger show smaple
+error: no project named 'smaple'; did you mean sample?
+```
+
+## Every command
+
 | Command | Since | Purpose |
 | --- | --- | --- |
 | [`rigger init`](/rigger/reference/init/) | v0.1.0 | Create the database |

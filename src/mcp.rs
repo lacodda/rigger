@@ -665,10 +665,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
         let Some(name) = args.get("project").and_then(Value::as_str) else {
             bail!("this tool needs a `project`");
         };
-        match db.project_by_name(name)? {
-            Some(project) => Ok(project),
-            None => bail!("no project named '{name}'; the projects are listed by `rigger project list`"),
-        }
+        db.project_named(name)
     };
     // The project, refused when it has been retired: for the tools that
     // add to its history. Reading tools take a retired project as they
@@ -903,8 +900,11 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             }
             let Some(doc) = db.document(project.id, slug)? else {
                 let known = db.documents(project.id, None)?;
-                let names = known.iter().map(|d| d.slug.as_str()).collect::<Vec<_>>().join(", ");
-                bail!("{} has no document at '{slug}'; it has {names}", project.name);
+                let known: Vec<&str> = known.iter().map(|d| d.slug.as_str()).collect();
+                match crate::nearest::did_you_mean(slug, &known).as_str() {
+                    "" => bail!("{} has no document at '{slug}'; it has {}", project.name, known.join(", ")),
+                    meant => bail!("{} has no document at '{slug}'{meant}", project.name),
+                }
             };
             Ok(doc.body)
         }
@@ -1091,8 +1091,8 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 }
                 None => crate::link::Kind::Pair,
             };
-            let from = named_project(db, &from_name)?;
-            let to = named_project(db, &to_name)?;
+            let from = db.project_named(&from_name)?;
+            let to = db.project_named(&to_name)?;
             from.ensure_working()?;
             to.ensure_working()?;
             if from.id == to.id {
@@ -1215,7 +1215,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             let asker = match kind {
                 "wish" => match args.get("from").and_then(Value::as_str).map(str::trim).filter(|f| !f.is_empty()) {
                     Some(name) => {
-                        let asker = named_project(db, name)?;
+                        let asker = db.project_named(name)?;
                         asker.ensure_working()?;
                         Some(asker)
                     }
@@ -1250,19 +1250,6 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 _ => format!("Recorded a {kind} for {}{on_principle}.", project.name),
             })
         }
-    }
-}
-
-/// A project by the name a tool was given, refusing one the record does
-/// not have.
-///
-/// A name that resolves to nothing is a typo, not an empty answer: a link
-/// to a project that does not exist, or a wish from one, would be recorded
-/// against nothing and never fire.
-fn named_project(db: &Db, name: &str) -> Result<Project> {
-    match db.project_by_name(name)? {
-        Some(project) => Ok(project),
-        None => bail!("no project named '{name}'; the projects are listed by `rigger project list`"),
     }
 }
 
@@ -1431,9 +1418,7 @@ fn parse_uri(uri: &str) -> Option<&str> {
 }
 
 fn packet_for(db: &Db, name: &str) -> Result<String> {
-    let Some(project) = db.project_by_name(name)? else {
-        bail!("no project named '{name}'; the projects are listed by `rigger project list`");
-    };
+    let project = db.project_named(name)?;
     Ok(context::render(&context::build(db, &project, context::DEFAULT_BUDGET)?))
 }
 

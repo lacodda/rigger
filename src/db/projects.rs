@@ -316,6 +316,20 @@ impl Db {
             .optional()?)
     }
 
+    /// The project of a name somebody gave. One the record does not have is a
+    /// slip and not an empty answer, so it says which it may have been.
+    pub fn project_named(&self, name: &str) -> Result<Project> {
+        if let Some(project) = self.project_by_name(name)? {
+            return Ok(project);
+        }
+        let known = self.all_projects()?;
+        let known: Vec<&str> = known.iter().map(|project| project.name.as_str()).collect();
+        match crate::nearest::did_you_mean(name, &known).as_str() {
+            "" => bail!("no project named '{name}'; `rigger project list` lists them"),
+            meant => bail!("no project named '{name}'{meant}"),
+        }
+    }
+
     /// The place the record keeps for itself: the project named after the
     /// profile, if one has been made.
     ///
