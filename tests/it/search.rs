@@ -694,3 +694,108 @@ fn a_day_narrows_the_prose_by_when_it_changed() {
     let old = json(data.path(), &["find", "season", "--since", "2025-12-01"]);
     assert_eq!(old["documents"][0]["slug"], "План.md", "{old}");
 }
+
+/// A project with a few events about one thing, and the vision of it.
+fn about_sheets(data: &Path) {
+    let root = data.join("sample");
+    std::fs::create_dir_all(&root).unwrap();
+    rigger(data).arg("init").assert().success();
+    rigger(data).args(["project", "add"]).arg(&root).assert().success();
+    let note = |text: &str, kind: &str| {
+        output(data, &["note", "sample", text, "--kind", kind]);
+    };
+    note("Публичный репозиторий открыт.\n\nПод ним стоит лицензия.", "decision");
+    note("The packet keeps its budget.", "finding");
+    note("Три темы разложены по версиям.", "finding");
+}
+
+#[test]
+fn a_word_is_found_whatever_its_ending() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    about_sheets(data);
+    for (typed, said) in [
+        ("публичным", "Публичный"),
+        ("репозитории", "репозиторий"),
+        ("тема", "темы"),
+        ("budgets", "budget"),
+        ("версия тем", "Три темы"),
+    ] {
+        let found = output(data, &["find", typed]);
+        assert!(found.contains(said) && !found.contains("Nothing"), "{typed}: {found}");
+    }
+    assert!(output(data, &["find", "температура"]).starts_with("Nothing matches"));
+}
+
+#[test]
+fn the_nearest_says_what_it_lacks() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    about_sheets(data);
+    let found = output(data, &["find", "packet budget telescope"]);
+    assert!(
+        found.starts_with("Nothing matches \"packet budget telescope\".\nNothing at all says telescope.\nThe nearest say 2 of the 3 words:\n"),
+        "{found}"
+    );
+    assert!(found.contains("The packet keeps its budget."), "{found}");
+    // Each of the words is said, and nowhere together.
+    let found = json(data, &["find", "packet репозиторий"]);
+    assert_eq!(found["nearest"], serde_json::json!({ "said": 1, "of": 2, "unknown": [] }));
+    assert_eq!(found["events"].as_array().unwrap().len(), 2);
+    // One word of four is about something else.
+    let found = json(data, &["find", "packet telescope zeppelin quasar"]);
+    assert_eq!(found["events"], serde_json::json!([]));
+    assert_eq!(found["nearest"]["unknown"], serde_json::json!(["telescope", "zeppelin", "quasar"]));
+}
+
+#[test]
+fn a_projects_name_among_the_words_is_the_project() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    about_sheets(data);
+    let found = output(data, &["find", "sample", "budget"]);
+    assert!(found.starts_with("(read as `rigger find budget --project sample`"), "{found}");
+    assert!(found.contains("The packet keeps its budget."), "{found}");
+    // Said by an event, it is a word like any other.
+    output(data, &["note", "sample", "The sample has a budget of its own.", "--kind", "finding"]);
+    let found = output(data, &["find", "sample", "budget"]);
+    assert!(!found.contains("read as") && found.contains("of its own"), "{found}");
+}
+
+#[test]
+fn a_number_is_what_it_numbers() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    about_sheets(data);
+    output(data, &["version", "add", "sample", "v0.2.0", "--title", "Charts", "--task", "name the axis"]);
+    assert_eq!(
+        output(data, &["find", "[1]"]),
+        "Event 1 of sample is decision: `rigger event 1` reads it whole.\nTask 1 of sample is new: name the axis\n"
+    );
+    assert!(output(data, &["find", "9000"]).starts_with("Nothing matches"));
+}
+
+#[test]
+fn what_is_found_is_read_whole_at_once() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    about_sheets(data);
+    rigger(data)
+        .args(["doc", "add", "sample", "Vision", "--kind", "vision", "--body", "-"])
+        .write_stdin("# Vision\n\nAnyone reads a sheet.\n\n## Licence\n\nУ публичного кода своя лицензия.\n")
+        .assert()
+        .success();
+    let found = output(data, &["find", "публичная", "лицензия", "--whole"]);
+    assert!(
+        found.starts_with("[1] decision · sample · ") && found.contains("\n\nПубличный репозиторий открыт.\n\nПод ним стоит лицензия.\n"),
+        "{found}"
+    );
+    assert!(
+        found.contains("\nsample · rigger doc show sample vision\n\n# Vision\n\n## Licence\n\nУ публичного кода своя лицензия.\n"),
+        "{found}"
+    );
+    assert!(!found.contains("Anyone reads"), "{found}");
+    // Without a word, the newest are read the same way.
+    let newest = output(data, &["find", "--project", "sample", "--limit", "1", "--whole"]);
+    assert!(newest.contains("\n\nТри темы разложены по версиям.\n"), "{newest}");
+}

@@ -4,7 +4,7 @@ description: Search the record across every project at once.
 ---
 
 ```
-rigger find [QUERY]... [--project <PROJECT>] [--kind <KIND>]... [--since <DAY>] [--limit <N>] [--json]
+rigger find [QUERY]... [--project <PROJECT>] [--kind <KIND>]... [--since <DAY>] [--limit <N>] [--whole] [--json]
 ```
 
 Searches every event of every project - decisions, findings, pitfalls, and the changes read out of commit messages - every [document](/rigger/reference/doc/): the visions, the rituals, the research notes - and the [prose of the hubs' own files](#the-prose-of-the-hubs-own-files): the preamble of a plan, its map, the sections of a README. It exists because a record that has been accumulating for a year is past the point where anyone remembers where a thing was settled, and re-deciding something already argued through is the expensive kind of forgetting.
@@ -33,7 +33,7 @@ Under `--json` it prints the events and the texts that matched. `documents` is e
 | `events[].project` | string | The project it belongs to. |
 | `events[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
 | `events[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
-| `events[].body` | string | The text around the match; with no word, the whole text. |
+| `events[].body` | string | The text around the match; with no word, or with `--whole`, the whole text. |
 | `events[].from_git` | boolean | Whether it was read from a commit message. |
 | `events[].commit_hash` | string or null | The commit it came from; null for what a person wrote. |
 | `documents` | array | Matching texts: the documents, best match first, and after them the pieces of the hubs' own prose, best match first. |
@@ -43,13 +43,28 @@ Under `--json` it prints the events and the texts that matched. `documents` is e
 | `documents[].slug` | string | What addresses it in `rigger doc show` and `rigger doc edit`. |
 | `documents[].title` | string | Its title; a piece of prose is called by its heading. |
 | `documents[].updated_at` | string or null | When it last changed, RFC 3339 UTC; null for a piece of prose whose day the record [does not know](/rigger/reference/doc/#the-day-of-a-piece). |
-| `documents[].snippet` | string | The text around the match. |
+| `documents[].snippet` | string | The text around the match; with `--whole`, the passages that say the words. |
 | `undated` | integer | How many pieces of prose matched and were left out by `--since`, because the record does not know when they last changed; 0 without `--since`. |
-| `read_as` | string | The phrase the query was asked as, when FTS5 could not parse it as written; absent when it could. |
+| `read_as` | string | What the query was read as, when not as written: the phrase it was asked as when FTS5 could not parse it, or the words and the `--project` whose name was among them; absent otherwise. |
+| `nearest` | object | How near the answers are when nothing says every word; absent when something does. |
+| `nearest.said` | integer | How many of the words each answer says; 0 when nothing says half of them. |
+| `nearest.of` | integer | How many words were asked for. |
+| `nearest.unknown` | array | The words nothing says at all. |
+| `nearest.unknown[]` | string | One of them, as it was typed. |
+| `numbered` | object | What has the number that was looked for; absent when the query is no number, or nothing has it. |
+| `numbered.event` | object or null | The event of that number. |
+| `numbered.event.id` | integer | The number. |
+| `numbered.event.project` | string | The project it was recorded against. |
+| `numbered.event.kind` | string | Its kind; `answered`, `sorted` or `built` once it is settled. |
+| `numbered.task` | object or null | The task of that number. |
+| `numbered.task.id` | integer | The number. |
+| `numbered.task.project` | string | The project whose plan it is in. |
+| `numbered.task.status` | string | Its status, as [`task status`](/rigger/reference/task/) sets it. |
+| `numbered.task.title` | string | What it is. |
 
 ## What a query means
 
-A bare word is searched as a prefix - Russian inflects and FTS5 has no stemmer for it, so `миграция` finds `миграции` and `миграцию` too. A word with punctuation in it - the `.` of `v0.27.0`, the `-` of `ACME-7310` or `furca-core`, the `/` of a path - is searched as the exact phrase it is: these are the strings people copy out of the record to look for, and until v0.27.0 each was an FTS5 syntax error. A query with FTS5 syntax in it - `"an exact phrase"`, `one OR two`, `budget AND packet`, `prefix*` - is passed through as written.
+A word is found in any of its forms, and as the beginning of a longer one: FTS5 has no stemmer for Russian, so rigger asks for the other endings itself, and `публичным` finds `публичный`. What was typed ranks above another form of it. A word with punctuation in it - the `.` of `v0.27.0`, the `-` of `ACME-7310` or `furca-core`, the `/` of a path - is searched as the exact phrase it is: these are the strings people copy out of the record to look for, and until v0.27.0 each was an FTS5 syntax error. A query with FTS5 syntax in it - `"an exact phrase"`, `one OR two`, `budget AND packet`, `prefix*` - is passed through as written.
 
 Syntax FTS5 cannot parse is not an error either: the query is asked again as one exact phrase, and the answer says so on its first line - and as `read_as` under `--json`.
 
@@ -85,7 +100,7 @@ A piece of prose whose day the record [does not know](/rigger/reference/doc/#the
 ```console
 $ rigger find season --since 30d
 Nothing matches "season" since 2026-11-27.
-A bare word is searched as a prefix: try a shorter one, or FTS5 syntax - "exact phrase", `one OR two`.
+A word is found in any of its forms and as the beginning of a longer one: try another word, or FTS5 syntax - "exact phrase", `one OR two`.
 (`--since` left out 1 matching piece of prose: the record does not know the day it last changed. Without `--since` it shows.)
 ```
 
@@ -111,16 +126,62 @@ $ rigger find --project sample --kind blocker
 Nothing is recorded in sample, among blocker events.
 ```
 
+## The nearest there is
+
+When nothing says every word, the answer is what says most of them, and it says what is missing:
+
+```console
+$ rigger find budget packet telescope
+Nothing matches "budget packet telescope".
+Nothing at all says telescope.
+The nearest say 2 of the 3 words:
+sample       2026-09-04  finding   [4] The packet kept its budget on every project.
+(Any [id] above reads whole with `rigger event <id>`.)
+```
+
+What says less than half of the words is about something else, and is not offered.
+
+A project's name among the words is read as the project, when nothing says it beside the others: every other command takes the project first. The first line says how the query was read:
+
+```console
+$ rigger find sample budget wide
+(read as `rigger find budget wide --project sample`: nothing says the name beside the words)
+2026-09-04  pitfall   [5] A wide window hides what the budget dropped.
+(Any [id] above reads whole with `rigger event <id>`.)
+```
+
+A number is looked for as a word, and as what it numbers: an event and a task are counted apart, so there can be one of each.
+
+```console
+$ rigger find 57
+Event 57 of sample is finding: `rigger event 57` reads it whole.
+Task 57 of sample is new: Name the axis
+```
+
+## Read whole
+
+`--whole` prints each event as [`event`](/rigger/reference/event/) does, and of a document or a piece of prose the passages that say the words, as [`doc show`](/rigger/reference/doc/) cuts them - one question in place of a search and a reading after it.
+
+```console
+$ rigger find merged --whole --limit 1
+[41] finding · sample · 2026-10-07
+
+The reader is slow on merged cells: 3 s on a sheet of 40 000, measured on the slowest machine.
+
+The cells are read one by one, and each asks how far it runs.
+(1 shown; --limit for more)
+```
+
 ## How a query is read
 
-A bare word is searched as a prefix. Russian inflects and SQLite has no stemmer for it: searching a real record for `бюджет` found two events where `бюджет*` found eight, because the word appears as `бюджета`, `бюджету`, `бюджетом`. English loses nothing by the same rule.
+A word is looked for as it was typed and without its ending, each as the beginning of a word. Searching a real record for `бюджет` found two events where eight spoke of one, as `бюджета`, `бюджету`, `бюджетом`; and `миграция` as it stands finds none of `миграций`. A stem of three letters begins too many words, so a short noun is looked for in its forms one by one: `тема` finds `тем` and `темы`, and not `температура`. In English the endings are `-s`, `-es`, `-ies`, `-ed` and `-ing`. `ё` and `е` are one letter.
 
 Anything using [FTS5 syntax](https://www.sqlite.org/fts5.html#full_text_query_syntax) is passed through untouched, so the full language stays available:
 
 | Query | Means |
 | --- | --- |
-| `budget` | any word starting with "budget" |
-| `two words` | both, each as a prefix |
+| `budget` | any form of it, and any word starting with "budget" |
+| `two words` | both, each in any form |
 | `"exact phrase"` | those words, in that order |
 | `packet AND budget` | events with both |
 | `packet NOT commit` | one without the other |
@@ -130,7 +191,7 @@ When nothing matches, that is a result rather than a failure:
 ```console
 $ rigger find zzz
 Nothing matches "zzz".
-A bare word is searched as a prefix: try a shorter one, or FTS5 syntax - "exact phrase", `one OR two`.
+A word is found in any of its forms and as the beginning of a longer one: try another word, or FTS5 syntax - "exact phrase", `one OR two`.
 ```
 
 ## Documents

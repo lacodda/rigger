@@ -60,7 +60,7 @@ Read the changelog of the parser first.
 - Tag it.
 ```
 
-A passage is whole: a paragraph, a list item with what stands under it, a block of code, a row of a table under the table's head. It comes under its heading, and under the title of the text it is from. A section whose heading says the words is printed to its end. A word is found by any part of it and in any case, so `releas` finds `Releasing` and `released`.
+A passage is whole: a paragraph, a list item with what stands under it, a block of code, a row of a table under the table's head. It comes under its heading, and under the title of the text it is from. A section whose heading says the words is printed to its end. A word is found by any part of it, in any case and in any of [its forms](/rigger/reference/find/#how-a-query-is-read), so `release` finds `Releasing`, and `releases` finds `release`.
 
 Rituals that say nothing of it are refused, with exit code 1, rather than answered with silence. [`doc show`](/rigger/reference/doc/) takes words the same way, for any document: `rigger doc show sample vision offline`.
 

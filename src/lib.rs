@@ -69,6 +69,7 @@ mod tail;
 mod today;
 mod tray;
 mod why;
+mod words;
 
 use std::process::ExitCode;
 
@@ -421,12 +422,14 @@ fn run(cli: Cli) -> Result<()> {
             kind,
             since,
             limit,
+            whole,
         } => find(
             query.map(|first| one_text(first, &more)).as_deref(),
             project.as_deref(),
             &kind,
             since.as_deref(),
             limit,
+            whole,
             json,
         ),
         Command::Why {

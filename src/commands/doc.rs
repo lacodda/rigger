@@ -242,6 +242,15 @@ pub(crate) fn doc_show(project: &str, slug: &str, about: &[String], at: Option<u
     Ok(())
 }
 
+/// The words of a document or a piece of prose, by its address.
+pub(crate) fn text_at(db: &Db, project: &str, slug: &str) -> Result<String> {
+    let project = open_project(db, project)?;
+    match open_piece(db, &project, slug)? {
+        Some(piece) => Ok(piece.text),
+        None => Ok(open_document(db, &project, slug)?.body),
+    }
+}
+
 /// Why a piece of prose is asked for its history in vain.
 const NO_HISTORY: &str = "the record keeps the earlier texts of documents, and not of the prose in the hub's own files";
 

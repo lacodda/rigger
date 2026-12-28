@@ -4,6 +4,8 @@
 //! them at a time. Cut out by lines, an answer is half a sentence of a list
 //! nobody named; so a passage is given whole, under its heading.
 
+use crate::words::{Word, folded};
+
 /// One heading of a text and what stands under it, up to the next heading of
 /// any level.
 struct Section<'a> {
@@ -14,15 +16,15 @@ struct Section<'a> {
 }
 
 /// The passages of a markdown text that say all of these words, in any order
-/// and by any part of a word: a paragraph, a list item with what is under it, a
+/// and by any part or form of a word: a paragraph, a list item with what is under it, a
 /// row of a table under the table's head, a block of code. A section whose heading says them is given whole.
 /// The title of the text stands over them, to say whose they are. Empty when
 /// nothing says them.
 pub fn about(text: &str, words: &[String]) -> String {
-    let words: Vec<String> = words.iter().flat_map(|word| word.split_whitespace()).map(folded).collect();
+    let words: Vec<Word> = words.iter().flat_map(|word| word.split_whitespace()).map(Word::new).collect();
     let says = |text: &str| {
         let text = folded(text);
-        words.iter().all(|word| text.contains(word.as_str()))
+        words.iter().all(|word| word.is_in(&text))
     };
     let mut sections = sections(text).into_iter().peekable();
     // The title names the text and not a part of it: said by it, a word would
@@ -75,11 +77,6 @@ fn said_in(block: &str, says: impl Fn(&str) -> bool) -> Option<String> {
     }
     let rows: Vec<&str> = rows.iter().copied().filter(|row| says(row)).collect();
     (!rows.is_empty()).then(|| [&[*names, *rule], rows.as_slice()].concat().join("\n"))
-}
-
-/// As a word is looked for: whatever its case, and with `ё` typed as `е`.
-fn folded(text: &str) -> String {
-    text.to_lowercase().replace('ё', "е")
 }
 
 /// Blocks as they stood: the items of a list one under another, the rest apart.

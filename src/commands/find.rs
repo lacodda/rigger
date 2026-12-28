@@ -2,12 +2,14 @@
 
 use anyhow::{Context, Result};
 
-use crate::commands::open_project;
+use crate::commands::doc::text_at;
+use crate::commands::{open_project, print_json};
+use crate::context;
 use crate::db::{self, Db, Narrow};
-use crate::search;
+use crate::search::{self, Hits, Numbered, Provider as _};
 
 /// Searches every project's events at once; with no word, lists the newest.
-pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String], since: Option<&str>, limit: u32, json: bool) -> Result<()> {
+pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String], since: Option<&str>, limit: u32, whole: bool, json: bool) -> Result<()> {
     let db = Db::current()?;
     // A project that does not exist is a typo, not an empty result: saying
     // "nothing found" would send someone looking for the wrong thing.
@@ -25,24 +27,129 @@ pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String],
     // A word of blanks is no word: FTS5 cannot parse an empty query, and
     // what was asked is the newest events.
     let query = query.map(str::trim).filter(|q| !q.is_empty());
-    let hits = match query {
-        Some(query) => {
-            use search::Provider as _;
-            let provider = search::Fts(&db);
-            search::look(&provider, query, &narrow, limit).with_context(|| format!("{query:?} is not a search {} understands", provider.name()))?
-        }
+    let mut hits = match query {
+        Some(query) => answer(&db, query, narrow, limit)?,
         None => search::latest(&db, &narrow, limit)?,
     };
-
-    if json {
-        println!("{}", serde_json::to_string_pretty(&hits)?);
-        return Ok(());
+    // The words the texts are read for: none of a query in the syntax of
+    // FTS5, and there the words around the match have to do.
+    let words = query.and_then(search::plain_words).unwrap_or_default();
+    if whole {
+        read_whole(&db, &mut hits, &words)?;
     }
-    if let Some(phrase) = &hits.read_as {
-        println!("(read as the phrase {phrase}: FTS5 could not parse the query as it was written)");
+    if json {
+        return print_json(&hits);
+    }
+    print(&db, &hits, query, &narrow, limit, whole)
+}
+
+/// What answers a query: what says all of it, or else the nearest there is.
+fn answer(db: &Db, query: &str, narrow: Narrow, limit: u32) -> Result<Hits> {
+    let provider = search::Fts::new(db, narrow);
+    let hits = all_of(db, &provider, query, limit)?;
+    if hits.says_something() {
+        return Ok(hits);
+    }
+    // Every other command takes the project first, and here it is one more word
+    // that its own events do not say.
+    let named = match narrow.project {
+        None => named_project(db, query)?,
+        Some(_) => None,
+    };
+    let Some((project, rest)) = named else {
+        return Ok(search::nearest(&provider, query, limit)?.unwrap_or(hits));
+    };
+    let provider = search::Fts::new(
+        db,
+        Narrow {
+            project: Some(&project),
+            ..narrow
+        },
+    );
+    let mut hits = all_of(db, &provider, &rest, limit)?;
+    if !hits.says_something() {
+        hits = search::nearest(&provider, &rest, limit)?.unwrap_or(hits);
+    }
+    hits.read_as = Some(format!("{rest} --project {project}"));
+    Ok(hits)
+}
+
+/// What says all of a query, and what has the number it is.
+fn all_of(db: &Db, provider: &search::Fts, query: &str, limit: u32) -> Result<Hits> {
+    let hits = search::look(provider, query, limit).with_context(|| format!("{query:?} is not a search {} understands", provider.name()))?;
+    Ok(Hits {
+        numbered: Numbered::read(db, query)?,
+        ..hits
+    })
+}
+
+/// The project whose name is among the words, and the words beside it.
+fn named_project(db: &Db, query: &str) -> Result<Option<(String, String)>> {
+    let Some(words) = search::plain_words(query).filter(|words| words.len() > 1) else {
+        return Ok(None);
+    };
+    for (at, word) in words.iter().enumerate() {
+        if let Some(project) = db.project_by_name(word)? {
+            let rest: Vec<&str> = words.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, word)| *word).collect();
+            return Ok(Some((project.name, rest.join(" "))));
+        }
+    }
+    Ok(None)
+}
+
+/// Puts the whole of what was found in place of the words around the match:
+/// of an event its text, of a document or a piece of prose the passages that
+/// say it - a vision is a hundred lines, and three of them were asked for.
+fn read_whole(db: &Db, hits: &mut Hits, words: &[&str]) -> Result<()> {
+    for event in &mut hits.events {
+        event.body = context::read(db, event.id)?.body;
+    }
+    let words: Vec<String> = words.iter().map(|word| word.to_string()).collect();
+    for doc in &mut hits.documents {
+        if words.is_empty() {
+            continue;
+        }
+        let said = crate::passage::about(&text_at(db, &doc.project, &doc.slug)?, &words);
+        if !said.is_empty() {
+            doc.snippet = said;
+        }
+    }
+    Ok(())
+}
+
+fn print(db: &Db, hits: &Hits, query: Option<&str>, narrow: &Narrow, limit: u32, whole: bool) -> Result<()> {
+    match &hits.read_as {
+        Some(phrase) if phrase.starts_with('"') => {
+            println!("(read as the phrase {phrase}: FTS5 could not parse the query as it was written)");
+        }
+        Some(command) => println!("(read as `rigger find {command}`: nothing says the name beside the words)"),
+        None => {}
+    }
+    if let Some(numbered) = &hits.numbered {
+        if let Some(event) = &numbered.event {
+            println!(
+                "Event {0} of {1} is {2}: `rigger event {0}` reads it whole.",
+                event.id, event.project, event.kind
+            );
+        }
+        if let Some(task) = &numbered.task {
+            println!("Task {} of {} is {}: {}", task.id, task.project, task.status, task.title);
+        }
+        if hits.is_empty() {
+            return Ok(());
+        }
+        println!();
+    }
+    if hits.is_empty() || hits.nearest.is_some() {
+        println!("{}", search::nothing_found(query, narrow));
+        if let Some(nearest) = hits.nearest.as_ref().map(search::how_near).filter(|said| !said.is_empty()) {
+            println!("{nearest}");
+        }
     }
     if hits.is_empty() {
-        println!("{}", search::nothing_found(query, &narrow));
+        if query.is_some() {
+            println!("{}", search::try_other_words());
+        }
         if hits.undated > 0 {
             println!("{}", search::left_out(hits.undated));
         }
@@ -55,9 +162,14 @@ pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String],
         }
     };
     // The project column is dead weight when the search was for one project.
-    let show_project = project.is_none();
-    for event in &hits.events {
-        print!("{}", search::render_event(event, show_project));
+    let show_project = narrow.project.is_none();
+    if whole {
+        let events = hits.events.iter().map(|event| Ok(context::render_whole(&context::read(db, event.id)?)));
+        print!("{}", events.collect::<Result<Vec<_>>>()?.join("\n"));
+    } else {
+        for event in &hits.events {
+            print!("{}", search::render_event(event, show_project));
+        }
     }
     cut(hits.events.len());
     // Documents under the events, and named: a vision and a decision are
@@ -76,6 +188,10 @@ pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String],
         }
         println!("{name}");
         for doc in &docs {
+            if whole {
+                println!("\n{} · {}\n\n{}", doc.project, search::open_command(doc), doc.snippet.trim_end());
+                continue;
+            }
             print!("{}", search::render_document(doc, show_project));
             println!("             {}", search::open_command(doc));
         }
@@ -85,7 +201,7 @@ pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String],
     if hits.undated > 0 {
         println!("{}", search::left_out(hits.undated));
     }
-    if !hits.events.is_empty() {
+    if !hits.events.is_empty() && !whole {
         println!("{}", search::read_whole());
     }
 

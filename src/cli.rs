@@ -231,6 +231,9 @@ pub(crate) enum Command {
         /// How many results to show
         #[arg(long, default_value_t = 20)]
         limit: u32,
+        /// The events whole, as `event` prints them, and what each text says of it
+        #[arg(long)]
+        whole: bool,
     },
     /// What led to a version, to a task, or to a project as it is: what was decided, found and hit
     Why {

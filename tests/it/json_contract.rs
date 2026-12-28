@@ -873,6 +873,9 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("find", &["find", "footer"]);
     r.json("find", &["find", "spreadsheet"]);
     r.json("find", &["find", "footer AND"]);
+    r.json("find", &["find", "footer", "zeppelin"]);
+    r.json("find", &["find", "1"]);
+    r.json("find", &["find", "footer", "--whole"]);
     // The prose of the hub's own files: edited above, so with a day, and as
     // it was read, without one.
     r.json("find", &["find", "\"one theme per version\""]);

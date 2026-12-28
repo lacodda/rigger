@@ -33,7 +33,7 @@ When the request names no project - "what is next", "get on with the line" - `ri
 - `rigger gate <project>` before a commit; it exits non-zero when the gate is red.
 - A project the table calls a folder is files with no repository: there are no commits, tags or gate in it, and git is never asked about it.
 - `rigger show <project>` - the project's screen: what it is, where it stands, what it has written down.
-- `rigger find "<query>"` - where something was decided, across every project at once; with no word, the newest events, narrowed by `--project`, `--kind` and `--since`. `rigger event <id>` reads any [id] whole - from the packet, the queue or a search.
+- `rigger find "<query>"` - where something was decided, across every project at once; with no word, the newest events, narrowed by `--project`, `--kind` and `--since`; `--whole` reads what it finds at once. `rigger event <id>` reads any [id] whole - from the packet, the queue or a search.
 
 ## End
 
