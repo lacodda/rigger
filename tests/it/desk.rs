@@ -404,6 +404,27 @@ fn with_no_ticket_to_take_go_says_what_there_is() {
     assert!(out.contains("ACME-8 is taken in kasl and has none: `rigger task take ACME-8`"), "{out}");
 }
 
+#[test]
+fn the_skill_of_a_desk_speaks_of_tickets() {
+    let desk = Desk::new();
+    desk.run(&["task", "take", "ACME-1"]);
+    let skill = desk.run(&["skill"]);
+    let description = skill.lines().find(|line| line.starts_with("description:")).unwrap();
+    assert!(
+        description.contains("Triggers on a ticket's key") && description.contains("Keys here begin with ACME-."),
+        "{description}"
+    );
+    assert!(description.contains("api, webapp"), "{description}");
+    for of_a_line in ["stage", "theme", "release", "close_task"] {
+        assert!(!skill.contains(of_a_line), "a desk has no {of_a_line}: {skill}");
+    }
+    assert!(desk.run(&["skill", "--print-template"]).contains("# {{line}}"));
+    assert_ne!(
+        desk.run(&["skill", "--print-template"]),
+        said(desk.command().env("RIGGER_PROFILE", "line").args(["skill", "--print-template"]))
+    );
+}
+
 /// On a line of products nothing of this is asked for: a card may be there, and
 /// a repository on any branch is still the project.
 #[test]

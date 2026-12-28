@@ -3,6 +3,7 @@
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
+use crate::card;
 use crate::commands::{plural, print_json};
 use crate::db::Db;
 use crate::profile;
@@ -23,9 +24,9 @@ fn print_skill_json(action: &str, text: &str, places: &[Installed]) -> Result<()
 pub(crate) fn write_skill(install: bool, dir: Option<&Path>, replace: bool, template: Option<&Path>, print_template: bool, json: bool) -> Result<()> {
     if print_template {
         if json {
-            return print_skill_json("template", skill::DEFAULT_TEMPLATE, &[]);
+            return print_skill_json("template", skill::built_in()?, &[]);
         }
-        print!("{}", skill::DEFAULT_TEMPLATE);
+        print!("{}", skill::built_in()?);
         return Ok(());
     }
     let db = Db::current()?;
@@ -160,8 +161,28 @@ fn render(db: &Db, template: Option<&Path>) -> Result<(String, skill::Source, us
     let line = profile::Config::load()?.current_name();
     let (template, source) = skill::load_template(db, template)?;
     let listed = listed_projects(db)?;
-    Ok((skill::render(&template, &line, &listed)?, source, listed.len()))
+    let keys = profile::at_a_desk()?.then(|| key_beginnings(db)).transpose()?;
+    Ok((skill::render(&template, &line, &listed, keys.as_deref())?, source, listed.len()))
 }
+
+/// How the keys of the tickets begin, the most used first. One of the record's
+/// own is no name of a tracker's.
+fn key_beginnings(db: &Db) -> Result<Vec<String>> {
+    let mut counted: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for card in db.cards(None)? {
+        if let [key] = card::ticket_ids(&card.key).as_slice()
+            && let Some((beginning, _)) = key.rsplit_once('-')
+        {
+            *counted.entry(format!("{beginning}-")).or_default() += 1;
+        }
+    }
+    let mut all: Vec<(String, usize)> = counted.into_iter().collect();
+    all.sort_by_key(|(_, times)| std::cmp::Reverse(*times));
+    Ok(all.into_iter().take(KEYS_NAMED).map(|(beginning, _)| beginning).collect())
+}
+
+/// How many beginnings of keys a description names.
+const KEYS_NAMED: usize = 6;
 
 /// Every project the line's skill lists, in the order it lists them.
 ///

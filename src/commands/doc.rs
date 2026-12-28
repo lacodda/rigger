@@ -672,7 +672,7 @@ pub(crate) fn doc_template(kind: &str, write: bool, json: bool) -> Result<()> {
     let line = |db: &Db| Ok::<_, anyhow::Error>(db.profile_project()?.name);
     let text = match &own {
         Some(own) => own.body.clone(),
-        None if kind == templates::SKILL => crate::skill::DEFAULT_TEMPLATE.to_string(),
+        None if kind == templates::SKILL => crate::skill::built_in()?.to_string(),
         None => doc::built_in_template(kind, doc::TITLE_PLACEHOLDER),
     };
     if !write {
