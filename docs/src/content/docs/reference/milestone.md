@@ -35,7 +35,7 @@ Three to five conditions are enough. Each is one line, and so is the promise.
 
 ## `milestone met`
 
-Says that a condition is met, once you have seen it so; `--not` takes it back. Over MCP it is `meet_condition`.
+Says that a condition is met, once you have seen it so; `--not` takes it back.
 
 ```console
 $ rigger milestone met 1

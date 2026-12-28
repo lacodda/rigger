@@ -71,7 +71,12 @@ pub(super) fn set_task_status(call: &Call) -> Result<String> {
 }
 
 pub(super) fn close_task(call: &Call) -> Result<String> {
-    give(call, "done")
+    let Some(theme) = call.number("theme") else {
+        return give(call, "done");
+    };
+    let project = call.project()?;
+    let (theme, closed) = call.db.close_theme(project.id, theme)?;
+    Ok(crate::commands::theme::closed_line(&theme, &closed))
 }
 
 /// Gives the tasks a call names a status, all of them or none. The project is
@@ -88,65 +93,6 @@ fn give(call: &Call, status: &str) -> Result<String> {
     let lines = tasks.iter().zip(&given);
     let lines = lines.map(|(task, (title, was))| crate::commands::task::status_line(task, title, was, status));
     Ok(lines.collect::<Vec<_>>().join("\n"))
-}
-
-pub(super) fn snooze_task(call: &Call) -> Result<String> {
-    let db = call.db;
-    let project = call.project()?;
-    let Some(task) = call.number("task") else {
-        bail!("this tool needs a `task` id; `plan` lists them");
-    };
-    let today = crate::db::today();
-    let day = match call.word("until") {
-        Some(text) => {
-            let day = crate::db::parse_day(text, &today)?;
-            if day <= today {
-                bail!("{day} is not after today; a task sleeps until a day still to come");
-            }
-            Some(day)
-        }
-        None => None,
-    };
-    let (title, _, was) = db.set_snooze(project.id, task, day.as_deref())?;
-    Ok(match (day, was) {
-        (Some(day), _) => format!("Task {task} sleeps until {day}: {title}"),
-        (None, Some(was)) => format!("Task {task} is awake (it slept until {was}): {title}"),
-        (None, None) => format!("Task {task} was not asleep: {title}"),
-    })
-}
-
-pub(super) fn theme_mockup(call: &Call) -> Result<String> {
-    let db = call.db;
-    let themes: Vec<i64> = call.numbers("themes");
-    Ok(match call.word("url") {
-        Some(url) => {
-            let (themes, question) = db.show_mockup(&themes, url, call.word("text"))?;
-            format!("{}.", crate::commands::theme::shown_line(&themes, question))
-        }
-        None => {
-            let themes = db.want_mockup(&themes)?;
-            themes.iter().map(crate::db::Theme::marked).collect::<Vec<_>>().join("\n")
-        }
-    })
-}
-
-pub(super) fn close_theme(call: &Call) -> Result<String> {
-    let db = call.db;
-    let Some(theme) = call.number("theme") else {
-        bail!("this tool needs a `theme` id; `plan` lists them");
-    };
-    let (theme, closed) = db.close_theme(theme)?;
-    Ok(crate::commands::theme::closed_line(&theme, &closed))
-}
-
-pub(super) fn meet_condition(call: &Call) -> Result<String> {
-    let db = call.db;
-    let Some(id) = call.number("condition") else {
-        bail!("this tool needs a `condition` id; `plan` lists them");
-    };
-    let not = call.flag("not");
-    let (condition, news) = db.meet_condition(id, !not)?;
-    Ok(crate::commands::milestone::met_line(&condition, news))
 }
 
 /// The stage and its tasks, with the ids `close_task` takes.

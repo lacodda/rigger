@@ -73,13 +73,7 @@ pub(super) fn correct(call: &Call) -> Result<String> {
     let Some(id) = call.number("id") else {
         bail!("this tool needs an `id`; the packet lists them in brackets");
     };
-    let (options, opens) = (call.words("options"), call.words("opens"));
-    let shape = asking(call, &options, &opens)?;
-    let text = match call.word("text") {
-        None if !shape.is_empty() => None,
-        _ => Some(call.text()?),
-    };
-    let change = crate::commands::note::put_right(call.db, id, text, shape, "assistant")?;
+    let change = crate::commands::note::put_right(call.db, id, Some(call.text()?), Default::default(), "assistant")?;
     Ok(format!("{}.", crate::commands::note::corrected_line(call.db, id, change)?))
 }
 
@@ -119,39 +113,6 @@ pub(super) fn resolve(call: &Call) -> Result<String> {
     })
 }
 
-pub(super) fn principles(call: &Call) -> Result<String> {
-    let db = call.db;
-    let principles = db.principles()?;
-    if principles.is_empty() {
-        return Ok("No decision names a principle yet. Name one on the next decision that is an instance of something this line already believes.".to_string());
-    }
-    let mut out = String::new();
-    for (principle, count) in &principles {
-        out.push_str(&format!("{principle} ({count})\n"));
-    }
-    Ok(out)
-}
-
-pub(super) fn why_principle(call: &Call) -> Result<String> {
-    let db = call.db;
-    let Some(principle) = call.said("principle") else {
-        bail!("this tool needs a `principle`; `principles` lists them");
-    };
-    let events = db.on_principle(principle)?;
-    if events.is_empty() {
-        let known = db.principles()?.into_iter().map(|(n, _)| n).collect::<Vec<_>>().join(", ");
-        // Far likelier a synonym than a new principle: the names
-        // are typed by hand, months apart, in two languages.
-        bail!("nothing stands on '{principle}'; the record knows {known}");
-    }
-    let mut out = format!("{principle}\n\n");
-    for event in &events {
-        let day = crate::db::day_of(&event.at);
-        out.push_str(&format!("{day} · {} · {}\n{}\n\n", event.project, event.kind, event.body));
-    }
-    Ok(out)
-}
-
 pub(super) fn record(name: &str, call: &Call) -> Result<String> {
     let db = call.db;
     let kind = match name {
@@ -162,7 +123,6 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
         "set_next_step" => "next",
         "ask_owner" => "question",
         "wish" => "wish",
-        "record_state" => "state",
         "record_plan" => "plan",
         other => bail!("rigger serves no tool named `{other}`"),
     };
@@ -200,10 +160,6 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
         bail!("this tool needs a `project`, or a `task` it is about");
     }
     let project = call.working()?;
-    if kind == "state" {
-        db.add_state_line(project.id, &crate::db::today(), text)?;
-        return Ok(format!("Added a state line for {}; `rigger export` writes it into the README.", project.name));
-    }
     let asker = match kind {
         "wish" => match call.word("from") {
             Some(name) => {

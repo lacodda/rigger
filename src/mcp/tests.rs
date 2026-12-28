@@ -1,41 +1,49 @@
 use super::*;
 
+/// The tools as a client is told of them.
+fn listed() -> Vec<Value> {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(&dir.path().join("rigger.db")).unwrap();
+    let asked = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
+    let answer = server().session().answer(&mut &db, &asked).unwrap();
+    answer["result"]["tools"].as_array().unwrap().clone()
+}
+
+/// What a session works with, and nothing else: every tool is paid for at the
+/// start of every conversation, used or not. A new one takes the place of
+/// something, or the budget is raised by whoever can say what it is worth.
 #[test]
-fn the_stage_lists_every_tool_the_plan_promised() {
-    let names: Vec<String> = tools().iter().map(|tool| tool.name().to_string()).collect();
-    for promised in [
-        "context",
-        "queue",
-        "set_priority",
-        "move_first",
-        "raise_idea",
-        "tail_done",
-        "refactor_done",
-        "event",
-        "plan",
-        "record_decision",
-        "record_finding",
-        "record_pitfall",
-        "record_blocker",
-        "record_change",
-        "record_state",
-        "record_plan",
-        "task_find",
-        "task_context",
-        "set_next_step",
-        "ask_owner",
-        "wish",
-        "resolve",
-        "close_task",
-        "set_task_status",
-        "snooze_task",
-        "principles",
-        "why_principle",
-        "link",
-        "links",
-        "record_shipped",
-    ] {
-        assert!(names.contains(&promised.to_string()), "{promised} is missing from {names:?}");
+fn the_tools_are_worth_what_a_conversation_pays_for_them() {
+    const BUDGET: usize = 20_000;
+    let mut heaviest: Vec<(usize, String)> = listed()
+        .iter()
+        .map(|tool| (tool.to_string().chars().count(), tool["name"].to_string()))
+        .collect();
+    heaviest.sort_unstable_by(|a, b| b.cmp(a));
+    let whole: usize = heaviest.iter().map(|(weight, _)| weight).sum();
+    assert!(
+        whole <= BUDGET,
+        "{} tools weigh {whole} characters, over {BUDGET}: {:?}",
+        heaviest.len(),
+        &heaviest[..8]
+    );
+}
+
+/// A description that sends to a tool sends to one there is.
+#[test]
+fn a_tool_named_in_a_description_is_served() {
+    let listed = listed();
+    let served: Vec<&str> = listed.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
+    for tool in &listed {
+        let arguments = tool["inputSchema"]["properties"].as_object().unwrap();
+        for word in tool.to_string().split('`').skip(1).step_by(2) {
+            let is_name = word.contains('_') && word.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+            assert!(
+                !is_name || served.contains(&word) || arguments.contains_key(word),
+                "{} speaks of `{word}`, which is not served",
+                tool["name"]
+            );
+        }
     }
 }
 

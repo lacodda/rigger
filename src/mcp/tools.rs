@@ -52,7 +52,7 @@ pub(super) fn tools() -> Vec<Tool> {
     vec![
         reads(
             "context",
-            "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Its open tasks and themes come with the ids `close_task` and `close_theme` take. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
+            "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Its open tasks and themes come with the ids `close_task` takes. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
             json!({
                 "project": subject_arg(),
                 "budget": { "type": "integer", "description": "Token budget for the packet; the default is 3000" },
@@ -65,51 +65,6 @@ pub(super) fn tools() -> Vec<Tool> {
             json!({}),
             &[],
         ),
-        changes(
-            "set_priority",
-            "Change how often a project comes round when the owner says so: `up`, `down`, or a weight. 3 comes round three times as often as 1; 0 leaves the queue.",
-            json!({
-                "project": project_arg(),
-                "change": { "type": "string", "description": "`up`, `down`, or a whole number" },
-            }),
-            &["project", "change"],
-        ),
-        adds(
-            "raise_idea",
-            "Raise a big idea for the owner: a new surface, a companion program, a change to the data model or to what the product is. It waits for the next questionnaire across the line, not in the inbox. Small ideas go straight into the plan instead; `rigger tail ritual` says which is which.",
-            json!({
-                "project": project_arg(),
-                "text": text_arg("The idea, why, what it would cost, and where it came from"),
-            }),
-            &["project", "text"],
-        ),
-        adds(
-            "refactor_done",
-            "Say a project was refactored, or looked at and did not need it, as `rigger refactor ritual` asks. That starts the count to its next one, and takes this week's slot.",
-            json!({
-                "project": project_arg(),
-                "text": text_arg("The theme: what was measured, before and after"),
-            }),
-            &["project", "text"],
-        ),
-        adds(
-            "tail_done",
-            "Say the plan has been gone through at the start of a turn, as `rigger tail ritual` asks, so this turn does not ask again.",
-            json!({
-                "project": project_arg(),
-                "text": text_arg("What changed: versions added, wishes sorted, ideas raised"),
-            }),
-            &["project", "text"],
-        ),
-        adds(
-            "move_first",
-            "Put a project first in the queue until its next release, when the owner says it cannot wait for its turn.",
-            json!({
-                "project": project_arg(),
-                "why": { "type": "string", "description": "Why it cannot wait; the owner's words" },
-            }),
-            &["project"],
-        ),
         reads(
             "event",
             "Read one recorded event whole by the [id] the packet or the queue printed: a wish before building it, a question before acting near it, a decision the packet shortened to its first sentence, a neighbour's change the queue says to take up. The id alone names it; what is printed says whose it is.",
@@ -120,18 +75,18 @@ pub(super) fn tools() -> Vec<Tool> {
         ),
         reads(
             "plan",
-            "The stage being built and the alpha beside it: their open tasks, themes and conditions, each with the id `close_task`, `close_theme` or `meet_condition` takes; and what waits for its release.",
+            "The stage being built and the alpha beside it: their open tasks, themes and conditions, each with its id; and what waits for its release.",
             json!({ "project": project_arg() }),
             &["project"],
         ),
         adds(
             "record_decision",
-            "Record a decision and the reason behind it. Reasons outlive the decision, so write why, not only what. Name the `principle` when the decision is one more instance of something this line already believes - `why_principle` then reads the whole thread.",
+            "Record a decision and the reason behind it. Reasons outlive the decision, so write why, not only what. Name the `principle` when the decision is one more instance of something this line already believes.",
             json!({
                 "project": subject_arg(),
                 "task": task_arg(),
                 "text": text_arg("What happened, in full sentences"),
-                "principle": { "type": "string", "description": "The principle this stands on, in the words the record already uses; `principles` lists them" },
+                "principle": { "type": "string", "description": "The principle this stands on, in the words the record already uses; `rigger why --principles` lists them" },
             }),
             &["text"],
         ),
@@ -173,12 +128,6 @@ pub(super) fn tools() -> Vec<Tool> {
             &["text"],
         ),
         adds(
-            "record_state",
-            "Put one line at the top of the hub's state block: where the project stands after this sitting, the way a README's «Состояние» tells it. Only when the state shifted - a release, a block closed, a plan reground.",
-            json!({ "project": project_arg(), "text": text_arg("One sentence, bold headline first, for the README's state block") }),
-            &["project", "text"],
-        ),
-        adds(
             "set_next_step",
             "Leave the next session one line to start from. The newest one wins; it is not a list. With `task`, the line belongs to the card.",
             json!({ "project": subject_arg(), "task": task_arg(), "text": text_arg("The one line the next session starts from") }),
@@ -186,7 +135,7 @@ pub(super) fn tools() -> Vec<Tool> {
         ),
         adds(
             "ask_owner",
-            "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Say what it asks of them with `kind`; offer the answers there are as `options`, which they pick from without opening the question; say in `advice` which you would take and in `opens` what an answer lets through. Asking the same text again adds to the question. Give `due` when the answer is needed by a day. A mockup is shown with `theme_mockup`.",
+            "Ask the owner something only they can settle. The question waits in the packet until they answer it - it does not reach them now, so do not block on it. Say what it asks of them with `kind`; offer the answers there are as `options`, which they pick from without opening the question; say in `advice` which you would take and in `opens` what an answer lets through. Asking the same text again adds to the question. Give `due` when the answer is needed by a day.",
             json!({
                 "project": subject_arg(),
                 "text": text_arg("The question, with enough context to answer it cold"),
@@ -224,51 +173,14 @@ pub(super) fn tools() -> Vec<Tool> {
             }),
             &["project", "text"],
         ),
-        reads(
-            "principles",
-            "The principles the record stands on, with how often each has been invoked. Read this before naming one, so a decision joins a thread rather than starting a synonym of it.",
-            json!({}),
-            &[],
-        ),
-        reads(
-            "why_principle",
-            "Every decision across the line that stands on one principle, oldest first: how the line came to believe it, and what it has cost.",
-            json!({ "principle": { "type": "string", "description": "The name, as `principles` spells it" } }),
-            &["principle"],
-        ),
-        changes(
-            "link",
-            "Tie two projects together so the record can see the line as a graph. `pair` is two halves of one capability and neither ships alone; `consumer` is this project drawing on the other; `donor` is the other drawing on this one. Anchor a version on a side by writing it as `sample@v1.13.0`. Only pairs are checked for drift - `queue` says when one half shipped without the other. A consumer's tie can say what it reads of the other - its commit scopes, and paths written with a `/` - so that a breaking release moves it only when it reaches one of them, and can say its reading is still to come, so that none moves it yet; a reading a version of the consumer brings is anchored there instead and waits for it. Said of a tie already recorded, `reads` and `waits` replace what it said. A tie the record already holds bare or with other versions is named in the answer: both are kept, and the one not meant is for the owner to remove.",
-            json!({
-                "from": { "type": "string", "description": "Project on this side, or `project@version`" },
-                "to": { "type": "string", "description": "Project on the other side, or `project@version`" },
-                "kind": { "type": "string", "description": "pair, consumer or donor; pair when omitted" },
-                "note": { "type": "string", "description": "A sentence saying what the two share" },
-                "reads": { "type": "array", "items": { "type": "string" }, "description": "What the consumer reads of the other: commit scopes such as `version`, and paths of its repository such as `src/line.rs`; all of it when omitted" },
-                "waits": { "type": "boolean", "description": "The consumer reads none of it yet, and no version of it is named for the reading" },
-            }),
-            &["from", "to"],
-        ),
-        reads(
-            "links",
-            "What a project is tied to, read from its side: its pairs, what it draws on, what draws on it, and the orders its neighbours have placed.",
-            json!({ "project": project_arg() }),
-            &["project"],
-        ),
         changes(
             "correct",
-            "Put a record right when it proves wrong: a decision, a finding or any other event says the new words in place of the old, under the same id, and the old ones are kept beside it. Better than a second record that says the first was mistaken: whoever searches finds both. What was read from a commit stays as the commit says it. What an open question says beside its text - its options, its advice, what it opens, its place, its day - is put right the same way.",
+            "Put a record right when it proves wrong: a decision, a finding or any other event says the new words in place of the old, under the same id, and the old ones are kept beside it. Better than a second record that says the first was mistaken: whoever searches finds both. What was read from a commit stays as the commit says it. The other parts of an open question - its options, its advice, its day - are put right by asking it again.",
             json!({
                 "id": { "type": "integer", "description": "Id of the event, as the packet lists it; it says which project it is of" },
-                "text": text_arg("What is true, whole: it stands in place of what was there. Omit when only the parts of a question below change"),
-                "kind": { "type": "string", "enum": ["decide", "look", "give", "check"], "description": "Of an open question: what it asks of the owner" },
-                "options": { "type": "array", "items": { "type": "string" }, "description": "Of an open question: the answers to choose from, in place of those it had" },
-                "advice": text_arg("Of an open question: which answer you would take, and why"),
-                "opens": { "type": "array", "items": { "type": "string" }, "description": "Of an open question: what an answer lets through, in place of what it said" },
-                "at": text_arg("Of an open question: where the owner has to be to answer it"),
-                "due": { "type": "string", "description": "Of an open question: the day the answer is needed by" },
+                "text": text_arg("What is true, whole: it stands in place of what was there"),
             }),
-            &["id"],
+            &["id", "text"],
         ),
         changes(
             "resolve",
@@ -297,49 +209,15 @@ pub(super) fn tools() -> Vec<Tool> {
             &["project", "status"],
         ),
         changes(
-            "snooze_task",
-            "Put a task out of sight until a day: it leaves the packet and the stage until then, and a stage whose every open task is frozen or asleep stops being the current one. Omit `until` to wake it now. Ids come from `plan`, which lists sleeping tasks too.",
-            json!({
-                "project": project_arg(),
-                "task": { "type": "integer", "description": "Task id, as `plan` lists it" },
-                "until": { "type": "string", "description": "The day it comes back: 2026-10-05, monday, +3d, 3d, 2w. Omit to wake it" },
-            }),
-            &["project", "task"],
-        ),
-        changes(
             "close_task",
-            "Mark tasks of the current stage done: one by `task`, or several at once by `tasks`. Ids come from `context` or `plan`.",
+            "Mark work of the plan done: a line by `task`, several at once by `tasks`, or by `theme` every open line of one - one coherent thing of the version, which is what a turn finishes. Ids come from `context` or `plan`.",
             json!({
                 "project": project_arg(),
                 "task": { "type": "integer", "description": "Task id, as `plan` lists it" },
                 "tasks": { "type": "array", "items": { "type": "integer" }, "description": "Several of them at once: all or, when one is refused, none" },
+                "theme": { "type": "integer", "description": "Theme id, as `plan` shows it after the title" },
             }),
             &["project"],
-        ),
-        changes(
-            "theme_mockup",
-            "Say where the mockup of one or more themes is, so the owner is asked to look at it: the code of those themes waits for their yes. Without `url` it says they begin with a mockup still to be drawn. A theme that adds or visibly changes a screen begins with one. Ids come from `plan`.",
-            json!({
-                "themes": { "type": "array", "items": { "type": "integer" }, "description": "Theme ids, as `plan` lists them; one mockup can be of several" },
-                "url": { "type": "string", "description": "Where the mockup is" },
-                "text": text_arg("What to ask of the owner, in your own words; optional"),
-            }),
-            &["themes"],
-        ),
-        changes(
-            "close_theme",
-            "Mark every open task of a theme done, when the theme is: one coherent thing of the version, which is what a turn finishes. Its id comes from `context` or `plan`.",
-            json!({ "theme": { "type": "integer", "description": "Theme id, as `plan` shows it after the title" } }),
-            &["theme"],
-        ),
-        changes(
-            "meet_condition",
-            "Say that a condition of a milestone is met, once you have seen it so: a milestone goes out when all of them are. `not` takes it back.",
-            json!({
-                "condition": { "type": "integer", "description": "Condition id, as `plan` shows it" },
-                "not": { "type": "boolean", "description": "It is not met after all" },
-            }),
-            &["condition"],
         ),
         reads(
             "doc_show",

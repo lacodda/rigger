@@ -64,7 +64,7 @@ Search is now Full-text search
 
 ## `theme close`
 
-Marks every task of a theme still open done, which is how a turn that finished the theme says so. Over MCP it is `close_theme`.
+Marks every task of a theme still open done, which is how a turn that finished the theme says so. Over MCP it is `close_task` with a `theme`.
 
 ```console
 $ rigger theme close 3

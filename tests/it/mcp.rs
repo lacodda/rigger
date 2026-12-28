@@ -346,39 +346,6 @@ fn the_plan_hands_out_the_ids_close_task_takes() {
     server.finish();
 }
 
-/// A task put to sleep leaves the packet, stays in the plan with its day -
-/// the plan is where the id to wake it comes from - and wakes on the same
-/// tool without a day.
-#[test]
-fn a_task_is_put_to_sleep_and_woken_through_the_same_door() {
-    let data = tempfile::tempdir().unwrap();
-    project(data.path());
-    let mut server = Server::start(data.path());
-
-    let plan = server.call(1, "plan", json!({ "project": "proj" }));
-    let id: i64 = plan
-        .lines()
-        .find(|l| l.contains("first task"))
-        .and_then(|l| l.split(['[', ']']).nth(1).map(str::to_string))
-        .unwrap()
-        .parse()
-        .unwrap();
-
-    let slept = server.call(2, "snooze_task", json!({ "project": "proj", "task": id, "until": "2w" }));
-    assert!(slept.contains("sleeps until"), "{slept}");
-    let packet = server.call(3, "context", json!({ "project": "proj" }));
-    assert!(!packet.contains("first task") && packet.contains("(1 task asleep until "), "{packet}");
-    let plan = server.call(4, "plan", json!({ "project": "proj" }));
-    assert!(plan.contains(&format!("[{id}] first task (asleep until ")), "{plan}");
-
-    let woken = server.call(5, "snooze_task", json!({ "project": "proj", "task": id }));
-    assert!(woken.contains("is awake"), "{woken}");
-    let packet = server.call(6, "context", json!({ "project": "proj" }));
-    assert!(packet.contains("- first task [task "), "{packet}");
-
-    server.finish();
-}
-
 #[test]
 fn the_packet_is_served_as_a_prompt_and_as_a_resource() {
     let data = tempfile::tempdir().unwrap();
@@ -649,14 +616,6 @@ fn a_blocker_recorded_over_mcp_takes_the_project_out_of_the_pick() {
     let said = server.call(7, "queue", json!({}));
     assert!(said.starts_with("Next: alpha"), "{said}");
 
-    // The owner's "raise it" and "it cannot wait", said to the assistant.
-    let said = server.call(8, "set_priority", json!({ "project": "alpha", "change": "up" }));
-    assert!(said.contains("weight 3"), "{said}");
-    let said = server.call(9, "set_priority", json!({ "project": "alpha", "change": "7" }));
-    assert!(said.contains("weight 7"), "{said}");
-    server.call(10, "move_first", json!({ "project": "alpha", "why": "the owner needs it for Monday" }));
-    let said = server.call(11, "queue", json!({}));
-    assert!(said.contains("moved up: the owner needs it for Monday"), "{said}");
     server.finish();
 }
 
@@ -688,10 +647,6 @@ fn asked() -> Vec<(&'static str, Value)> {
         ),
         call("record_pitfall", json!({ "project": "sample", "text": "An empty sheet has one empty row." })),
         call("record_change", json!({ "project": "sample", "text": "The report has a heading." })),
-        call(
-            "record_state",
-            json!({ "project": "sample", "text": "**The first sheet is read.** The report is next." }),
-        ),
         call("set_next_step", json!({ "project": "sample", "text": "Draw the first chart." })),
         call(
             "ask_owner",
@@ -703,49 +658,32 @@ fn asked() -> Vec<(&'static str, Value)> {
             "wish",
             json!({ "project": "widget", "text": "Say which sheet failed.", "from": "sample", "waits": true }),
         ),
-        call("raise_idea", json!({ "project": "sample", "text": "A window that shows the sheet." })),
-        call("tail_done", json!({ "project": "sample", "text": "Two wishes sorted." })),
-        call(
-            "refactor_done",
-            json!({ "project": "sample", "text": "Looked at the loader; it did not need it." }),
-        ),
-        call("principles", json!({})),
-        call("why_principle", json!({ "principle": "one door" })),
-        call("why_principle", json!({ "principle": "two doors" })),
-        call("event", json!({ "id": 3 })),
+        call("event", json!({ "id": 4 })),
         call("event", json!({ "id": 9000 })),
         call(
             "correct",
-            json!({ "id": 3, "text": "A merged cell is read as its first cell, and says how far it runs." }),
+            json!({ "id": 4, "text": "A merged cell is read as its first cell, and says how far it runs." }),
         ),
-        call("event", json!({ "id": 3 })),
+        call("event", json!({ "id": 4 })),
         call("correct", json!({ "id": 9000, "text": "x" })),
-        call("resolve", json!({ "id": 7, "answer": "CSV; the rest later." })),
-        call("resolve", json!({ "id": 9 })),
-        call("resolve", json!({ "id": 10, "built": true })),
-        call("resolve", json!({ "id": 11 })),
+        call("resolve", json!({ "id": 8, "answer": "CSV; the rest later." })),
+        call("resolve", json!({ "id": 10 })),
+        call("resolve", json!({ "id": 11, "built": true })),
+        call("resolve", json!({ "id": 12 })),
         call("resolve", json!({ "id": 9000 })),
         // A call of a tool by what it does not take, without what it needs,
         // and with a value of another kind.
         call("resolve", json!({ "project": "sample", "id": 9000 })),
         call("event", json!({})),
         call("close_task", json!({ "project": "sample", "task": "1" })),
+        // Its theme begins with a mockup the owner has not said yes to.
+        call("close_task", json!({ "project": "sample", "task": 1 })),
+        call("resolve", json!({ "id": 1, "approve": true })),
         call("set_task_status", json!({ "project": "sample", "task": 1, "status": "active" })),
         call("set_task_status", json!({ "project": "sample", "task": 1, "status": "asleep" })),
-        call("snooze_task", json!({ "project": "sample", "task": 2, "until": "2040-01-10" })),
-        call("snooze_task", json!({ "project": "sample", "task": 2, "until": "2001-01-10" })),
-        call("snooze_task", json!({ "project": "sample", "task": 2 })),
         call("close_task", json!({ "project": "sample", "task": 1 })),
         call("close_task", json!({ "project": "sample", "task": 1 })),
         call("plan", json!({ "project": "sample" })),
-        call(
-            "link",
-            json!({ "from": "sample@v0.2.0", "to": "widget", "kind": "consumer", "note": "one format", "reads": ["format", "src/sheet.rs"] }),
-        ),
-        call("link", json!({ "from": "sample", "to": "sample" })),
-        call("link", json!({ "from": "sample", "to": "widget", "kind": "cousin" })),
-        call("links", json!({ "project": "sample" })),
-        call("links", json!({ "project": "widget" })),
         call(
             "record_shipped",
             json!({ "project": "widget", "tag": "v0.2.0", "release": true, "registries": ["crates.io", "npm"], "installed": true, "text": "Went out at once." }),
@@ -758,18 +696,13 @@ fn asked() -> Vec<(&'static str, Value)> {
             "record_blocker",
             json!({ "project": "widget", "text": "The registry is down.", "waits_for": "weather" }),
         ),
-        call("close_theme", json!({ "theme": 2 })),
-        call("close_theme", json!({ "theme": 2 })),
-        call("close_theme", json!({ "theme": 9000 })),
+        call("close_task", json!({ "project": "widget", "theme": 2 })),
+        call("close_task", json!({ "project": "widget", "theme": 2 })),
+        call("close_task", json!({ "project": "widget", "theme": 1 })),
+        call("close_task", json!({ "project": "widget", "theme": 9000 })),
         call("plan", json!({ "project": "widget" })),
-        call("meet_condition", json!({ "condition": 1 })),
-        call("meet_condition", json!({ "condition": 1 })),
-        call("meet_condition", json!({ "condition": 1, "not": true })),
-        call("meet_condition", json!({ "condition": 9000 })),
-        call("set_priority", json!({ "project": "sample", "change": "up" })),
-        call("move_first", json!({ "project": "sample", "why": "it is needed by Monday" })),
         call("queue", json!({})),
-        call("resolve", json!({ "id": 16, "still": true })),
+        call("resolve", json!({ "id": 15, "still": true })),
         call("doc_show", json!({ "project": "sample" })),
         call(
             "doc_write",
@@ -793,7 +726,7 @@ fn asked() -> Vec<(&'static str, Value)> {
         call("record_finding", json!({ "text": "x" })),
         call("record_finding", json!({ "project": "sample", "text": "   " })),
         call("context", json!({ "project": "sample" })),
-        // A question with its parts, and a mockup the owner says yes to.
+        // A question with its parts.
         call(
             "ask_owner",
             json!({
@@ -803,16 +736,12 @@ fn asked() -> Vec<(&'static str, Value)> {
         ),
         call("ask_owner", json!({ "project": "sample", "text": "The key of the registry", "kind": "give" })),
         call("ask_owner", json!({ "project": "sample", "text": "Which icon?", "kind": "guess" })),
-        call("event", json!({ "id": 21 })),
-        call("resolve", json!({ "id": 21, "option": 3 })),
-        call("resolve", json!({ "id": 21, "option": 2, "answer": "Ask again in spring." })),
-        call("resolve", json!({ "id": 22, "later": "2040-01-10" })),
-        call("resolve", json!({ "id": 22, "approve": true })),
-        call("theme_mockup", json!({ "themes": [1] })),
+        call("event", json!({ "id": 19 })),
+        call("resolve", json!({ "id": 19, "option": 3 })),
+        call("resolve", json!({ "id": 19, "option": 2, "answer": "Ask again in spring." })),
+        call("resolve", json!({ "id": 20, "later": "2040-01-10" })),
+        call("resolve", json!({ "id": 20, "approve": true })),
         call("close_task", json!({ "project": "sample", "task": 2 })),
-        call("theme_mockup", json!({ "themes": [1], "url": "https://example.com/m" })),
-        call("plan", json!({ "project": "sample" })),
-        call("resolve", json!({ "id": 24, "approve": true })),
         call("plan", json!({ "project": "sample" })),
         ("prompts/get", json!({ "name": "start session", "arguments": { "project": "sample" } })),
         ("prompts/get", json!({ "name": "start session" })),
@@ -828,10 +757,9 @@ fn asked() -> Vec<(&'static str, Value)> {
             json!({ "project": "widget", "text": "Does it start there?", "kind": "check", "at": "desk" }),
         ),
         call("ask_owner", json!({ "project": "widget", "text": "Does it stop there?", "at": "Desk" })),
-        call("correct", json!({ "id": 26, "opens": ["v0.2.0"], "due": "2040-01-10" })),
-        call("resolve", json!({ "id": 27, "into": 26 })),
-        call("event", json!({ "id": 26 })),
-        call("event", json!({ "id": 27 })),
+        call("resolve", json!({ "id": 23, "into": 22 })),
+        call("event", json!({ "id": 22 })),
+        call("event", json!({ "id": 23 })),
     ]
 }
 
@@ -878,6 +806,7 @@ fn two_projects(data: &Path) {
         .args(["task", "new", "merged cells are lost", "--id", "acme-7310", "--project", "sample"])
         .assert()
         .success();
+    rigger(data).args(["theme", "mockup", "1", "--url", "https://example.com/m"]).assert().success();
 }
 
 /// An answer with what differs from run to run taken out of it: where the

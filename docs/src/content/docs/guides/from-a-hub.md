@@ -82,7 +82,7 @@ versions:  3
 tasks:     3
 sessions:  0
 events:    4
-mcp:       answers - protocol 2026-07-28, 36 tools, 1 prompt
+mcp:       answers - protocol 2026-07-28, 22 tools, 1 prompt
 backup:    none - one file, no copy of it; run `rigger backup`
 elsewhere: nowhere - every copy is on the disk the record is on; `rigger profile set --copies <DIR>` names a second place
 ```

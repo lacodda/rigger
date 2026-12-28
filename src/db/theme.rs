@@ -251,10 +251,20 @@ impl Db {
         Ok(was)
     }
 
+    /// The project a theme is of.
+    pub fn project_of_theme(&self, id: i64) -> Result<i64> {
+        self.theme(id)?;
+        Ok(self.conn.query_row("SELECT project_id FROM themes WHERE id = ?1", [id], |r| r.get(0))?)
+    }
+
     /// Closes every line of a theme still open, wherever it stands. Returns
-    /// their ids: none, when it was done already.
-    pub fn close_theme(&self, id: i64) -> Result<(Theme, Vec<i64>)> {
+    /// their ids: none, when it was done already. An id is one digit away from
+    /// another project's, and one of those is refused.
+    pub fn close_theme(&self, project: i64, id: i64) -> Result<(Theme, Vec<i64>)> {
         let theme = self.theme(id)?;
+        if self.project_of_theme(id)? != project {
+            bail!("theme {id} is another project's: {}", theme.title);
+        }
         theme.ensure_drawn()?;
         let mut stmt = self.conn.prepare(
             "UPDATE tasks SET status = 'done', closed_at = ?2

@@ -34,7 +34,7 @@ When there are ideas and it has been `ideas.every_days` days, [`rigger queue`](/
 
 `take` makes the idea a wish of its project, so the next [sort](/rigger/reference/tail/) gives it a place in the plan. `drop` puts it away: it stays in the record, findable, and leaves the list. A `--note` goes with either as a decision, as an answer to a question does. The id says which project the idea is of.
 
-Over MCP, `raise_idea` raises one. Answering is yours.
+An assistant raises one with the same command. Answering is yours.
 
 ## JSON
 

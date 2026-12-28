@@ -196,7 +196,7 @@ gadget is back in its turn.
 
 ## Over MCP
 
-The same answer is the [`queue` tool](/rigger/reference/mcp/#tools), so an assistant told to get on with the line, with no project named, asks the record which one and then reads that project's [`context`](/rigger/reference/context/). `move_first` is `queue first`. At a desk the tool prints the cards.
+The same answer is the [`queue` tool](/rigger/reference/mcp/#tools), so an assistant told to get on with the line, with no project named, asks the record which one and then reads that project's [`context`](/rigger/reference/context/). At a desk the tool prints the cards.
 
 ## The JSON is a contract
 
