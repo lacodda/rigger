@@ -5,7 +5,7 @@ use std::path::Path;
 use assert_cmd::Command;
 use predicates::prelude::*;
 
-use crate::common::rigger;
+use crate::common::{program, rigger};
 
 fn repo(root: &Path) {
     std::fs::create_dir_all(root).unwrap();
@@ -1279,20 +1279,7 @@ fn two_processes_editing_the_same_document_name_do_not_share_a_scratch_file() {
 /// putting the script in a file. Found by CI: the quoted form passed on
 /// Windows and failed on Linux and macOS.
 fn editor_script(dir: &Path, name: &str, unix_body: &str, windows_body: &str) -> String {
-    if cfg!(windows) {
-        let script = dir.join(format!("{name}.cmd"));
-        std::fs::write(&script, format!("@echo off\r\n{windows_body}\r\n")).unwrap();
-        script.display().to_string()
-    } else {
-        let script = dir.join(format!("{name}.sh"));
-        std::fs::write(&script, format!("#!/bin/sh\n{unix_body}\n")).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        script.display().to_string()
-    }
+    program(dir, name, windows_body, unix_body).display().to_string()
 }
 
 /// An "editor" that prints the file it is given and leaves it alone, so a

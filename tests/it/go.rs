@@ -16,7 +16,7 @@ use assert_cmd::Command as TestCommand;
 use assert_cmd::cargo::cargo_bin;
 use serde_json::Value;
 
-use crate::common::{commit, git, init, rigger};
+use crate::common::{commit, git, init, program, rigger};
 
 /// A project with a stage planned and one release behind it, its last sitting
 /// over: nothing presses, and nothing is left over.
@@ -46,26 +46,13 @@ fn stand_in(data: &Path, work: &[String], code: i32) -> (PathBuf, PathBuf) {
     std::fs::create_dir_all(&dir).unwrap();
     let log = data.join("assistant.log");
     let work = work.join("\n");
-    if cfg!(windows) {
-        let script = format!(
-            "@echo off\r\necho cwd=%CD%>>\"{log}\"\r\necho args=%*>>\"{log}\"\r\n{}\r\nexit /b {code}\r\n",
-            work.replace('\n', "\r\n"),
-            log = log.display(),
-        );
-        std::fs::write(dir.join("stand-in.cmd"), script).unwrap();
-    } else {
-        let script = format!(
-            "#!/bin/sh\necho \"cwd=$(pwd)\" >> '{log}'\necho \"args=$*\" >> '{log}'\n{work}\nexit {code}\n",
-            log = log.display()
-        );
-        let path = dir.join("stand-in");
-        std::fs::write(&path, script).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-    }
+    let said = log.display();
+    program(
+        &dir,
+        "stand-in",
+        &format!("echo cwd=%CD%>>\"{said}\"\necho args=%*>>\"{said}\"\n{work}\nexit /b {code}"),
+        &format!("echo \"cwd=$(pwd)\" >> '{said}'\necho \"args=$*\" >> '{said}'\n{work}\nexit {code}"),
+    );
     (dir, log)
 }
 
@@ -325,22 +312,7 @@ fn a_conversation_left_open_does_not_take_the_sitting_go_opens() {
     std::thread::sleep(std::time::Duration::from_millis(1500));
 
     // A kasl that takes longer over its answer than the server waits.
-    let slow = if cfg!(windows) {
-        data.path().join("kasl.cmd")
-    } else {
-        data.path().join("kasl")
-    };
-    let body = if cfg!(windows) {
-        "@ping -n 5 127.0.0.1 >nul\r\n"
-    } else {
-        "#!/bin/sh\nsleep 4\n"
-    };
-    std::fs::write(&slow, body).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    let slow = program(data.path(), "kasl", "ping -n 5 127.0.0.1 >nul", "sleep 4");
     let (bin, log) = stand_in(data.path(), &[], 0);
     let ran = go(data.path(), &bin, &[]).env("RIGGER_KASL", &slow).assert();
 
