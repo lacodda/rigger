@@ -4,7 +4,7 @@ description: Record a decision, a finding, a pitfall, a change or the next step.
 ---
 
 ```
-rigger note <PROJECT> <TEXT> [--kind <KIND>] [--principle <NAME>]
+rigger note <PROJECT|CARD> <TEXT> [--kind <KIND>] [--principle <NAME>]
 rigger note <PROJECT> [<TEXT>] --kind shipped --tag <TAG> [--release] [--registry <NAME>]... [--installed] [--deployed]
 rigger wish <PROJECT> <TEXT> [--from <PROJECT>]
 ```
@@ -40,7 +40,7 @@ Recorded a decision for sample [10]
 | `blocker` | what stops the tag and is out of reach: the [queue goes on without the project](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) until it is cleared (v0.34.0); `--waits-for owner` or `service` says who ends it (v0.55.0) |
 | `shipped` | a release, as the release engine made it (v0.23.0) |
 
-An event against a [card](/rigger/reference/task/) rather than a project is `rigger task note <CARD> <TEXT> [--kind <KIND>]` - by the card's key, an alias or its id; cards live in the desk, so no project is named. A card's packet reads these back by kind.
+A [card](/rigger/reference/task/#named-where-a-project-is) is named in place of a project by its key, an alias or its id (v0.71.0): `rigger note ACME-4131 "…" --kind decision` is `rigger task note ACME-4131 …` in other words. Its packet reads these back by kind. `state`, `blocker` and `shipped` are a project's, and are refused for a card.
 
 What only the owner can settle is not a note: it is asked with [`rigger ask`](/rigger/reference/ask/).
 

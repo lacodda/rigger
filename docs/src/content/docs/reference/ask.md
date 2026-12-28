@@ -4,7 +4,7 @@ description: Ask the owner something only they can settle, with the answers ther
 ---
 
 ```
-rigger ask <PROJECT> <TEXT> [--kind <KIND>] [--option <ANSWER>]... [--advice <TEXT>] [--opens <TEXT>]... [--at <PLACE>] [--due <DAY>] [--json]
+rigger ask <PROJECT|CARD> <TEXT> [--kind <KIND>] [--option <ANSWER>]... [--advice <TEXT>] [--opens <TEXT>]... [--at <PLACE>] [--due <DAY>] [--json]
 ```
 
 A question is addressed to the owner. It waits in the [inbox](/rigger/reference/inbox/) and in the packet until [`rigger resolve`](/rigger/reference/resolve/) answers it, and the answer becomes a decision.
@@ -28,6 +28,8 @@ Only the text is needed. The rest is what makes a question quick to answer: the 
 | `--due` | The day the answer is needed by. |
 
 A text of several paragraphs comes through a pipe: `-` in its place reads standard input.
+
+A question about a [ticket](/rigger/reference/task/#named-where-a-project-is) is asked by its key (v0.71.0): it waits in the packet of that card, the inbox lists it under the key, and the answer is a decision on the card.
 
 ## Kinds
 

@@ -31,6 +31,7 @@ Under `--json` it prints the events and the texts that matched. `documents` is e
 | `events` | array | Matching events, best match first; with no word, the newest first. |
 | `events[]` | object | One event. |
 | `events[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `events[].card` | string or null | The [card](/rigger/reference/task/) it is about, by its key, when it is about one; `null` otherwise. |
 | `events[].project` | string | The project it belongs to. |
 | `events[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
 | `events[].date` | string | The day it was recorded, `YYYY-MM-DD`. |

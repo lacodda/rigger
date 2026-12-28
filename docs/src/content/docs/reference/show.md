@@ -4,7 +4,7 @@ description: The project's screen - what it is, where it stands, what it has wri
 ---
 
 ```
-rigger show [PROJECT] [--json]
+rigger show [PROJECT|CARD] [--json]
 ```
 
 Everything a person wants when they open a project, on one screen. Without a name it is the project of the directory you are in:
@@ -49,7 +49,7 @@ Next step
 
 ## `--json`
 
-The screen as data: the same facts, without the text form's sentences.
+The screen as data: the same facts, without the text form's sentences. Of a [card](/rigger/reference/task/#named-where-a-project-is) it is the card's own screen, and prints what [`task show`](/rigger/reference/task/#the-shape-of-task-show---json) does.
 
 <!-- json: show -->
 | Field | Type | Meaning |

@@ -20,6 +20,8 @@ It is named after the [profile](/rigger/reference/profile/), because a line of p
 
 The body carries the table of projects, and `project add` rewrites it when the skill is already installed. A project added after it was written would otherwise leave it describing a line one short, and an assistant asked to work on that project would read a skill that has never heard of it.
 
+At a [desk](/rigger/guides/tickets/) the skill is another one (v0.71.0): it answers to a ticket's key, says which letters the keys here begin with, and speaks of cards, branches and handing work over, where the other speaks of versions and releases.
+
 ## Why one, and why thin
 
 The skills a line keeps by hand grow. Each one carries a product summary, the ritual for starting a session, the ritual for shipping, a table of where things are, and the commands to run - sixteen kilobytes, seventeen times over, nearly identical, and every change to the ritual is seventeen edits. More often it is one edit and sixteen skills quietly out of date.

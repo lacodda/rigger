@@ -133,6 +133,14 @@ Neighbours are asking for:
 
 One is taken off the list by [`rigger resolve`](/rigger/reference/resolve/), like any wish.
 
+## About a ticket
+
+A question [asked about a card](/rigger/reference/ask/) is listed under the ticket's key, and the line on top counts tickets beside projects (v0.71.0):
+
+```console
+2 questions in 1 project and on 1 ticket
+```
+
 ## Tickets taken in kasl without a card
 
 In a [ticket profile](/rigger/reference/profile/), the last line names the tickets you took in kasl and never made a card for - read from kasl's inbox, as [`task incoming`](/rigger/reference/task/#tickets-from-kasls-inbox) reads it:
@@ -163,6 +171,7 @@ Under `--json` it prints the groups of the screen.
 | `blocked[].holds` | string or null | The version whose tag it holds: the stage the project is on; null when none is planned. |
 | `waiting` | array | The open questions, by kind and then oldest first; after them, by the place, those that are answered in one. |
 | `waiting[]` | object | One question. |
+| `waiting[].card` | string or null | The [card](/rigger/reference/task/) it is about, by its key, when it is about one; `null` otherwise. |
 | `waiting[].project` | string | The project asked. |
 | `waiting[].id` | integer | The question's id, for `rigger resolve`. |
 | `waiting[].date` | string | The day it was asked, `YYYY-MM-DD`. |
@@ -184,6 +193,7 @@ Under `--json` it prints the groups of the screen.
 | `waiting[].url` | string or null | Where the mockup is that it asks about; null when it asks about none. |
 | `put_off` | array | The questions the owner put off, not counted among the waiting. |
 | `put_off[]` | object | One question, as one of `waiting`. |
+| `put_off[].card` | string or null | The [card](/rigger/reference/task/) it is about, by its key, when it is about one; `null` otherwise. |
 | `put_off[].project` | string | The project asked. |
 | `put_off[].id` | integer | The question's id, for `rigger resolve`. |
 | `put_off[].date` | string | The day it was asked, `YYYY-MM-DD`. |
