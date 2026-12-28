@@ -4,18 +4,42 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { Answer } from '@/lib/api/generated/Answer'
+import type { Edit } from '@/lib/api/generated/Edit'
 import type { Channel } from '@/lib/api/generated/Channel'
 import type { Face } from '@/lib/api/generated/Face'
 import type { Inbox } from '@/lib/api/generated/Inbox'
+import type { Journal } from '@/lib/api/generated/Journal'
+import type { Kept } from '@/lib/api/generated/Kept'
 import type { NewRigger } from '@/lib/api/generated/NewRigger'
 import type { OfTask } from '@/lib/api/generated/OfTask'
 import type { Plan } from '@/lib/api/generated/Plan'
+import type { Reading } from '@/lib/api/generated/Reading'
 import type { RecordAt } from '@/lib/api/generated/RecordAt'
 import type { Row } from '@/lib/api/generated/Row'
+import type { Shelf } from '@/lib/api/generated/Shelf'
 import type { Stood } from '@/lib/api/generated/Stood'
 import type { Turn } from '@/lib/api/generated/Turn'
+import type { Whole } from '@/lib/api/generated/Whole'
 
-export type { Answer, Channel, Face, Inbox, NewRigger, OfTask, Plan, RecordAt, Row, Stood, Turn }
+export type {
+  Answer,
+  Channel,
+  Edit,
+  Face,
+  Inbox,
+  Journal,
+  Kept,
+  NewRigger,
+  OfTask,
+  Plan,
+  Reading,
+  RecordAt,
+  Row,
+  Shelf,
+  Stood,
+  Turn,
+  Whole,
+}
 
 /** The page has painted: the window can be seen. */
 export const showPainted = () => invoke<void>('show_painted')
@@ -61,6 +85,21 @@ export const meetCondition = (condition: number, met: boolean) =>
 /** Put what waits outside the plan to a place among its kind. Answers with the
  *  place it had. */
 export const moveLater = (id: number, place: number) => invoke<number>('move_later', { id, place })
+
+/** The texts a project has written down, and its newest decisions. */
+export const documents = (project: string) => invoke<Shelf>('documents', { project })
+export const document = (project: string, slug: string) =>
+  invoke<Reading>('document', { project, slug })
+/** The edits of a document, the newest first. */
+export const edits = (project: string, slug: string) => invoke<Edit[]>('edits', { project, slug })
+/** One edit, with what it changed and the text it left. */
+export const edit = (project: string, slug: string, number: number) =>
+  invoke<Whole>('edit', { project, slug, number })
+/** Keep a text over the edit it began from. */
+export const writeDocument = (project: string, slug: string, body: string, over: number) =>
+  invoke<Kept>('write_document', { project, slug, body, over })
+/** Every decision of a project, by the version it led to. */
+export const journal = (project: string) => invoke<Journal>('journal', { project })
 
 export const updateChannel = () => invoke<Channel>('update_channel')
 export const setUpdateChannel = (channel: Channel) =>

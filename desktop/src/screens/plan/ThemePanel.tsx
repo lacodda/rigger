@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Markdown } from '@/components/Markdown'
+import { EventLine } from '@/components/EventLine'
 import type { Found } from '@/lib/api/generated/Found'
 import type { InPlan } from '@/lib/api/generated/InPlan'
 import type { Planned } from '@/lib/api/generated/Planned'
@@ -29,7 +29,8 @@ import { openExternal } from '@/lib/open'
 import { why } from '@/lib/problem'
 import { queries } from '@/lib/query'
 import { titled } from '@/screens/plan/changes'
-import { isDone, lineOf, nameOf, plain, themeDone } from '@/screens/plan/plan'
+import { plain } from '@/lib/words'
+import { isDone, lineOf, nameOf, themeDone } from '@/screens/plan/plan'
 
 interface ThemePanelProps {
   theme: InPlan | undefined
@@ -164,7 +165,7 @@ function Inside({
                 )}
                 <ul className="mt-1 flex flex-col">
                   {events.map((event) => (
-                    <Said key={event.id} event={event} />
+                    <EventLine key={event.id} event={event} />
                   ))}
                 </ul>
               </section>
@@ -172,27 +173,5 @@ function Inside({
         )}
       </DrawerBody>
     </>
-  )
-}
-
-/** One event: its first line, and the whole of it once it is unfolded. */
-function Said({ event }: { event: Found }) {
-  const { t } = useTranslation()
-  const days = useDays()
-  return (
-    <li className="border-b border-line last:border-b-0">
-      <details className="group">
-        <summary className="flex cursor-pointer list-none gap-2 rounded-sm py-1.5 text-sm hover:bg-softer focus-visible:outline-2 focus-visible:outline-accent">
-          <span className="w-10 shrink-0 font-mono text-xs leading-5 text-faint">
-            {days.number(event.date)}
-          </span>
-          <span className="min-w-0">
-            <span className="text-xs text-dim">{t(`plan.kind.${event.kind}`, event.kind)}</span>
-            <span className="line-clamp-2 break-words group-open:hidden">{plain(event.body)}</span>
-          </span>
-        </summary>
-        <Markdown body={event.body} className="pb-2 pl-12 select-text" />
-      </details>
-    </li>
   )
 }

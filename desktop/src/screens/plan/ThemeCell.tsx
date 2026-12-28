@@ -5,7 +5,8 @@ import { cn } from 'dowel-ui'
 import { RowButton } from '@/components/ui/list-row'
 import { useDays } from '@/lib/days'
 import type { InPlan } from '@/lib/api/generated/InPlan'
-import { isDone, lineOf, nameOf, plain, themeDone } from '@/screens/plan/plan'
+import { plain } from '@/lib/words'
+import { isDone, lineOf, nameOf, themeDone } from '@/screens/plan/plan'
 
 interface ThemeCellProps {
   theme: InPlan

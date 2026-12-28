@@ -13,6 +13,7 @@ use crate::db::{Db, Document, Text, Writer};
 
 /// One edit of a document. The first is the text the record began with.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Edit {
     /// Counted from one, and never changed by an edit made after.
     pub number: usize,
@@ -36,6 +37,7 @@ pub struct Edit {
 
 /// What an edit changed in one section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Section {
     /// Null above the first heading.
     pub heading: Option<String>,
@@ -44,12 +46,14 @@ pub struct Section {
 
 /// A line that is in only one of the two texts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Line {
     pub how: How,
     pub text: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum How {
     Added,
@@ -58,6 +62,7 @@ pub enum How {
 
 /// An edit with everything it changed, and the text it left.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Whole {
     #[serde(flatten)]
     pub edit: Edit,

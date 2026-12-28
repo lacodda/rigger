@@ -25,7 +25,7 @@ const NOTHING_WAITS: Inbox = {
  *  worked on, and nothing newer than this window. */
 const USUAL: Record<string, Answer> = {
   record: () => READY,
-  faces: () => [{ name: 'sample', code: 'sa', accent: null, accent2: null }],
+  faces: () => [{ name: 'sample', code: 'sa', accent: null, accent2: null, line: false }],
   inbox: () => NOTHING_WAITS,
   line: () => [],
   next_turns: () => [],

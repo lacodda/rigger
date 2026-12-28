@@ -155,6 +155,7 @@ fn named_ids(text: &str) -> Vec<i64> {
 
 /// The decisions of a project, by the version they led to.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Journal {
     pub project: String,
     /// The newest first; what is decided for the version being built stands
@@ -163,6 +164,7 @@ pub struct Journal {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Chapter {
     /// None for what was decided when nothing was being built.
     pub version: Option<VersionFacts>,
@@ -170,6 +172,7 @@ pub struct Chapter {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Decided {
     /// What they are about: a theme, or a task of none. None for what was
     /// decided about the version, which stands first.

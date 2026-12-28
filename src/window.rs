@@ -11,6 +11,7 @@
 //! the command line behind every session refuses the record from then on
 //! until it is updated too.
 
+mod documents;
 mod plan;
 
 use std::path::Path;
@@ -22,11 +23,13 @@ use crate::checks;
 pub use crate::commands::inbox::Inbox;
 use crate::commands::{inbox, note};
 use crate::db::{self, Db, SCHEMA_VERSION};
+pub use crate::history::{Edit, Whole};
 use crate::paths;
 use crate::today;
 pub use crate::today::{Row, Turn};
-pub use crate::why::OfTask;
 use crate::why::of_task;
+pub use crate::why::{Journal, OfTask};
+pub use documents::{Kept, Reading, Shelf, document, documents, edit, edits, journal, write_document};
 pub use plan::{Plan, Stood, meet, move_later, move_theme, move_version, name_version, plan};
 
 /// How many turns ahead the window names.
@@ -103,6 +106,10 @@ fn open() -> Result<Db> {
     }
 }
 
+fn named(db: &Db, project: &str) -> Result<db::Project> {
+    db.project_by_name(project)?.with_context(|| format!("no project named '{project}'"))
+}
+
 /// What tells one state of the record from another without reading it: SQLite
 /// counts every change of a file in its header, whoever made it. The window
 /// looks at it to learn that a session or a command wrote something.
@@ -130,11 +137,14 @@ pub struct Face {
     pub accent: Option<String>,
     /// The second colour, of a mark drawn as a pair.
     pub accent2: Option<String>,
+    /// The place the record keeps for the whole line: its rules, its research.
+    pub line: bool,
 }
 
 /// Every project of the record, by name.
 pub fn faces() -> Result<Vec<Face>> {
     let face = |p: db::Project| Face {
+        line: p.kind == db::Kind::Service,
         name: p.name,
         code: p.mark_code,
         accent: p.accent,

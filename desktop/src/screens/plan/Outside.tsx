@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ReorderGrip, ReorderIndicator, useReorder } from '@/components/ui/reorderable-list'
 import type { Later } from '@/lib/api/generated/Later'
 import type { Carrying, Change } from '@/screens/plan/changes'
-import { plain } from '@/screens/plan/plan'
+import { plain } from '@/lib/words'
 import { ThemeGrid } from '@/screens/plan/ThemeGrid'
 
 interface OutsideProps {

@@ -15,4 +15,8 @@ accent: string | null,
 /**
  * The second colour, of a mark drawn as a pair.
  */
-accent2: string | null, };
+accent2: string | null, 
+/**
+ * The place the record keeps for the whole line: its rules, its research.
+ */
+line: boolean, };

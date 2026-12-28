@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
-use super::open;
+use super::{named, open};
 use crate::db::{Db, Later, Milestone, Project, Task, Theme, by_theme, is_milestone, version_order};
 
 #[derive(Debug, Clone, Serialize)]
@@ -90,10 +90,6 @@ pub struct Stood {
 pub fn plan(project: &str) -> Result<Plan> {
     let db = open()?;
     plan_in(&db, &named(&db, project)?)
-}
-
-fn named(db: &Db, project: &str) -> Result<Project> {
-    db.project_by_name(project)?.with_context(|| format!("no project named '{project}'"))
 }
 
 fn plan_in(db: &Db, project: &Project) -> Result<Plan> {

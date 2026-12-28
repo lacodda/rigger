@@ -1,6 +1,6 @@
 //! What the page may ask for.
 
-use rigger::window::{self, Answer, Face, Inbox, OfTask, Plan, RecordAt, Row, Stood, Turn};
+use rigger::window::{self, Answer, Edit, Face, Inbox, Journal, Kept, OfTask, Plan, Reading, RecordAt, Row, Shelf, Stood, Turn, Whole};
 use tauri::WebviewWindow;
 
 use crate::problem::{Result, aside};
@@ -99,4 +99,39 @@ pub async fn meet_condition(condition: i64, met: bool) -> Result<()> {
 #[tauri::command]
 pub async fn move_later(id: i64, place: usize) -> Result<usize> {
     aside(move || Ok(window::move_later(id, place)?)).await
+}
+
+/// The texts a project has written down, and its newest decisions.
+#[tauri::command]
+pub async fn documents(project: String) -> Result<Shelf> {
+    aside(move || Ok(window::documents(&project)?)).await
+}
+
+#[tauri::command]
+pub async fn document(project: String, slug: String) -> Result<Reading> {
+    aside(move || Ok(window::document(&project, &slug)?)).await
+}
+
+/// The edits of a document, the newest first.
+#[tauri::command]
+pub async fn edits(project: String, slug: String) -> Result<Vec<Edit>> {
+    aside(move || Ok(window::edits(&project, &slug)?)).await
+}
+
+/// One edit, with what it changed and the text it left.
+#[tauri::command]
+pub async fn edit(project: String, slug: String, number: usize) -> Result<Whole> {
+    aside(move || Ok(window::edit(&project, &slug, number)?)).await
+}
+
+/// Keeps what the owner wrote over the edit it began from.
+#[tauri::command]
+pub async fn write_document(project: String, slug: String, body: String, over: usize) -> Result<Kept> {
+    aside(move || Ok(window::write_document(&project, &slug, &body, over)?)).await
+}
+
+/// Every decision of a project, by the version it led to.
+#[tauri::command]
+pub async fn journal(project: String) -> Result<Journal> {
+    aside(move || Ok(window::journal(&project)?)).await
 }

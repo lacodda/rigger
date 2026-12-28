@@ -45,6 +45,33 @@ export const queries = {
     queryOptions({ queryKey: ['record', 'plan', project], queryFn: () => api.plan(project) }),
   why: (task: number) =>
     queryOptions({ queryKey: ['record', 'why', task], queryFn: () => api.why(task) }),
+  documents: (project: string) =>
+    queryOptions({
+      queryKey: ['record', 'documents', project],
+      queryFn: () => api.documents(project),
+    }),
+  document: (project: string, slug: string) =>
+    queryOptions({
+      queryKey: ['record', 'document', project, slug],
+      queryFn: () => api.document(project, slug),
+    }),
+  edits: (project: string, slug: string) =>
+    queryOptions({
+      queryKey: ['record', 'edits', project, slug],
+      queryFn: () => api.edits(project, slug),
+    }),
+  /** What an edit did never changes. */
+  edit: (project: string, slug: string, number: number) =>
+    queryOptions({
+      queryKey: ['edit', project, slug, number],
+      queryFn: () => api.edit(project, slug, number),
+      staleTime: Infinity,
+    }),
+  journal: (project: string) =>
+    queryOptions({
+      queryKey: ['record', 'journal', project],
+      queryFn: () => api.journal(project),
+    }),
   /** Reads git in every project, so it is not asked for again with each word
    *  somebody writes in the record: now and then, and on coming back. */
   turns: () =>

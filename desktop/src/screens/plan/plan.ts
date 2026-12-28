@@ -2,6 +2,7 @@ import type { InPlan } from '@/lib/api/generated/InPlan'
 import type { Plan } from '@/lib/api/generated/Plan'
 import type { Planned } from '@/lib/api/generated/Planned'
 import type { Task } from '@/lib/api/generated/Task'
+import { opening, plain } from '@/lib/words'
 
 /** A place for a theme: a version still to come, and which it is in it, counted
  *  from one among the others. */
@@ -18,30 +19,9 @@ export const themeDone = (theme: InPlan): boolean => theme.lines.every(isDone)
 export const lineOf = (theme: InPlan): number =>
   (theme.lines.find((line) => !isDone(line)) ?? theme.lines[0])?.id ?? 0
 
-/** What a line says without the marks of its markdown. */
-export const plain = (text: string): string => text.replaceAll('`', '').replaceAll('**', '')
-
-/** Where a first clause may end, and how long one may be. */
-const CLAUSE = /:\s|\.\s|;\s|\s[-—]\s/g
-const SHORT = 12
-const LONG = 90
-/** Not in the middle of a bracket or of a quotation. */
-const whole = (text: string): boolean =>
-  ['()', '«»', '“”'].every(
-    ([opens = '', closes = '']) => text.split(opens).length === text.split(closes).length,
-  )
-
-/** A theme in a few words: its title, or what a line of the plan begins with.
- *  Such a line is often a paragraph, and its first clause says what it is. */
-export function nameOf(theme: InPlan): string {
-  if (theme.theme !== null) return plain(theme.theme.title)
-  const text = plain(theme.lines[0]?.title ?? '')
-  for (const { index } of text.matchAll(CLAUSE)) {
-    if (index > LONG) break
-    if (index >= SHORT && whole(text.slice(0, index))) return text.slice(0, index)
-  }
-  return text
-}
+/** A theme in a few words: its title, or what a line of the plan begins with. */
+export const nameOf = (theme: InPlan): string =>
+  theme.theme === null ? opening(theme.lines[0]?.title ?? '') : plain(theme.theme.title)
 
 /** The versions themes can go to, in the order of the page. */
 export const shelvesOf = (plan: Plan): Planned[] =>

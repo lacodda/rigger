@@ -76,6 +76,7 @@ pub struct DocLine {
 
 /// Whose hand a text was written by, as far as the record can tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum Writer {
     Person,

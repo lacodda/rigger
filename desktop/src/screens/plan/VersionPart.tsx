@@ -11,7 +11,8 @@ import type { Planned } from '@/lib/api/generated/Planned'
 import { useRemembered } from '@/lib/remembered'
 import { bare, spoken } from '@/lib/versions'
 import type { Carrying } from '@/screens/plan/changes'
-import { beginsOpen, foldOf, plain, themeDone } from '@/screens/plan/plan'
+import { plain } from '@/lib/words'
+import { beginsOpen, foldOf, themeDone } from '@/screens/plan/plan'
 import { ThemeGrid } from '@/screens/plan/ThemeGrid'
 
 interface VersionPartProps {

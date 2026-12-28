@@ -716,6 +716,7 @@ pub struct AskedOf {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct VersionFacts {
     pub name: String,
     pub title: Option<String>,
