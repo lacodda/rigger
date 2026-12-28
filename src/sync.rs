@@ -335,9 +335,12 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
     // Changes are recorded oldest first, so that the record reads forwards
     // even though history is walked backwards.
     let before = db.newest_event()?;
+    // Where the work is told by task cards, a commit without a type speaks of
+    // a card, and there it is read.
+    let line = crate::profile::Config::load()?.current()?.1.kind == crate::profile::Kind::Line;
     let mut added = 0;
     db.at_once(|| {
-        for change in history.changes.iter().rev() {
+        for change in history.changes.iter().rev().filter(|change| change.typed || line) {
             // The timestamp is the commit's own: an event about a change that
             // landed in August must not date from the sync that read it, and a
             // change made after a tag must not sort before it. The sitting is
@@ -410,6 +413,8 @@ struct History {
 /// A commit that changed the product, ready to be recorded.
 struct CommitChange {
     hash: String,
+    /// Whether the message named its type.
+    typed: bool,
     body: String,
     /// The commit's whole timestamp. The day alone would place every change
     /// of a day at midnight, before any tag made that day - and `why` bounds
@@ -452,17 +457,27 @@ fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> 
     let commits_since_tag = u32::try_from(since_tag).unwrap_or(u32::MAX);
 
     let mut whole = true;
-    let mut changes = Vec::new();
+    let mut manner = crate::commit::Manner::default();
+    let mut said = Vec::new();
     let walk = repo.history(None).context("cannot walk the history")?;
     for step in walk.take(READ_DEPTH) {
         let Ok(commit) = step else {
             whole = false;
             break;
         };
-        if let Some(change) = read_change(repo, &commit) {
-            changes.push(change);
+        let Ok(message) = repo.message(&commit.id) else { continue };
+        // Worded by git or by a robot, and no work of anyone here.
+        let by_hand = commit.parents.len() < 2 && !commit.author.name.ends_with("[bot]");
+        if by_hand {
+            manner.hear(&message);
         }
+        said.push((commit, message, by_hand));
     }
+    let plain = manner.is_plain();
+    let changes = said
+        .iter()
+        .filter_map(|(commit, message, by_hand)| read_change(commit, message, plain && *by_hand))
+        .collect();
     Ok(History {
         whole,
         commits_since_tag,
@@ -471,16 +486,18 @@ fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> 
     })
 }
 
-/// A commit, if its message says it changed the product.
-fn read_change(repo: &Repository, commit: &Commit) -> Option<CommitChange> {
-    let message = repo.message(&commit.id).ok()?;
-    let parsed = crate::commit::parse(&message)?;
-    if !parsed.is_a_change() {
-        return None;
-    }
+/// A commit, if its message says it changed the product. In a repository that
+/// keeps no convention a message with no type says so as well.
+fn read_change(commit: &Commit, message: &str, plain: bool) -> Option<CommitChange> {
+    let parsed = crate::commit::parse(message).filter(|parsed| !plain || parsed.is_typed());
+    let (typed, body) = match parsed {
+        Some(parsed) => (true, parsed.is_a_change().then(|| parsed.body())),
+        None => (false, plain.then(|| crate::commit::plain(message).map(str::to_string)).flatten()),
+    };
     Some(CommitChange {
         hash: commit.id.clone(),
-        body: parsed.body(),
+        typed,
+        body: body?,
         moment: moment(commit.committer.seconds),
         authored: moment(commit.author.seconds),
     })

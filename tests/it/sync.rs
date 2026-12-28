@@ -710,6 +710,63 @@ fn changes(data: &Path, project: &str) -> Vec<(i64, String)> {
     rows.collect::<Result<_, _>>().unwrap()
 }
 
+/// Two repositories of three keep no convention, and rigger used to find no
+/// change in any of them.
+#[test]
+fn where_no_convention_is_kept_the_first_line_is_the_change() {
+    let data = tempfile::tempdir().unwrap();
+    let (plain, typed) = (data.path().join("plain"), data.path().join("typed"));
+    let said = [
+        "Read a sheet\n\nIt was asked for.",
+        "Write the report (#2)",
+        "docs: say how",
+        "fix: close the file",
+        "Release 0.1.0",
+        "net: close the socket",
+        "Sort the rows",
+        "Sort them faster",
+        "Draw a chart",
+        "Print it",
+        "Print it in colour",
+    ];
+    let steps: Vec<(&str, &str)> = said.iter().map(|message| (*message, "")).collect();
+    repo_with_history(&plain, &steps);
+    let mut steps: Vec<(&str, &str)> = [("feat: read a sheet", ""), ("docs: say how", ""), ("test: read one", "")].repeat(4);
+    steps.push(("Draw a chart", ""));
+    repo_with_history(&typed, &steps);
+    rigger(data.path()).arg("init").assert().success();
+    for root in [&plain, &typed] {
+        rigger(data.path()).args(["project", "add"]).arg(root).assert().success();
+    }
+    output(data.path(), &["sync"]);
+    let bodies = |project: &str| -> Vec<String> { changes(data.path(), project).into_iter().map(|(_, body)| body).collect() };
+    let mut found = bodies("plain");
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "Draw a chart",
+            "Print it",
+            "Print it in colour",
+            "Read a sheet",
+            "Sort the rows",
+            "Sort them faster",
+            "Write the report (#2)",
+            "fix: close the file",
+            "net: close the socket",
+        ]
+    );
+    assert!(bodies("typed").iter().all(|body| body == "feat: read a sheet"), "{:?}", bodies("typed"));
+    // Asked again, nothing is new.
+    let again = json(data.path(), &["sync", "plain"]);
+    assert_eq!(again[0]["changes_recorded"], 0);
+
+    // Where the work is told by task cards, only what names its type is.
+    output(data.path(), &["profile", "add", "desk", "--kind", "tickets", "--use"]);
+    rigger(data.path()).args(["project", "add"]).arg(&plain).assert().success();
+    assert_eq!(json(data.path(), &["sync", "plain"])[0]["changes_recorded"], 1);
+}
+
 /// One commit of `file`, authored and committed at `at`.
 fn commit_at(root: &Path, file: &str, message: &str, at: &str) {
     std::fs::write(root.join(file), message).unwrap();

@@ -10,6 +10,12 @@
 //! belong in git, where they already are. Only `feat`, `fix` and anything
 //! marked breaking become events (the owner's rule, and the one a changelog
 //! generator uses).
+//!
+//! Most repositories in the world keep no convention at all, and those that do
+//! keep it nearly everywhere: of 58 popular ones 41 type fewer than a third of
+//! their commits, 16 more than half, and next to nobody is between. In the
+//! first kind the first line of a message is what there is, and it is taken as
+//! it stands.
 
 /// A commit message that follows the convention.
 #[derive(Debug, PartialEq, Eq)]
@@ -23,7 +29,57 @@ pub struct Conventional {
 /// The types worth recording as a change to the product.
 const RECORDED: [&str; 2] = ["feat", "fix"];
 
+/// The types there are, by which a typed message is told from any other with a
+/// colon in it: `net: close the socket` names a package, and not a type.
+const TYPES: [&str; 11] = ["feat", "fix", "docs", "chore", "refactor", "test", "ci", "build", "perf", "style", "revert"];
+
+/// Fewer messages than this say nothing of how a repository writes them.
+const ENOUGH: usize = 10;
+
+/// How a repository writes what its commits did, learnt from the commits.
+#[derive(Debug, Default)]
+pub struct Manner {
+    typed: usize,
+    all: usize,
+}
+
+impl Manner {
+    /// Takes one message in. A merge and a robot's commit are left out by the
+    /// caller: both are worded by a program.
+    pub fn hear(&mut self, message: &str) {
+        self.all += 1;
+        self.typed += usize::from(parse(message).is_some_and(|c| c.is_typed()));
+    }
+
+    /// Whether the messages keep no convention, so that one that has no type
+    /// is no exception but the way of the place.
+    pub fn is_plain(&self) -> bool {
+        self.all >= ENOUGH && self.typed * 2 < self.all
+    }
+}
+
+/// What a message says was done, where no convention is kept: its first line.
+///
+/// A line that only names a release says what its tag says already, and a
+/// commit waiting to be folded into another is not one yet.
+pub fn plain(message: &str) -> Option<&str> {
+    let line = message.lines().next()?.trim();
+    let waits = ["fixup! ", "squash! ", "amend! "].iter().any(|mark| line.starts_with(mark));
+    let around = |word: &str| {
+        let word = word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        ["", "release", "released", "bump", "version", "to", "prepare", "for", "tag"].contains(&word.as_str())
+    };
+    let of_release = line.split_whitespace().all(|word| around(word) || crate::tags::named(word).is_some());
+    (!line.is_empty() && !waits && !of_release).then_some(line)
+}
+
 impl Conventional {
+    /// Whether what stands before the colon is a type, and not a package or a
+    /// word of the sentence.
+    pub fn is_typed(&self) -> bool {
+        TYPES.contains(&self.kind.as_str())
+    }
+
     /// Whether this commit changed the product, rather than the work around
     /// it. A breaking commit is recorded whatever its type: `refactor!` that
     /// removes a flag is a change to the product by any reading.
@@ -98,6 +154,38 @@ pub fn parse(message: &str) -> Option<Conventional> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_repository_is_plain_when_most_of_it_is() {
+        let heard = |typed: usize, plain: usize| {
+            let mut manner = Manner::default();
+            (0..typed).for_each(|_| manner.hear("docs: say it"));
+            // A colon alone is no type.
+            (0..plain).for_each(|_| manner.hear("net: close the socket"));
+            manner.is_plain()
+        };
+        assert!(heard(4, 6));
+        assert!(!heard(5, 5));
+        assert!(!heard(20, 0));
+        // Nine commits are too few to tell a habit from a beginning.
+        assert!(!heard(0, 9));
+    }
+
+    #[test]
+    fn a_plain_message_is_its_first_line_unless_it_only_names_a_release() {
+        assert_eq!(plain("Close the socket (#12)\n\nIt leaked."), Some("Close the socket (#12)"));
+        assert_eq!(plain("Bump the limit to 40"), Some("Bump the limit to 40"));
+        for nothing in [
+            "",
+            "v1.2.0",
+            "Release 1.2.0",
+            "Bump version to 1.2.0",
+            "release: v1.2.0",
+            "fixup! Close the socket",
+        ] {
+            assert_eq!(plain(nothing), None, "{nothing:?}");
+        }
+    }
 
     fn parsed(message: &str) -> Conventional {
         parse(message).unwrap_or_else(|| panic!("did not parse: {message:?}"))

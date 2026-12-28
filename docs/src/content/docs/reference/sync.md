@@ -165,6 +165,8 @@ The line writes [Conventional Commits](https://www.conventionalcommits.org/), so
 
 Only what changed the product is recorded: `feat`, `fix`, and anything marked breaking with `!` or a `BREAKING CHANGE:` footer. `chore`, `docs`, `test`, `refactor`, `style` and `ci` are how the work was done rather than what shipped - they are in git, which is where a question about them belongs. A message that does not follow the convention at all is not an error; it is simply not a fact this can read.
 
+Most repositories keep no convention, and there the first line of a message is the change (v0.69.0). `sync` learns which kind it is reading: where fewer than half of the last 300 commits name a type - and there are ten of them to tell by - every commit is recorded as its first line says it. Merges and the commits of robots are left out, and so is a line that only names a release, which its tag has said. A message that does name a type is still read by it, so a `docs:` among them records nothing. In a [profile of tickets](/rigger/reference/profile/) nothing of this happens: a commit without a type speaks of a card there.
+
 An event is dated by its commit, not by the sync that read it, so a project synced for the first time arrives with its history spread across the months it actually happened in.
 
 The commit's hash is what makes recording it twice impossible - not its text, since two commits may well say the same.
