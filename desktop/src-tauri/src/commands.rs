@@ -1,6 +1,6 @@
 //! What the page may ask for.
 
-use rigger::window::{self, Answer, Edit, Face, Inbox, Journal, Kept, OfTask, Plan, Reading, RecordAt, Row, Shelf, Stood, Turn, Whole};
+use rigger::window::{self, Answer, Edit, Face, Inbox, Journal, Kept, Lane, OfTask, Plan, Reading, RecordAt, Row, Shelf, Stood, Turn, Went, Whole};
 use tauri::WebviewWindow;
 
 use crate::problem::{Result, aside};
@@ -134,4 +134,16 @@ pub async fn write_document(project: String, slug: String, body: String, over: u
 #[tauri::command]
 pub async fn journal(project: String) -> Result<Journal> {
     aside(move || Ok(window::journal(&project)?)).await
+}
+
+/// The releases of the line, project by project.
+#[tauri::command]
+pub async fn calendar() -> Result<Vec<Lane>> {
+    aside(|| Ok(window::calendar()?)).await
+}
+
+/// Everything that went out of a project, the newest first.
+#[tauri::command]
+pub async fn went_out(project: String) -> Result<Vec<Went>> {
+    aside(move || Ok(window::went_out(&project)?)).await
 }

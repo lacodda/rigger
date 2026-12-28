@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { CalendarDays, FileText, Inbox, ListTree, Sunrise, type LucideIcon } from 'lucide-react'
+import { CalendarScreen } from '@/screens/calendar/CalendarScreen'
 import { DocumentsScreen } from '@/screens/documents/DocumentsScreen'
 import { InboxScreen } from '@/screens/inbox/InboxScreen'
 import { PlanScreen } from '@/screens/plan/PlanScreen'
@@ -30,7 +31,13 @@ export const SCREENS: readonly Screen[] = [
     letter: 'D',
     view: () => <DocumentsScreen />,
   },
-  { key: 'calendar', path: '/calendar', icon: CalendarDays, letter: 'C' },
+  {
+    key: 'calendar',
+    path: '/calendar',
+    icon: CalendarDays,
+    letter: 'C',
+    view: () => <CalendarScreen />,
+  },
 ]
 
 export const screenAt = (path: string): Screen | undefined =>

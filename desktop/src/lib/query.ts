@@ -72,6 +72,12 @@ export const queries = {
       queryKey: ['record', 'journal', project],
       queryFn: () => api.journal(project),
     }),
+  calendar: () => queryOptions({ queryKey: ['record', 'calendar'], queryFn: api.calendar }),
+  wentOut: (project: string) =>
+    queryOptions({
+      queryKey: ['record', 'went-out', project],
+      queryFn: () => api.wentOut(project),
+    }),
   /** Reads git in every project, so it is not asked for again with each word
    *  somebody writes in the record: now and then, and on coming back. */
   turns: () =>

@@ -2,8 +2,7 @@
 //! (docs/adr/0014-the-command-line-and-the-window-are-one-library.md).
 //!
 //! `main.rs` is thin, so that tests reach the application without a window.
-//! What the page may ask for is in `commands`; the releases, and which of the
-//! two lines this machine follows, in `releases`; bringing one down in
+//! What the page may ask for is in `commands`; bringing a newer rigger down in
 //! `updates`; why something did not come about in `problem`.
 
 pub mod commands;
@@ -77,6 +76,8 @@ pub fn run() {
             commands::edit,
             commands::write_document,
             commands::journal,
+            commands::calendar,
+            commands::went_out,
             updates::update_channel,
             updates::set_update_channel,
             updates::new_rigger,

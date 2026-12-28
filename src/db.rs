@@ -36,7 +36,7 @@ pub use milestone::{Condition, Milestone, is_milestone};
 use mockups::{MOCKUP_COLUMNS, MOCKUP_JOIN, mockup_from};
 pub use mockups::{Mockup, names as theme_names};
 pub use numbers::Renumbered;
-pub use plan::CurrentStage;
+pub use plan::{CurrentStage, PlanNow};
 use theme::{PLAN_ORDER, THEME_OF};
 pub use theme::{Theme, by_theme};
 pub use why::TaskFacts;

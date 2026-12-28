@@ -25,6 +25,8 @@ export function useDays() {
     short: written({ day: 'numeric', month: 'long' }),
     /** `Thursday, 24 December` */
     long: written({ weekday: 'long', day: 'numeric', month: 'long' }),
+    /** `December 2026` */
+    month: written({ month: 'long', year: 'numeric' }),
     /** `24.12`, for a day among others */
     number: written({ day: '2-digit', month: '2-digit' }),
     /** `14:05`, of a moment and not of a day */

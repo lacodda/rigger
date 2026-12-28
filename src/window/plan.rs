@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use super::{named, open};
-use crate::db::{Db, Later, Milestone, Project, Task, Theme, by_theme, is_milestone, version_order};
+use crate::db::{CurrentStage, Db, Later, Milestone, PlanNow, Project, Task, Theme, by_theme, is_milestone, version_order};
 
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -67,6 +67,19 @@ pub enum Stand {
     /// Built beside the stable line.
     Alpha,
     ToCome,
+}
+
+impl Stand {
+    /// Of a version that is not out.
+    pub(super) fn ahead(version: &str, now: &PlanNow) -> Stand {
+        let is = |stage: &CurrentStage| stage.version == version;
+        match () {
+            () if now.alpha.as_ref().is_some_and(is) => Stand::Alpha,
+            () if now.assembled.iter().any(is) => Stand::Assembled,
+            () if now.current.as_ref().is_some_and(is) => Stand::Building,
+            () => Stand::ToCome,
+        }
+    }
 }
 
 /// A theme in the place it has in a version. A line of none is one by itself.
@@ -125,14 +138,10 @@ fn plan_in(db: &Db, project: &Project) -> Result<Plan> {
             .version_card(project.id, Some(&line.version))?
             .with_context(|| format!("{} is in no plan", line.version))?;
         let shipped = card.status == "shipped";
-        let is = |stage: &crate::db::CurrentStage| stage.version == card.version;
         let version = Planned {
-            stand: match () {
-                () if shipped => Stand::Shipped,
-                () if card.alpha => Stand::Alpha,
-                () if now.assembled.iter().any(is) => Stand::Assembled,
-                () if now.current.as_ref().is_some_and(is) => Stand::Building,
-                () => Stand::ToCome,
+            stand: match shipped {
+                true => Stand::Shipped,
+                false => Stand::ahead(&card.version, &now),
             },
             // What went out is history, and `why` tells it.
             themes: match shipped {

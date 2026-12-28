@@ -3,11 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Clock, TriangleAlert } from 'lucide-react'
 import { cn } from 'dowel-ui'
+import { Pips } from '@/components/Pips'
 import { ProjectMark } from '@/components/ProjectMark'
 import type { Row } from '@/lib/api'
 import type { Stretch } from '@/lib/api/generated/Stretch'
 import { bare, spoken } from '@/lib/versions'
 import { calls } from '@/screens/today/digest'
+import { howFar } from '@/screens/today/words'
 
 /** A project to a row: what is out, what is being built on its stable line and
  *  beside it, what waits for its release and for the person. */
@@ -144,10 +146,7 @@ function Line({ row }: { row: Row }) {
  *  done, in the conditions a milestone has to meet. */
 function Bar({ of: version }: { of: Stretch }) {
   const { t } = useTranslation()
-  const { conditions } = version
-  const promised = conditions !== null && version.done === version.themes
-  const [done, all] = promised ? [conditions.met, conditions.of] : [version.done, version.themes]
-  const counted = `${done}/${all}`
+  const { counted, done, of } = howFar(t, version)
   return (
     <span className="flex flex-wrap items-center justify-between gap-x-3">
       <span className="min-w-0 flex-[1_1_150px]">
@@ -155,34 +154,9 @@ function Bar({ of: version }: { of: Stretch }) {
         {version.title !== null && ` ${t('today.quoted', { title: version.title })}`}
       </span>
       <span className="flex shrink-0 items-center gap-1.5 text-dim">
-        <Pips done={done} of={all} />
-        <span className="font-mono">{promised ? t('today.conditions', { counted }) : counted}</span>
+        <Pips done={done} of={of} />
+        <span className="font-mono">{counted}</span>
       </span>
-    </span>
-  )
-}
-
-/** More parts than this are a number, not a picture. */
-const PIPS = 14
-
-function Pips({ done, of, tone }: { done: number; of: number; tone?: 'warn' }) {
-  if (of > PIPS) return null
-  return (
-    <span aria-hidden className="flex gap-0.5">
-      {Array.from({ length: of }, (_, at) => (
-        <i
-          key={at}
-          className={cn(
-            'box-border h-3 rounded-sm border',
-            tone === 'warn' ? 'w-2' : 'w-1',
-            at >= done
-              ? 'border-edge'
-              : tone === 'warn'
-                ? 'border-warn bg-warn'
-                : 'border-dim bg-dim',
-          )}
-        />
-      ))}
     </span>
   )
 }

@@ -11,6 +11,7 @@
 //! the command line behind every session refuses the record from then on
 //! until it is updated too.
 
+mod calendar;
 mod documents;
 mod plan;
 
@@ -29,6 +30,7 @@ use crate::today;
 pub use crate::today::{Row, Turn};
 use crate::why::of_task;
 pub use crate::why::{Journal, OfTask};
+pub use calendar::{Lane, Went, calendar, went_out};
 pub use documents::{Kept, Reading, Shelf, document, documents, edit, edits, journal, write_document};
 pub use plan::{Plan, Stood, meet, move_later, move_theme, move_version, name_version, plan};
 

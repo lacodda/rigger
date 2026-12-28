@@ -10,6 +10,7 @@ import type { Face } from '@/lib/api/generated/Face'
 import type { Inbox } from '@/lib/api/generated/Inbox'
 import type { Journal } from '@/lib/api/generated/Journal'
 import type { Kept } from '@/lib/api/generated/Kept'
+import type { Lane } from '@/lib/api/generated/Lane'
 import type { NewRigger } from '@/lib/api/generated/NewRigger'
 import type { OfTask } from '@/lib/api/generated/OfTask'
 import type { Plan } from '@/lib/api/generated/Plan'
@@ -19,6 +20,7 @@ import type { Row } from '@/lib/api/generated/Row'
 import type { Shelf } from '@/lib/api/generated/Shelf'
 import type { Stood } from '@/lib/api/generated/Stood'
 import type { Turn } from '@/lib/api/generated/Turn'
+import type { Went } from '@/lib/api/generated/Went'
 import type { Whole } from '@/lib/api/generated/Whole'
 
 export type {
@@ -29,6 +31,7 @@ export type {
   Inbox,
   Journal,
   Kept,
+  Lane,
   NewRigger,
   OfTask,
   Plan,
@@ -38,6 +41,7 @@ export type {
   Shelf,
   Stood,
   Turn,
+  Went,
   Whole,
 }
 
@@ -110,3 +114,8 @@ export const newRigger = () => invoke<NewRigger | null>('new_rigger')
 export const updateRigger = () => invoke<void>('update_rigger')
 export const onUpdateProgress = (told: (share: number) => void) =>
   listen<number>('update-progress', (event) => told(event.payload))
+
+/** The releases of the line, project by project. */
+export const calendar = () => invoke<Lane[]>('calendar')
+/** Everything that went out of a project, the newest first. */
+export const wentOut = (project: string) => invoke<Went[]>('went_out', { project })

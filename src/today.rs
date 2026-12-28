@@ -22,7 +22,7 @@ use crate::delivery::Delivery;
 use crate::queue::{self, Candidate};
 
 /// How many days back a release is news.
-const LATELY: i64 = 7;
+pub(crate) const LATELY: i64 = 7;
 
 /// Where one project stands.
 #[derive(Debug, Clone, Serialize)]
@@ -106,6 +106,17 @@ pub struct Conditions {
     pub of: usize,
 }
 
+impl Conditions {
+    /// Of a milestone that names any.
+    pub(crate) fn of(stage: &CurrentStage) -> Option<Conditions> {
+        let milestone = stage.milestone.as_ref().filter(|m| !m.conditions.is_empty())?;
+        Some(Conditions {
+            met: milestone.conditions.len() - milestone.unmet(),
+            of: milestone.conditions.len(),
+        })
+    }
+}
+
 /// A milestone still to begin. One that waits outside the plan has no number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -168,10 +179,7 @@ fn row(db: &Db, project: &Project, since: &str, waiting: Vec<i64>) -> Result<Row
             title: stage.title.clone(),
             done: themes - open,
             themes,
-            conditions: stage.milestone.as_ref().filter(|m| !m.conditions.is_empty()).map(|m| Conditions {
-                met: m.conditions.len() - m.unmet(),
-                of: m.conditions.len(),
-            }),
+            conditions: Conditions::of(stage),
         }
     };
     let shipped = db.last_shipped_version(project.id)?.map(|(version, date)| Out {

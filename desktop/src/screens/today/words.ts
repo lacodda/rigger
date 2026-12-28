@@ -3,6 +3,7 @@ import type { Turn } from '@/lib/api'
 import type { Checks } from '@/lib/api/generated/Checks'
 import type { Note } from '@/lib/api/generated/Note'
 import type { Release } from '@/lib/api/generated/Release'
+import type { Stretch } from '@/lib/api/generated/Stretch'
 import type { Unfinished } from '@/lib/api/generated/Unfinished'
 import type { useDays } from '@/lib/days'
 import { bare, spoken } from '@/lib/versions'
@@ -97,4 +98,16 @@ export function outOf(t: TFunction, { versions }: Outing): string {
   return versions.length < 3
     ? versions.map((one) => bare(one.version)).join(', ')
     : t('today.releases', { count: versions.length, newest })
+}
+
+/** How much of a version is done: in themes, and once those are done, in the
+ *  conditions a milestone has to meet. */
+export function howFar(
+  t: TFunction,
+  { done, themes, conditions }: Pick<Stretch, 'done' | 'themes' | 'conditions'>,
+): { done: number; of: number; counted: string } {
+  if (conditions === null || done < themes)
+    return { done, of: themes, counted: `${done}/${themes}` }
+  const counted = `${conditions.met}/${conditions.of}`
+  return { done: conditions.met, of: conditions.of, counted: t('today.conditions', { counted }) }
 }
