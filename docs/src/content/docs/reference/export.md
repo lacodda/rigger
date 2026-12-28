@@ -176,8 +176,9 @@ The line ending is the file's own. Every hub written on Windows is CRLF, and a g
 Every generator on a line needs the same list - which products exist, what each one's mark and colour are, what shape of thing it is, where to read about it. `--line` writes it as JSON, from the same record:
 
 ```console
-$ rigger export --line --to ..\line\line.json
-Wrote ..\line\line.json - 18 products
+$ rigger export --line --to docs\public\line.json
+attic is left out: its repository is private
+Wrote docs\public\line.json - 18 products
 ```
 
 ```json
@@ -191,14 +192,16 @@ Wrote ..\line\line.json - 18 products
       "mark": "sa",
       "accent": "#3FA873",
       "form": "cli",
-      "repository": "https://github.com/example/sample.git",
+      "repository": "https://github.com/example/sample",
+      "release": "v0.3.0",
+      "released_at": "2026-10-02",
       "docs": "https://example.github.io/sample/"
     }
   ]
 }
 ```
 
-The fields come from [`project mark`](/rigger/reference/project/) and from the repository itself. A product recorded before its mark was drawn is still published, with those fields simply absent - leaving it out would make the registry disagree with the record about what exists, which is the fault this command fixes. Without `--to` the JSON goes to standard output.
+The fields come from [`project mark`](/rigger/reference/project/) and from the repository itself. A product recorded before its mark was drawn is still published, with those fields simply absent - leaving it out would make the registry disagree with the record about what exists, which is the fault this command fixes. The repository's address and its last release are what GitHub shows of it (v0.58.0). Without `--to` the JSON goes to standard output.
 
 With `--to` and `--json`, it prints what was written instead of the registry:
 
@@ -207,6 +210,10 @@ With `--to` and `--json`, it prints what was written instead of the registry:
 | --- | --- | --- |
 | `path` | string | The file named by `--to`. |
 | `product_count` | integer | How many products the registry holds. |
+| `left_out` | array | The projects with a repository that are not in it, because GitHub does not call them public. |
+| `left_out[]` | object | One of them. |
+| `left_out[].project` | string | Its name. |
+| `left_out[].why` | string | `private`, `not-found` - GitHub knows of no such repository, or does not say so to this account - or `not-on-github`. |
 | `changed` | boolean | Whether the registry differs from what the file held. |
 | `written` | boolean | Whether the file was written. |
 
@@ -225,14 +232,22 @@ Without `--to` the registry itself is the output; its products leave out any fie
 | `products[].accent` | string | The mark's colour, `#RRGGBB`. |
 | `products[].accent2` | string | The second colour, for a mark drawn as a pair. Absent when there is none. |
 | `products[].form` | string | What shape of thing it is: `cli`, `desktop`, `web`, `library` or `service`. |
-| `products[].repository` | string | The repository's `https://` address. |
+| `products[].repository` | string | The address of its page on GitHub. |
+| `products[].release` | string | Its last release there, by its tag. Absent when it has made none. |
+| `products[].released_at` | string | The day of that release, `YYYY-MM-DD`. |
 | `products[].docs` | string | The documentation's `https://` address. |
 
 ### What it will not publish
 
 The record holds paths on a machine, the hubs in a notes vault, the stages of unreleased work and the questions waiting for an owner. This command writes into a public repository, so the one mistake it can make is the one that cannot be taken back.
 
-The rendered file is therefore checked before it is written, every time, rather than reviewed by whoever remembers to: a drive letter, a UNC prefix or a home directory anywhere in it refuses the write, as does a repository or documentation address that is not `https://`. The check reads the finished JSON rather than the fields it knows about, because the field that leaks will be the one added after the check was written.
+**Only what GitHub calls public.** A repository is opened and closed by a click there, and the record hears nothing of it. So GitHub is asked each time the registry is written (v0.58.0): a product whose repository is private, is not found or is kept elsewhere is left out, and named on standard error, where only the one running the command reads it. When GitHub does not answer nothing is written.
+
+**Nothing of the machine.** The rendered file is checked before it is written, every time, rather than reviewed by whoever remembers to: a drive letter, a UNC prefix or a home directory anywhere in it refuses the write, as does a repository or documentation address that is not `https://`. The check reads the finished JSON rather than the fields it knows about, because the field that leaks will be the one added after the check was written.
+
+### Where to read one
+
+The registry of the line rigger is made in is published with this documentation, and written again with every release of rigger: [`https://lacodda.github.io/rigger/line.json`](https://lacodda.github.io/rigger/line.json). A generator reads it there instead of keeping a list of its own.
 
 ## Related
 

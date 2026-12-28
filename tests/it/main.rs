@@ -42,6 +42,7 @@ mod profile;
 mod prose;
 mod queue;
 mod refactor;
+mod registry;
 mod reimport;
 mod release_consistency;
 mod renumber;

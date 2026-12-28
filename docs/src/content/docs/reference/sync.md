@@ -191,6 +191,7 @@ Under `--json` it prints an array with one report per project read.
 | --- | --- | --- |
 | `[]` | object | One project's report. |
 | `[].project` | string | The project's name. |
+| `[].remote` | string | The address of its repository, when the record had another or none; absent otherwise. |
 | `[].shipped` | array | Versions this run recorded as shipped, because a tag proves it. |
 | `[].shipped[]` | object | One version a tag closed. |
 | `[].shipped[].version` | string | The version, as the tag spells it. |

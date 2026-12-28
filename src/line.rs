@@ -9,15 +9,21 @@
 //! not know it is stale.
 //!
 //! So the record holds it once and publishes it. What is published is only
-//! what is already public: a name, a mark, a colour, a repository, a
-//! documentation site. Never a path on a machine, never a hub, never a
-//! stage, never a question waiting for the owner. That boundary is the
-//! whole risk of this command, so it is a test rather than a habit.
+//! what is already public: a name, a mark, a colour, a repository and its last
+//! release, a documentation site. Never a path on a machine, never a hub, never
+//! a stage, never a question waiting for the owner. That boundary is the whole
+//! risk of this command, so it is a test rather than a habit.
+//!
+//! Which repositories are public the record cannot know: that is changed on
+//! GitHub, by a click. So GitHub is asked each time the registry is written, and
+//! a product it does not call public is not in it.
 
 use anyhow::{Result, bail};
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::db::{Db, Kind, Project};
+use crate::github::{self, Unread};
 
 /// The shapes of thing this line builds.
 ///
@@ -50,38 +56,124 @@ pub struct Product {
     pub accent2: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form: Option<String>,
+    pub repository: String,
+    /// The last release its page on GitHub shows, by its tag, and its day.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub repository: Option<String>,
+    pub release: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub released_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub docs: Option<String>,
 }
 
-/// Builds the registry from the record.
+/// Why a project is not in the registry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Why {
+    /// Its repository is closed.
+    Private,
+    /// GitHub knows of no such repository, or does not say so to this account.
+    NotFound,
+    /// It has no repository there, and nobody else is asked.
+    NotOnGithub,
+}
+
+impl Why {
+    pub fn describe(self) -> &'static str {
+        match self {
+            Why::Private => "its repository is private",
+            Why::NotFound => "GitHub does not find its repository",
+            Why::NotOnGithub => "it has no repository on GitHub",
+        }
+    }
+}
+
+/// A project that is not in the registry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LeftOut {
+    pub project: String,
+    pub why: Why,
+}
+
+/// What GitHub says to everybody of one repository.
+#[derive(Debug, PartialEq, Eq)]
+struct Page {
+    url: String,
+    release: Option<(String, String)>,
+}
+
+fn page(answer: &Value) -> Result<Page, Why> {
+    match answer["isPrivate"].as_bool() {
+        Some(false) => {}
+        Some(true) => return Err(Why::Private),
+        None => return Err(Why::NotFound),
+    }
+    let text = |value: &Value| value.as_str().map(str::to_string);
+    let release = &answer["latestRelease"];
+    let day = text(&release["publishedAt"]).map(|at| at.split('T').next().unwrap_or(&at).to_string());
+    Ok(Page {
+        url: text(&answer["url"]).ok_or(Why::NotFound)?,
+        release: text(&release["tagName"]).zip(day),
+    })
+}
+
+/// Builds the registry from the record and from what GitHub shows, and says
+/// what is not in it.
 ///
-/// A project with no repository is left out: the registry says what the
-/// line ships, and a place the record keeps for itself ships nothing.
-pub fn build(db: &Db, about: impl Fn(&Project) -> Option<String>) -> Result<Registry> {
-    let mut products: Vec<Product> = db
-        .projects()?
-        .into_iter()
-        .filter(|p| p.kind == Kind::Repo)
-        .map(|p| Product {
-            about: about(&p),
-            name: p.name,
-            mark: p.mark_code,
-            accent: p.accent,
-            accent2: p.accent2,
-            form: p.form,
-            repository: p.remote,
-            docs: p.docs_url,
-        })
-        .collect();
+/// A project with no repository of its own is not even named as left out: the
+/// registry says what the line ships, and a folder of texts or a place the
+/// record keeps for itself ships nothing.
+pub fn build(db: &Db, about: impl Fn(&Project) -> Option<String>) -> Result<(Registry, Vec<LeftOut>)> {
+    let projects: Vec<Project> = db.projects()?.into_iter().filter(|p| p.kind == Kind::Repo).collect();
+    let on_github = |p: &Project| p.remote.as_deref().and_then(github::repo_of);
+    let asked: Vec<String> = projects.iter().filter_map(on_github).collect();
+    let answer = if asked.is_empty() {
+        Value::Null
+    } else {
+        github::graphql(&question(&asked)).or_else(|unread| {
+            let why = match unread {
+                Unread::NoGh => "there is no `gh` to ask with".to_string(),
+                Unread::Failed(why) => why,
+            };
+            bail!("GitHub did not say which repositories are public, so nothing is published: {why}")
+        })?
+    };
+    let (mut products, mut left_out) = (Vec::new(), Vec::new());
+    for p in projects {
+        let page = on_github(&p)
+            .and_then(|repo| asked.iter().position(|asked| *asked == repo))
+            .ok_or(Why::NotOnGithub)
+            .and_then(|n| page(&answer[format!("r{n}")]));
+        match page {
+            Ok(page) => {
+                let (release, released_at) = page.release.unzip();
+                products.push(Product {
+                    about: about(&p),
+                    name: p.name,
+                    mark: p.mark_code,
+                    accent: p.accent,
+                    accent2: p.accent2,
+                    form: p.form,
+                    repository: page.url,
+                    release,
+                    released_at,
+                    docs: p.docs_url,
+                });
+            }
+            Err(why) => left_out.push(LeftOut { project: p.name, why }),
+        }
+    }
     products.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(Registry {
+    let registry = Registry {
         generator: "rigger",
         version: env!("CARGO_PKG_VERSION"),
         products,
-    })
+    };
+    Ok((registry, left_out))
+}
+
+fn question(repos: &[String]) -> String {
+    github::about_each(repos, "isPrivate url latestRelease { tagName publishedAt }")
 }
 
 /// Whether anything private got into the registry.
@@ -101,10 +193,8 @@ pub fn check_public(registry: &Registry) -> Result<()> {
         }
     }
     for product in &registry.products {
-        if let Some(repo) = &product.repository
-            && !repo.starts_with("https://")
-            && !repo.starts_with("git@")
-        {
+        let repo = &product.repository;
+        if !repo.starts_with("https://") {
             bail!("{}: `{repo}` is not a public repository address", product.name);
         }
         if let Some(docs) = &product.docs
@@ -153,7 +243,9 @@ mod tests {
             accent: Some("#3FA873".into()),
             accent2: None,
             form: Some("cli".into()),
-            repository: Some("https://github.com/example/sample.git".into()),
+            repository: "https://github.com/example/sample".into(),
+            release: Some("v0.3.0".into()),
+            released_at: Some("2026-10-02".into()),
             docs: Some("https://example.github.io/sample/".into()),
         }
     }
@@ -164,6 +256,19 @@ mod tests {
             version: "0.0.0",
             products,
         }
+    }
+
+    #[test]
+    fn only_what_github_calls_public_has_a_page() {
+        use serde_json::json;
+        let release = json!({ "tagName": "v0.3.0", "publishedAt": "2026-10-02T10:00:00Z" });
+        let url = "https://github.com/acme/widget";
+        let open = page(&json!({ "isPrivate": false, "url": url, "latestRelease": release })).unwrap();
+        assert_eq!(open.release, Some(("v0.3.0".to_string(), "2026-10-02".to_string())));
+        assert_eq!(page(&json!({ "isPrivate": false, "url": url, "latestRelease": null })).unwrap().release, None);
+        assert_eq!(page(&json!({ "isPrivate": true, "url": url, "latestRelease": release })), Err(Why::Private));
+        // One that is not there, and one that is closed to this account.
+        assert_eq!(page(&Value::Null), Err(Why::NotFound));
     }
 
     #[test]
@@ -189,7 +294,7 @@ mod tests {
     #[test]
     fn a_repository_that_is_not_an_address_is_refused() {
         let mut p = product("sample");
-        p.repository = Some("../sample".into());
+        p.repository = "../sample".into();
         let err = check_public(&registry(vec![p])).unwrap_err().to_string();
         assert!(err.contains("public repository"), "{err}");
     }

@@ -13,10 +13,15 @@ use crate::sync;
 /// Reads git for one project, or for every recorded project.
 pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
-    let projects = match project {
+    let mut projects = match project {
         Some(name) => vec![working_project(&db, name)?],
         None => db.projects()?,
     };
+    // Where a repository is comes before what is asked of it there.
+    let mut moved = Vec::new();
+    for project in &mut projects {
+        moved.push(sync::read_remote(&db, project)?);
+    }
     let mut reports = Vec::new();
     // Why GitHub stopped being asked, once it has. Offline, every project
     // would fail the same way, and eighteen lines saying so hide the one
@@ -36,7 +41,7 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
             Vec::new()
         }
     };
-    for project in &projects {
+    for (project, remote) in projects.iter().zip(moved) {
         // A place the record keeps for itself has no repository, and asking
         // git about it would warn on every run about a project working
         // exactly as intended. Named on its own it says so once, rather
@@ -51,6 +56,7 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
             continue;
         }
         let mut report = sync::sync(&db, project)?;
+        report.remote = remote;
         if unreachable.is_none() {
             let tags: Vec<&str> = report.shipped.iter().map(|s| s.version.as_str()).collect();
             match sync::read_delivery(&db, project, &tags)? {
@@ -93,6 +99,9 @@ fn print_sync(report: &sync::Report, many: bool) {
     println!("{}:", report.project);
     for warning in &report.warnings {
         println!("  note: {warning}");
+    }
+    if let Some(remote) = &report.remote {
+        println!("  address    {remote}");
     }
     let newly: Vec<&sync::Shipped> = report.shipped.iter().filter(|s| s.newly).collect();
     for shipped in &newly {

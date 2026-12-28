@@ -79,10 +79,6 @@ fn a_retired_project_leaves_every_list_that_looks_ahead() {
     assert!(!skill.contains("`attic`"), "the line's skill offers a project nobody works on:\n{skill}");
     assert!(skill.contains("`sample`"), "{skill}");
 
-    let registry: Value = serde_json::from_str(&output(data.path(), &["export", "--line"])).unwrap();
-    let products: Vec<&str> = registry["products"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
-    assert_eq!(products, ["sample"], "the registry says what the line ships");
-
     for screen in [
         vec!["queue"],
         vec!["priority"],

@@ -50,6 +50,9 @@ pub struct Report {
     /// repository exists, and a hub can be imported from a directory that
     /// was never a checkout.
     pub warnings: Vec<String>,
+    /// The address its repository has now, when the record had another or none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
     /// What GitHub says about the newest shipped version, when it was asked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delivery: Option<DeliveryNote>,
@@ -87,6 +90,7 @@ impl Report {
             || self.changes_found_again > 0
             || self.delivery.as_ref().is_some_and(|d| d.newly)
             || self.checks.iter().any(crate::checks::Read::mended)
+            || self.remote.is_some()
             || self.cards.iter().any(|c| c.linked_now || c.new_commits > 0)
     }
 
@@ -152,6 +156,24 @@ struct Tag {
     /// but this line ships several versions on one day, so the moment is
     /// what tells their work apart.
     moment: String,
+}
+
+/// Takes up the address a repository was given, or moved to, after its project
+/// was recorded, and gives it back when it is news. A checkout that is not
+/// there, or has no address, takes nothing away.
+pub fn read_remote(db: &Db, project: &mut Project) -> Result<Option<String>> {
+    if !project.kind.reads_git() {
+        return Ok(None);
+    }
+    let Some(remote) = crate::repo::detect_remote(std::path::Path::new(&project.path)) else {
+        return Ok(None);
+    };
+    if project.remote.as_deref() == Some(remote.as_str()) {
+        return Ok(None);
+    }
+    db.set_remote(project.id, &remote)?;
+    project.remote = Some(remote.clone());
+    Ok(Some(remote))
 }
 
 pub fn sync(db: &Db, project: &Project) -> Result<Report> {

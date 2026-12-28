@@ -300,21 +300,9 @@ fn head_of(head: &Value, main: bool) -> Option<Seen> {
 
 /// The question about these repositories, each `owner/name`.
 fn question(repos: &[&str]) -> String {
-    let asked: String = repos
-        .iter()
-        .enumerate()
-        .filter_map(|(n, repo)| {
-            let (owner, name) = repo.split_once('/')?;
-            let quoted = |text: &str| Value::from(text).to_string();
-            Some(format!(
-                "r{n}: repository(owner: {}, name: {}) {{ ...Branches }}\n",
-                quoted(owner),
-                quoted(name)
-            ))
-        })
-        .collect();
+    let asked = github::about_each(repos, "...Branches");
     format!(
-        "query {{\n{asked}}}\n\
+        "{asked}\
          fragment Branches on Repository {{\n\
          defaultBranchRef {{ ...Head compare(headRef: \"{NEXT}\") {{ aheadBy }} }}\n\
          next: ref(qualifiedName: \"refs/heads/{NEXT}\") {{ ...Head }} }}\n\
@@ -524,12 +512,5 @@ mod tests {
         let mut unchecked = head("main", &[]);
         unchecked["target"]["statusCheckRollup"] = Value::Null;
         assert_eq!(seen(&json!({ "defaultBranchRef": unchecked }))[0].total, 0);
-    }
-
-    #[test]
-    fn a_name_cannot_step_out_of_the_question() {
-        let asked = question(&["acme/widget", "acme/a\"b"]);
-        assert!(asked.contains(r#"r0: repository(owner: "acme", name: "widget")"#), "{asked}");
-        assert!(asked.contains(r#"r1: repository(owner: "acme", name: "a\"b")"#), "{asked}");
     }
 }

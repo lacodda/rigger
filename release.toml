@@ -20,6 +20,8 @@ as_written = [
     "docs/src/content/docs/guides/",
     "docs/src/content/docs/index.mdx",
     "docs/src/content/docs/reference/",
+    # The line's registry says which rigger wrote it.
+    "docs/public/line.json",
     # What the server said to a made-up record, versions and all.
     "tests/mcp/transcript.json",
 ]

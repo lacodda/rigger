@@ -414,7 +414,7 @@ fn fill(r: &mut Record, data: &Path) {
     let checks = bin.join("checks.json");
     std::fs::write(
         &checks,
-        r#"{"data":{"r0":{"defaultBranchRef":{"name":"main","target":{"oid":"0000000000000000000000000000000000000001","messageHeadline":"feat: read the first file","statusCheckRollup":{"contexts":{"nodes":[
+        r#"{"data":{"r0":{"isPrivate":false,"url":"https://github.com/acme/alpha","latestRelease":{"tagName":"v0.2.0","publishedAt":"2026-09-20T09:00:00Z"},"defaultBranchRef":{"name":"main","target":{"oid":"0000000000000000000000000000000000000001","messageHeadline":"feat: read the first file","statusCheckRollup":{"contexts":{"nodes":[
   {"name":"linux","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-09-20T09:00:00Z","completedAt":"2026-09-20T09:05:00Z","detailsUrl":"https://example.com/linux","checkSuite":{"workflowRun":{"workflow":{"name":"CI"}}}},
   {"context":"preview","state":"ERROR","createdAt":"2026-09-20T09:00:00Z","targetUrl":null}
 ]}}}}}}}"#,
@@ -556,6 +556,8 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("import", &["import", "alpha", "--answers", answers.to_str().unwrap()]);
 
     r.json("sync", &["sync"]);
+    // Its repository has another spelling of its address since.
+    git(&alpha, &["remote", "set-url", "origin", "https://github.com/acme/alpha"]);
     r.json("sync", &["sync", "alpha"]);
 
     r.json(

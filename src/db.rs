@@ -3146,6 +3146,13 @@ impl Db {
         Ok(())
     }
 
+    /// Records where a project's repository is.
+    pub fn set_remote(&self, project_id: i64, remote: &str) -> Result<()> {
+        self.conn
+            .execute("UPDATE projects SET remote = ?2 WHERE id = ?1", params![project_id, remote])?;
+        Ok(())
+    }
+
     /// Records what a folder became once git arrived in it, along with the
     /// remote it now has.
     pub fn set_kind(&self, project_id: i64, kind: Kind, remote: Option<&str>) -> Result<()> {

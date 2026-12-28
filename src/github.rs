@@ -119,6 +119,21 @@ pub fn graphql(query: &str) -> Result<Value, Unread> {
     }
 }
 
+/// One question asking the same of many repositories, each `owner/name`: what
+/// is said of the first comes back as `r0`, of the second as `r1`.
+pub fn about_each(repos: &[impl AsRef<str>], fields: &str) -> String {
+    let asked: String = repos
+        .iter()
+        .enumerate()
+        .filter_map(|(n, repo)| {
+            let (owner, name) = repo.as_ref().split_once('/')?;
+            let quoted = |text: &str| Value::from(text).to_string();
+            Some(format!("r{n}: repository(owner: {}, name: {}) {{ {fields} }}\n", quoted(owner), quoted(name)))
+        })
+        .collect();
+    format!("query {{\n{asked}}}\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,5 +146,11 @@ mod tests {
         assert_eq!(repo_of("ssh://git@github.com/acme/widget").as_deref(), Some("acme/widget"));
         assert_eq!(repo_of("https://gitlab.com/acme/widget.git"), None);
         assert_eq!(repo_of("https://github.com/acme"), None);
+    }
+    #[test]
+    fn a_name_cannot_step_out_of_the_question() {
+        let asked = about_each(&["acme/widget", "acme/a\"b"], "url");
+        assert!(asked.contains(r#"r0: repository(owner: "acme", name: "widget") { url }"#), "{asked}");
+        assert!(asked.contains(r#"r1: repository(owner: "acme", name: "a\"b") { url }"#), "{asked}");
     }
 }
