@@ -7,6 +7,8 @@ description: Open and close a sitting, so that its events belong together and th
 rigger session start [<project>] [--json]
 rigger session draft [<project>] [--heading <TEXT>] [--json]
 rigger session end [<project>] [--heading <TEXT>] [--diary <FILE>] [--entry <FILE>] [--remind] [--json]
+rigger session report [<project>] [--since <DAY>] [--all] [--json]
+rigger session recall [--json]
 ```
 
 A session is one sitting, and everything recorded while it is open belongs to it.
@@ -269,6 +271,158 @@ The ritual asks for:
 
 A file the hub does not have is not made - a hub that keeps no rituals file has not asked for one - and a file the record has no note of yet is left for [`doctor --hubs`](/rigger/reference/doctor/#hubs---hubs) to raise. A hub that cannot be written does not fail the close: the session is already ended, and the line says why the hub was left.
 
+## `session report`
+
+A conversation with an assistant that goes on for hours is many sittings, over several projects, and it ends with a report to whoever ordered the work. By then the assistant has been cut down to a summary of itself many times over, and writes from what is left: a version that went out is not named, and a question that waits for an answer is not said to wait. The record saw all of it, and says it (v0.67.0):
+
+```console
+$ rigger session report
+What this conversation has done since 2027-01-04, over 3 sessions.
+
+sample
+  waits for the owner
+    [212] to look at, asked now · Is the icon to stay?
+  shipped v0.3.0 · Search, 2027-01-04
+    - a sheet is searched by its words
+    - what is found is shown in its place
+  in the works: v0.4.0 · Export, 2 tasks left
+    - a chart is written to a file
+  decided
+    [209] The index is external-content, so text is stored once
+  found
+    [211] pitfall · A merged cell has one address and four corners
+  next: v0.5.0 · Import
+
+(Any [id] above reads whole with `rigger event <id>`.)
+```
+
+What waits for an answer comes first in each project, asked in this conversation or before it. Then the versions the work went into - gone out, waiting for their release, in the works - each with what was done in it; then what was decided, found and wished for. It is what a report is written from, not the report: which of nine decisions somebody else has to know of is a thing the assistant judges.
+
+A project named tells of that one alone, and `--since` of the days from one on, for a conversation that has reported once already. `--all` tells of everybody's work and not of this conversation's, from today unless `--since` says from when; so does the command in a terminal of your own, where there is no conversation to ask about.
+
+A version belongs to the conversation that opened the last sitting on its project before it went out: a tag lands minutes after its release was started, and the sitting may be closed by then.
+
+`session end` names this command when the conversation has been more than one sitting.
+
+<!-- json: session report -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `conversation` | boolean | `true` for one conversation's work, `false` for everybody's. |
+| `since` | string | The day it is told from, `YYYY-MM-DD`. |
+| `sessions` | integer | How many sittings it covers. |
+| `projects` | array | The projects something was done on. |
+| `projects[]` | object | One project. |
+| `projects[].project` | string | Its name. |
+| `projects[].versions` | array | The versions the work went into: those gone out, then those that are not, each in the order of the plan. |
+| `projects[].versions[]` | object | One version. |
+| `projects[].versions[].version` | string or null | Its number; `null` for tasks that are in no version. |
+| `projects[].versions[].title` | string or null | Its title. |
+| `projects[].versions[].state` | string | `shipped`, `assembled` (nothing is left of it but its release) or `building`. |
+| `projects[].versions[].day` | string or null | The day it went out. |
+| `projects[].versions[].done` | array | What was done in it: all of it for a version that went out, else the tasks closed in this stretch. |
+| `projects[].versions[].done[]` | string | One task, by its first words. |
+| `projects[].versions[].left` | integer | Tasks still open in it. |
+| `projects[].decided` | array | Decisions. |
+| `projects[].decided[]` | object | One, as `id`, `kind` and `says`. |
+| `projects[].decided[].id` | integer | Its id, which [`event`](/rigger/reference/event/) reads it by. |
+| `projects[].decided[].kind` | string | `decision`. |
+| `projects[].decided[].says` | string | Its first words. |
+| `projects[].found` | array | Findings and pitfalls. |
+| `projects[].found[]` | object | One, in the same shape. |
+| `projects[].found[].id` | integer | Its id. |
+| `projects[].found[].kind` | string | `finding` or `pitfall`. |
+| `projects[].found[].says` | string | Its first words. |
+| `projects[].wished` | array | Wishes written down for its plan. |
+| `projects[].wished[]` | object | One, in the same shape. |
+| `projects[].wished[].id` | integer | Its id. |
+| `projects[].wished[].kind` | string | `wish`. |
+| `projects[].wished[].says` | string | Its first words. |
+| `projects[].waiting` | array | Everything its owner is asked, whenever it was asked. |
+| `projects[].waiting[]` | object | One question. |
+| `projects[].waiting[].id` | integer | Its id. |
+| `projects[].waiting[].kind` | string | What it asks for: `decide`, `look`, `give` or `check`. |
+| `projects[].waiting[].says` | string | Its subject. |
+| `projects[].waiting[].asked_now` | boolean | Whether it was asked in this stretch. |
+| `projects[].blocked` | array | What blocks its release. |
+| `projects[].blocked[]` | object | One, in the shape of a decision. |
+| `projects[].blocked[].id` | integer | Its id. |
+| `projects[].blocked[].kind` | string | `blocker`. |
+| `projects[].blocked[].says` | string | Its first words. |
+| `projects[].next` | object or null | The version its plan goes on with, when none of the above is it. |
+| `projects[].next.version` | string | Its number. |
+| `projects[].next.title` | string or null | Its title. |
+
+## `session recall`
+
+When a conversation grows past what the assistant can hold, the beginning of it is cut off and a summary put in its place. The packet it began with goes, and the rules of the house with it. Told nothing, an assistant goes on from the summary, and seldom reads the packet again.
+
+`session recall` says in a page what the conversation is in the middle of (v0.67.0). [`rigger connect`](/rigger/reference/connect/) has Claude Code run it by itself at such a moment and hand over what it prints:
+
+```console
+$ rigger session recall
+From rigger, the record of the projects: what this conversation is in the middle of, whatever its summary left out.
+
+sample · a session is open since 2027-01-04
+  in the works: v0.4.0 · Export, 1 task done, 2 open
+    [31] a sheet is written to a file
+    [32] the charts go with it
+  gone out in this conversation: v0.3.0
+  waits for the owner
+    [212] to look at, asked now · Is the icon to stay?
+  last written down
+    [211] pitfall · A merged cell has one address and four corners
+    [209] decision · The index is external-content, so text is stored once
+
+Earlier in it: widget, v0.7.0 to v0.9.0 (3 releases)
+
+All it did, for the report at its end: `rigger session report`. How the work is done: `rigger rules <project>`. An [id] reads whole with `rigger event <id>`.
+```
+
+It tells of the projects whose sittings the conversation has open, and of the one it was at last; the others are named. A hook has nine thousand characters to say it in: Claude Code cuts what is longer, wherever that falls.
+
+The hook is told which conversation it is, so it works from a folder that is no project as well as from the project's own. A conversation the record does not know - and most are about something else - is told nothing.
+
+<!-- json: session recall -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `projects` | array | The projects it is at. The whole document is `null` when the record knows nothing of the conversation. |
+| `projects[]` | object | One project. |
+| `projects[].project` | string | Its name. |
+| `projects[].open_since` | string or null | When its open sitting began, an RFC 3339 UTC moment; `null` when it is closed. |
+| `projects[].building` | object or null | The version being built. |
+| `projects[].building.version` | string | Its number. |
+| `projects[].building.title` | string or null | Its title. |
+| `projects[].building.done` | integer | How many of its tasks are done. |
+| `projects[].building.open` | array | Its open tasks. |
+| `projects[].building.open[]` | object | One task. |
+| `projects[].building.open[].id` | integer | Its id. |
+| `projects[].building.open[].title` | string | Its first words. |
+| `projects[].assembled` | array | Versions with nothing left but their release. |
+| `projects[].assembled[]` | string | One, by number and title. |
+| `projects[].shipped` | array | Versions this conversation has put out. |
+| `projects[].shipped[]` | string | One version. |
+| `projects[].waiting` | array | What its owner is asked, in the shape [`report`](#session-report) has. |
+| `projects[].waiting[]` | object | One question. |
+| `projects[].waiting[].id` | integer | Its id. |
+| `projects[].waiting[].kind` | string | `decide`, `look`, `give` or `check`. |
+| `projects[].waiting[].says` | string | Its subject. |
+| `projects[].waiting[].asked_now` | boolean | Whether this conversation asked it. |
+| `projects[].written` | array | The last things it wrote down, the newest first. |
+| `projects[].written[]` | object | One. |
+| `projects[].written[].id` | integer | Its id. |
+| `projects[].written[].kind` | string | `decision`, `finding`, `pitfall`, `blocker`, `question` or `wish`. |
+| `projects[].written[].says` | string | Its first words. |
+| `projects[].next_step` | object or null | The line it left for the next session; `null` when it has left none. |
+| `projects[].next_step.text` | string | The line. |
+| `projects[].next_step.day` | string | The day it was left. |
+| `projects[].next_step.shipped_since` | array | The versions that have gone out since. |
+| `projects[].next_step.shipped_since[]` | string | One version. |
+| `earlier` | array | What else it worked on. |
+| `earlier[]` | object | One project. |
+| `earlier[].project` | string | Its name. |
+| `earlier[].shipped` | array | Versions of it this conversation has put out. |
+| `earlier[].shipped[]` | string | One version. |
+
 ## `--diary`
 
 For a diary the record does not write. A diary kept by hand gets the entry at the top, newest first, under whatever preamble the file already has, with the heading the record holds:
@@ -319,7 +473,7 @@ Not every stop is the end of a sitting, and `--remind` leaves three kinds open, 
 
 Standard input is read only when it is not a terminal, and for two seconds at most: a person who typed the command is not a hook.
 
-## As a hook
+## As hooks
 
 Claude Code fires a `Stop` hook at the end of every turn. Pointing it at `session end --remind` is what makes the ritual stop depending on the assistant remembering it:
 
@@ -328,16 +482,19 @@ Claude Code fires a `Stop` hook at the end of every turn. Pointing it at `sessio
   "hooks": {
     "Stop": [
       { "hooks": [{ "type": "command", "command": "rigger session end --remind" }] }
+    ],
+    "SessionStart": [
+      { "matcher": "compact|resume", "hooks": [{ "type": "command", "command": "rigger session recall" }] }
     ]
   }
 }
 ```
 
-in `~/.claude/settings.json`. `Stop` takes no `matcher` - it fires every time, and `--remind` tells a pause from an end (see [above](#--remind)).
+in `~/.claude/settings.json`. `Stop` takes no `matcher` - it fires every time, and `--remind` tells a pause from an end (see [above](#--remind)). `SessionStart` is the moment a conversation begins, is taken up again, or goes on from a summary of itself; the last two are when it has something to be [reminded of](#session-recall).
 
-[`rigger connect`](/rigger/reference/connect/) writes this entry, and the installers run it, so a fresh install has a record that closes its own sittings. The rest of the file stays as you wrote it, and nothing is added when an entry naming `rigger session end` is already there.
+[`rigger connect`](/rigger/reference/connect/) writes both entries, and the installers run it, so a fresh install has a record that closes its own sittings. The rest of the file stays as you wrote it, and nothing is added where an entry naming the command is already there.
 
-No project is named, because the hook has none to give: it is handed a working directory and nothing else. It runs **in** the project, and the record already knows every project by its path, so the directory is the name. Directories above are searched too, since a session ends wherever the last command left the shell rather than at the checkout's root.
+The first names no project, because the hook has none to give: it is handed a working directory and nothing else. It runs **in** the project, and the record already knows every project by its path, so the directory is the name. Directories above are searched too, since a session ends wherever the last command left the shell rather than at the checkout's root.
 
 The hook is a binary, not a script. Corporate Windows machines forbid PowerShell scripts through the execution policy, and a hook calling a `.ps1` stops working without a clear error.
 

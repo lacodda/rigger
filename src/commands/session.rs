@@ -398,6 +398,20 @@ fn close_sitting(
         println!("{}: {}", run.command, run.verdict);
     }
 
+    // Of one sitting, what is above is the report.
+    if let Some(conversation) = db::conversation() {
+        let whole = db.stretch_sittings(&db::Stretch {
+            conversation: Some(conversation),
+            from: None,
+        })?;
+        if whole.len() > 1 {
+            println!(
+                "\nThis conversation has been {}: `rigger session report` says what it did in all of them.",
+                plural(whole.len(), "session", "sessions")
+            );
+        }
+    }
+
     if !missing.is_empty() {
         println!();
         println!("The ritual asks for:");

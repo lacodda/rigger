@@ -18,6 +18,7 @@ pub(crate) mod note;
 pub(crate) mod profile;
 pub(crate) mod project;
 pub(crate) mod queue;
+pub(crate) mod report;
 pub(crate) mod session;
 pub(crate) mod show;
 pub(crate) mod skill;

@@ -44,6 +44,28 @@ pub fn paused(input: &str) -> bool {
     entries("background_tasks").iter().any(in_flight) || !entries("session_crons").is_empty()
 }
 
+/// A conversation that has just begun, or gone on, as the hook of its start is
+/// told.
+pub struct Began {
+    pub conversation: String,
+    /// Whether nothing of it is lost: there was nothing before.
+    pub anew: bool,
+}
+
+/// What the hook of a conversation's start was handed; nothing for any other
+/// input.
+pub fn began(input: &str) -> Option<Began> {
+    let said: Value = serde_json::from_str(input).ok()?;
+    let text = |key: &str| said.get(key).and_then(Value::as_str);
+    if text("hook_event_name") != Some("SessionStart") {
+        return None;
+    }
+    Some(Began {
+        conversation: text("session_id")?.to_string(),
+        anew: matches!(text("source"), Some("startup" | "clear")),
+    })
+}
+
 /// What the hook was handed on standard input, when it was handed anything.
 ///
 /// Nothing is read from a terminal: a person who typed the command is not a

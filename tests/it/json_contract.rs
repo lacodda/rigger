@@ -1379,6 +1379,33 @@ fn fill(r: &mut Record, data: &Path) {
         .unwrap();
     r.json("session start", &["session", "start", "echo"]);
     r.json("session end", &["session", "end", "echo"]);
+    // Work on two projects told back: one put out a version and was left, the
+    // other has one waiting for its release and the next begun.
+    r.with("CLAUDE_CODE_SESSION_ID", "another conversation");
+    r.json("session start", &["session", "start", "beta"]);
+    r.json("version add", &["version", "add", "beta", "v0.90.0", "--task", "the last ruler"]);
+    r.json("note", &["note", "beta", "--kind", "shipped", "--tag", "v0.90.0", "--release"]);
+    r.json("session end", &["session", "end", "beta"]);
+    let foxtrot = data.join("foxtrot");
+    std::fs::create_dir_all(&foxtrot).unwrap();
+    git(&foxtrot, &["init", "-q"]);
+    r.json("project add", &["project", "add", foxtrot.to_str().unwrap()]);
+    r.json("session start", &["session", "start", "foxtrot"]);
+    r.json("note", &["note", "foxtrot", "Carry on with the ruler", "--kind", "next"]);
+    r.json("note", &["note", "foxtrot", "--kind", "shipped", "--tag", "v0.1.0", "--release"]);
+    let rulers = ["version", "add", "foxtrot", "v0.2.0", "--title", "Rulers", "--task", "a ruler"];
+    let ruler = r.json("version add", &rulers)["tasks"][0]["id"].to_string();
+    r.json("task status", &["task", "status", &ruler, "done"]);
+    r.json("version add", &["version", "add", "foxtrot", "v0.3.0", "--task", "a longer ruler"]);
+    r.json("ask", &["ask", "foxtrot", "Which ruler?"]);
+    r.json("note", &["note", "foxtrot", "The ruler is in points", "--kind", "decision"]);
+    r.json("note", &["note", "foxtrot", "The ruler has no end", "--kind", "finding"]);
+    let shut = ["note", "foxtrot", "The shop is shut", "--kind", "blocker", "--waits-for", "service"];
+    r.json("note", &shut);
+    r.json("wish", &["wish", "foxtrot", "A longer ruler"]);
+    r.json("session report", &["session", "report"]);
+    r.json("session report", &["session", "report", "--all", "--since", "2026-01-01"]);
+    r.json("session recall", &["session", "recall"]);
     r.with("CLAUDE_CODE_SESSION_ID", "");
     // A neighbour's stage waiting, and what it was waiting for built.
     let waited = r.json("wish", &["wish", "beta", "A reader block", "--from", "alpha", "--waits"]);

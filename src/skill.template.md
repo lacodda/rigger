@@ -37,3 +37,5 @@ When the request names no project - "what is next", "get on with the line" - `ri
 ## End
 
 Leave the next session a line with `set_next_step`, then `rigger session end <project>` - it says what the sitting held and what the ritual still asks for.
+
+Report to whoever asked for the work from `rigger session report`, not from memory: what this conversation has done over all its sittings and projects, and what waits for an answer. `rigger session recall` says in a page what it is in the middle of, when the beginning of it is gone.

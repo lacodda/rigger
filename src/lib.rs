@@ -62,6 +62,7 @@ mod refactor;
 mod releasefile;
 mod releases;
 mod repo;
+mod report;
 mod rewritten;
 mod search;
 mod session;
@@ -108,6 +109,7 @@ use crate::commands::queue::{
     bare, config_command, go_on, idea_add, idea_answer, ideas_asked, priority, queue_back, queue_first, refactor_done, show_ahead, show_ideas, show_queue,
     show_refactor, show_tail, tail_done, tail_ritual,
 };
+use crate::commands::report::{session_recall, session_report};
 use crate::commands::session::{session_draft, session_end, session_start};
 use crate::commands::show::{show_context, show_project};
 use crate::commands::skill::write_skill;
@@ -616,6 +618,9 @@ fn run(cli: Cli) -> Result<()> {
                 session_end(project.as_deref(), heading.as_deref(), diary.as_deref(), entry.as_deref(), remind, paused, json)
             }
             SessionCommand::Draft { project, heading } => session_draft(project.as_deref(), heading.as_deref(), json),
+            SessionCommand::Report { project, since, all } => session_report(project.as_deref(), since.as_deref(), all, json),
+            // By a hook, which is handed whose conversation it is; by hand it is this one.
+            SessionCommand::Recall => session_recall(hook::input().as_deref(), json),
         },
         Command::Export {
             project,

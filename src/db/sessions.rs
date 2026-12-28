@@ -42,11 +42,11 @@ const QUIET_FOR: jiff::SignedDuration = jiff::SignedDuration::from_hours(12);
 
 /// The conversation this command is a part of, as the assistant that runs it
 /// says: the same in its terminal and in the server it keeps running.
-fn conversation() -> Option<String> {
+pub fn conversation() -> Option<String> {
     std::env::var("CLAUDE_CODE_SESSION_ID").ok().filter(|id| !id.is_empty())
 }
 
-fn row_to_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
+pub(super) fn row_to_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
     Ok(Session {
         id: row.get(0)?,
         project_id: row.get(1)?,

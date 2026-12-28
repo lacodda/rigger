@@ -54,6 +54,7 @@ mod reimport;
 mod release_consistency;
 mod release_due;
 mod renumber;
+mod report;
 mod retire;
 mod rules;
 mod search;
