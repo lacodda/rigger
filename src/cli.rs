@@ -77,11 +77,8 @@ pub(crate) enum Command {
         #[arg(long)]
         check: bool,
     },
-    /// Write a thin project skill from a template and the record
+    /// Write the assistant's one skill for every project, from a template and the record
     Skill {
-        /// Project name
-        #[arg(required_unless_present_any = ["print_template", "line"])]
-        project: Option<String>,
         /// Write it into the assistant's skills directory instead of printing it
         #[arg(long)]
         install: bool,
@@ -94,12 +91,9 @@ pub(crate) enum Command {
         /// Read the template from this file instead of the data directory
         #[arg(long, value_name = "FILE")]
         template: Option<PathBuf>,
-        /// Print the built-in template, to start one of your own from; for a named project, the template of its kind
+        /// Print the built-in template, to start one of your own from
         #[arg(long)]
         print_template: bool,
-        /// Write one skill for the whole line instead of one per project
-        #[arg(long, conflicts_with = "project")]
-        line: bool,
     },
     /// The project's screen: what it is, where it stands, what it has written
     Show {

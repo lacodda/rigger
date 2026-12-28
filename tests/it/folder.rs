@@ -108,51 +108,14 @@ fn the_line_offers_a_folder() {
         .assert()
         .success();
 
-    let skill = output(data.path(), &["skill", "--line"]);
+    let skill = output(data.path(), &["skill"]);
     assert!(skill.contains("| `texts` | A library of short texts |"), "{skill}");
+    // And says there is no repository in it, since the rules of one are wrong
+    // about it.
+    let row = |name: &str| skill.lines().find(|l| l.starts_with(&format!("| `{name}` |"))).unwrap();
+    assert!(row("texts").ends_with(", a folder with no repository |"), "{skill}");
+    assert!(!row("sample").contains("a folder"), "{skill}");
     assert!(skill.contains("| `sample` | A sample product |"), "{skill}");
-}
-
-#[test]
-fn a_folder_has_a_skill_of_its_own_kind() {
-    let data = tempfile::tempdir().unwrap();
-    let (_, folder) = line(data.path());
-    rigger(data.path())
-        .args(["project", "set", "texts", "--about", "A library of short texts"])
-        .assert()
-        .success();
-
-    let skill = output(data.path(), &["skill", "texts"]);
-    assert!(skill.starts_with("---\nname: texts\ndescription: texts - A library of short texts."), "{skill}");
-    let folder = dunce::canonicalize(&folder).unwrap();
-    assert!(
-        skill.contains(&format!("The work lives in {}, a folder with no repository", folder.display())),
-        "{skill}"
-    );
-    assert!(skill.contains("rigger rules texts"), "{skill}");
-    assert!(skill.contains("names a ritual"), "a word after the name is a ritual: {skill}");
-    assert!(!skill.contains("before a commit"), "a folder has no commits: {skill}");
-
-    // A line's own template for repositories speaks of code and commits;
-    // a folder does not borrow it.
-    std::fs::write(data.path().join("skill.md"), "---\nname: {{name}}\ndescription: Code in {{path}}\n---\n").unwrap();
-    let skill = output(data.path(), &["skill", "texts"]);
-    assert!(!skill.contains("Code in"), "{skill}");
-    assert!(output(data.path(), &["skill", "sample"]).contains("Code in"));
-
-    // Its own is followed.
-    std::fs::write(
-        data.path().join("skill.folder.md"),
-        "---\nname: {{name}}\ndescription: Texts in {{path}}\n---\n",
-    )
-    .unwrap();
-    assert!(output(data.path(), &["skill", "texts"]).contains("Texts in"));
-
-    // The built-in one can be printed by naming the project.
-    let template = output(data.path(), &["skill", "--print-template", "texts"]);
-    assert!(template.contains("a folder with no repository"), "{template}");
-    let template = output(data.path(), &["skill", "--print-template"]);
-    assert!(!template.contains("a folder with no repository"), "{template}");
 }
 
 #[test]
@@ -161,7 +124,7 @@ fn the_line_about_a_project_is_the_manifests_where_there_is_one() {
     line(data.path());
 
     // A folder says nothing until told.
-    assert!(output(data.path(), &["skill", "texts"]).contains("a project recorded in rigger"));
+    assert!(output(data.path(), &["skill"]).contains("| `texts` | a project recorded in rigger |"));
     let set = json(data.path(), &["project", "set", "texts", "--about", "A library of short texts"]);
     assert_eq!(set["about"], "A library of short texts");
     assert!(output(data.path(), &["show", "texts"]).contains("A library of short texts"));
@@ -172,24 +135,9 @@ fn the_line_about_a_project_is_the_manifests_where_there_is_one() {
     assert!(refused.contains("A sample product"), "{refused}");
     assert_eq!(json(data.path(), &["project", "show", "sample"])["about"], Value::Null);
 
-    // What would break the catalogue of skills is refused before it is kept.
-    let refused = refusal(data.path(), &["project", "set", "texts", "--about", "texts for <reader>"]);
-    assert!(refused.contains("catalogue"), "{refused}");
-
     // And forgotten on asking.
     rigger(data.path()).args(["project", "set", "texts", "--no-about"]).assert().success();
     assert_eq!(json(data.path(), &["project", "show", "texts"])["about"], Value::Null);
-}
-
-#[test]
-fn a_description_over_the_limit_is_refused_rather_than_written() {
-    let data = tempfile::tempdir().unwrap();
-    line(data.path());
-    let long = "word ".repeat(220);
-    rigger(data.path()).args(["project", "set", "texts", "--about", &long]).assert().success();
-    let refused = refusal(data.path(), &["skill", "texts", "--install"]);
-    assert!(refused.contains("1024"), "{refused}");
-    assert!(!data.path().join("skills").join("texts").exists());
 }
 
 #[test]

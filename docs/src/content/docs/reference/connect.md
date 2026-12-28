@@ -24,7 +24,7 @@ Next: rigger project add <path>, or ask the assistant to do it.
 | --- | --- |
 | record | The database, made as [`init`](/rigger/reference/init/) makes it when there is none. The server has nothing to serve without one. |
 | server | The [MCP server](/rigger/reference/mcp/), by the path of the program that is run: how the assistant reads the packet and records what it decides. |
-| skill | The [line's skill](/rigger/reference/skill/#--line-one-skill-instead-of-one-per-project): when to turn to the record, and how. It is written before there is a project, so "add this project to rigger" works from the first session. |
+| skill | The [line's skill](/rigger/reference/skill/): when to turn to the record, and how. It is written before there is a project, so "add this project to rigger" works from the first session. |
 | hook | A `Stop` hook that [closes a sitting](/rigger/reference/session/#as-a-hook) when the assistant stops. |
 
 Run it as often as you like: what is there already stays, and the server follows the program that was run last, which is what an update needs.
@@ -60,6 +60,8 @@ Where `claude` is not found on the `PATH` only the record is made, and nothing i
 | `skill.state` | string | `added`, `updated`, `unchanged`, or `refused` when a person wrote the one there. |
 | `skill.path` | string or null | The file. |
 | `skill.why` | string or null | Why it was refused. |
+| `removed` | array | The [skills of single projects](/rigger/reference/skill/#why-one-and-why-thin) an older rigger wrote, taken away because the line's speaks for them. |
+| `removed[]` | string | The folder one was in. |
 | `hook` | object or null | The `Stop` hook. |
 | `hook.state` | string | `added`, `updated` when it went into a file that was there, `unchanged`, or `refused`. |
 | `hook.path` | string or null | The settings file. |

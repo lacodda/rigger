@@ -28,7 +28,7 @@ fn line(data: &Path) {
         rigger(data).args(["project", "add"]).arg(&root).assert().success();
         rigger(data).args(["priority", name, "3"]).assert().success();
     }
-    rigger(data).args(["skill", "--line", "--install"]).assert().success();
+    rigger(data).args(["skill", "--install"]).assert().success();
     rigger(data)
         .args(["version", "add", "attic", "v0.2.0", "--title", "Shelves", "--task", "build the shelves"])
         .assert()
@@ -143,7 +143,6 @@ fn a_retired_project_takes_nothing_new_and_says_which_one() {
         vec!["queue", "first", "attic"],
         vec!["go", "attic"],
         vec!["link", "add", "sample", "attic"],
-        vec!["skill", "attic"],
         vec!["sync", "attic"],
     ] {
         let said = refusal(data.path(), &command);

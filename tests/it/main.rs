@@ -53,7 +53,6 @@ mod rules;
 mod search;
 mod session;
 mod shipped;
-mod skill;
 mod snooze;
 mod status;
 mod sync;

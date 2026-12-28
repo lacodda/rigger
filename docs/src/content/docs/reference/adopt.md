@@ -92,4 +92,4 @@ Nothing was written. Run again without --check to record them.
 - [`project add`](/rigger/reference/project/) - one project at a time, with a name of your choosing.
 - [`import`](/rigger/reference/import/) - what reading a hub does.
 - [`sync`](/rigger/reference/sync/) - what reading git does.
-- [`skill`](/rigger/reference/skill/) - the other half of moving a project onto rigger.
+- [`skill`](/rigger/reference/skill/) - what tells the assistant to ask the record about it.

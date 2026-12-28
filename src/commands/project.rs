@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
-use crate::commands::skill::refresh_line_skill;
+use crate::commands::skill::refresh_skill;
 use crate::commands::{as_it_stands, open_project, plural, print_json, print_project_json, project_here};
 use crate::db;
 use crate::db::Db;
@@ -11,7 +11,6 @@ use crate::line;
 use crate::paths;
 use crate::releasefile;
 use crate::repo;
-use crate::skill;
 
 pub(crate) fn project_add(path: PathBuf, name: Option<String>, json: bool) -> Result<()> {
     let root = dunce::canonicalize(&path).with_context(|| format!("{} is not a directory rigger can read", path.display()))?;
@@ -32,20 +31,20 @@ pub(crate) fn project_add(path: PathBuf, name: Option<String>, json: bool) -> Re
         existing.ensure_working()?;
         db.set_kind(existing.id, kind, remote.as_deref())?;
         if json {
-            refresh_line_skill(&db, false)?;
+            refresh_skill(&db, false)?;
             return print_project_json(&db, &existing.name);
         }
         println!("'{}' has a repository now: recorded as one, and sync reads it from here on", existing.name);
         if let Some(url) = &remote {
             println!("  remote: {url}");
         }
-        refresh_line_skill(&db, true)?;
+        refresh_skill(&db, true)?;
         return Ok(());
     }
     let name = name.unwrap_or_else(|| repo::detect_name(&root));
     let project = db.add_project(&name, &root.to_string_lossy(), remote.as_deref(), kind)?;
     if json {
-        refresh_line_skill(&db, false)?;
+        refresh_skill(&db, false)?;
         return print_project_json(&db, &project.name);
     }
     println!("Recorded '{}' at {}", project.name, project.path);
@@ -62,7 +61,7 @@ pub(crate) fn project_add(path: PathBuf, name: Option<String>, json: bool) -> Re
         (_, Some(url)) => println!("  remote: {url}"),
         (_, None) => println!("  remote: none (no origin in .git/config)"),
     }
-    refresh_line_skill(&db, true)?;
+    refresh_skill(&db, true)?;
     Ok(())
 }
 
@@ -244,7 +243,7 @@ pub(crate) fn project_set(name: &str, set: &Settings, json: bool) -> Result<()> 
         let about = checked_about(&project, about)?;
         db.set_about(project.id, Some(&about))?;
         println!("{}: \"{about}\"", project.name);
-        refresh_line_skill(&db, true)?;
+        refresh_skill(&db, true)?;
     }
     Ok(())
 }
@@ -283,20 +282,14 @@ fn checked_gate(project: &db::Project, gate: &str) -> Result<String> {
 ///
 /// Refused where the manifest already says one: the manifest is what the
 /// registry publishes, and a second line in the record would be a second
-/// truth that the first edit to either makes disagree. And refused where
-/// it would break what reads it - a skill's description is one line in a
-/// catalogue an assistant parses, and angle brackets break that catalogue
-/// for every skill around it.
+/// truth that the first edit to either makes disagree.
 fn checked_about(project: &db::Project, about: &str) -> Result<String> {
     let about = about.trim();
     if about.is_empty() {
         bail!("an empty line says nothing; use --no-about to take it off");
     }
     if about.contains('\n') {
-        bail!("the line about a project is one line: it is what a skill's description and the line's table say");
-    }
-    if let Some(c) = about.chars().find(|c| skill::FORBIDDEN_IN_DESCRIPTION.contains(c)) {
-        bail!("the line contains `{c}`, which breaks the catalogue of skills an assistant parses");
+        bail!("the line about a project is one line: it stands beside its name in the skill's table of projects");
     }
     if project.kind.has_a_place()
         && let Some(manifest) = repo::detect_about(Path::new(&project.path))
@@ -492,7 +485,7 @@ fn project_set_quietly(db: &Db, project: &db::Project, set: &Settings) -> Result
         db.set_about(project.id, None)?;
     } else if let Some(about) = about {
         db.set_about(project.id, Some(&checked_about(project, about)?))?;
-        refresh_line_skill(db, false)?;
+        refresh_skill(db, false)?;
     }
     Ok(())
 }
@@ -533,7 +526,7 @@ pub(crate) fn project_retire(name: &str, why: &str, json: bool) -> Result<()> {
     }
     let change = db.retire(project.id, why)?;
     if json {
-        refresh_line_skill(&db, false)?;
+        refresh_skill(&db, false)?;
         return print_project_json(&db, &project.name);
     }
     let project = db.project_by_name(&project.name)?.context("the project just retired is not in the record")?;
@@ -558,7 +551,7 @@ pub(crate) fn project_retire(name: &str, why: &str, json: bool) -> Result<()> {
     println!("  gone from the line's skill, the registry, the calendar, the rotation, the inbox and sync");
     println!("  `rigger show {}` still reads it; nothing new is recorded against it", project.name);
     println!("  `rigger project unretire {}` brings it back", project.name);
-    refresh_line_skill(&db, true)?;
+    refresh_skill(&db, true)?;
     Ok(())
 }
 
@@ -570,7 +563,7 @@ pub(crate) fn project_unretire(name: &str, why: Option<&str>, json: bool) -> Res
     let why = why.map(str::trim).filter(|w| !w.is_empty());
     let change = db.unretire(project.id, why)?;
     if json {
-        refresh_line_skill(&db, false)?;
+        refresh_skill(&db, false)?;
         return print_project_json(&db, &project.name);
     }
     if change == db::Change::Unchanged {
@@ -579,6 +572,6 @@ pub(crate) fn project_unretire(name: &str, why: Option<&str>, json: bool) -> Res
     }
     println!("{} is back in the work", project.name);
     println!("  its weight is {}, as it was; `rigger priority` changes it", project.weight);
-    refresh_line_skill(&db, true)?;
+    refresh_skill(&db, true)?;
     Ok(())
 }
