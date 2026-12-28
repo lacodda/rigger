@@ -48,7 +48,7 @@ fn asked(root: &Path, branch: &str, event: &str) -> (String, String) {
 fn a_release_commit_and_a_fix_over_it_go_out() {
     let data = tempfile::tempdir().unwrap();
     let root = released(data.path());
-    let everywhere = "due=true\nversion=0.3.0\nos=[\"ubuntu-latest\",\"windows-latest\",\"macos-latest\"]\n";
+    let everywhere = "due=true\nversion=0.3.0\nearly=false\nos=[\"ubuntu-latest\",\"windows-latest\",\"macos-latest\"]\n";
     assert_eq!(
         asked(&root, "main", "push"),
         ("v0.3.0 goes out from this commit".to_string(), everywhere.to_string())
@@ -59,7 +59,7 @@ fn a_release_commit_and_a_fix_over_it_go_out() {
     commit(&root, "c.txt", "feat: draw a chart");
     let (said, outputs) = asked(&root, "main", "push");
     assert_eq!(said, "nothing to put out: what comes next has begun: feat: draw a chart");
-    assert_eq!(outputs, "due=false\nversion=0.3.0\nos=[\"ubuntu-latest\",\"windows-latest\"]\n");
+    assert_eq!(outputs, "due=false\nversion=0.3.0\nearly=false\nos=[\"ubuntu-latest\",\"windows-latest\"]\n");
 }
 
 #[test]
@@ -81,4 +81,23 @@ fn what_is_out_or_is_not_a_release_stays() {
 
     std::fs::write(root.join("Cargo.toml"), "[workspace.package]\nversion = \"0.4.0\"\n").unwrap();
     assert_eq!(asked(&root, "main", "push").0, "nothing to put out: no release commit says v0.4.0");
+}
+
+#[test]
+fn an_early_build_goes_out_from_its_own_branch_and_without_macos() {
+    let data = tempfile::tempdir().unwrap();
+    let root = released(data.path());
+    std::fs::write(root.join("Cargo.toml"), "[workspace.package]\nversion = \"1.0.0-alpha.2\"\n").unwrap();
+    git(&root, &["add", "Cargo.toml"]);
+    commit(&root, "CHANGELOG.md.2", "chore(release): v1.0.0-alpha.2");
+    let (said, outputs) = asked(&root, "next", "push");
+    assert_eq!(said, "v1.0.0-alpha.2 goes out from this commit");
+    assert_eq!(
+        outputs,
+        "due=true\nversion=1.0.0-alpha.2\nearly=true\nos=[\"ubuntu-latest\",\"windows-latest\"]\n"
+    );
+    assert_eq!(
+        asked(&root, "main", "push").0,
+        "nothing to put out: v1.0.0-alpha.2 goes out from next, not from main"
+    );
 }

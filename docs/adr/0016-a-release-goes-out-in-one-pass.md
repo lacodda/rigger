@@ -11,7 +11,7 @@ A release was three runs one after another. CI checked the commit with the numbe
 ## Decision
 
 1. CI on a release commit is the release. Each system packs the archive of what it has just tested, and when every job is green the last one lays out the page, tags the commit and puts the release out. The tag is set nowhere else, so it only names a commit that run found green.
-2. A release is due when `Cargo.toml` carries a number no tag on origin has, a commit `chore(release): vX.Y.Z` says it, and no feature was committed since (`tools/release-due.mjs`). A fix pushed over a red release commit goes out under the same number, with macOS checked again; the next version's work does not.
+2. A release is due when `Cargo.toml` carries a number no tag on origin has, a commit `chore(release): vX.Y.Z` says it, and no feature was committed since (`tools/release-due.mjs`). An early build of the next major goes out the same way from `next`, marked as a pre-release, without macOS and to no registry. A fix pushed over a red release commit goes out under the same number, with macOS checked again; the next version's work does not.
 3. The page stays a draft until every file on it reads back with the SHA-256 of the file that was built. `SHA256SUMS` lists them for whoever downloads by hand.
 4. The registries stay in `publish.yml`, started by name for the tag. crates.io and npm trust that file and no other, and changing it is the owner's to do in two web forms.
 5. A run in which every failed job had no machine is started again by `rerun.yml`, five times at most. A run with a failure of its own is left alone.
