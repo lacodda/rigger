@@ -3,34 +3,86 @@
 use anyhow::{Result, bail};
 
 use crate::blocker::{LOOK_AGAIN_AFTER, WaitsFor};
-use crate::commands::task::find_card;
 use crate::commands::{plural, print_event_json, print_json, working_project};
 use crate::context;
 use crate::db;
 use crate::db::Db;
 use crate::delivery;
 use crate::paths;
+use crate::show::trim_to;
+use crate::why::REASONS;
 
-/// An event written against a card, under the desk.
-pub(crate) fn note_on_card(task: &str, kind: &str, text: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
-    match kind {
-        "state" => bail!("a state line belongs to a project's README, not to a card"),
-        "blocker" => bail!("a blocker stops a project's tag, and a card has none; write `rigger note <project> --kind blocker`"),
-        "shipped" => bail!("a release belongs to a project's versions, not to a card; write `rigger note <project> --kind shipped`"),
-        _ => {}
+/// What an event is written about when it is not a project: a card, which the
+/// desk holds, or a line of a project's plan.
+pub(crate) struct About {
+    pub(crate) project: db::Project,
+    pub(crate) id: i64,
+    /// A card's key, or a line's id and title: an id is copied, and the wrong
+    /// one has to be seen.
+    pub(crate) name: String,
+    pub(crate) is_card: bool,
+}
+
+pub(crate) fn about(db: &Db, task: &str) -> Result<About> {
+    if let Some(card) = db.card_by_ref(task)? {
+        return Ok(About {
+            project: db.desk_project()?,
+            id: card.id,
+            name: card.key,
+            is_card: true,
+        });
     }
-    let card = find_card(&db, task)?;
-    let desk = db.desk_project()?;
-    let change = db.record_task_event(desk.id, card.id, kind, text, &db::now(), "assistant")?;
+    let line = task.trim().trim_matches(['[', ']']).parse::<i64>();
+    let Some(line) = line.ok().map(|id| db.task_facts(id)).transpose()?.flatten() else {
+        bail!("no task named '{task}'; a card's key, or the id `rigger version show` lists");
+    };
+    Ok(About {
+        project: db.project_of_task(line.id)?,
+        id: line.id,
+        name: format!("[{}] {}", line.id, trim_to(&line.title, 80)),
+        is_card: false,
+    })
+}
+
+/// Writes an event about a card or a line of a plan, and says what was
+/// written.
+pub(crate) fn write_about(db: &Db, about: &About, kind: &str, text: &str) -> Result<(db::Change, String)> {
+    match kind {
+        "state" => bail!("a state line belongs to a project's README, not to a task"),
+        "blocker" => bail!("a blocker stops a project's tag, not a task; write `rigger note <project> --kind blocker`"),
+        "shipped" => bail!("a release belongs to a project's versions, not to a task; write `rigger note <project> --kind shipped`"),
+        "next" | "plan" if about.is_card => {}
+        reason if REASONS.contains(&reason) => {}
+        _ => bail!("a line of a plan takes a decision, a finding, a pitfall or a change; `{kind}` is not one of them"),
+    }
+    about.project.ensure_working()?;
+    let change = db.record_task_event(about.project.id, about.id, kind, text, &db::now(), "assistant")?;
+    let said = match kind {
+        "next" => format!("Set the next step for {}", about.name),
+        "plan" => format!("Recorded a step of the plan on {}", about.name),
+        _ if about.is_card => format!("Recorded a {kind} on {}", about.name),
+        _ => format!("Recorded a {kind} for {} about {}", about.project.name, about.name),
+    };
+    Ok((change, said))
+}
+
+pub(crate) fn note_on_task(task: &str, kind: &str, text: &str, principle: Option<&str>, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    if principle.is_some() && kind != "decision" {
+        bail!("a principle belongs to a decision; this is a {kind}");
+    }
+    let about = about(&db, task)?;
+    let (change, said) = write_about(&db, &about, kind, text)?;
+    let id = db.event_id_by_body(about.project.id, Some(about.id), kind, text)?;
+    if let (Some(id), Some(principle)) = (id, principle) {
+        db.name_principle(id, principle)?;
+    }
     if json {
-        let id = db.event_id_by_body(desk.id, Some(card.id), kind, text)?;
         return print_event_json(&db, id, change != db::Change::Unchanged);
     }
-    match kind {
-        "next" => println!("Set the next step for {}", card.key),
-        "plan" => println!("Recorded a step of the plan on {}", card.key),
-        _ => println!("Recorded a {kind} on {}", card.key),
+    println!("{said}");
+    if let Some(principle) = principle {
+        println!("  on the principle {principle:?}");
     }
     Ok(())
 }
@@ -115,7 +167,7 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
         bail!("{} cannot be the neighbour asking {} for something", asker.name, project.name);
     }
     let change = db.record_event(project.id, kind, text, &db::now(), "assistant")?;
-    if let Some(id) = db.latest_event_id(project.id, kind)? {
+    if let Some(id) = db.event_id_by_body(project.id, None, kind, text)? {
         if let Some(principle) = principle {
             db.name_principle(id, principle)?;
         }
@@ -159,7 +211,7 @@ pub(crate) fn wish(project: &str, text: &str, from: Option<&str>, waits: bool, j
     if waits {
         let db = Db::open(&paths::db_path()?)?;
         let project = working_project(&db, project)?;
-        if let Some(id) = db.latest_event_id(project.id, "wish")? {
+        if let Some(id) = db.event_id_by_body(project.id, None, "wish", text)? {
             db.mark_waiting(id)?;
         }
     }

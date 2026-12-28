@@ -156,6 +156,7 @@ A name the record does not have is refused: a wish recorded from a neighbour tha
 | `event.id` | integer | The id of the event, as `resolve` takes it. |
 | `event.project` | string | The name of the project it was recorded against. |
 | `event.card` | string or null | The key of the card it was written against; null for a project. |
+| `event.task` | integer or null | The id of the line of a plan it is about; null when that is not said. |
 | `event.kind` | string | The kind of the event, for example `finding`, `decision` or `blocker`; a wish is `wish`. |
 | `event.body` | string | The text. |
 | `event.created_at` | string | The moment it was recorded, in RFC 3339 UTC. |

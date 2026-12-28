@@ -21,7 +21,7 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger mcp`](/rigger/reference/mcp/) | v0.5.0 | Serve the packet and the recording tools over MCP |
 | [`rigger sync`](/rigger/reference/sync/) | v0.6.0 | Read tags and commits into facts; the branches and commits of task cards (v0.24.0) |
 | [`rigger find`](/rigger/reference/find/) | v0.8.0 | Search every project's events and texts, or list the newest events; the prose of the plan, the changelog, the diary and the README (v0.56.0) |
-| [`rigger why`](/rigger/reference/why/) | v0.8.0 | The work that went into a version |
+| [`rigger why`](/rigger/reference/why/) | v0.8.0 | What led to a version, to a task, or to a project as it is |
 | [`rigger inbox`](/rigger/reference/inbox/) | v0.9.0 | Questions waiting for your answer |
 | [`rigger today`](/rigger/reference/today/) | v0.57.0 | The morning of the line: what goes out, what is red, what comes next, where every project stands |
 | [`rigger digest`](/rigger/reference/digest/) | v0.9.0 | What moved lately, five lines per project |

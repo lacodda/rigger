@@ -1332,6 +1332,9 @@ pub fn render_whole(event: &EventWritten) -> String {
     if let Some(card) = &event.card {
         out.push_str(&format!("on the card {card}\n"));
     }
+    if let Some(task) = &event.task {
+        out.push_str(&format!("about the task [{task}]\n"));
+    }
     if let Some(who) = &event.asked_by {
         out.push_str(&format!("asked by {who}\n"));
     }

@@ -370,9 +370,18 @@ This is a contract: a git client that makes a worktree per task reads the branch
 
 A card with a [tray](/rigger/reference/tray/) says what waits in it: on its screen in one line - whether the form is filled, how many files wait, the last round sorted - and in its packet under `## Tray`.
 
-## Writing against a card
+## Writing against a task
 
 Everything a session learns goes against the card as events: `rigger task note <CARD> <TEXT> --kind <KIND>`, or the `task` argument of the recording tools over [MCP](/rigger/reference/mcp/). The kinds a card reads by are `decision`, `finding`, `pitfall`, `plan` (a step of the plan of edits), `change`, and `next` for the line the next session starts from.
+
+A line of a project's plan is written about the same way, by the id [`version show`](/rigger/reference/version/) lists. It takes a decision, a finding, a pitfall or a change, which stay the project's and show wherever the project's events do; [`why`](/rigger/reference/why/#a-task) then answers for the task:
+
+```console
+$ rigger task note 57 "A bare word is searched as a prefix: nobody types the star." --kind decision
+Recorded a decision for sample about [57] Search by a bare word (wish 41)
+```
+
+`--principle` names what a decision stands on, as it does in [`note`](/rigger/reference/note/).
 
 `task note --json` prints the event and whether it was new:
 
@@ -381,8 +390,9 @@ Everything a session learns goes against the card as events: `rigger task note <
 | --- | --- | --- |
 | `event` | object | The event written. |
 | `event.id` | integer | The event's id. |
-| `event.project` | string | The project the event is recorded in (the desk). |
-| `event.card` | string or null | The key of the card it was written against. |
+| `event.project` | string | The project the event is recorded in: the desk for a card. |
+| `event.card` | string or null | The key of the card it was written against; null for a line of a plan. |
+| `event.task` | integer or null | The id of the line of a plan it is about; null for a card. |
 | `event.kind` | string | The kind: `decision`, `finding`, `pitfall`, `plan`, `change` or `next`. |
 | `event.body` | string | The text written. |
 | `event.created_at` | string | When it was written, in RFC 3339 UTC. |

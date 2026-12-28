@@ -25,6 +25,7 @@ mod mockups;
 mod numbers;
 mod plan;
 mod theme;
+mod why;
 
 pub use asks::{Ask, AskKind, Asking};
 pub use later::{Later, LaterCount, LaterKind};
@@ -36,6 +37,7 @@ pub use numbers::Renumbered;
 pub use plan::CurrentStage;
 use theme::{PLAN_ORDER, THEME_OF};
 pub use theme::{Theme, by_theme};
+pub use why::TaskFacts;
 
 /// What one read of a repository added to a card.
 #[derive(Debug, Default, Clone, serde::Serialize)]
@@ -405,6 +407,8 @@ pub struct EventWritten {
     pub project: String,
     /// The card it was written against, when it was.
     pub card: Option<String>,
+    /// The task of a plan it is about, by id.
+    pub task: Option<i64>,
     pub kind: String,
     pub body: String,
     pub created_at: String,
@@ -2590,9 +2594,13 @@ impl Db {
         // to be told to do this: the assistant records as it always has, and
         // the boundary is applied by the record.
         let session = self.open_session(project_id)?.map(|s| s.id);
+        let task = match author {
+            "assistant" if crate::why::REASONS.contains(&kind) => self.theme_in_hand(project_id)?,
+            _ => None,
+        };
         self.conn.execute(
-            "INSERT INTO events (project_id, session_id, kind, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![project_id, session, kind, body, author, created_at],
+            "INSERT INTO events (project_id, session_id, task_id, kind, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![project_id, session, task, kind, body, author, created_at],
         )?;
         Ok(Change::Added)
     }
@@ -2749,19 +2757,7 @@ impl Db {
     /// "Before it" is by number, not by date: two versions often ship on one
     /// day, and the plan's order is what "the work that led here" means.
     pub fn version_and_predecessor(&self, project_id: i64, name: &str) -> Result<Option<(VersionFacts, Option<VersionFacts>)>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT name, title, status, shipped_at, shipped_ts FROM versions WHERE project_id = ?1")?;
-        let rows = stmt.query_map([project_id], |r| {
-            Ok(VersionFacts {
-                name: r.get(0)?,
-                title: r.get(1)?,
-                status: r.get(2)?,
-                shipped_at: r.get(3)?,
-                shipped_ts: r.get(4)?,
-            })
-        })?;
-        let mut all: Vec<VersionFacts> = rows.collect::<rusqlite::Result<_>>()?;
+        let mut all = self.version_facts(project_id)?;
         all.sort_by_key(|v| version_order(&v.name));
 
         let wanted = version_order(name);
@@ -5191,7 +5187,7 @@ impl Db {
         Ok(self
             .conn
             .query_row(
-                "SELECT id FROM events WHERE project_id = ?1 AND task_id IS ?2 AND kind = ?3 AND body = ?4 ORDER BY id DESC LIMIT 1",
+                "SELECT id FROM events WHERE project_id = ?1 AND (?2 IS NULL OR task_id = ?2) AND kind = ?3 AND body = ?4 ORDER BY id DESC LIMIT 1",
                 params![project_id, task_id, kind, body],
                 |r| r.get(0),
             )
@@ -5214,6 +5210,7 @@ impl Db {
                             id: r.get(0)?,
                             project: r.get(1)?,
                             card: None,
+                            task: None,
                             kind: r.get(3)?,
                             body: r.get(4)?,
                             created_at: r.get(5)?,
@@ -5232,6 +5229,7 @@ impl Db {
         let Some((mut event, task_id)) = row else { return Ok(None) };
         if let Some(task_id) = task_id {
             event.card = self.card(task_id)?.map(|c| c.key);
+            event.task = event.card.is_none().then_some(task_id);
         }
         if matches!(event.kind.as_str(), "question" | "answered") {
             event.ask = Some(self.ask_of(event.id)?);
@@ -5276,18 +5274,6 @@ impl Db {
             )
             .optional()?
             .is_some())
-    }
-
-    /// The id of the event just recorded by this project, of this kind.
-    pub fn latest_event_id(&self, project_id: i64, kind: &str) -> Result<Option<i64>> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT id FROM events WHERE project_id = ?1 AND kind = ?2 ORDER BY created_at DESC, id DESC LIMIT 1",
-                params![project_id, kind],
-                |r| r.get(0),
-            )
-            .optional()?)
     }
 
     /// Every event standing on one principle, across every project.

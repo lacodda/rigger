@@ -22,11 +22,13 @@ use anyhow::{Context, Result, bail};
 use lacodda_mcp::{PROTOCOL_VERSIONS, ProtocolError, Server, Tool};
 use serde_json::{Map, Value, json};
 
+use crate::commands::note::{about, write_about};
 use crate::context;
 use crate::db::{Db, Project};
 use crate::hold;
 use crate::paths;
 use crate::prose;
+use crate::why::REASONS;
 
 /// Serves the record on stdin/stdout until the client closes the stream.
 ///
@@ -321,7 +323,7 @@ fn text_arg(description: &str) -> Value {
 }
 
 fn task_arg() -> Value {
-    json!({ "type": "string", "description": "A card's key, alias or id, to write against the card instead of a project" })
+    json!({ "type": "string", "description": "What it is about, when that is one thing: the id `plan` lists for a line of the plan, or a card's key, alias or id" })
 }
 
 /// The tools, in the order a session uses them: read the record, then write
@@ -642,8 +644,15 @@ fn tools() -> Vec<Tool> {
 fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
     // A card named instead of a project: the event goes against the card,
     // under the desk the cards live in.
+    // A card is named by words and a line of a plan by a number, and either is
+    // sent as either.
+    let named_task = match args.get("task") {
+        Some(Value::Number(id)) => Some(id.to_string()),
+        Some(Value::String(text)) if !text.trim().is_empty() => Some(text.trim().to_string()),
+        _ => None,
+    };
     let card = |db: &Db| -> Result<Option<crate::card::Card>> {
-        match args.get("task").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()) {
+        match &named_task {
             Some(text) => match db.card_by_ref(text)? {
                 Some(card) => Ok(Some(card)),
                 None => bail!("no card named '{text}'; `task_find` looks one up"),
@@ -651,12 +660,11 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             None => Ok(None),
         }
     };
+    // What a record is about: a card, or a line of a plan.
+    let on_task = |db: &Db| named_task.as_deref().map(|text| about(db, text)).transpose();
     let project = |db: &Db| -> Result<Project> {
-        if card(db)?.is_some() {
-            return db.desk_project();
-        }
         let Some(name) = args.get("project").and_then(Value::as_str) else {
-            bail!("this tool needs a `project`, or a `task` to write against");
+            bail!("this tool needs a `project`");
         };
         match db.project_by_name(name)? {
             Some(project) => Ok(project),
@@ -1162,19 +1170,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 "record_plan" => "plan",
                 other => bail!("rigger serves no tool named `{other}`"),
             };
-            let project = working(db)?;
             let text = text()?;
-            if kind == "state" {
-                db.add_state_line(project.id, &crate::db::today(), text)?;
-                return Ok(format!("Added a state line for {}; `rigger export` writes it into the README.", project.name));
-            }
-            if let Some(card) = card(db)? {
-                db.record_task_event(project.id, card.id, kind, text, &crate::db::now(), "assistant")?;
-                return Ok(match kind {
-                    "next" => format!("The next session on {} starts from this line.", card.key),
-                    _ => format!("Recorded a {kind} on {}.", card.key),
-                });
-            }
             // A principle belongs to a decision and an asker to a wish;
             // both are read before the event is written so that a name
             // that does not resolve refuses the whole call rather than
@@ -1183,6 +1179,30 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 "decision" => args.get("principle").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty()),
                 _ => None,
             };
+            let on_principle = principle.map(|principle| format!(", on the principle '{principle}'")).unwrap_or_default();
+            if let Some(task) = on_task(db)? {
+                // An id is one digit away from another project's, and the
+                // project said beside it is what gives that away.
+                if !task.is_card
+                    && let Some(name) = args.get("project").and_then(Value::as_str)
+                    && name != task.project.name
+                {
+                    bail!("{} is a line of {}'s plan, not of {name}'s", task.name, task.project.name);
+                }
+                let (_, said) = write_about(db, &task, kind, text)?;
+                if let (Some(principle), Some(id)) = (principle, db.event_id_by_body(task.project.id, Some(task.id), kind, text)?) {
+                    db.name_principle(id, principle)?;
+                }
+                return Ok(format!("{said}{on_principle}."));
+            }
+            if args.get("project").is_none() && (kind == "next" || kind == "plan" || REASONS.contains(&kind)) {
+                bail!("this tool needs a `project`, or a `task` it is about");
+            }
+            let project = working(db)?;
+            if kind == "state" {
+                db.add_state_line(project.id, &crate::db::today(), text)?;
+                return Ok(format!("Added a state line for {}; `rigger export` writes it into the README.", project.name));
+            }
             let asker = match kind {
                 "wish" => match args.get("from").and_then(Value::as_str).map(str::trim).filter(|f| !f.is_empty()) {
                     Some(name) => {
@@ -1203,7 +1223,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 return ask_owner(db, &project, text, args);
             }
             db.record_event(project.id, kind, text, &crate::db::now(), "assistant")?;
-            if let Some(id) = db.latest_event_id(project.id, kind)? {
+            if let Some(id) = db.event_id_by_body(project.id, None, kind, text)? {
                 if let Some(principle) = principle {
                     db.name_principle(id, principle)?;
                 }
@@ -1218,10 +1238,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 ("next", _) => format!("The next session for {} starts from this line.", project.name),
                 ("wish", Some(asker)) => format!("Recorded a wish for {} from {}.", project.name, asker.name),
                 ("wish", None) => format!("Recorded a wish for {}.", project.name),
-                _ => match principle {
-                    Some(principle) => format!("Recorded a {kind} for {}, on the principle '{principle}'.", project.name),
-                    None => format!("Recorded a {kind} for {}.", project.name),
-                },
+                _ => format!("Recorded a {kind} for {}{on_principle}.", project.name),
             })
         }
     }

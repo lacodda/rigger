@@ -10,10 +10,10 @@
 //! without anyone having tagged events by version, because a version is
 //! bounded by the release before it.
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use serde::Serialize;
 
-use crate::db::{Db, Found, FoundDoc, Narrow, VersionFacts};
+use crate::db::{Db, Found, FoundDoc, Narrow};
 use crate::prose;
 
 /// Where a search gets its answers.
@@ -194,38 +194,6 @@ pub fn left_out(undated: usize) -> String {
     format!("(`--since` left out {undated} matching {pieces} of prose: the record does not know {unknown}. Without `--since` {shows}.)")
 }
 
-/// A version, the release it followed, and the work between them.
-#[derive(Debug, Serialize)]
-pub struct Why {
-    pub project: String,
-    pub version: VersionFacts,
-    pub after: Option<VersionFacts>,
-    pub events: Vec<Found>,
-}
-
-pub fn why(db: &Db, project: &crate::db::Project, version: &str) -> Result<Why> {
-    let Some((version, after)) = db.version_and_predecessor(project.id, version)? else {
-        bail!("no version '{version}' recorded for {}; `rigger context` lists what there is", project.name);
-    };
-
-    // The window: from the previous release to this one. The moment is used
-    // where it is known, because this line ships several versions on one day
-    // and a day-wide window would hand every one of them the whole day's
-    // work. A version imported from a hub has only the day, which is still
-    // better than nothing; an unshipped version has no upper bound at all,
-    // so its window runs to now - exactly the work in progress.
-    let from = after.as_ref().and_then(bound_after);
-    let until = bound_until(&version);
-    let events = db.events_between(project.id, from.as_deref(), until.as_deref())?;
-
-    Ok(Why {
-        project: project.name.clone(),
-        version,
-        after,
-        events,
-    })
-}
-
 /// The query as FTS5 should read it.
 ///
 /// A bare word becomes a prefix search. Russian inflects, and FTS5 has no
@@ -335,28 +303,6 @@ pub fn nothing_found(query: Option<&str>, narrow: &Narrow) -> String {
         out.push_str("\nA bare word is searched as a prefix: try a shorter one, or FTS5 syntax - \"exact phrase\", `one OR two`.");
     }
     out
-}
-
-/// The lower bound of a window: everything after the previous release.
-///
-/// A day is padded to its end, so that a release dated only `2026-09-03`
-/// does not claim the events of that whole day as its successor's work.
-fn bound_after(v: &VersionFacts) -> Option<String> {
-    match (&v.shipped_ts, &v.shipped_at) {
-        (Some(ts), _) => Some(ts.clone()),
-        (None, Some(day)) => Some(format!("{day}T23:59:59Z")),
-        (None, None) => None,
-    }
-}
-
-/// The upper bound: everything up to and including this release.
-fn bound_until(v: &VersionFacts) -> Option<String> {
-    match (&v.shipped_ts, &v.shipped_at) {
-        (Some(ts), _) => Some(ts.clone()),
-        (None, Some(day)) => Some(format!("{day}T23:59:59Z")),
-        // Still being built: no upper bound, so the window runs to now.
-        (None, None) => None,
-    }
 }
 
 #[cfg(test)]

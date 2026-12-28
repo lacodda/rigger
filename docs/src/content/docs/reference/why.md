@@ -1,10 +1,12 @@
 ---
 title: why
-description: The decisions, findings and changes that led to a version.
+description: The decisions, findings and changes that led to a version, to a task, or to a project as it is.
 ---
 
 ```
 rigger why <PROJECT> <VERSION> [--json]
+rigger why <TASK> [--json]
+rigger why <PROJECT> [--json]
 rigger why [PROJECT] --principle <NAME> [--json]
 rigger why --principles [--json]
 ```
@@ -55,6 +57,52 @@ The number is matched by value, not by text, so `v1.9`, `1.9` and `v1.9.0` all f
 
 A version the record does not have is refused, with a pointer to what it does have.
 
+## A task
+
+A task is asked about by the id [`version show`](/rigger/reference/version/) lists, or by a card's key:
+
+```console
+$ rigger why 57
+[57] done 2026-09-04 · Search by a bare word (wish 41)
+sample · v0.4.0 · theme "Search"
+  beside [58] done 2026-09-04 · Say why a result matched
+
+What its words name
+2026-08-30  wish      [41] A search that finds half a word.
+
+Written about it
+2026-09-04  decision  [71] A bare word is searched as a prefix.
+
+Written while it was being done, after [52] was closed on 2026-09-03
+2026-09-04  pitfall   [70] A wide window hides what the budget dropped.
+2026-09-04  change    [72] feat(find): search by the start of a word
+(Any [id] above reads whole with `rigger event <id>`.)
+```
+
+Three things are told apart, because they are not equally certain:
+
+- **What its words name.** A line of a plan often says where it came from: `(wish 41)`, `[41]`. An event of the project by that id, already there when the line was written, is shown.
+- **What was written about it**, or about another line of its theme. [`task note`](/rigger/reference/task/#writing-against-a-task) and the `task` argument of the recording tools over [MCP](/rigger/reference/mcp/) say so outright. While the only active lines of a project are those of one theme (`rigger task status <ID> active`), what is recorded for the project is about that theme without being told.
+- **What was written while it was being done** and is said to be about nothing in particular: everything between the task closed before it and its own closing. A decision written down a day late stands under the task that was in hand that day, so this is where to look and not what is known.
+
+## A project
+
+Without a version, `why` prints every decision of a project, by the version it led to and the theme it is about:
+
+```console
+$ rigger why sample
+v0.4.0 · Search — being built
+2026-09-04  decision  [73] The index is rebuilt rather than migrated.
+  Search
+2026-09-04  decision  [71] A bare word is searched as a prefix.
+
+v0.3.0 — shipped 2026-09-04
+2026-09-04  decision  [3] The budget is a gate, not a suggestion.
+(Any [id] above reads whole with `rigger event <id>`.)
+```
+
+The version is drawn by the same window as above. The theme is only ever one that was said: a decision about none stands directly under its version.
+
 ## JSON
 
 Under `--json` a version prints its window: the project, the version, the version before it, then the events between them.
@@ -65,16 +113,16 @@ Under `--json` a version prints its window: the project, the version, the versio
 | `project` | string | The project's name. |
 | `version` | object | The version asked about. |
 | `version.name` | string | The version, as the record spells it. |
-| `version.title` | string | The stage's title. |
+| `version.title` | string or null | The version's title. |
 | `version.status` | string | The version's state, such as `planned` or `shipped`. |
-| `version.shipped_at` | string | The day it shipped, `YYYY-MM-DD`. |
-| `version.shipped_ts` | string | The moment it was tagged, RFC 3339 UTC. |
-| `after` | object | The release before it, which bounds the window. |
+| `version.shipped_at` | string or null | The day it shipped, `YYYY-MM-DD`; null while it is being built. |
+| `version.shipped_ts` | string or null | The moment it was tagged, RFC 3339 UTC, where one is known. |
+| `after` | object or null | The release before it, which bounds the window; null for the first of all. |
 | `after.name` | string | That version. |
-| `after.title` | string | Its title. |
+| `after.title` | string or null | Its title. |
 | `after.status` | string | Its state. |
 | `after.shipped_at` | string | The day it shipped, `YYYY-MM-DD`. |
-| `after.shipped_ts` | string | The moment it was tagged, RFC 3339 UTC. |
+| `after.shipped_ts` | string or null | The moment it was tagged, RFC 3339 UTC, where one is known. |
 | `events` | array | The events recorded in the window. |
 | `events[]` | object | One event. |
 | `events[].id` | integer | Its id, which `rigger event` reads it whole by. |
@@ -84,6 +132,98 @@ Under `--json` a version prints its window: the project, the version, the versio
 | `events[].body` | string | The event's text. |
 | `events[].from_git` | boolean | Whether it was read from a commit message. |
 | `events[].commit_hash` | string or null | The commit it came from; null for what a person wrote. |
+
+A task prints itself, then the events in three lists.
+
+<!-- json: why -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `project` | string | The name of the project whose plan it is in. |
+| `task` | object | The task asked about. |
+| `task.id` | integer | Its id. |
+| `task.title` | string | Its text. |
+| `task.status` | string | Its status, such as `new` or `done`. |
+| `task.version` | string or null | The version it is in; null while it waits outside the plan. |
+| `task.theme` | object or null | The theme it is a line of; null for a line that is a theme of its own. |
+| `task.theme.id` | integer | The theme's id. |
+| `task.theme.title` | string | Its title. |
+| `task.created_at` | string | When it was written into the plan, RFC 3339 UTC. |
+| `task.closed_at` | string or null | When it was closed, RFC 3339 UTC; null while it is open. |
+| `beside` | array | The other lines of its theme, in their order. |
+| `beside[]` | object | One line. |
+| `beside[].id` | integer | Its id. |
+| `beside[].title` | string | Its text. |
+| `beside[].status` | string | Its status, such as `new` or `done`. |
+| `beside[].version` | string or null | The version it is in; null while it waits outside the plan. |
+| `beside[].theme` | object or null | The theme it is a line of; null for a line that is a theme of its own. |
+| `beside[].theme.id` | integer | The theme's id. |
+| `beside[].theme.title` | string | Its title. |
+| `beside[].created_at` | string | When it was written into the plan, RFC 3339 UTC. |
+| `beside[].closed_at` | string or null | When it was closed, RFC 3339 UTC; null while it is open. |
+| `named` | array | The events its words name, oldest first. |
+| `named[]` | object | One event. |
+| `named[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `named[].project` | string | The project it belongs to. |
+| `named[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
+| `named[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `named[].body` | string | The event's text. |
+| `named[].from_git` | boolean | Whether it was read from a commit message. |
+| `named[].commit_hash` | string or null | The commit it came from; null for what a person wrote. |
+| `about` | array | What was written about it or about a line beside it, oldest first. |
+| `about[]` | object | One event. |
+| `about[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `about[].project` | string | The project it belongs to. |
+| `about[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
+| `about[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `about[].body` | string | The event's text. |
+| `about[].from_git` | boolean | Whether it was read from a commit message. |
+| `about[].commit_hash` | string or null | The commit it came from; null for what a person wrote. |
+| `meanwhile` | array | What was written of nothing in particular while it was being done, oldest first. |
+| `meanwhile[]` | object | One event. |
+| `meanwhile[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `meanwhile[].project` | string | The project it belongs to. |
+| `meanwhile[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
+| `meanwhile[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `meanwhile[].body` | string | The event's text. |
+| `meanwhile[].from_git` | boolean | Whether it was read from a commit message. |
+| `meanwhile[].commit_hash` | string or null | The commit it came from; null for what a person wrote. |
+| `after` | object or null | The task closed before it, after which `meanwhile` begins; null when there is none, or when nothing of the theme is closed yet. |
+| `after.id` | integer | Its id. |
+| `after.title` | string | Its text. |
+| `after.status` | string | Its status, such as `new` or `done`. |
+| `after.version` | string or null | The version it is in; null while it waits outside the plan. |
+| `after.theme` | object or null | The theme it is a line of; null for a line that is a theme of its own. |
+| `after.theme.id` | integer | The theme's id. |
+| `after.theme.title` | string | Its title. |
+| `after.created_at` | string | When it was written into the plan, RFC 3339 UTC. |
+| `after.closed_at` | string or null | When it was closed, RFC 3339 UTC; null while it is open. |
+
+A project prints its decisions, the newest version first.
+
+<!-- json: why -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `project` | string | The project's name. |
+| `versions` | array | The versions that have a decision. |
+| `versions[]` | object | One version. |
+| `versions[].version` | object or null | Which one; null for what was decided while nothing was being built. |
+| `versions[].version.name` | string | The version, as the record spells it. |
+| `versions[].version.title` | string or null | Its title. |
+| `versions[].version.status` | string | Its state, such as `planned` or `shipped`. |
+| `versions[].version.shipped_at` | string or null | The day it shipped, `YYYY-MM-DD`. |
+| `versions[].version.shipped_ts` | string or null | The moment it was tagged, RFC 3339 UTC. |
+| `versions[].themes` | array | Its decisions by what they are about; those about the version itself first. |
+| `versions[].themes[]` | object | One group. |
+| `versions[].themes[].theme` | string or null | The theme's title, or the text of a task that is in none; null for the version itself. |
+| `versions[].themes[].decisions` | array | The decisions, oldest first. |
+| `versions[].themes[].decisions[]` | object | One event. |
+| `versions[].themes[].decisions[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `versions[].themes[].decisions[].project` | string | The project it belongs to. |
+| `versions[].themes[].decisions[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
+| `versions[].themes[].decisions[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `versions[].themes[].decisions[].body` | string | The event's text. |
+| `versions[].themes[].decisions[].from_git` | boolean | Whether it was read from a commit message. |
+| `versions[].themes[].decisions[].commit_hash` | string or null | The commit it came from; null for what a person wrote. |
 
 With `--principle` it prints an array of the decisions standing on that principle, oldest first. With `--principles` it prints an array of pairs, each a principle's name and the number of decisions on it.
 
@@ -132,6 +272,7 @@ Decisions carry a principle when they are recorded: see [`note --principle`](/ri
 ## Related
 
 - [`note`](/rigger/reference/note/) - naming the principle a decision stands on.
+- [`task note`](/rigger/reference/task/#writing-against-a-task) - writing about one task.
 - [`find`](/rigger/reference/find/) - searching by word rather than by version.
 - [`sync`](/rigger/reference/sync/) - what supplies the tags this window is drawn from.
 - [`context`](/rigger/reference/context/) - the current stage and its open tasks.

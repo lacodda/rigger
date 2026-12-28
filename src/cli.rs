@@ -219,11 +219,12 @@ pub(crate) enum Command {
         #[arg(long, default_value_t = 20)]
         limit: u32,
     },
-    /// The events that led to a version: what was decided, found and hit
+    /// What led to a version, to a task, or to a project as it is: what was decided, found and hit
     Why {
-        /// Project name; omitted when reading a principle across the line
+        /// Project name, or a task: the id `plan` lists or a card's key. Omitted when reading a principle across the line
+        #[arg(value_name = "PROJECT_OR_TASK")]
         project: Option<String>,
-        /// Version, as the record spells it
+        /// Version, as the record spells it; without one, a project's decisions by version and theme
         version: Option<String>,
         /// Read one principle across every project instead of one version
         #[arg(long, value_name = "NAME")]
@@ -771,15 +772,18 @@ pub(crate) enum TaskCommand {
         /// The paragraph
         text: String,
     },
-    /// Record an event against a card: a decision, a finding, a pitfall, a plan step, a change, the next step
+    /// Record an event about a card or a line of a plan: a decision, a finding, a pitfall, a change; about a card also a step of its plan or the next step
     Note {
-        /// Card key, alias or id
+        /// Card key, alias, or the id the packet or `plan` lists
         task: String,
         /// What happened, or `-` to read it from standard input
         text: String,
         /// Kind of event
         #[arg(long, value_name = "KIND", default_value = "finding")]
         kind: NoteKind,
+        /// The principle this decision stands on
+        #[arg(long, value_name = "NAME")]
+        principle: Option<String>,
     },
     /// Give a task a status: new, active, waiting-handoff, frozen, done or dropped
     Status {
@@ -1556,10 +1560,47 @@ mod tests {
     /// The names of values that are not somebody's words: a name, a number, a
     /// path, a day, a word from a vocabulary. A dash before one is a mistake
     /// worth an error.
-    const WORDS: [&str; 39] = [
-        "ACCENT", "ACCENT2", "ALIAS", "AREA", "BRANCH", "BUDGET", "CHANGE", "CODE", "COMMAND", "DAY", "DIR", "FILE", "FORM", "FROM", "HUB", "HUBS", "ID",
-        "KEY", "KIND", "LIMIT", "MB", "N", "NAME", "PATH", "PLACE", "PROJECT", "ROOT", "SINCE", "SLUG", "STATUS", "TAG", "TASK", "TO", "TURNS", "URL", "VALUE",
-        "VERSION", "WHO", "WHOM",
+    const WORDS: [&str; 40] = [
+        "ACCENT",
+        "ACCENT2",
+        "ALIAS",
+        "AREA",
+        "BRANCH",
+        "BUDGET",
+        "CHANGE",
+        "CODE",
+        "COMMAND",
+        "DAY",
+        "DIR",
+        "FILE",
+        "FORM",
+        "FROM",
+        "HUB",
+        "HUBS",
+        "ID",
+        "KEY",
+        "KIND",
+        "LIMIT",
+        "MB",
+        "N",
+        "NAME",
+        "PATH",
+        "PLACE",
+        "PROJECT",
+        "PROJECT_OR_TASK",
+        "ROOT",
+        "SINCE",
+        "SLUG",
+        "STATUS",
+        "TAG",
+        "TASK",
+        "TO",
+        "TURNS",
+        "URL",
+        "VALUE",
+        "VERSION",
+        "WHO",
+        "WHOM",
     ];
 
     /// Every value the command line takes is named as free text or as a word,

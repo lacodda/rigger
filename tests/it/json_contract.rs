@@ -1049,6 +1049,61 @@ fn fill(r: &mut Record, data: &Path) {
         .unwrap_or_default()
         .to_string();
     r.json("theme close", &["theme", "close", &extras]);
+    // Why a task was done: one that names a wish, beside another line of its
+    // theme, closed long enough after a task before it to have had days of its
+    // own. And a decision of the project, about nothing in particular.
+    let before = r.json(
+        "version add",
+        &["version", "add", "alpha", "v0.9.0", "--theme", "Old days", "--task", "done long ago"],
+    );
+    let before = before["tasks"]
+        .as_array()
+        .and_then(|t| t.last())
+        .map(|t| t["id"].to_string())
+        .unwrap_or_default();
+    r.json("task status", &["task", "status", &before, "done"]);
+    let wide = r.json("wish", &["wish", "alpha", "Sheets wider than the page"]);
+    let wide = format!("read wide sheets (wish {})", wide["event"]["id"]);
+    let wide = r.json(
+        "version add",
+        &[
+            "version",
+            "add",
+            "alpha",
+            "v0.9.0",
+            "--theme",
+            "Wide sheets",
+            "--task",
+            &wide,
+            "--task",
+            "print them",
+        ],
+    );
+    let lines: Vec<String> = wide["tasks"].as_array().unwrap().iter().rev().take(2).map(|t| t["id"].to_string()).collect();
+    r.json(
+        "task note",
+        &[
+            "task",
+            "note",
+            &lines[0],
+            "A wide sheet is cut by columns",
+            "--kind",
+            "decision",
+            "--principle",
+            "one truth per thing",
+        ],
+    );
+    r.json("note", &["note", "alpha", "The page is measured, not guessed", "--kind", "decision"]);
+    r.json("task status", &["task", "status", &lines[0], "done"]);
+    r.json("task status", &["task", "status", &lines[1], "done"]);
+    rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute("UPDATE tasks SET closed_at = '2026-01-01T00:00:00Z' WHERE id = ?1", [&before])
+        .unwrap();
+    r.json("why", &["why", &lines[0]]);
+    r.json("why", &["why", &lines[1]]);
+    r.json("why", &["why", &before]);
+    r.json("why", &["why", "alpha"]);
     let checked = r.json("doctor", &["doctor"]);
     r.json("doctor", &["doctor", "--hubs"]);
     let copy = checked["doubled_tasks"][0]["tasks"][1]["id"].as_i64().unwrap_or_default().to_string();
