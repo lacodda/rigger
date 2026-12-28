@@ -10,7 +10,7 @@ use std::path::Path;
 
 use predicates::prelude::*;
 
-use crate::common::{git, output, rigger};
+use crate::common::{git, json, output, rigger};
 
 /// A checkout with one commit, tagged when asked.
 fn checkout(root: &Path, tag: Option<&str>) {
@@ -180,4 +180,52 @@ fn json_carries_the_same_report() {
     assert_eq!(rows[0]["shipped"], 1);
     assert_eq!(rows[1]["status"], "no-hub");
     assert!(rows[1]["hub"].is_null(), "{}", rows[1]);
+}
+
+/// A folder of repositories holds clones kept to read, and each of them came
+/// into the queue asking for a plan.
+#[test]
+fn a_clone_of_somebody_elses_stays_out_of_the_queue() {
+    let data = tempfile::tempdir().unwrap();
+    rigger(data.path()).arg("init").assert().success();
+    let (repos, source) = (data.path().join("repos"), data.path().join("source"));
+    checkout(&source, Some("1.0.0"));
+    checkout(&repos.join("mine"), None);
+    let clone = |name: &str, who: (&str, &str)| {
+        let out = std::process::Command::new("git")
+            .args(["clone", "--quiet", source.to_str().unwrap(), repos.join(name).to_str().unwrap()])
+            .env("GIT_COMMITTER_NAME", who.0)
+            .env("GIT_COMMITTER_EMAIL", who.1)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+    clone("read", ("Reader", "reader@example.com"));
+    // One's own, brought to a new computer: nothing was committed here yet.
+    clone("moved", ("Fixture", "elsewhere@example.com"));
+
+    let root = repos.to_str().unwrap();
+    let check = output(data.path(), &["adopt", root, "--check"]);
+    assert!(check.contains("nothing in it is by you: it would stay out of the queue"), "{check}");
+    let told = json(data.path(), &["adopt", root]);
+    let foreign: Vec<&str> = told
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|one| one["foreign"] == true)
+        .map(|one| one["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(foreign, ["read"]);
+    // Its releases are read all the same.
+    assert!(told.as_array().unwrap().iter().any(|one| one["name"] == "read" && one["shipped"] == 1));
+    let queue = output(data.path(), &["queue"]);
+    assert!(queue.contains("read  weight 0"), "{queue}");
+    assert_eq!(queue.matches("weight 0").count(), 1, "{queue}");
+
+    // Brought in once, it is left where the owner put it.
+    output(data.path(), &["priority", "read", "1"]);
+    let again = output(data.path(), &["adopt", root]);
+    assert!(!again.contains("nothing in it is by you"), "{again}");
+    let queue = output(data.path(), &["queue"]);
+    assert!(!queue.contains("weight 0"), "{queue}");
 }

@@ -428,7 +428,7 @@ struct CommitChange {
 /// project's recent history, shallow enough that syncing the whole line
 /// stays a thing you run at the start of a session. Older changes are not
 /// lost - they are in git, which is where a question about 2024 belongs.
-const READ_DEPTH: usize = 300;
+pub const READ_DEPTH: usize = 300;
 
 fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> {
     let head = repo.log(Tips::Head, 1).context("cannot read HEAD")?;

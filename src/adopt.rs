@@ -41,6 +41,9 @@ pub struct Adopted {
     pub shipped: u32,
     /// Changes read from commit messages, on this run.
     pub changes_read: u32,
+    /// Recorded at weight 0, because nothing in it is by the owner: a clone
+    /// kept to read or to build, and no project to plan.
+    pub foreign: bool,
     pub warnings: Vec<String>,
 }
 
@@ -184,6 +187,7 @@ pub fn adopt(db: &Db, root: &Path, hubs: Option<&Path>, check: bool) -> Result<V
             versions_dropped: 0,
             shipped: 0,
             changes_read: 0,
+            foreign: false,
             warnings: Vec::new(),
         };
 
@@ -221,11 +225,16 @@ pub fn adopt(db: &Db, root: &Path, hubs: Option<&Path>, check: bool) -> Result<V
             }
             None => {
                 adopted.status = Status::Recorded;
+                adopted.foreign = adopted.hub.is_none() && is_foreign(&checkout);
                 if check {
                     None
                 } else {
                     let remote = repo::detect_remote(&checkout);
-                    Some(db.add_project(&name, &path, remote.as_deref(), Kind::Repo)?)
+                    let project = db.add_project(&name, &path, remote.as_deref(), Kind::Repo)?;
+                    if adopted.foreign {
+                        db.set_weight(project.id, 0)?;
+                    }
+                    Some(project)
                 }
             }
         };
@@ -238,6 +247,25 @@ pub fn adopt(db: &Db, root: &Path, hubs: Option<&Path>, check: bool) -> Result<V
         out.push(adopted);
     }
     Ok(out)
+}
+
+/// Whether a checkout is of somebody else's repository: nothing was committed
+/// in it, and none of its newest commits is by who works there. What cannot be
+/// told is the owner's: a project put out of the queue by mistake is not missed
+/// until its work is.
+fn is_foreign(checkout: &Path) -> bool {
+    let Some(hand) = repo::hand(checkout).filter(|hand| !hand.committed) else {
+        return false;
+    };
+    let Ok(repo) = crate::git::open(&checkout.to_string_lossy()) else {
+        return false;
+    };
+    let Ok(walk) = repo.history(None) else {
+        return false;
+    };
+    let by_hand = |who: &furca_core::Person| who.email.eq_ignore_ascii_case(&hand.email) || who.name == hand.name;
+    let mut newest = walk.take(sync::READ_DEPTH).flatten().peekable();
+    newest.peek().is_some() && !newest.any(|commit| by_hand(&commit.author) || by_hand(&commit.committer))
 }
 
 /// The hub and the repository of one recorded project, read into the record.

@@ -71,6 +71,34 @@ fn git_dirs(root: &Path) -> Option<GitDirs> {
     Some(GitDirs { own, shared })
 }
 
+/// Who works in a checkout, by what git wrote down about it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Hand {
+    pub name: String,
+    pub email: String,
+    /// Whether anything was committed here.
+    pub committed: bool,
+}
+
+/// Every move of a checkout's `HEAD` is signed in its log, the clone among
+/// them, with the name git found for whoever made it. `None` when there is no
+/// log to tell by.
+pub fn hand(root: &Path) -> Option<Hand> {
+    let log = std::fs::read(git_dirs(root)?.own.join("logs").join("HEAD")).ok()?;
+    let log = String::from_utf8_lossy(&log);
+    // `<from> <to> Ada Lovelace <ada@example.com> 1700000000 +0300\tcommit: ...`
+    let (signed, _) = log.lines().last()?.split_once('\t')?;
+    let (before, _) = signed.rsplit_once('>')?;
+    let (before, email) = before.rsplit_once('<')?;
+    let name = before.splitn(3, ' ').nth(2)?.trim();
+    let committed = log.lines().filter_map(|line| line.split_once('\t')).any(|(_, did)| did.starts_with("commit"));
+    Some(Hand {
+        name: name.to_string(),
+        email: email.to_string(),
+        committed,
+    })
+}
+
 /// Where every reference of a repository points and how it is set up, as one
 /// number: the same number, and a read of its history says what the last one
 /// did. `None` when that cannot be told, so that the history is read.
@@ -371,6 +399,30 @@ mod tests {
         std::fs::write(own.join("commondir"), "../..\n").unwrap();
         std::fs::write(tree.join(".git"), format!("gitdir: {}\n", own.display())).unwrap();
         (dir, root, tree)
+    }
+
+    #[test]
+    fn a_checkout_tells_who_works_in_it() {
+        let (_dir, root, tree) = checkout_and_worktree();
+        assert_eq!(hand(&root), None);
+        let logs = root.join(".git/logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let cloned = "0000 1111 Ada Lovelace <ada@example.com> 1700000000 +0300\tclone: from https://github.com/acme/sample.git\n";
+        std::fs::write(logs.join("HEAD"), cloned).unwrap();
+        let ada = |committed| {
+            Some(Hand {
+                name: "Ada Lovelace".into(),
+                email: "ada@example.com".into(),
+                committed,
+            })
+        };
+        assert_eq!(hand(&root), ada(false));
+        let worked = "1111 2222 Ada Lovelace <ada@example.com> 1700000100 +0300\tcommit (amend): Read a sheet\n";
+        let pulled = "2222 3333 Ada Lovelace <ada@example.com> 1700000200 +0300\tpull: Fast-forward\n";
+        std::fs::write(logs.join("HEAD"), format!("{cloned}{worked}{pulled}")).unwrap();
+        assert_eq!(hand(&root), ada(true));
+        // A worktree has a log of its own.
+        assert_eq!(hand(&tree), None);
     }
 
     #[test]

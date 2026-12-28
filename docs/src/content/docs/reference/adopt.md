@@ -28,6 +28,21 @@ With `--hubs`, the hub is what makes a checkout one of the line. A directory of 
 
 The record remembers where each hub is, so that [`doctor --hubs`](/rigger/reference/doctor/) and [`export`](/rigger/reference/export/) can find it later.
 
+## A clone of somebody else's
+
+A directory of repositories holds clones kept to read or to build, and there is nothing to plan in them. A checkout nobody committed in, where none of the newest 300 commits is by whoever cloned it, is recorded with [weight 0](/rigger/reference/priority/) (v0.69.0): out of the queue, and there to be asked about.
+
+```console
+$ rigger adopt C:\dev
+alpha  recorded     hub: none   git: 9 versions shipped, 40 changes read
+widget recorded     hub: none   git: 82 versions shipped, 212 changes read
+       nothing in it is by you: it stays out of the queue; `rigger priority widget 1` brings it in
+
+2 repositories: 2 recorded, 0 known, 0 skipped; 0 hubs read.
+```
+
+Who you are is read where git wrote it down, in the checkout's own log: the clone is signed like everything after it. Where that does not tell, the project is taken for yours. With a hub it always is.
+
 ## Running it again
 
 A project already recorded is not recorded twice; its hub and its tags are read all the same. So this is the command to run when the line has grown: the new checkout is recorded, the rest say `known`, and nothing that was quiet is reported as news.
@@ -84,6 +99,7 @@ Nothing was written. Run again without --check to record them.
 | `[].versions_dropped` | integer | Versions struck from the hub since it was last read. |
 | `[].shipped` | integer | Versions a tag proved shipped. |
 | `[].changes_read` | integer | Changes read from commit messages. |
+| `[].foreign` | boolean | Whether it was recorded with weight 0, because nothing in it is by you. |
 | `[].warnings` | array | Things noticed and gone on from. |
 | `[].warnings[]` | string | One warning. |
 

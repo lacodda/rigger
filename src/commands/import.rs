@@ -277,6 +277,14 @@ pub(crate) fn adopt_root(root: Option<&Path>, hubs: Option<&Path>, check: bool, 
         if let adopt::Status::Skipped(reason) = &a.status {
             println!("{:width$}  {reason}", "");
         }
+        if a.foreign {
+            println!(
+                "{:width$}  nothing in it is by you: {} out of the queue; `rigger priority {} 1` brings it in",
+                "",
+                if check { "it would stay" } else { "it stays" },
+                a.name
+            );
+        }
         for warning in &a.warnings {
             println!("{:width$}  note: {warning}", "");
         }
