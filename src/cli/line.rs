@@ -132,6 +132,9 @@ pub(crate) enum ProfileCommand {
         /// Where the trays of the cards are kept; `trays/` in the profile's directory when omitted
         #[arg(long, value_name = "DIR")]
         trays: Option<PathBuf>,
+        /// A second place for the copies of the record: a folder on another disk, or one a cloud takes away
+        #[arg(long, value_name = "DIR")]
+        copies: Option<PathBuf>,
         /// Switch to it right away
         #[arg(long)]
         r#use: bool,
@@ -149,6 +152,9 @@ pub(crate) enum ProfileCommand {
         /// Where the trays of the cards are kept; `trays/` in the profile's directory when omitted
         #[arg(long, value_name = "DIR")]
         trays: Option<PathBuf>,
+        /// A second place for the copies of the record: a folder on another disk, or one a cloud takes away
+        #[arg(long, value_name = "DIR")]
+        copies: Option<PathBuf>,
     },
 }
 

@@ -249,6 +249,8 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
     // so that it is printed whether or not those are asked for.
     let newest_backup = db.newest_backup_at()?;
     let backup_age = newest_backup.as_deref().and_then(days_since_utc);
+    let elsewhere = crate::copies::elsewhere(&db)?;
+    let absent = crate::commands::copies::absent(&db)?;
 
     // Whether the other door opens. An assistant talks to the record over
     // MCP, and a server that does not answer looks from the outside like a
@@ -332,6 +334,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                     "age_days": backup_age,
                     "copies": db.backups()?.len(),
                     "state": backup_state(backup_age),
+                    "elsewhere": elsewhere,
                 },
                 "hubs": match &drift {
                     Some(HubDrift { drift, .. }) => serde_json::to_value(drift)?,
@@ -367,6 +370,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                     .map(|(project, closed, tagged)| serde_json::json!({ "project": project, "closed": closed, "tagged": tagged }))
                     .collect::<Vec<_>>(),
                 "never_synced": unsynced,
+                "absent": absent,
                 "long_rules": long_rules,
                 "doubled_tasks": doubled
                     .iter()
@@ -401,20 +405,37 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
     }
     match backup_age {
         None => println!("backup:    none - one file, no copy of it; run `rigger backup`"),
-        Some(days) => {
-            let copies = db.backups()?.len();
-            let when = match days {
-                0 => "today".to_string(),
-                1 => "yesterday".to_string(),
-                d => format!("{d} days ago"),
-            };
-            let verdict = match backup_state(Some(days)) {
-                "old" => " - older than a week; run `rigger backup`",
-                "stale" => " - older than a day; run `rigger backup`",
-                _ => "",
-            };
-            println!("backup:    {when}, {} kept{verdict}", plural(copies, "copy", "copies"));
+        Some(days) => println!(
+            "backup:    {}, {} kept{}",
+            days_ago(days),
+            plural(db.backups()?.len(), "copy", "copies"),
+            too_old(days)
+        ),
+    }
+    match &elsewhere {
+        None => println!("elsewhere: nowhere - every copy is on the disk the record is on; `rigger profile set --copies <DIR>` names a second place"),
+        Some(place) => match place.age_days {
+            Some(days) => println!(
+                "elsewhere: {}, {} kept in {}{}",
+                days_ago(days),
+                plural(place.copies, "copy", "copies"),
+                place.folder.display(),
+                too_old(days)
+            ),
+            None if place.reachable => println!("elsewhere: no copy yet in {}; run `rigger backup`", place.folder.display()),
+            None => println!("elsewhere: out of reach - {}; run `rigger backup` when it is there", place.folder.display()),
+        },
+    }
+    if !absent.is_empty() {
+        println!("not on this computer ({}):", plural(absent.len(), "project", "projects"));
+        let width = absent.iter().map(|one| one.project.len()).max().unwrap_or(0);
+        for one in &absent {
+            match &one.remote {
+                Some(remote) => println!("  {:width$}  git clone {remote} \"{}\"", one.project, one.path),
+                None => println!("  {:width$}  {}", one.project, one.path),
+            }
         }
+        println!("  lying elsewhere, they are named with `rigger project moved <FROM> <TO>`; one no longer worked on, with `rigger project retire`");
     }
 
     if !long_rules.is_empty() {
@@ -577,4 +598,21 @@ one task in two open stages ({}):",
         }
     }
     Ok(())
+}
+
+fn days_ago(days: i64) -> String {
+    match days {
+        0 => "today".to_string(),
+        1 => "yesterday".to_string(),
+        days => format!("{days} days ago"),
+    }
+}
+
+/// What the age of the newest copy asks for, if anything.
+fn too_old(days: i64) -> &'static str {
+    match backup_state(Some(days)) {
+        "old" => " - older than a week; run `rigger backup`",
+        "stale" => " - older than a day; run `rigger backup`",
+        _ => "",
+    }
 }

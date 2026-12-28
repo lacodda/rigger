@@ -65,7 +65,7 @@ Session on sample closed, open since 2026-10-07T13:14:59Z.
 recorded 1 finding
 closed 2 tasks
 next: Start the charts from the report's table
-copied the database to C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.v27-20261007-131500.bak
+copied the database to C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.v27-20261007-131500.bak.gz
 
 Write it into a diary with: rigger session end sample --diary <file>
 ```

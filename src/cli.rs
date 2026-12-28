@@ -17,8 +17,8 @@ pub(crate) use plan::{IdeasCommand, LaterCommand, MilestoneCommand, QueueCommand
 pub(crate) use record::{DocCommand, NoteKind, SessionCommand, TrayCommand};
 pub(crate) use typed::{as_meant, command_line, explained, full_command_line, short_command_line};
 
-use crate::commands::profile::KEEP_BACKUPS;
 use crate::context;
+use crate::copies;
 
 /// What a project is called where one is asked for.
 const PROJECT: &str = "PROJECT";
@@ -442,14 +442,22 @@ pub(crate) enum Command {
         #[arg(long, value_name = "N", conflicts_with = "json")]
         part: Option<usize>,
     },
-    /// Copy the database aside, stamped with the moment and its schema
+    /// Copy the record aside, and to the second place its profile names
     Backup {
-        /// How many copies to keep; older ones are deleted
-        #[arg(long, default_value_t = KEEP_BACKUPS, value_name = "N")]
+        /// How many of the newest copies to keep; of the older ones the last of each day stays for a week and of each week for two months
+        #[arg(long, default_value_t = copies::KEEP, value_name = "N")]
         keep: usize,
         /// List the copies instead of taking one
         #[arg(long)]
         list: bool,
+    },
+    /// Put a copy of the record in place of the record, which is kept aside
+    Restore {
+        /// The copy: its name, its path, or a folder of copies for the newest in it
+        copy: String,
+        /// Only prove the copy, and say what it holds
+        #[arg(long)]
+        check: bool,
     },
     /// Bring this rigger up to the newest release
     Update {

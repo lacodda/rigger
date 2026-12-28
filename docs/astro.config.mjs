@@ -32,6 +32,7 @@ export default defineConfig({
 					items: [
 						{ label: 'Your first week', slug: 'guides/first-week' },
 						{ label: 'Moving a hub into the record', slug: 'guides/from-a-hub' },
+						{ label: 'If this computer is gone', slug: 'guides/lost-computer' },
 						{ label: 'Giving a program an mcp command', slug: 'guides/mcp-command' },
 					],
 				},

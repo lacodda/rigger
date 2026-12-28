@@ -3,6 +3,7 @@
 pub(crate) mod ask;
 pub(crate) mod card;
 pub(crate) mod connect;
+pub(crate) mod copies;
 pub(crate) mod doc;
 pub(crate) mod doctor;
 pub(crate) mod export;

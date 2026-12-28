@@ -690,7 +690,7 @@ fn backup_copies_the_database_beside_itself() {
     let copies: Vec<_> = std::fs::read_dir(data.path().join("profiles").join("line"))
         .unwrap()
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".bak"))
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".bak.gz"))
         .collect();
     assert_eq!(copies.len(), 1, "expected one backup, found {copies:?}");
     // Stamped with the schema it holds, so a restore says what it restores.
@@ -707,12 +707,12 @@ fn copies(data: &Path) -> Vec<String> {
         .unwrap()
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().to_string())
-        .filter(|n| n.ends_with(".bak"))
+        .filter(|n| n.contains(".bak"))
         .collect();
     // Sorted the way the product sorts: by the moment in the name, then by
     // the suffix as a number, so a text sort here cannot mask one there.
     found.sort_by_key(|name| {
-        let stem = name.strip_suffix(".bak").unwrap_or(name);
+        let stem = name.split(".bak").next().unwrap_or(name);
         let tail = stem.rsplit_once(".v").map(|(_, t)| t).unwrap_or("");
         let mut parts = tail.split('-');
         let moment = format!("{}{}", parts.nth(1).unwrap_or(""), parts.next().unwrap_or(""));
@@ -757,7 +757,7 @@ fn backup_keeps_the_newest_copies_and_deletes_the_rest() {
         .arg("2")
         .assert()
         .success()
-        .stdout(predicate::str::contains("deleted"));
+        .stdout(predicate::str::contains("Deleted 3 older copies"));
 
     // The fifth copy plus the one kept beside it.
     let left = copies(data.path());

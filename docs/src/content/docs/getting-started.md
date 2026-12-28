@@ -109,6 +109,7 @@ sessions:  0
 events:    0
 mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
 backup:    none - one file, no copy of it; run `rigger backup`
+elsewhere: nowhere - every copy is on the disk the record is on; `rigger profile set --copies <DIR>` names a second place
 
 never synced (1): sample
   run `rigger sync` to read what git says about them

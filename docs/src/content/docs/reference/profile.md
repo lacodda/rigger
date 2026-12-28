@@ -7,8 +7,8 @@ description: One binary, several ways of working - each with a record of its own
 rigger profile list [--json]
 rigger profile show [<NAME>] [--json]
 rigger profile use <NAME>
-rigger profile add <NAME> [--kind line|tickets] [--root <DIR>]... [--hubs <DIR>] [--trays <DIR>] [--use]
-rigger profile set [<NAME>] [--root <DIR>]... [--hubs <DIR>] [--trays <DIR>]
+rigger profile add <NAME> [--kind line|tickets] [--root <DIR>]... [--hubs <DIR>] [--trays <DIR>] [--copies <DIR>] [--use]
+rigger profile set [<NAME>] [--root <DIR>]... [--hubs <DIR>] [--trays <DIR>] [--copies <DIR>]
 ```
 
 At home a project is a repository with a plan, and the unit of work is a version that ends in a tag. At work the unit is a ticket: one id, a branch in each of several repositories, an inbox the tickets arrive in. None of it belongs in the same record as the line. A profile is what tells the two apart - its own database, its own roots, its own way of naming work - and every command reads the current one without being told.
@@ -43,6 +43,7 @@ trays = "C:\\work\\trays"
 | `roots` | directories whose children are repositories; what [`adopt`](/rigger/reference/adopt/) walks when told nothing |
 | `hubs` | the directory whose children are hubs, one per project name; `adopt`'s `--hubs` when told nothing |
 | `trays` | where the cards' [trays](/rigger/reference/tray/) are kept - the material that arrives for a task; `trays/` in the profile's directory when it is not said. Read under its first name, `inbox`, too, and written back as `trays` |
+| `copies` | a second place for the copies of the record, on another disk or in a folder a cloud carries away; [`backup`](/rigger/reference/backup/#the-second-place) |
 
 `trays` is read by [`tray`](/rigger/reference/tray/) since v0.25.0; `kind` says which way of working the profile is, and the rest of the surface grows around it. The profile is configuration, not a branch of the code.
 
@@ -96,10 +97,11 @@ line
 | `profile.roots[]` | string | One such directory. |
 | `profile.hubs` | string | The directory whose children are hubs; left out when not set. |
 | `profile.trays` | string | Where the cards' trays are kept; left out when not set. |
+| `profile.copies` | string | The second place for the copies of the record; left out when not set. |
 
 ## Where the database is
 
-Each profile keeps its database under `profiles/<name>/` in the data directory, and its [skill template](/rigger/reference/skill/) there too when it has one of its own. [`backup`](/rigger/reference/backup/) copies the current profile's database beside it.
+Each profile keeps its database under `profiles/<name>/` in the data directory. [`backup`](/rigger/reference/backup/) copies the current profile's database beside it, and to the second place the profile names.
 
 The one database rigger kept before profiles existed belongs to the default profile, `line`. The first profile-aware rigger to open it moves it into place and keeps the old file beside the config as `rigger.db.before-profiles`, so the move can be undone by hand if it ever has to be:
 

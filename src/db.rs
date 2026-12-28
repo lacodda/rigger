@@ -42,7 +42,7 @@ mod versions;
 mod why;
 
 pub use asks::{Ask, AskKind, Asking};
-pub use backups::stamp_of;
+pub use backups::{Tally, carry, copies_in, look_into, stamp_of, thin_out};
 pub use blockers::{Blocking, HeldTag};
 pub use cards::{Attachment, CardRead};
 pub use corrections::Correction;

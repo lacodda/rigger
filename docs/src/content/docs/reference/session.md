@@ -125,6 +125,10 @@ Under `--json` it prints the sitting's summary, then what came of closing it:
 | `hub.edited` | array | Files left as they were because somebody has written in them since the record did. |
 | `hub.edited[]` | string | One file, relative to the hub. |
 | `backup` | string or null | The backup file taken at close; `null` when today's or a recent copy already exists, or the copy failed. |
+| `elsewhere` | object or null | The [second place](/rigger/reference/backup/#the-second-place) a copy went to; `null` when the profile names none, or it has one of today. |
+| `elsewhere.folder` | string | This record's folder in it. |
+| `elsewhere.path` | string or null | The copy put there; `null` when it could not be. |
+| `elsewhere.error` | string or null | Why it could not; `null` when it is there. |
 | `on_session_end` | object or null | What the project's closing command came to; `null` when the project has none. |
 | `on_session_end.command` | string | The command that ran. |
 | `on_session_end.passed` | boolean | Whether it came back green. |
@@ -319,8 +323,11 @@ The record is one file, and a sitting that has just been written down is the wor
 $ rigger session end rigger
 Session on rigger closed, open since 2026-09-15T08:02:11Z.
 ...
-copied the database to ...\rigger.v18-20260915-120253.bak
+copied the database to ...\rigger.v55-20270104-120253.bak.gz
+and to    D:\copies\line-7cfe8835\rigger.v55-20270104-120253.bak.gz
 ```
+
+The second line is there when the profile names a [second place](/rigger/reference/backup/#the-second-place), and a place out of reach is said and holds nothing up.
 
 A second sitting on the same day does not take another: today's copy is insurance enough. The copy is taken on every path a session can close by, including `--json` and the Stop hook - a step that only runs when someone remembers it is the step that stops happening.
 

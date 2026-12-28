@@ -1,20 +1,12 @@
-//! `rigger init`, `profile` and `backup`: where the record lives, and the copies taken of it.
+//! `rigger init` and `profile`: where the record lives.
 
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 
-use crate::commands::{days_since_utc, plural, print_json};
-use crate::db;
+use crate::commands::print_json;
 use crate::db::Db;
 use crate::paths;
 use crate::profile;
-
-/// How many copies `backup` keeps when nothing else is asked.
-///
-/// Enough that a fault noticed a few sittings late still has a copy from
-/// before it, few enough that a database of a few megabytes does not turn
-/// its own directory into a disk problem.
-pub(crate) const KEEP_BACKUPS: usize = 10;
 
 /// When `doctor` starts saying the insurance is old, and when it says it is
 /// a problem. A day is one sitting's worth of work at risk; a week is the
@@ -32,52 +24,6 @@ pub(crate) fn backup_state(age_days: Option<i64>) -> &'static str {
         Some(d) if d >= BACKUP_STALE_DAYS => "stale",
         Some(_) => "fresh",
     }
-}
-
-pub(crate) fn backup(keep: usize, list: bool, json: bool) -> Result<()> {
-    let db = Db::current()?;
-    if list {
-        let copies = db.backups()?;
-        if json {
-            let rows: Vec<serde_json::Value> = copies
-                .iter()
-                .map(|path| {
-                    let taken_at = path.file_name().and_then(|n| db::stamp_of(&n.to_string_lossy()));
-                    serde_json::json!({ "path": path, "taken_at": taken_at })
-                })
-                .collect();
-            return print_json(&serde_json::json!({ "backups": rows }));
-        }
-        if copies.is_empty() {
-            println!("No copies yet. Take one with: rigger backup");
-            return Ok(());
-        }
-        println!("{} newest first:", plural(copies.len(), "copy", "copies"));
-        for path in &copies {
-            let age = path
-                .file_name()
-                .and_then(|n| db::stamp_of(&n.to_string_lossy()))
-                .and_then(|at| days_since_utc(&at))
-                .map(|d| match d {
-                    0 => "today".to_string(),
-                    1 => "yesterday".to_string(),
-                    d => format!("{d} days ago"),
-                })
-                .unwrap_or_else(|| "unknown".to_string());
-            println!("  {:<40} {age}", path.file_name().unwrap_or_default().to_string_lossy());
-        }
-        return Ok(());
-    }
-    let target = db.backup()?;
-    let removed = db.prune_backups(keep)?;
-    if json {
-        return print_json(&serde_json::json!({ "backup": target, "removed": removed }));
-    }
-    println!("Copied to {}", target.display());
-    if !removed.is_empty() {
-        println!("Kept the {keep} newest, deleted {}.", plural(removed.len(), "older copy", "older copies"));
-    }
-    Ok(())
 }
 
 /// What was there of a record, and what had to be made.
@@ -187,6 +133,9 @@ pub(crate) fn profile_show(name: Option<&str>, json: bool) -> Result<()> {
         Some(trays) => println!("  trays:     {}", trays.display()),
         None => println!("  trays:     {}", profile::dir(&name)?.join("trays").display()),
     }
+    if let Some(copies) = &p.copies {
+        println!("  copies:    {}", copies.display());
+    }
     println!("  config:    {}", profile::Config::path()?.display());
     Ok(())
 }
@@ -245,14 +194,21 @@ pub(crate) fn profile_add(name: &str, p: profile::Profile, use_it: bool, json: b
 /// Changes what a profile says about itself. Only the fields given change;
 /// the roots given replace the roots it had, because a list appended to
 /// can never be shortened.
-pub(crate) fn profile_set(name: Option<&str>, roots: Vec<PathBuf>, hubs: Option<PathBuf>, trays: Option<PathBuf>, json: bool) -> Result<()> {
+pub(crate) fn profile_set(
+    name: Option<&str>,
+    roots: Vec<PathBuf>,
+    hubs: Option<PathBuf>,
+    trays: Option<PathBuf>,
+    copies: Option<PathBuf>,
+    json: bool,
+) -> Result<()> {
     let mut config = profile::Config::load()?;
     let name = name.map(str::to_string).unwrap_or_else(|| config.current_name());
     let Some(p) = config.profiles.get_mut(&name) else {
         bail!("no profile named '{name}'; see `rigger profile list`");
     };
-    if roots.is_empty() && hubs.is_none() && trays.is_none() {
-        bail!("nothing to set; give --root, --hubs or --trays");
+    if roots.is_empty() && hubs.is_none() && trays.is_none() && copies.is_none() {
+        bail!("nothing to set; give --root, --hubs, --trays or --copies");
     }
     if !roots.is_empty() {
         p.roots = roots;
@@ -262,6 +218,14 @@ pub(crate) fn profile_set(name: Option<&str>, roots: Vec<PathBuf>, hubs: Option<
     }
     if let Some(trays) = trays {
         p.trays = Some(trays);
+    }
+    if let Some(copies) = copies {
+        // Said now, while the one who named it is here, and not at the end of
+        // the first sitting that would have used it.
+        if !copies.is_dir() {
+            bail!("no folder at {}; make it first, so that a mistyped name does not become one", copies.display());
+        }
+        p.copies = Some(std::path::absolute(copies)?);
     }
     config.save()?;
     if json {
