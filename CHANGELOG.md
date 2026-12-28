@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.58.0] - 2026-12-28
+
+### Bug Fixes
+- Say the versions with no tag in one line
+- Run the installer from a newer PowerShell too
+
+### Documentation
+- Speak of made-up projects
+
+### Features
+- Keep what a document said before each edit
+- Ask about the checks of next and tell a cancelled one apart
+- Publish the line as GitHub shows it
+- Bring this rigger up to the newest release
+- Lay a screen recording out as one picture
+
 ## [0.57.0] - 2026-12-28
 
 ### Bug Fixes
