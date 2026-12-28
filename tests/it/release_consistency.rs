@@ -222,12 +222,12 @@ mod tests {
         );
     }
 
-    /// The installers must ask for release assets that release.yml actually
+    /// The installers must ask for release assets that a release actually
     /// builds. kasl's installer requested targets that never existed and
     /// answered 404 on every Unix machine for months.
     #[test]
     fn installers_ask_for_targets_the_release_builds() {
-        let workflow = read(".github/workflows/release.yml");
+        let workflow = read(".github/workflows/ci.yml");
         for (file, targets) in [
             ("tools/install.sh", vec!["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]),
             ("tools/install.ps1", vec!["x86_64-pc-windows-msvc"]),
@@ -239,7 +239,7 @@ mod tests {
             let text = read(file);
             for target in targets {
                 assert!(text.contains(target), "{file} no longer names {target}");
-                assert!(workflow.contains(target), "{file} asks for {target}, which release.yml does not build");
+                assert!(workflow.contains(target), "{file} asks for {target}, which ci.yml does not pack");
             }
         }
     }

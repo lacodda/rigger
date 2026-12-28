@@ -35,6 +35,9 @@ commands = [
 
 [ci]
 provider = "github"
+# One pass (docs/adr/0016): on a release commit ci.yml checks, packs the archives,
+# sets the tag and puts the release page out, so the run finds the tag standing.
+# Then ci.yml starts publish.yml, which the registries trust.
 workflow = "ci.yml"
 publish = "publish.yml"
 

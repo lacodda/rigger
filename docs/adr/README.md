@@ -11,7 +11,7 @@ Technical decisions that shape rigger, in the order they were made. Format: Cont
 | [0005](0005-facts-from-git.md) | Facts from git outrank recorded claims | accepted, amended by 0009 |
 | [0006](0006-code-knowledge-via-nooma.md) | Code knowledge comes from nooma, not an index of our own | accepted |
 | [0007](0007-starlight-diataxis-docs.md) | Docs: Astro Starlight structured by Diátaxis | accepted |
-| [0008](0008-trusted-publishing.md) | Registry publishing via OIDC trusted publishing | accepted |
+| [0008](0008-trusted-publishing.md) | Registry publishing via OIDC trusted publishing | accepted, amended by 0016 |
 | [0009](0009-git-through-furca-core.md) | Git is read through furca-core | accepted |
 | [0010](0010-a-plan-line-is-matched-by-what-it-says.md) | A line of a plan is matched by what it says | accepted |
 | [0011](0011-release-toml-outranks-the-record.md) | A repository's release.toml outranks the record | accepted |
@@ -19,3 +19,4 @@ Technical decisions that shape rigger, in the order they were made. Format: Cont
 | [0013](0013-one-mcp-server-for-the-line.md) | One MCP server for the line, spoken by hand | accepted |
 | [0014](0014-the-command-line-and-the-window-are-one-library.md) | The command line and the window are one library | accepted |
 | [0015](0015-the-window-is-installed-and-updated-by-itself.md) | The window is installed and updated by itself | accepted |
+| [0016](0016-a-release-goes-out-in-one-pass.md) | A release goes out in one pass | accepted |

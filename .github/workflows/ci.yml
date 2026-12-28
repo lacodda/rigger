@@ -2,8 +2,7 @@ name: CI
 
 on:
   push:
-    # `next` holds the next major version, and its early builds go out from it.
-    branches: [main, next]
+    branches: [main]
     paths-ignore: ['docs/**']
   pull_request:
     paths-ignore: ['docs/**']
@@ -12,46 +11,45 @@ on:
     - cron: '17 6 * * *'
   workflow_dispatch:
 
-# A push makes the run of the one before it pointless. A release commit is
-# never such a one: its run is what the tag waits for.
+# A pull request is checked as it is now. A commit on a branch is checked to
+# the end whatever comes after it: it may be a release, and one cut short looks
+# like a branch nobody checked.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.sha || github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
 
-permissions:
-  contents: read
-
+# One pass from a release commit to the release (docs/adr/0016): the commit that
+# carries a new number is checked on every system, each packs the archive of its
+# own, and when all of it is green the last job here tags the commit and puts the
+# release out. Any other commit is only checked.
 jobs:
-  # Whether this commit is an early build to put out; every other one is only
-  # checked.
   plan:
     name: plan
     runs-on: ubuntu-latest
     outputs:
-      due: ${{ steps.due.outputs.due || 'false' }}
+      due: ${{ steps.due.outputs.due }}
       version: ${{ steps.due.outputs.version }}
+      early: ${{ steps.due.outputs.early }}
+      os: ${{ steps.due.outputs.os }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 100
-      - name: Is an early build due
+      - name: Is a release due
         id: due
-        if: github.event_name == 'push' && github.repository == 'lacodda/rigger'
-        run: node desktop/tools/early-due.mjs
+        run: node tools/release-due.mjs
 
   check:
     name: ${{ matrix.os }}
+    needs: plan
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # The machines with macOS are few, and a push waited an hour for one:
-        # they take the release commit, the daily run and whoever asks. An early
-        # build is not made for them.
-        os: ${{ fromJSON(github.ref_name != 'next' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'chore(release)')) && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -79,6 +77,39 @@ jobs:
         run: cargo test --workspace --exclude rigger-desktop
       - name: Build
         run: cargo build --release
+      # What was just checked is what goes out: built once, on the machine that
+      # ran its tests.
+      - name: Pack the archive
+        if: needs.plan.outputs.due == 'true' && needs.plan.outputs.early != 'true'
+        shell: bash
+        env:
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          case "$RUNNER_OS" in
+            Windows) target=x86_64-pc-windows-msvc ;;
+            Linux) target=x86_64-unknown-linux-gnu ;;
+            macOS) target=aarch64-apple-darwin ;;
+          esac
+          test "$(rustc -vV | sed -n 's/^host: //p')" = "$target"
+          name="rigger-$TAG-$target"
+          mkdir -p "$name" archives
+          cp LICENSE README.md "$name"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/rigger.exe "$name"
+            7z a -tzip "archives/$name.zip" "$name" > /dev/null
+          else
+            cp target/release/rigger "$name"
+            tar czf "archives/$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.due == 'true' && needs.plan.outputs.early != 'true'
+        with:
+          name: archives-${{ matrix.os }}
+          path: archives
+          if-no-files-found: error
+          retention-days: 7
+          # The archives are compressed already.
+          compression-level: 0
 
   # rust-version is a promise to anyone running `cargo install`. Without a job
   # that actually builds on it, the number silently rots the first time a new
@@ -232,92 +263,10 @@ jobs:
           # Installers are compressed already.
           compression-level: 0
 
-  # An early build goes out in one pass from its commit: the tag is set here,
-  # so it only ever names a commit this run found green.
-  publish:
-    name: publish an early build
-    needs: [plan, check, msrv, page, window]
-    if: needs.plan.outputs.due == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: publish
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: v${{ needs.plan.outputs.version }}
-      VERSION: ${{ needs.plan.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-      # A fix pushed while the release commit was still being built is a release
-      # of the same number: whichever is green first goes out.
-      - name: Is it still due
-        id: still
-        run: |
-          if [ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
-            echo "::notice::$TAG went out from another run"
-          else
-            echo "due=true" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/download-artifact@v8
-        if: steps.still.outputs.due == 'true'
-        with:
-          pattern: bundles-*
-          path: page
-          merge-multiple: true
-      # An installed window takes an update only with this signature on it. Made
-      # here and not by the bundler: the key is in one job, and a build at
-      # anybody's desk needs none.
-      - name: Sign the updates and say where they are
-        if: steps.still.outputs.due == 'true'
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          (cd page && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
-          for file in page/*-setup.exe page/*.AppImage page/*.deb page/*.rpm; do
-            npx --yes @tauri-apps/cli@2 signer sign "$file" > /dev/null
-          done
-          node desktop/tools/latest-json.mjs "$VERSION" page
-      - name: Write the release notes
-        if: steps.still.outputs.due == 'true'
-        run: |
-          awk -v heading="## [$VERSION]" '
-            index($0, heading) == 1 { inside = 1; next }
-            inside && /^## \[/ { exit }
-            inside { print }
-          ' CHANGELOG.md > release-notes.md
-          if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "CHANGELOG.md has no section for $VERSION" >&2
-            exit 1
-          fi
-      # A draft until every file is on it, whole. A draft an earlier attempt
-      # left is not a release, and goes. Marked as a pre-release, it is never
-      # "the latest", which is what the installers and the stable channel take.
-      - name: Lay out the release page
-        if: steps.still.outputs.due == 'true'
-        run: |
-          gh release delete "$TAG" --yes 2> /dev/null || true
-          gh release create "$TAG" page/* --draft --prerelease --target "$GITHUB_SHA" \
-            --title "$TAG" --notes-file release-notes.md
-          (cd page && sha256sum -- *) | sort > built.txt
-          gh release view "$TAG" --json assets \
-            --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | sort > shown.txt
-          diff built.txt shown.txt
-      # Pushed with the workflow's own token, the tag starts no other workflow:
-      # release.yml and publish.yml are the stable line's.
-      - name: Tag the commit and put the release out
-        if: steps.still.outputs.due == 'true'
-        run: |
-          git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" \
-            tag -a "$TAG" -m "$TAG"
-          git push origin "refs/tags/$TAG"
-          gh release edit "$TAG" --draft=false --prerelease
-
-  # The one check a release tag waits for: every job above passed, or was
-  # skipped on purpose. A tag held to the jobs themselves is held to their
-  # names, and the first matrix that changes makes GitHub wait for a job that
-  # no longer runs. `needs` alone would not do: a job whose dependency failed
+  # The one check a release waits for: every job above passed, or was skipped
+  # on purpose. A rule held to the jobs themselves is held to their names, and
+  # the first matrix that changes makes GitHub wait for a job that no longer
+  # runs. `needs` alone would not do: a job whose dependency failed
   # is skipped, and a required check that was skipped counts as passed - so
   # this one runs always, and says.
   ci:
@@ -341,3 +290,96 @@ jobs:
             exit 1
           fi
           echo "every job passed"
+
+  publish:
+    name: publish
+    needs: [plan, ci]
+    if: needs.plan.outputs.due == 'true' && github.repository == 'lacodda/rigger'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # To start publish.yml.
+      actions: write
+    concurrency:
+      group: publish
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: v${{ needs.plan.outputs.version }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      EARLY: ${{ needs.plan.outputs.early }}
+    steps:
+      - uses: actions/checkout@v7
+      # A fix pushed while the release commit was still being built is a release
+      # of the same number: whichever is green first goes out.
+      - name: Is it still due
+        id: still
+        run: |
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
+            echo "::notice::$TAG went out from another run"
+          else
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v8
+        if: steps.still.outputs.due == 'true'
+        with:
+          pattern: '*-latest'
+          path: page
+          merge-multiple: true
+      # An installed window takes an update only with this signature on it. Made
+      # here and not by the bundler: the key is in one job, and a build at
+      # anybody's desk needs none.
+      - name: Sign the updates and say where they are
+        if: steps.still.outputs.due == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for file in page/*-setup.exe page/*.AppImage page/*.deb page/*.rpm; do
+            npx --yes @tauri-apps/cli@2 signer sign "$file" > /dev/null
+          done
+          node desktop/tools/latest-json.mjs "$VERSION" page
+      # Cut from CHANGELOG.md as written, not rendered again from the commits.
+      - name: Write the release notes
+        if: steps.still.outputs.due == 'true'
+        run: |
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { inside = 1; next }
+            inside && /^## \[/ { exit }
+            inside { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "CHANGELOG.md has no section for $VERSION" >&2
+            exit 1
+          fi
+      # A draft until every file is on it, whole: what the page says a file is
+      # has to be what was built. A draft an earlier attempt left is not a
+      # release, and goes.
+      - name: Lay out the release page
+        if: steps.still.outputs.due == 'true'
+        run: |
+          (cd page && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS . && cat SHA256SUMS)
+          gh release delete "$TAG" --yes 2> /dev/null || true
+          # What is never "the latest" cannot come to anybody by the installers.
+          gh release create "$TAG" page/* --draft --prerelease="$EARLY" --target "$GITHUB_SHA" \
+            --title "$TAG" --notes-file release-notes.md
+          (cd page && sha256sum -- *) | sort > built.txt
+          gh release view "$TAG" --json assets \
+            --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | sort > shown.txt
+          diff built.txt shown.txt
+      - name: Tag the commit and put the release out
+        if: steps.still.outputs.due == 'true'
+        run: |
+          git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" \
+            tag -a "$TAG" -m "$TAG"
+          git push origin "refs/tags/$TAG"
+          if [ "$EARLY" = true ]; then
+            gh release edit "$TAG" --draft=false --prerelease
+          else
+            gh release edit "$TAG" --draft=false --latest
+          fi
+      # A tag pushed with the workflow's own token starts nothing, so the
+      # registries are asked for by name. They stay in a workflow of their own:
+      # crates.io and npm trust publish.yml and no other file.
+      - name: Send it to the registries
+        if: steps.still.outputs.due == 'true' && env.EARLY != 'true'
+        run: gh workflow run publish.yml --ref "$TAG" -f tag="$TAG"
