@@ -25,6 +25,7 @@ A project's plan, changes and diary are written *out of* the record. Its handwri
 | `rituals` | one | What only this project says about itself, over and above the line's rituals. |
 | `research` | many | A note dated to the day it was asked: the question, what was found, what was decided. |
 | `other` | many | A text that is none of these - rather than a reason to invent a kind. |
+| `template` | many | A text others are made from, with the line's own: the [skill's](/rigger/reference/skill/#the-template), and the [skeletons](#skeletons-of-your-own) of documents. |
 
 A second document of a singular kind is refused by name, because two visions means nobody reads either:
 
@@ -82,7 +83,7 @@ A new document does not start blank. It starts from the questions its kind exist
 
 ### Skeletons of your own
 
-`doc template <kind>` shows the skeleton a kind starts from, and `--write` puts it in the profile's directory as `doc.<kind>.md` for you to edit:
+`doc template <kind>` shows the skeleton a kind starts from, and `--write` puts it into the record, among the line's own documents, for you to edit:
 
 ```console
 $ rigger doc template vision
@@ -98,12 +99,17 @@ $ rigger doc template vision
 
 ## What success looks like
 
-(the built-in skeleton; `rigger doc template vision --write` to make it yours)
+(the built-in one; `rigger doc template vision --write` to make it yours)
+$ rigger doc template vision --write
+Wrote it into the record; `rigger doc edit line skeleton-vision` changes it.
+`{{title}}` in it becomes the document's title.
 ```
 
-`{{title}}` in the file becomes the document's title. What rigger ships is in English, because everything it ships is - the headings you actually write under are yours, and this is how you say so without patching the binary. A kind with no file of its own keeps the skeleton that ships, and deleting the file goes back to it.
+`{{title}}` in it becomes the document's title. What rigger ships is in English, because everything it ships is - the headings you actually write under are yours, and this is how you say so without patching the binary. A kind you wrote none for keeps the skeleton that ships, and `rigger doc remove line skeleton-vision` goes back to it.
 
-The profile's directory comes first, then the data directory shared by every profile: a line of products and a ticket desk do not write the same kind of vision.
+Each profile has its own, with its own record: a line of products and a ticket desk do not write the same kind of vision. Until v0.64.0 a skeleton was a file, `doc.vision.md`, in no copy of the record; the first command that needs one takes such a file in.
+
+`doc template skill` is the same for [the template of the skill](/rigger/reference/skill/#the-template).
 
 `--body` skips the editor, and `--body -` reads standard input, which is how a script or an assistant writes one:
 
@@ -242,7 +248,7 @@ The text is edited through a file in a directory of that rigger process's own, u
 | --- | --- | --- |
 | `[]` | object | One text. |
 | `[].slug` | string | What addresses it. |
-| `[].kind` | string | `vision`, `decisions`, `rituals`, `research` or `other` for a document, `prose` for a piece of the hub's own files. |
+| `[].kind` | string | `vision`, `decisions`, `rituals`, `research`, `template` or `other` for a document, `prose` for a piece of the hub's own files. |
 | `[].title` | string | The title; a piece of prose is called by its heading. |
 | `[].bytes` | integer | The size of the body in bytes. |
 | `[].updated_at` | string or null | The moment the text was last written, in RFC 3339 UTC; null for a piece of prose whose day the record [does not know](#the-day-of-a-piece). |
@@ -255,7 +261,7 @@ The text is edited through a file in a directory of that rigger process's own, u
 | --- | --- | --- |
 | `id` | integer or null | The document's id in the record; null for prose. |
 | `project_id` | integer | The id of the project it belongs to. |
-| `kind` | string | `vision`, `decisions`, `rituals`, `research`, `other` or `prose`. |
+| `kind` | string | `vision`, `decisions`, `rituals`, `research`, `template`, `other` or `prose`. |
 | `slug` | string | What addresses the text: for a document, made from the title once and then unchanged; for prose, its file and heading. |
 | `title` | string | The title. |
 | `body` | string | The whole text. |
@@ -308,7 +314,7 @@ With `--at` the title, the body, the moment and the hand are those of that edit.
 | `changed` | boolean | Whether the record changed; false when the text was the same as before. |
 | `document.id` | integer or null | The document's id in the record; null for prose. |
 | `document.project_id` | integer | The id of the project it belongs to. |
-| `document.kind` | string | `vision`, `decisions`, `rituals`, `research`, `other` or `prose`. |
+| `document.kind` | string | `vision`, `decisions`, `rituals`, `research`, `template`, `other` or `prose`. |
 | `document.slug` | string | What addresses the text: for a document, made from the title once and then unchanged; for prose, its file and heading. |
 | `document.title` | string | The title. |
 | `document.body` | string | The whole text. |
@@ -340,15 +346,15 @@ With `--at` the title, the body, the moment and the hand are those of that edit.
 | `files[].bytes` | integer | Its size. |
 | `files[].updated_at` | string | When the record last took it in, in RFC 3339 UTC. |
 
-`doc template --json` prints the skeleton, and where it came from or went to.
+`doc template --json` prints the skeleton, and which document it came from or became.
 
 <!-- json: doc template -->
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `kind` | string | The kind the skeleton is for. |
-| `template` | string | The skeleton, with `{{title}}` still in it. |
-| `from` | string or null | The path of the file the skeleton was read from; null for the built-in one or after `--write`. |
-| `written` | string or null | The path `--write` created; null when nothing was written. |
+| `kind` | string | The kind the skeleton is for, or `skill`. |
+| `template` | string | The template, with its placeholders still in it. |
+| `from` | string or null | The address of the line's own; null for the built-in one or after `--write`. |
+| `written` | string or null | The address `--write` gave it; null when nothing was written. |
 
 ## What belongs here, and what does not
 

@@ -75,8 +75,9 @@ fn a_description_over_the_limit_is_refused_rather_than_written() {
     line(data.path());
     let template = |description: &str| {
         let text = format!("---\nname: {{{{line}}}}\ndescription: {description}\n---\n\n{{{{projects}}}}\n");
-        std::fs::write(data.path().join("skill.line.md"), text).unwrap();
+        output(data.path(), &["doc", "edit", "line", "skill", "--body", &text]);
     };
+    output(data.path(), &["doc", "template", "skill", "--write"]);
     template(&"x".repeat(1100));
     let refused = refusal(data.path(), &["skill", "--install"]);
     assert!(refused.contains("1100 characters"), "{refused}");

@@ -67,6 +67,7 @@ mod show;
 mod skill;
 mod sync;
 mod tail;
+mod templates;
 mod today;
 mod tray;
 mod why;

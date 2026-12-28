@@ -58,7 +58,7 @@ pub(crate) enum DocCommand {
     List {
         /// Project name; the project of the current directory when omitted
         project: Option<String>,
-        /// Only this kind: vision, decisions, research, rituals, other, prose
+        /// Only this kind: vision, decisions, research, rituals, template, other, prose
         #[arg(long)]
         kind: Option<String>,
     },

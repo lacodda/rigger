@@ -18,7 +18,7 @@ use super::{Db, lf, now};
 /// preamble of its journal - the entries themselves are events, not a
 /// document. `research` is many, and `other` is the escape hatch for a text
 /// that is none of these rather than a reason to invent a kind.
-pub const DOC_KINDS: [&str; 5] = ["vision", "decisions", "research", "rituals", "other"];
+pub const DOC_KINDS: [&str; 6] = ["vision", "decisions", "research", "rituals", "other", "template"];
 
 /// The kinds a project has at most one of, so that `doc add` can say so
 /// rather than quietly making a second vision nobody reads.
