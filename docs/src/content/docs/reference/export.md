@@ -6,6 +6,7 @@ description: Write a hub back out of the record.
 ```
 rigger export <PROJECT> [--hub <DIR>] [--check] [--adopt] [--docs] [--json]
 rigger export --all [--check] [--adopt] [--docs] [--json]
+rigger export --forget <PROJECT>|--all [--check] [--json]
 rigger export --line [--to <FILE>] [--check]
 ```
 
@@ -164,6 +165,48 @@ Under `--json`:
 | `hubs[].files[].file` | string | The file's path in the hub. |
 | `hubs[].files[].bytes` | integer | Its size in bytes. |
 | `hubs[].files[].unchanged` | boolean | Whether the file on disk already said exactly this. |
+
+## `--forget`: no hub at all
+
+A hub is a view of the record for whoever reads files. Once nobody does, writing it at the end of every session is work for nothing:
+
+```console
+$ rigger export --forget --all --check
+  gadget         C:\dev\hubs\gadget
+  sample         C:\dev\hubs\sample
+
+The record holds every file there: forgetting 2 hubs loses nothing.
+$ rigger export --forget --all
+  gadget         C:\dev\hubs\gadget
+  sample         C:\dev\hubs\sample
+
+Forgot 2 hubs: nothing is written there any more.
+The record holds every file, so the directories are yours to delete; `rigger export <project> --hub <dir>` begins one again.
+```
+
+A project's name in place of `--all` forgets that one. The files stay where they are; rigger only stops looking at them, which is why it looks at every one first, as [`doctor --hubs`](/rigger/reference/doctor/#can-the-hubs-go) does, and refuses while there is anything the record does not hold. One hub that is refused stops all of them:
+
+```console
+$ rigger export --forget --all
+error: the record does not hold all of it yet, so nothing was forgotten:
+  sample: План.md - edited since the record wrote it; `rigger import` takes the edit in
+```
+
+With `--all` the [profile](/rigger/reference/profile/) forgets the directory the hubs lay in as well. Under `--json`:
+
+<!-- json: export -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `hubs` | array | The hubs asked about; empty when none is kept. |
+| `hubs[]` | object | One of them. |
+| `hubs[].project` | string | The project's name. |
+| `hubs[].hub` | string | The directory. |
+| `hubs[].forgotten` | boolean | Whether it is written no more; false with `--check`. |
+| `left` | array | What the record does not hold yet; with `--check` only, since anything in it is a refusal without. |
+| `left[]` | object | One file. |
+| `left[].project` | string | Whose it is. |
+| `left[].file` | string | The file, relative to the hub. |
+| `left[].why` | string | Why it is not held, and what takes it in. |
 
 ## What the record keeps so a hub survives the trip
 

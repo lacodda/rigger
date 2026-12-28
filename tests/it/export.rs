@@ -21,7 +21,7 @@ use std::path::Path;
 
 use predicates::prelude::*;
 
-use crate::common::{git, output, rigger};
+use crate::common::{git, json, output, rigger};
 
 /// A hub shaped the way the hubs of this line are actually written.
 ///
@@ -222,9 +222,10 @@ fn doctor_says_when_it_does_not_know_where_a_hub_is() {
     // A project whose hub has never been imported or exported.
     let said = output(data.path(), &["doctor", "--hubs"]);
     assert!(
-        said.contains("no hub recorded"),
+        said.contains("hubs: the record keeps none"),
         "a hub it has never seen is not a clean bill of health\n{said}"
     );
+    assert_eq!(json(data.path(), &["doctor", "--hubs"])["without_a_hub"][0], "gamma");
     assert!(!said.contains("every file says what the record says"), "{said}");
 }
 

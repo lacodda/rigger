@@ -1018,6 +1018,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("export", &["export", "--line"]);
     r.json("export", &["export", "--line", "--to", data.join("line.json").to_str().unwrap()]);
     r.json("export", &["export", "--all", "--check"]);
+    r.json("export", &["export", "--forget", "--all", "--check"]);
     r.json("export", &["export", "--all", "--docs", "--adopt"]);
     r.json("go", &["go", "alpha"]);
     r.json("go", &["go", "--force"]);

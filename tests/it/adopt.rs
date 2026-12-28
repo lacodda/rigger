@@ -71,7 +71,7 @@ fn a_checkout_with_a_hub_is_recorded_and_its_hub_and_tags_read() {
 
     // The record knows where the hub is, so the check can find it.
     let doctor = output(data.path(), &["doctor", "--hubs"]);
-    assert!(!doctor.contains("no hub recorded"), "{doctor}");
+    assert!(!doctor.contains("with no hub"), "{doctor}");
 }
 
 #[test]

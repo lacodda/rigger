@@ -324,6 +324,9 @@ pub(crate) enum Command {
         /// Also write the handwritten texts and the kept files back out: vision, rituals, research, attachments
         #[arg(long)]
         docs: bool,
+        /// Stop writing the hub, once the record is found to hold every file in it
+        #[arg(long, conflicts_with_all = ["hub", "line", "adopt", "docs"])]
+        forget: bool,
     },
     /// Connect your coding assistant: the record, the MCP server, the skill, the hook that closes a sitting
     Connect,

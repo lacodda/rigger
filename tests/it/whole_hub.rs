@@ -319,3 +319,56 @@ fn export_all_refuses_a_file_kept_by_hand_before_it_writes_any() {
     rigger(data.path()).args(["export", "--all", "--adopt"]).assert().success();
     assert!(alpha.join("Дневник.md").is_file());
 }
+
+/// The end of the hubs: nothing is written there any more, and nothing that
+/// was in them is lost. Each thing the record does not hold stops all of it.
+#[test]
+fn a_line_forgets_its_hubs_once_the_record_holds_every_file() {
+    let data = setup();
+    let alpha = project(data.path(), "alpha");
+    let beta = project(data.path(), "beta");
+    let root = alpha.parent().unwrap().to_path_buf();
+    output(data.path(), &["profile", "set", "--hubs", root.to_str().unwrap()]);
+    let hubs = || -> Vec<Value> {
+        let projects = json(data.path(), &["project", "list"]);
+        projects.as_array().unwrap().iter().map(|project| project["hub_path"].clone()).collect()
+    };
+
+    write(&beta.join("Заметка.md"), "Ещё не в записи.\n".as_bytes());
+    let refused = refusal(data.path(), &["export", "--forget", "--all"]);
+    assert!(refused.contains("nothing was forgotten") && refused.contains("beta: Заметка.md"), "{refused}");
+    assert!(hubs().iter().all(Value::is_string), "one that is refused stops them all");
+    // The other one is free to go by itself.
+    let said = json(data.path(), &["export", "--forget", "alpha", "--check"]);
+    assert_eq!((&said["hubs"][0]["forgotten"], &said["left"]), (&false.into(), &serde_json::json!([])));
+    let said = json(data.path(), &["export", "--forget", "--all", "--check"]);
+    assert_eq!(said["left"][0]["file"], "Заметка.md", "{said}");
+
+    // A wish in the file nobody reads is one more thing to lose.
+    rigger(data.path()).args(["import", "beta"]).assert().success();
+    write(&beta.join("Хотелки.md"), "# Хотелки\n\n---\n\n- Фонарь у входа\n".as_bytes());
+    let refused = refusal(data.path(), &["export", "--forget", "beta"]);
+    assert!(refused.contains("beta: Хотелки.md - 1 wish"), "{refused}");
+    rigger(data.path()).args(["import", "beta"]).assert().success();
+
+    let said = output(data.path(), &["export", "--forget", "--all"]);
+    assert!(said.contains("Forgot 2 hubs"), "{said}");
+    assert!(hubs().iter().all(Value::is_null));
+    assert_eq!(json(data.path(), &["profile", "show"])["hubs"], Value::Null);
+    let said = output(data.path(), &["doctor", "--hubs"]);
+    assert!(said.contains("hubs: the record keeps none"), "{said}");
+    assert!(output(data.path(), &["export", "--forget", "alpha"]).contains("alpha keeps no hub"));
+
+    // A session ends, and the directory is as it was.
+    let before = std::fs::read(alpha.join("Дневник.md")).unwrap();
+    output(data.path(), &["session", "start", "alpha"]);
+    output(data.path(), &["note", "alpha", "--kind", "decision", "Lanterns stay"]);
+    output(data.path(), &["session", "end", "alpha"]);
+    assert_eq!(std::fs::read(alpha.join("Дневник.md")).unwrap(), before);
+
+    // And every text is still at hand, to be written out again when asked.
+    std::fs::remove_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&beta).unwrap();
+    output(data.path(), &["export", "beta", "--hub", beta.to_str().unwrap(), "--docs"]);
+    assert_eq!(std::fs::read_to_string(beta.join("Заметка.md")).unwrap(), "Ещё не в записи.\n");
+}

@@ -82,7 +82,7 @@ use crate::commands::ask::ask;
 use crate::commands::connect::connect;
 use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
-use crate::commands::export::{export_all, export_hub, export_line};
+use crate::commands::export::{export_all, export_hub, export_line, forget_hubs};
 use crate::commands::find::find;
 use crate::commands::import::{adopt_root, import_answers, import_hub};
 use crate::commands::inbox::{digest, inbox};
@@ -575,7 +575,9 @@ fn run(cli: Cli) -> Result<()> {
             check,
             adopt,
             docs,
+            forget,
         } => match (line, all) {
+            _ if forget => forget_hubs(project.as_deref(), check, json),
             (true, _) => export_line(to.as_deref(), check, json),
             (false, true) => export_all(check, adopt, docs, json),
             (false, false) => export_hub(

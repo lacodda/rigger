@@ -148,7 +148,7 @@ impl Rota {
             let name = self.standings.iter().map(|s| s.project.chars().count()).max().unwrap_or(0);
             out.push('\n');
             for standing in &self.standings {
-                let last = standing.last.as_deref().map(|at| crate::db::day_of(&at));
+                let last = standing.last.as_deref().map(crate::db::day_of);
                 out.push_str(&format!(
                     "  {:<name$}  {}{}{}\n",
                     standing.project,

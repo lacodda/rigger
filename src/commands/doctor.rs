@@ -1,12 +1,13 @@
 //! `rigger doctor`: the database, its counts, and where the record and the hubs disagree.
 
 use anyhow::Result;
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 use crate::commands::profile::backup_state;
 use crate::commands::{days_since_utc, plural};
 use crate::context;
-use crate::db::Db;
+use crate::db::{Db, Project};
 use crate::hub;
 use crate::hubfile;
 use crate::mcp;
@@ -14,28 +15,39 @@ use crate::paths;
 use crate::profile;
 
 /// One file of a hub that `doctor --hubs` has something to say about.
+#[derive(Debug, Serialize)]
 pub(crate) struct Drift {
-    project: String,
-    file: String,
+    pub(crate) project: String,
+    pub(crate) file: String,
     state: &'static str,
-    why: &'static str,
+    pub(crate) why: &'static str,
+}
+
+impl Drift {
+    /// Whether deleting the hub would lose it: everything named, except a hub
+    /// that is gone already.
+    pub(crate) fn at_stake(&self) -> bool {
+        self.state != "hub-missing"
+    }
 }
 
 /// How the hubs stand against the record.
-struct HubDrift {
+#[derive(Default)]
+pub(crate) struct HubDrift {
     /// The files it cannot vouch for.
-    drift: Vec<Drift>,
+    pub(crate) drift: Vec<Drift>,
     /// The files that are only behind it, by project and name.
     behind: Vec<(String, String)>,
+    /// The working projects that keep none.
+    without: Vec<String>,
     /// The directory the profile keeps its hubs in, when it names one.
     root: Option<PathBuf>,
 }
 
 impl HubDrift {
-    /// The files deleting the hubs would lose: everything named, except a
-    /// project with no hub to lose or whose hub is gone already.
+    /// How many files deleting the hubs would lose.
     fn at_stake(&self) -> usize {
-        self.drift.iter().filter(|d| !matches!(d.state, "no-hub" | "hub-missing")).count()
+        self.drift.iter().filter(|d| d.at_stake()).count()
     }
 }
 
@@ -49,78 +61,21 @@ impl HubDrift {
 /// project's next session does exactly that. Reported in one list, the
 /// second kind buried the first: 64 of the 66 files `doctor` once named on
 /// the line's hubs were only behind, and the two edits were lost in them.
-fn hub_drift(db: &Db) -> Result<HubDrift> {
-    let mut drift = Vec::new();
-    let mut behind = Vec::new();
+pub(crate) fn hub_drift(db: &Db) -> Result<HubDrift> {
+    let mut found = HubDrift::default();
     // Every project with a hub, the retired among them: a retired project's
     // hub is as much in the vault as a working one's, and it was the one
     // nobody checked.
     for project in db.all_projects()? {
-        // A place the record keeps for itself has no hub to vouch for -
-        // until it has one: the line's own place keeps its files in the
-        // directory the hubs lie in. A folder is worked on like any product.
-        if !project.kind.has_a_place() && project.hub_path.is_none() {
-            continue;
-        }
-        let mut say = |file: String, state: &'static str, why: &'static str| {
-            drift.push(Drift {
-                project: project.name.clone(),
-                file,
-                state,
-                why,
-            })
-        };
-        // Where the record says the hub is. It used to be guessed beside
-        // the repository, and every hub of this line lives in a notes vault
-        // instead - so the check read no files at all and reported that
-        // every generated file matched, on hubs it had never opened.
-        let Some(dir) = project.hub_path.as_deref().map(PathBuf::from) else {
-            say("-".to_string(), "no-hub", "no hub recorded; import or export one");
-            continue;
-        };
-        if !dir.is_dir() {
-            say("-".to_string(), "hub-missing", "the hub is not where the record says");
-            continue;
-        }
-        let mut by_hand = Vec::new();
-        for file in hubfile::planned(db, &project, true, Some(&dir))? {
-            let on_disk = std::fs::read_to_string(dir.join(&file.name)).ok();
-            match hubfile::state(db, project.id, &file, on_disk.as_deref())? {
-                hubfile::State::Missing | hubfile::State::Current => {}
-                hubfile::State::Behind => behind.push((project.name.clone(), file.name)),
-                hubfile::State::Edited => say(file.name, "edited", "edited since the record wrote it; `rigger import` takes the edit in"),
-                hubfile::State::Unaccounted => say(
-                    file.name,
-                    "unaccounted",
-                    "differs, and the record has no note of writing it; `rigger export --check` shows how",
-                ),
-                hubfile::State::ByHand => by_hand.push(file.name),
-            }
-        }
-        // A hub still kept by hand is one the record cannot vouch for
-        // either - and the one thing "every project through rigger" has
-        // left to do. Named as such, so the list says how far along the
-        // line is rather than staying silent about the files it skipped.
-        if !by_hand.is_empty() {
-            say(by_hand.join(", "), "by-hand", "kept by hand; `rigger export --adopt` hands it over");
-        }
-        // A file the record keeps whole that differs from the one there:
-        // one of the two is newer, and only a person knows which.
-        for attachment in db.attachments(project.id)? {
-            if hubfile::attachment_state(&attachment, &dir) == hubfile::State::Edited {
-                say(
-                    attachment.path,
-                    "edited",
-                    "differs from the file the record keeps; `rigger import` takes it in, `rigger export --docs` puts the record's back",
-                );
-            }
-        }
-        // And what the record does not hold at all: deleting the hub would
-        // lose exactly these.
-        for missing in hubfile::not_held(db, &project, &dir)? {
-            say(missing.file, missing.state, missing.why);
+        match &project.hub_path {
+            Some(dir) => one_hub_drift(db, &project, Path::new(dir), &mut found)?,
+            // Said and not passed over: a check that skips what it cannot find
+            // reads like one that looked and found nothing wrong.
+            None if project.kind.has_a_place() && project.retired_at.is_none() => found.without.push(project.name),
+            None => {}
         }
     }
+    let HubDrift { drift, root: kept_in, .. } = &mut found;
 
     // The directory the hubs lie in holds files of the line's own - its
     // marks, its research, its calendar - and until the line's place is
@@ -165,7 +120,68 @@ fn hub_drift(db: &Db) -> Result<HubDrift> {
             }
         }
     }
-    Ok(HubDrift { drift, behind, root })
+    *kept_in = root;
+    Ok(found)
+}
+
+/// The same for the hub of one project.
+pub(crate) fn one_hub_drift(db: &Db, project: &Project, dir: &Path, found: &mut HubDrift) -> Result<()> {
+    let HubDrift { drift, behind, .. } = found;
+    let mut say = |file: String, state: &'static str, why: &'static str| {
+        drift.push(Drift {
+            project: project.name.clone(),
+            file,
+            state,
+            why,
+        })
+    };
+    if !dir.is_dir() {
+        say(
+            "-".to_string(),
+            "hub-missing",
+            "the hub is not where the record says; `rigger export` writes it back, with `--forget` the record keeps none",
+        );
+        return Ok(());
+    }
+    let mut by_hand = Vec::new();
+    for file in hubfile::planned(db, project, true, Some(dir))? {
+        let on_disk = std::fs::read_to_string(dir.join(&file.name)).ok();
+        match hubfile::state(db, project.id, &file, on_disk.as_deref())? {
+            hubfile::State::Missing | hubfile::State::Current => {}
+            hubfile::State::Behind => behind.push((project.name.clone(), file.name)),
+            hubfile::State::Edited => say(file.name, "edited", "edited since the record wrote it; `rigger import` takes the edit in"),
+            hubfile::State::Unaccounted => say(
+                file.name,
+                "unaccounted",
+                "differs, and the record has no note of writing it; `rigger export --check` shows how",
+            ),
+            hubfile::State::ByHand => by_hand.push(file.name),
+        }
+    }
+    // A hub still kept by hand is one the record cannot vouch for
+    // either - and the one thing "every project through rigger" has
+    // left to do. Named as such, so the list says how far along the
+    // line is rather than staying silent about the files it skipped.
+    if !by_hand.is_empty() {
+        say(by_hand.join(", "), "by-hand", "kept by hand; `rigger export --adopt` hands it over");
+    }
+    // A file the record keeps whole that differs from the one there:
+    // one of the two is newer, and only a person knows which.
+    for attachment in db.attachments(project.id)? {
+        if hubfile::attachment_state(&attachment, dir) == hubfile::State::Edited {
+            say(
+                attachment.path,
+                "edited",
+                "differs from the file the record keeps; `rigger import` takes it in, `rigger export --docs` puts the record's back",
+            );
+        }
+    }
+    // And what the record does not hold at all: deleting the hub would
+    // lose exactly these.
+    for missing in hubfile::not_held(db, project, dir)? {
+        say(missing.file, missing.state, missing.why);
+    }
+    Ok(())
 }
 
 /// Hubs whose wishes file still holds something.
@@ -177,7 +193,7 @@ fn hub_drift(db: &Db) -> Result<HubDrift> {
 /// owes the file is to say when it is not empty.
 ///
 /// Cheap enough to run unasked: one small file per project with a hub.
-fn hubs_with_wishes(db: &Db) -> Result<Vec<(String, usize)>> {
+pub(crate) fn hubs_with_wishes(db: &Db) -> Result<Vec<(String, usize)>> {
     let mut out = Vec::new();
     for project in db.all_projects()? {
         // The line's own place has no wishes file: a file of that name in
@@ -311,14 +327,10 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                     "state": backup_state(backup_age),
                 },
                 "hubs": match &drift {
-                    Some(HubDrift { drift, .. }) => serde_json::to_value(
-                        drift
-                            .iter()
-                            .map(|d| serde_json::json!({ "project": d.project, "file": d.file, "state": d.state, "why": d.why }))
-                            .collect::<Vec<_>>(),
-                    )?,
+                    Some(HubDrift { drift, .. }) => serde_json::to_value(drift)?,
                     None => serde_json::Value::Null,
                 },
+                "without_a_hub": drift.as_ref().map(|found| &found.without),
                 "hubs_behind": match &drift {
                     Some(HubDrift { behind, .. }) => serde_json::to_value(
                         behind
@@ -471,7 +483,8 @@ one task in two open stages ({}):",
     // A file somebody wrote in has stopped being a view of the record, and
     // the next export would overwrite the edit without saying so.
     if let Some(found) = &drift {
-        let HubDrift { drift, behind, root } = found;
+        let HubDrift { drift, behind, without, root } = found;
+        let kept = db.all_projects()?.iter().filter(|project| project.hub_path.is_some()).count();
         // What lives only in a hub is named by project, a line each: before
         // the line's own place was read, its research alone was 191 files,
         // and a line per file buried every edit beside them.
@@ -480,6 +493,7 @@ one task in two open stages ({}):",
         // "Every file says what the record says" only when nothing at all is
         // named below it: a file only the hub has does not say it.
         match (vouch.is_empty(), behind.is_empty() && only_here.is_empty()) {
+            _ if kept == 0 && drift.is_empty() => println!("hubs: the record keeps none, and nothing is written anywhere but into it"),
             (true, true) => println!("hubs: every file says what the record says"),
             (true, false) => println!("hubs: nothing written in by hand"),
             _ => {
@@ -526,6 +540,12 @@ one task in two open stages ({}):",
                 projects.join(", ")
             );
             println!("  nothing in them is lost: the next session end, or `rigger export`, writes them again");
+        }
+        if !without.is_empty() && kept > 0 {
+            println!("in the record alone, with no hub: {}", without.join(", "));
+        }
+        if kept == 0 && drift.is_empty() && waiting.is_empty() {
+            return Ok(());
         }
         // The question the whole check exists to answer, in one line: can
         // the hubs go. Behind loses nothing; what is named above would.
