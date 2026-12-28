@@ -578,17 +578,6 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn latest_event_body(&self, project_id: i64, kind: &str) -> Result<Option<String>> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT body FROM events WHERE project_id = ?1 AND kind = ?2 ORDER BY created_at DESC, id DESC LIMIT 1",
-                params![project_id, kind],
-                |r| r.get(0),
-            )
-            .optional()?)
-    }
-
     /// The line the last sitting left for the next one, the day it was left,
     /// and what has gone out since: a step that says to release a version is
     /// done once that version is out, and used to read as if it were not.

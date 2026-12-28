@@ -771,6 +771,35 @@ fn a_forgotten_sitting_ends_when_it_was_last_written_in() {
     );
 }
 
+#[test]
+fn a_next_step_says_its_day_and_what_went_out_since() {
+    let data = two_projects();
+    let data = data.path();
+    note(data, "sample", "next", "Release v0.2.0");
+    let day = json(data, &["today"])["day"].clone();
+    let packet = json(data, &["context", "sample"]);
+    assert_eq!(packet["next_step"]["text"], "Release v0.2.0");
+    assert_eq!(packet["next_step"]["shipped_since"], serde_json::json!([]));
+    assert!(day.is_null() || packet["next_step"]["day"] == day, "{packet}");
+
+    long_ago(data);
+    output(data, &["note", "sample", "--kind", "shipped", "--tag", "v0.2.0", "--release"]);
+    output(data, &["note", "sample", "--kind", "shipped", "--tag", "v0.3.0", "--release"]);
+    let packet = json(data, &["context", "sample"]);
+    assert_eq!(packet["next_step"]["shipped_since"], serde_json::json!(["v0.2.0", "v0.3.0"]));
+    let text = output(data, &["context", "sample"]);
+    assert!(
+        text.contains("before v0.2.0 to v0.3.0 went out: read it beside the plan above)\nRelease v0.2.0"),
+        "{text}"
+    );
+
+    // The sitting that did the work is asked for a line of its own.
+    output(data, &["session", "start", "sample"]);
+    note(data, "sample", "decision", "Rows are named");
+    let missing = json(data, &["session", "end", "sample"])["missing"].to_string();
+    assert!(missing.contains("a next step of its own"), "{missing}");
+}
+
 /// A conversation that waits for a run of its own is at work, however long the
 /// run is, and nobody else closes its sitting.
 #[test]

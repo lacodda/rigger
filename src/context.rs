@@ -19,7 +19,7 @@ use serde::Serialize;
 use crate::blocker::Blocker;
 use crate::commands::plural;
 use crate::config;
-use crate::db::{Db, DocLine, EventWritten, Milestone, Project, Task};
+use crate::db::{Db, DocLine, EventWritten, Milestone, NextStep, Project, Task};
 use crate::lessons::{self, AboutTask};
 
 /// Tokens are approximated from characters. A tokeniser would be exact for
@@ -107,7 +107,7 @@ pub struct Packet {
     /// What the modules under work are, where nooma has read the code; nothing
     /// where it has not, or is not installed.
     pub code: Option<Code>,
-    pub next_step: Option<String>,
+    pub next_step: Option<NextStep>,
     /// How many recent events the budget left out.
     pub events_omitted: usize,
     /// How many events are older than the window the packet looks at.
@@ -442,7 +442,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     // read at the start of every session, and a query per wish to name its
     // neighbour would be paid on every one of them.
     let queue = db.queue(project.id)?;
-    let next_step = db.latest_event_body(project.id, "next")?;
+    let next_step = db.next_step(project.id)?;
     let blockers = crate::queue::blockers(db, project.id)?;
 
     let (documents, documents_omitted) = crate::db::foremost(db.document_lines(project.id)?);
@@ -910,7 +910,7 @@ pub fn costs(packet: &Packet) -> Vec<Cost> {
         },
         Cost {
             section: "next step",
-            tokens: packet.next_step.as_deref().map(estimate_tokens).unwrap_or(0),
+            tokens: estimate_tokens(&render_next(packet)),
         },
     ];
     costs.retain(|c| c.tokens > 0);
@@ -1295,10 +1295,15 @@ pub fn render(packet: &Packet) -> String {
     }
     out.push_str(&render_documents(packet));
     out.push_str(&render_code(packet));
-    if let Some(next) = &packet.next_step {
-        out.push_str(&format!("\n## Next step\n{next}\n"));
-    }
+    out.push_str(&render_next(packet));
     out
+}
+
+fn render_next(packet: &Packet) -> String {
+    match &packet.next_step {
+        Some(next) => format!("\n## Next step\n({})\n{}\n", next.standing(), next.text),
+        None => String::new(),
+    }
 }
 
 /// The documents section: what this project has written down.

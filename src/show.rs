@@ -69,7 +69,7 @@ pub struct Screen {
     pub links: Vec<link::Link>,
     /// The open wishes a neighbour asked for.
     pub asked: Vec<Asked>,
-    pub next_step: Option<String>,
+    pub next_step: Option<crate::db::NextStep>,
 }
 
 /// How many files the record keeps for a hub, and how large they are.
@@ -135,7 +135,7 @@ pub fn build(db: &Db, project: &Project, about: Option<String>) -> Result<Screen
         wishes: db.open_events(project.id, "wish")?.len(),
         links: db.links_of(project.id)?,
         asked: db.asked_wishes(project.id)?,
-        next_step: db.latest_event_body(project.id, "next")?,
+        next_step: db.next_step(project.id)?,
     })
 }
 
@@ -306,7 +306,8 @@ pub fn render(screen: &Screen) -> String {
     if let Some(next) = &screen.next_step {
         out.push('\n');
         out.push_str("Next step\n");
-        let _ = writeln!(out, "  {}", trim_to(next.lines().next().unwrap_or("").trim(), 96));
+        let _ = writeln!(out, "  {}", trim_to(next.text.lines().next().unwrap_or("").trim(), 96));
+        let _ = writeln!(out, "  ({})", next.standing());
     }
     out
 }

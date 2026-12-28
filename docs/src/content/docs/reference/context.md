@@ -48,6 +48,7 @@ What was read is found again by a word of it.
 (9 more modules; `nooma repo summary --under <path>` describes them)
 
 ## Next step
+(left 2026-09-03)
 Ship the importer next.
 ```
 
@@ -352,7 +353,11 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `code.modules[].path` | string | Its file, from the root of the repository. |
 | `code.modules[].head` | string | The first sentence of the comment it opens with. |
 | `code.omitted` | integer | How many more say what they are and did not fit. |
-| `next_step` | string or null | The line the last session left behind. |
+| `next_step` | object or null | The [line the last session left behind](#next-step); `null` when none did. |
+| `next_step.text` | string | The line. |
+| `next_step.day` | string | The day it was left, `YYYY-MM-DD`. |
+| `next_step.shipped_since` | array | The versions that have gone out since, the earliest first. |
+| `next_step.shipped_since[]` | string | One version. |
 | `events_omitted` | integer | How many recent events the budget left out. |
 | `events_beyond_window` | integer | How many events are older than the window the packet looks at. |
 | `dropped` | array | Only with `--explain`: the questions, wishes and events the budget left out, in the order it refused them. |
@@ -363,6 +368,18 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `dropped[].head` | string | Its first line, so it can be asked for by name. |
 | `dropped[].tokens` | integer | What it would have cost, in estimated tokens. |
 | `dropped[].why` | string | Why it was left out. |
+
+## Next step
+
+The one line the last session left for this one, with the day it was left. When versions have gone out since, it says which (v0.66.0):
+
+```
+## Next step
+(left 2026-09-03, before v0.3.0 to v0.5.0 went out: read it beside the plan above)
+Release v0.3.0, then start on the importer.
+```
+
+A line is left by a session that is about to end, and most often names the version in hand. Once that version is out the line is history, and used to read as if it were not.
 
 ## Since the last sitting
 

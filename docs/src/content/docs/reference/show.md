@@ -44,6 +44,7 @@ Written down:
 
 Next step
   Finish the screen, then the registry.
+  (left 2026-09-15)
 ```
 
 ## `--json`
@@ -210,7 +211,11 @@ The screen as data: the same facts, without the text form's sentences.
 | `asked[].id` | integer | The wish's id. |
 | `asked[].body` | string | The wish. |
 | `asked[].asked_by` | string | The neighbour project waiting for it. |
-| `next_step` | string or null | The line the last session left behind. |
+| `next_step` | object or null | The line the last session left behind; `null` when none did. |
+| `next_step.text` | string | The line. |
+| `next_step.day` | string | The day it was left, `YYYY-MM-DD`. |
+| `next_step.shipped_since` | array | The versions that have gone out since, the earliest first. |
+| `next_step.shipped_since[]` | string | One version. |
 
 ## Not the context packet
 

@@ -163,6 +163,7 @@ Current stage: v0.2.0 · Charts
 
 Next step
   Start the charts from the report's table
+  (left 2026-10-07)
 ```
 
 Where a thing was said, and what went into a release:
