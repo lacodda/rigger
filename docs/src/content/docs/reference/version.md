@@ -299,7 +299,7 @@ $ rigger version leftovers sample v0.2.0 --done
 - `--drop`: nobody will do them.
 - `--to <VERSION>`: they are still to be done, last in the list of a version to come.
 
-A verdict needs a project; one task alone is settled by [`task status`](/rigger/reference/task/#task-status).
+A verdict needs a project; one task alone is settled by [`task status`](/rigger/reference/task/#statuses).
 
 <!-- json: version leftovers -->
 | Field | Type | Meaning |

@@ -60,9 +60,11 @@ function Clear-Aside([string]$dir) {
 try {
     Write-Host "Downloading $url"
     Invoke-WebRequest $url -OutFile (Join-Path $tmp "rigger.zip")
-    # Expand-Archive rather than tar: with Git Bash installed, GNU tar comes
-    # first in PATH and chokes on C:\ paths.
-    Expand-Archive (Join-Path $tmp "rigger.zip") -DestinationPath $tmp -Force
+    # Windows' own tar, by its full path: with Git Bash installed, GNU tar comes
+    # first in PATH and chokes on C:\ paths, and Expand-Archive is not found by
+    # a Windows PowerShell that was started from PowerShell 7.
+    & (Join-Path $env:SystemRoot "System32\tar.exe") -xf (Join-Path $tmp "rigger.zip") -C $tmp
+    if ($LASTEXITCODE -ne 0) { throw "tar could not unpack rigger.zip" }
     New-Item -ItemType Directory -Force $dir | Out-Null
     $exe = Get-ChildItem $tmp -Recurse -Filter "rigger.exe" | Select-Object -First 1
     if (-not $exe) { throw "rigger.exe not found in the downloaded archive" }

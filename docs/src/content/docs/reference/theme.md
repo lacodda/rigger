@@ -3,7 +3,7 @@ title: theme
 description: Say which tasks of a plan make up one thing.
 ---
 
-A theme is one coherent thing: a few tasks of a plan that are done together, in one turn. A version is some six to ten of them under one title. `theme set` says which tasks belong together, and from then on the plan, the [context packet](/rigger/reference/context/) and the [forecast of the queue](/rigger/reference/queue/#queue-ahead) go by themes.
+A theme is one coherent thing: a few tasks of a plan that are done together, in one turn. A version is some six to ten of them under one title. `theme set` says which tasks belong together, and from then on the plan, the [context packet](/rigger/reference/context/) and the [forecast of the queue](/rigger/reference/queue/#--ahead) go by themes.
 
 A task in no theme is a theme of its own, so a plan that names none reads as it always did.
 
@@ -71,7 +71,7 @@ $ rigger theme close 3
 Closed Full-text search: 1 task
 ```
 
-A theme is done when all its tasks are; there is no word of its own to set, so the two can never disagree. Part of a theme is closed task by task, with [`task status`](/rigger/reference/task/#task-status).
+A theme is done when all its tasks are; there is no word of its own to set, so the two can never disagree. Part of a theme is closed task by task, with [`task status`](/rigger/reference/task/#statuses).
 
 ## `theme mockup`
 
