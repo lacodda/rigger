@@ -430,6 +430,9 @@ pub(crate) enum Command {
         /// Not now: the question is out of the inbox until this day
         #[arg(long, value_name = "DAY", conflicts_with_all = ["answer", "built", "still", "option", "approve"])]
         later: Option<String>,
+        /// It is asked in another question of the project now: this one is closed, and the answer to that one is its answer
+        #[arg(long, value_name = "ID", value_parser = event_id, conflicts_with_all = ["answer", "built", "still", "option", "approve", "later"])]
+        into: Option<i64>,
     },
     /// Record a wish: something to sort into the plan later
     Wish {

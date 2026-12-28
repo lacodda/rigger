@@ -7,6 +7,7 @@ description: Answer a question, sort a wish or clear a blocker, so it leaves the
 rigger resolve <ID> [ANSWER] [--option <N>] [--built | --still] [--json]
 rigger resolve <ID> --approve [ANSWER]
 rigger resolve <ID> --later <DAY>
+rigger resolve <ID> --into <ID>
 ```
 
 Closes a question waiting for you, or a wish that has found its place in the plan. Both are recorded easily and, until this, could not be closed at all - so a wish you had already built went on appearing in every packet, suggesting work that was done.
@@ -71,6 +72,20 @@ Put off [9] until 2026-09-29: The key of the registry
 
 `--later today` has it back before its day.
 
+### Put into another
+
+A thing asked twice is answered once. `--into` closes a question as asked in another open one of the same project (v0.68.0):
+
+```console
+$ rigger resolve 21 --into 18
+Asked in [18] now: [21] Does the installer replace a running copy?
+  the answer to that one is its answer too
+```
+
+It is not an answer, and nothing is recorded as decided: that waits for the other one, which names what it asks for as well. Nothing is lost either - `rigger event 21` prints the question and where it went. What it said that the other does not is added to that one with [`correct`](/rigger/reference/correct/) first.
+
+### Built
+
 A wish a neighbour placed can be more than sorted. `--built` says it is done, not only given a place in the plan, and once that is released the neighbour [moves up](/rigger/reference/queue/#moved-up) to take it, as soon as it has waited its share:
 
 ```console
@@ -132,6 +147,7 @@ The MCP server offers the same as a `resolve` tool. An assistant should use it f
 | `resolved.answer` | string or null | What was said with it: the answer, recorded as a decision, or what was built, recorded as a change; null when nothing was. |
 | `resolved.still` | boolean | Whether this was `--still`: a blocker looked at, and nothing closed. |
 | `resolved.put_off_until` | string or null | With `--later`, the day the question comes back; nothing is closed. |
+| `resolved.asked_in` | integer or null | With `--into`, the question it is asked in now. |
 
 ## Related
 

@@ -265,13 +265,14 @@ pub(super) fn tools() -> Vec<Tool> {
         ),
         changes(
             "resolve",
-            "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
+            "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it. A question asked in another open one now is closed with `into`.",
             json!({
                 "id": { "type": "integer", "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of" },
                 "answer": text_arg("What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish, or with `built` say what was built."),
                 "built": { "type": "boolean", "description": "A neighbour's order is built, not only sorted into the plan: the neighbour moves up once this is released and it has waited its share" },
                 "option": { "type": "integer", "description": "The number of the option the owner picked; `answer` then holds what they said beside it" },
                 "approve": { "type": "boolean", "description": "The owner said the mockup this question asks about will do: its themes may go into code" },
+                "into": { "type": "integer", "description": "The question is asked in this other open one of its project now: it is closed, and the answer to that one is its answer. No word of the owner is needed" },
                 "later": { "type": "string", "description": "The owner said not now: the day the question comes back to their inbox, as 2026-09-25, +7d, monday" },
                 "still": { "type": "boolean", "description": "A blocker was looked at and still stands: nothing is closed, and the project stays out of the queue for a few more days" },
             }),

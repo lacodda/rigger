@@ -312,7 +312,7 @@ pub(crate) fn resolve(id: i64, answer: Option<&str>, option: Option<usize>, appr
     let (db::Resolved { project, kind, body }, answer) = settle(&db, id, answer, option, approve, built)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": answer, "still": false, "put_off_until": null }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": answer, "still": false, "put_off_until": null, "asked_in": null }
         }));
     }
     let head = context::headline(&body);
@@ -355,7 +355,7 @@ pub(crate) fn put_off(id: i64, day: &str, json: bool) -> Result<()> {
     let db::Resolved { project, kind, body } = db.put_off(id, &day)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": false, "put_off_until": day }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": false, "put_off_until": day, "asked_in": null }
         }));
     }
     println!("{}", said_of_a_day(id, &day, &body));
@@ -377,7 +377,7 @@ pub(crate) fn still_blocked(id: i64, json: bool) -> Result<()> {
     let (db::Resolved { project, kind, body }, whom) = db.still_blocked(id)?;
     if json {
         return print_json(&serde_json::json!({
-            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": true, "put_off_until": null }
+            "resolved": { "id": id, "project": project, "was": kind, "body": body, "answer": null, "still": true, "put_off_until": null, "asked_in": null }
         }));
     }
     println!("Still blocked [{id}]: {}", context::headline(&body));

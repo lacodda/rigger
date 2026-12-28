@@ -656,6 +656,27 @@ fn fill(r: &mut Record, data: &Path) {
         &["ask", "beta", "Which icon?", "--option", "A", "--opens", "it", "--advice", "a", "--due", "+9d"],
     );
     let icon = icon["event"]["id"].to_string();
+    // Enough is decided about other things for the rare words to be known.
+    let record = rusqlite::Connection::open(data.join("profiles/line/rigger.db")).unwrap();
+    for at in 0..45 {
+        let decided = format!("Drawer{at} holds spoon{at} and lamp{at}");
+        let add =
+            "INSERT INTO events (project_id, kind, body, created_at) SELECT id, 'decision', ?1, '2026-01-01T12:00:00Z' FROM projects WHERE name = 'notes'";
+        record.execute(add, [decided]).unwrap();
+    }
+    drop(record);
+    let running = "Does the installer replace a copy that is running?";
+    let first = r.json("ask", &["ask", "beta", running, "--at", "desk"])["event"]["id"].to_string();
+    let again = ["ask", "beta", "Does the installer replace a running copy? Try it twice."];
+    let second = r.json("ask", &again)["event"]["id"].to_string();
+    r.json("resolve", &["resolve", &second, "--into", &first]);
+    r.json("event", &["event", &second]);
+    r.json("event", &["event", &first]);
+    r.json("ask", &["ask", "beta", running, "--advice", "yes"]);
+    let smaller = r.json("ask", &["ask", "beta", "Which of the small icons?"])["event"]["id"].to_string();
+    r.json("resolve", &["resolve", &smaller, "--into", &icon]);
+    r.json("correct", &["correct", &icon, "--at", "desk"]);
+    r.json("inbox", &["inbox", "--at", "desk", "--md", data.join("desk.md").to_str().unwrap()]);
     r.json("resolve", &["resolve", &icon, "--later", "+7d"]);
     r.json("event", &["event", &icon]);
     r.json("note", &["note", "alpha", "Export works, import next", "--kind", "state"]);

@@ -584,6 +584,10 @@
                   "description": "Which answer you would take, and why, in one sentence",
                   "type": "string"
                 },
+                "at": {
+                  "description": "Where the owner has to be to answer it: the work machine, a phone, a second display. Omit when it can be answered anywhere",
+                  "type": "string"
+                },
                 "due": {
                   "description": "The day the answer is needed by: <day>, tomorrow, +3d, friday",
                   "type": "string"
@@ -832,22 +836,57 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Put a record right when it proves wrong: a decision, a finding or any other event says the new words in place of the old, under the same id, and the old ones are kept beside it. Better than a second record that says the first was mistaken: whoever searches finds both. What was read from a commit stays as the commit says it.",
+            "description": "Put a record right when it proves wrong: a decision, a finding or any other event says the new words in place of the old, under the same id, and the old ones are kept beside it. Better than a second record that says the first was mistaken: whoever searches finds both. What was read from a commit stays as the commit says it. What an open question says beside its text - its options, its advice, what it opens, its place, its day - is put right the same way.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
+                "advice": {
+                  "description": "Of an open question: which answer you would take, and why",
+                  "type": "string"
+                },
+                "at": {
+                  "description": "Of an open question: where the owner has to be to answer it",
+                  "type": "string"
+                },
+                "due": {
+                  "description": "Of an open question: the day the answer is needed by",
+                  "type": "string"
+                },
                 "id": {
                   "description": "Id of the event, as the packet lists it; it says which project it is of",
                   "type": "integer"
                 },
+                "kind": {
+                  "description": "Of an open question: what it asks of the owner",
+                  "enum": [
+                    "decide",
+                    "look",
+                    "give",
+                    "check"
+                  ],
+                  "type": "string"
+                },
+                "opens": {
+                  "description": "Of an open question: what an answer lets through, in place of what it said",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "options": {
+                  "description": "Of an open question: the answers to choose from, in place of those it had",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "text": {
-                  "description": "What is true, whole: it stands in place of what was there",
+                  "description": "What is true, whole: it stands in place of what was there. Omit when only the parts of a question below change",
                   "type": "string"
                 }
               },
               "required": [
-                "id",
-                "text"
+                "id"
               ],
               "type": "object"
             },
@@ -860,7 +899,7 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
+            "description": "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it. A question asked in another open one now is closed with `into`.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -878,6 +917,10 @@
                 },
                 "id": {
                   "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of",
+                  "type": "integer"
+                },
+                "into": {
+                  "description": "The question is asked in this other open one of its project now: it is closed, and the answer to that one is its answer. No word of the owner is needed",
                   "type": "integer"
                 },
                 "later": {
@@ -1817,7 +1860,7 @@
       "result": {
         "content": [
           {
-            "text": "`resolve` takes `answer`, `approve`, `built`, `id`, `later`, `option`, `still`; it does not know `project`",
+            "text": "`resolve` takes `answer`, `approve`, `built`, `id`, `into`, `later`, `option`, `still`; it does not know `project`",
             "type": "text"
           }
         ],
@@ -3209,5 +3252,129 @@
     },
     "method": "tools/call",
     "params": {}
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Asked the owner [26]; it waits in widget's packet until they answer.\n  at desk",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "at": "desk",
+        "kind": "check",
+        "project": "widget",
+        "text": "Does it start there?"
+      },
+      "name": "ask_owner"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Asked the owner [27]; it waits in widget's packet until they answer.\n  at desk, where widget waits already with [26]",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "at": "Desk",
+        "project": "widget",
+        "text": "Does it stop there?"
+      },
+      "name": "ask_owner"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Corrected [26] of widget; what it said before is kept under it.",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "due": "2040-01-10",
+        "id": 26,
+        "opens": [
+          "v0.2.0"
+        ]
+      },
+      "name": "correct"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "Asked in [26] now: [27] Does it stop there?\n  the answer to that one is its answer too",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 27,
+        "into": 26
+      },
+      "name": "resolve"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[26] question · widget · <day>\ndue 2040-01-10\nat desk\nto check by hand\nopens: v0.2.0\nasks what [27] asked\n\nDoes it start there?\n\nCorrected on <day>. Until then it said:\n\nopens: nothing\ndue: nothing\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 26
+      },
+      "name": "event"
+    }
+  },
+  {
+    "answer": {
+      "result": {
+        "content": [
+          {
+            "text": "[27] answered · widget · <day>\nasked in [26] now: the answer to that one is its answer\nat desk\n\nDoes it stop there?\n",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "method": "tools/call",
+    "params": {
+      "arguments": {
+        "id": 27
+      },
+      "name": "event"
+    }
   }
 ]

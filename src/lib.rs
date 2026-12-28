@@ -672,6 +672,7 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Resolve { id, still: true, .. } => still_blocked(id, json),
         Command::Resolve { id, later: Some(day), .. } => put_off(id, &day, json),
+        Command::Resolve { id, into: Some(other), .. } => ask_within(id, other, json),
         Command::Resolve {
             id,
             answer,

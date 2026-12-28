@@ -91,6 +91,10 @@ pub(super) fn resolve(call: &Call) -> Result<String> {
         let head = crate::context::headline(&stands.body);
         return Ok(format!("Still blocked [{id}]: {head}\n{}.", crate::commands::note::what_follows(whom)));
     }
+    if let Some(other) = call.number("into") {
+        let question = db.ask_within(id, other)?;
+        return Ok(crate::commands::note::said_of_one_within(id, other, &question.body));
+    }
     if let Some(day) = call.word("later") {
         let day = crate::db::parse_day(day, &crate::db::today())?;
         let question = db.put_off(id, &day)?;
