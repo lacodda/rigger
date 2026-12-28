@@ -144,11 +144,26 @@ fn outlived(copies: &[PathBuf], keep: usize, today: Date) -> Vec<PathBuf> {
 /// One copy that will not delete is not a reason to leave the rest: thinning
 /// is housekeeping, not the point of the command.
 pub fn thin_out(dir: &Path, stem: &str, keep: usize) -> Vec<PathBuf> {
+    sweep(dir, stem);
     let today = super::day_of(&now()).parse::<Date>().unwrap_or(Date::MAX);
     outlived(&copies_in(dir, stem), keep, today)
         .into_iter()
         .filter(|path| std::fs::remove_file(path).is_ok())
         .collect()
+}
+
+/// Takes away what a copy cut short left behind: a program that was killed
+/// could not. An hour old, it is nobody's work in progress.
+fn sweep(dir: &Path, stem: &str) {
+    let hour = std::time::Duration::from_secs(3600);
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let ours = name.starts_with(&format!("{stem}.")) && [".part", ".plain", ".restoring"].iter().any(|end| name.ends_with(end));
+        let age = entry.metadata().and_then(|meta| meta.modified()).ok().and_then(|at| at.elapsed().ok());
+        if ours && age.is_some_and(|age| age > hour) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Whether a database is one: every page of it read, by SQLite itself.
@@ -190,17 +205,35 @@ fn beside(path: &Path, ending: &str) -> Unfinished {
     Unfinished(path.with_file_name(format!("{}.{ending}", name_of(path))))
 }
 
-/// The first name nothing has yet for a copy called `named`.
+/// Takes the first name nothing has yet for a copy called `named`: the name,
+/// and the unfinished file that holds it until the copy is there.
 ///
 /// The stamp is second-resolution, so two copies inside one second would land
 /// on one name and the second would overwrite the first. A suffix is cheaper
-/// than a finer stamp and keeps the name readable.
-fn free(folder: &Path, named: &str, ending: &str) -> PathBuf {
-    let numbered = (2..).map(|n| format!("{named}-{n}{ending}"));
-    let mut names = std::iter::once(format!("{named}{ending}")).chain(numbered);
-    names
-        .find_map(|name| Some(folder.join(name)).filter(|path| !path.exists()))
-        .expect("the numbers do not end")
+/// than a finer stamp and keeps the name readable. The two may be taken at the
+/// same moment by two programs, so a name is held and not only looked at.
+fn claim(folder: &Path, named: &str, ending: &str) -> Result<(PathBuf, Unfinished)> {
+    for n in 1.. {
+        let target = folder.join(match n {
+            1 => format!("{named}{ending}"),
+            n => format!("{named}-{n}{ending}"),
+        });
+        if target.exists() {
+            continue;
+        }
+        let part = target.with_file_name(format!("{}.part", name_of(&target)));
+        match std::fs::File::create_new(&part) {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e).with_context(|| format!("cannot write into {}", folder.display())),
+        }
+        let part = Unfinished(part);
+        // Finished by another between the look and the hold.
+        if !target.exists() {
+            return Ok((target, part));
+        }
+    }
+    unreachable!("the numbers do not end")
 }
 
 /// Puts a copy into another folder as well, and proves it arrived: read back
@@ -213,11 +246,10 @@ pub fn carry(copy: &Path, folder: &Path) -> Result<PathBuf> {
     }
     let bytes = std::fs::read(copy).with_context(|| format!("cannot read {}", copy.display()))?;
     let name = name_of(copy);
-    let target = match bare(&name) {
-        Some(named) => free(folder, named, &name[named.len()..]),
-        None => bail!("{name} is not the name of a copy"),
+    let Some(named) = bare(&name) else {
+        bail!("{name} is not the name of a copy")
     };
-    let part = beside(&target, "part");
+    let (target, part) = claim(folder, named, &name[named.len()..])?;
     std::fs::write(&part.0, &bytes).with_context(|| format!("cannot write into {}", folder.display()))?;
     if std::fs::read(&part.0)? != bytes {
         bail!("{} does not read back as it was written", part.0.display());
@@ -324,8 +356,8 @@ impl Db {
     pub fn backup(&self) -> Result<PathBuf> {
         let stamp = now().replace([':', '-'], "").replace('T', "-").replace('Z', "");
         let named = format!("{}.v{}-{stamp}", self.stem(), self.schema_version()?);
-        let target = free(self.folder(), &named, PACKED);
-        let (plain, packed) = (beside(&target, "plain"), beside(&target, "part"));
+        let (target, packed) = claim(self.folder(), &named, PACKED)?;
+        let plain = beside(&target, "plain");
         let mut out = Connection::open(&plain.0).with_context(|| format!("cannot create {}", plain.0.display()))?;
         {
             let backup = rusqlite::backup::Backup::new(&self.conn, &mut out).context("cannot start the backup")?;
@@ -441,6 +473,43 @@ mod tests {
         }
         let found: Vec<String> = copies_in(dir.path(), "rigger").iter().map(|path| super::name_of(path)).collect();
         assert_eq!(found, [names[1], names[0]]);
+    }
+
+    /// Two sessions end in the same second, and each takes a copy.
+    #[test]
+    fn copies_taken_at_the_same_moment_are_all_kept() {
+        let (dir, db, _) = crate::db::tests::scratch();
+        let path = db.path().to_path_buf();
+        let taking: Vec<_> = (0..6)
+            .map(|_| {
+                let path = path.clone();
+                std::thread::spawn(move || crate::db::Db::open(&path).unwrap().backup())
+            })
+            .collect();
+        let taken: std::collections::HashSet<_> = taking.into_iter().map(|one| one.join().unwrap().unwrap()).collect();
+        assert_eq!(taken.len(), 6);
+        assert_eq!(copies_in(dir.path(), "rigger").len(), 6);
+    }
+
+    #[test]
+    fn what_a_copy_cut_short_left_is_taken_away_an_hour_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let hours_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+        let names = [
+            "rigger.v1-20260915-080501.bak.gz.plain",
+            "rigger.v1-20260915-080501.bak.gz.part",
+            "rigger.db",
+            "notes.part",
+        ];
+        for name in names {
+            let file = std::fs::File::create(dir.path().join(name)).unwrap();
+            file.set_modified(hours_ago).unwrap();
+        }
+        std::fs::write(dir.path().join("rigger.v1-20260915-080502.bak.gz.part"), "").unwrap();
+        super::thin_out(dir.path(), "rigger", 3);
+        let mut left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|one| super::name_of(&one.unwrap().path())).collect();
+        left.sort();
+        assert_eq!(left, ["notes.part", "rigger.db", "rigger.v1-20260915-080502.bak.gz.part"]);
     }
 
     #[test]
