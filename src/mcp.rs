@@ -35,8 +35,9 @@ use serde_json::{Value, json};
 use call::run_tool;
 use tools::tools;
 
+use crate::commands::place;
 use crate::context;
-use crate::db::{Db, Project};
+use crate::db::{self, Db, Project};
 use crate::hold;
 /// Serves the record on stdin/stdout until the client closes the stream.
 ///
@@ -93,8 +94,10 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 ///   sitting somebody opened after it, and held that one until its window was
 ///   closed.
 struct Attendant {
-    project: Project,
-    held: Option<(i64, hold::Hold)>,
+    /// The project the directory is; none in the directory above them all,
+    /// where a ticket worked in several is worked from.
+    project: Option<Project>,
+    held: Option<(db::Session, hold::Hold)>,
     seen: Option<i64>,
     foreign: Option<i64>,
     /// A sitting this one held has closed.
@@ -106,7 +109,7 @@ struct Attendant {
 static ASKED: AtomicI64 = AtomicI64::new(0);
 
 impl Attendant {
-    fn new(project: Project) -> Attendant {
+    fn new(project: Option<Project>) -> Attendant {
         Attendant {
             project,
             held: None,
@@ -118,34 +121,51 @@ impl Attendant {
 
     /// The sitting held now, if any.
     fn holding(&self) -> Option<i64> {
-        self.held.as_ref().map(|(id, _)| *id)
+        self.held.as_ref().map(|(sitting, _)| sitting.id)
     }
 
-    /// Looks at the project's sitting once: lets go of one that has closed,
+    /// The sitting open here: the project's, or that of a card worked in it.
+    fn open_here(&self, db: &Db) -> Result<Option<db::Session>> {
+        match &self.project {
+            Some(project) => db.open_session_in(project.id),
+            None => db.open_card_session(),
+        }
+    }
+
+    /// Looks at the sitting here once: lets go of one that has closed,
     /// and takes one nobody holds. `asked` is when the client last asked for
     /// anything, in Unix seconds.
     fn look(&mut self, db: &Db, asked: i64) {
         // A record that cannot be read now is read on the next look: holding
         // on to what is held is the safe answer meanwhile.
-        let Ok(open) = db.open_session(self.project.id) else {
-            return;
-        };
-        if self.holding().is_some_and(|id| open.as_ref().map(|s| s.id) != Some(id)) {
+        if let Some(id) = self.holding() {
+            match db.still_open(id) {
+                Ok(None) => {}
+                _ => return,
+            }
             self.held = None;
             self.ended_one = true;
+            db::hold_conversation(None);
         }
+        let Ok(open) = self.open_here(db) else {
+            return;
+        };
         let Some(open) = open else {
             self.seen = None;
             return;
         };
-        if self.held.is_some() || self.foreign == Some(open.id) {
+        if self.foreign == Some(open.id) {
             return;
         }
         match hold::presence(db.path(), open.id) {
             hold::Presence::Live => self.foreign = Some(open.id),
             _ if self.ended_one && !asked_since(asked, &open.started_at) => {}
             _ if self.seen == Some(open.id) => match hold::take(db.path(), open.id, hold::Holder::Conversation) {
-                Ok(held) => self.held = Some((open.id, held)),
+                Ok(held) => {
+                    // Codex starts a server without a word about whose it is.
+                    db::hold_conversation(open.conversation.clone());
+                    self.held = Some((open, held));
+                }
                 // Taken by someone else between the look and the lock.
                 Err(_) => self.foreign = Some(open.id),
             },
@@ -155,11 +175,10 @@ impl Attendant {
 
     /// Lets go of the sitting, and names it when it is still open: the
     /// holder is the one to close it.
-    fn leave(&mut self, db: &Db) -> Option<i64> {
-        let (id, held) = self.held.take()?;
+    fn leave(&mut self, db: &Db) -> Option<db::Session> {
+        let (sitting, held) = self.held.take()?;
         drop(held);
-        let open = db.open_session(self.project.id).ok().flatten();
-        open.filter(|s| s.id == id).map(|s| s.id)
+        db.still_open(sitting.id).ok().flatten()
     }
 }
 
@@ -177,10 +196,15 @@ struct Watch {
 
 impl Watch {
     /// Starts looking at the sitting of the project the server's directory
-    /// belongs to. A server started anywhere else holds nothing.
+    /// belongs to. A server started anywhere else holds nothing but a sitting
+    /// of its own conversation on a card.
     fn start(db: &Db) -> Option<Watch> {
-        let project = crate::commands::project_here(db, None).ok()?;
-        if project.ensure_working().is_err() {
+        let project = crate::commands::project_here(db, None).ok();
+        let looks = match &project {
+            Some(project) => project.ensure_working().is_ok(),
+            None => crate::profile::at_a_desk().unwrap_or_default(),
+        };
+        if !looks {
             return None;
         }
         let attendant = Arc::new(Mutex::new(Attendant::new(project)));
@@ -204,8 +228,10 @@ impl Watch {
         let Ok(mut attendant) = self.attendant.lock() else {
             return;
         };
-        if attendant.leave(db).is_some() {
-            close(&attendant.project.name);
+        if let Some(open) = attendant.leave(db)
+            && let Ok(place) = place::of_sitting(db, &open)
+        {
+            close(place.name());
         }
     }
 }
@@ -226,23 +252,23 @@ fn look_until_stopped(path: &Path, attendant: &Mutex<Attendant>, stopped: &mpsc:
     }
 }
 
-/// Closes a project's sitting the way the end-of-turn hook does.
-fn close(project: &str) {
+/// Closes the sitting on a project or a card the way the end-of-turn hook does.
+fn close(name: &str) {
     let exe: PathBuf = match std::env::current_exe() {
         Ok(exe) => exe,
         Err(e) => {
-            eprintln!("rigger mcp: the sitting on {project} is left open: cannot find this program ({e})");
+            eprintln!("rigger mcp: the sitting on {name} is left open: cannot find this program ({e})");
             return;
         }
     };
     let closed = std::process::Command::new(exe)
-        .args(["session", "end", project, "--remind"])
+        .args(["session", "end", name, "--remind"])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status();
     if let Err(e) = closed {
-        eprintln!("rigger mcp: the sitting on {project} is left open: {e}");
+        eprintln!("rigger mcp: the sitting on {name} is left open: {e}");
     }
 }
 
@@ -292,7 +318,8 @@ fn server<'a>() -> Server<&'a Db> {
     Server::<&Db>::new("rigger", env!("CARGO_PKG_VERSION"))
         .instructions(
             "The record of this project: what is done, what is next, what waits for the owner. \
-    When the owner names no project, `queue` says which one comes next and why. \
+    When the owner names no project, `queue` says which one comes next and why; where the work goes by tickets it says which ticket, \
+    and a ticket's key is taken wherever a project's name is. \
     Start a session with the `context` tool, or the `start session` prompt; it names each question, wish and \
     event in one line, and `event` reads one whole by its id. Record what you decide, find or \
     break with `record_decision`, `record_finding`, `record_pitfall` and `record_change` as it happens, not \
@@ -311,10 +338,10 @@ fn server<'a>() -> Server<&'a Db> {
 fn prompts() -> Vec<Value> {
     vec![json!({
         "name": "start session",
-        "description": "Where the project stands, as the first message of a session",
+        "description": "Where the project or the ticket stands, as the first message of a session",
         "arguments": [{
             "name": "project",
-            "description": "Project name, as `rigger project list` shows it",
+            "description": tools::SUBJECT,
             "required": true,
         }],
     })]
@@ -344,7 +371,8 @@ fn get_prompt(db: &Db, params: &Value) -> Result<Value, ProtocolError> {
 /// Every project as a resource, so a client can browse the record rather
 /// than having to know a project's name to ask for it.
 fn resources(db: &Db) -> Result<Value, ProtocolError> {
-    let projects = db.projects().map_err(|err| ProtocolError::internal(format!("{err:#}")))?;
+    let failed = |err: anyhow::Error| ProtocolError::internal(format!("{err:#}"));
+    let (projects, cards) = (db.projects().map_err(failed)?, db.cards(Some("open")).map_err(failed)?);
     let resources: Vec<Value> = projects
         .iter()
         .map(|p| {
@@ -355,14 +383,25 @@ fn resources(db: &Db) -> Result<Value, ProtocolError> {
                 "mimeType": "text/markdown",
             })
         })
+        .chain(cards.iter().map(|card| {
+            json!({
+                "uri": format!("rigger://{}/context", card.key),
+                "name": format!("{} context", card.key),
+                "description": format!("Where the ticket stands: {}", card.title),
+                "mimeType": "text/markdown",
+            })
+        }))
         .collect();
     Ok(json!({ "resources": resources }))
 }
 
 fn read_resource(db: &Db, params: &Value) -> Result<Value, ProtocolError> {
     let uri = params.get("uri").and_then(Value::as_str).unwrap_or_default();
-    let project =
-        parse_uri(uri).ok_or_else(|| ProtocolError::invalid_params(format!("`{uri}` is not a rigger resource; they are `rigger://<project>/context`")))?;
+    let project = parse_uri(uri).ok_or_else(|| {
+        ProtocolError::invalid_params(format!(
+            "`{uri}` is not a rigger resource; they are `rigger://<project>/context`, or a ticket's key for the project"
+        ))
+    })?;
     let packet = packet_for(db, project).map_err(|err| ProtocolError::invalid_params(format!("{err:#}")))?;
     Ok(json!({
         "contents": [{ "uri": uri, "mimeType": "text/markdown", "text": packet }],
@@ -377,6 +416,9 @@ fn parse_uri(uri: &str) -> Option<&str> {
 }
 
 fn packet_for(db: &Db, name: &str) -> Result<String> {
-    let project = db.project_named(name)?;
-    Ok(context::render(&context::build(db, &project, context::DEFAULT_BUDGET)?))
+    let place = place::named(db, name)?;
+    match &place.card {
+        Some(card) => crate::commands::card::render_card(db, card, context::DEFAULT_BUDGET),
+        None => Ok(context::render(&context::build(db, &place.project, context::DEFAULT_BUDGET)?)),
+    }
 }

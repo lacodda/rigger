@@ -28,7 +28,21 @@ rigger task take <KEY> [--project <NAME>]... [--branch <BRANCH>]
 
 At a desk the unit of work is not a version but a ticket: an id, a title, a branch in each of the repositories it touches, and everything learnt while working it. A **card** is that ticket in the record. It used to be a folder of seven markdown files kept by a script; now it is a row, its links, and the events written against it - and the packet an assistant starts from is composed rather than read aloud.
 
-Cards live in the desk, a project the record keeps for itself, made the first time a card is. `<CARD>` anywhere below is a card's key, one of its aliases, or its id; case does not matter.
+Cards live in the desk, a project the record keeps for itself, made the first time a card is. `<CARD>` anywhere below is a card's key, one of its aliases, or its id; case does not matter. A whole day of it is in [A day with tickets](/rigger/guides/tickets/).
+
+### Named where a project is
+
+Since v0.71.0 a card's key, alias or id stands wherever work is spoken of by a project's name: [`context`](/rigger/reference/context/), [`show`](/rigger/reference/show/), [`session`](/rigger/reference/session/#a-session-on-a-ticket), [`note`](/rigger/reference/note/), [`ask`](/rigger/reference/ask/), [`why`](/rigger/reference/why/), [`queue`](/rigger/reference/queue/#at-a-desk), [`go`](/rigger/reference/go/#at-a-desk), and the tools of the [MCP server](/rigger/reference/mcp/) beside them. A project of the same name comes first. What only a project has - a plan of versions, a release, a hub - says that it was given a card.
+
+At a desk the name may be left out, and the folder says which ticket it is:
+
+| Where you are | What is meant |
+| --- | --- |
+| in a repository whose branch names a card, or is linked to one | that card |
+| in a repository on any other branch, or on one that names two | the repository |
+| in a folder that is in no repository | the card in hand |
+
+In a line of products the folder is the project, whatever branch it is on.
 
 ## Finding the card a line means
 
@@ -248,6 +262,7 @@ What is found is written as facts:
 
 - the repository becomes one the card is **worked in**, and the first branch found becomes the link's branch - unless the link already names one, since a branch given with `task link` is the owner's to change;
 - the branches are the repository's state and are read afresh every time, so a branch deleted after its merge leaves the card;
+- a branch just cut has nothing of its own yet, and the card says so: the commit it was made from is somebody else's, and is no movement of the ticket (v0.71.0);
 - the commits are history and stay: a card keeps what was done for it after its branch is gone.
 
 An id that names no card makes none. It is somebody else's ticket, or one never handed to this desk.
@@ -327,8 +342,9 @@ This is a contract: a git client that makes a worktree per task reads the branch
 | `activity[].branches[].remote` | string or null | The remote it is on when there is no local branch of that name, `null` when local. |
 | `activity[].branches[].tip` | string | The tip commit's hash. |
 | `activity[].branches[].tip_at` | string | When the tip was committed, in RFC 3339 UTC. |
+| `activity[].branches[].empty` | boolean | Nothing on it is its own yet: the tip is a commit of the branch it was made from. |
 | `activity[].commits` | integer | How many of the commits read name the card. |
-| `activity[].last_commit` | object or null | The newest movement: the newest naming commit or branch tip. |
+| `activity[].last_commit` | object or null | The newest movement: the newest naming commit, or the newest tip of a branch with something of its own; `null` when there is neither. |
 | `activity[].last_commit.hash` | string | The commit's hash. |
 | `activity[].last_commit.at` | string | When it was committed, in RFC 3339 UTC. |
 | `activity[].last_commit.subject` | string | The commit's subject line. |
@@ -471,13 +487,17 @@ A task's status is a word from a vocabulary rather than one of two:
 | Status | What it says |
 | --- | --- |
 | `new` | untouched - what a plan's empty box means |
-| `active` | being worked on |
+| `active` | being worked on: a card becomes it by itself, [below](#begun-by-itself) |
 | `waiting-handoff` | handed to someone else; nothing to do until they answer |
 | `frozen` | set aside on purpose |
 | `done` | finished - what a ticked box means |
 | `dropped` | struck: from the hub by [`import`](/rigger/reference/import/), or by hand with `task status <TASK> dropped` |
 
 Everything before `done` is open work, and is counted as such by the [context packet](/rigger/reference/context/); the packet and the `plan` tool mark any word but `new` beside the task. A struck task is neither open nor done: it leaves the plan, the packet and the count of what is still open, and is kept in the record. Since v0.50.0 a task can be struck by hand - the copy a renumbered plan left in a second stage, which [`doctor`](/rigger/reference/doctor/) names - where before only a hub read again could strike one; `task status <TASK> new` brings it back. `task status` takes a card's key or the id a project's packet lists; over MCP it is `set_task_status`, and `close_task` is `done` in one word.
+
+### Begun by itself
+
+A card is `new` until something is done about it, and then `active` with no word said (v0.71.0): a branch or a commit that names it, a session opened on it, a decision, a finding, a pitfall or a change written against it, or `task open`. A frozen card that is opened or worked in a session is `active` again, and one that slept is awake. Nothing takes `waiting-handoff`, `done` or `dropped` away but a word of yours.
 
 Several tasks take a status at once, all of them or - when one is refused - none:
 
@@ -555,19 +575,6 @@ Run again once it is filled:
 
 ```console
 $ rigger task handoff ACME-7310 --to alerts-api
-`task handoff --json` prints the state and the files:
-
-<!-- json: task handoff -->
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `state` | string | `form` when the form was just written, `sent` when the texts were made. |
-| `status` | string | Only once `sent`: the card's status now, `waiting-handoff`. |
-| `text` | string | Only once `sent`: the markdown text made from the form, as it was written to `files.markdown`. |
-| `files` | object | The three files of the handoff. |
-| `files.form` | string | The path of the form. |
-| `files.markdown` | string | The path of the markdown text. |
-| `files.jira` | string | The path of the Jira text. |
-
 ### Archived alerts look live
 
 Please return whether an alert is archived in the alert list.
@@ -585,7 +592,20 @@ ACME-7310 is now waiting-handoff (was active); nothing was sent - that is yours 
 - **What it records.** The card becomes `waiting-handoff`, and a change is written against it: `Handed over to alerts-api: Archived alerts look live (handoff/alerts-api-2026-09-26.md)`. Nothing is sent anywhere and no ticket is made: the text is yours to send.
 - **Where it stays.** `handoff/` is what went out, not material that came in: the tray's list of waiting files leaves it out and `tray done` does not sort it. The card's screen names each handoff on a `handoff:` line and its packet under `## Handed over`, with whether the texts were made or the form is still being written.
 
-`--to` is one word naming a product or a team; it is made fit for a file name (`Alerts API` is `alerts-api`). A form begun on another day and not yet made into texts is the same handoff - the next run finishes it rather than starting a blank one. `--json` prints `state` (`form` or `sent`), the three `files`, and, once sent, the `status` and the `text`.
+`--to` is one word naming a product or a team; it is made fit for a file name (`Alerts API` is `alerts-api`). A form begun on another day and not yet made into texts is the same handoff - the next run finishes it rather than starting a blank one.
+
+`task handoff --json` prints the state and the files:
+
+<!-- json: task handoff -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `state` | string | `form` when the form was just written, `sent` when the texts were made. |
+| `status` | string | Only once `sent`: the card's status now, `waiting-handoff`. |
+| `text` | string | Only once `sent`: the markdown text made from the form, as it was written to `files.markdown`. |
+| `files` | object | The three files of the handoff. |
+| `files.form` | string | The path of the form. |
+| `files.markdown` | string | The path of the markdown text. |
+| `files.jira` | string | The path of the Jira text. |
 
 ## Related
 

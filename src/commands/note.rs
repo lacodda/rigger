@@ -3,7 +3,9 @@
 use anyhow::{Result, bail};
 
 use crate::blocker::{LOOK_AGAIN_AFTER, WaitsFor};
+use crate::card::Card;
 use crate::commands::ask::due_day;
+use crate::commands::place::{self, Place};
 use crate::commands::session::{at_work, opened_line};
 use crate::commands::{plural, print_event_json, print_json, working_project};
 use crate::context;
@@ -18,32 +20,44 @@ use crate::why::REASONS;
 /// What an event is written about when it is not a project: a card, which the
 /// desk holds, or a line of a project's plan.
 pub(crate) struct About {
-    pub(crate) project: db::Project,
+    /// The card, or the project whose plan the line is in.
+    pub(crate) place: Place,
     pub(crate) id: i64,
     /// A card's key, or a line's id and title: an id is copied, and the wrong
     /// one has to be seen.
     pub(crate) name: String,
-    pub(crate) is_card: bool,
+}
+
+impl About {
+    fn of_card(place: Place, card: &Card) -> About {
+        About {
+            id: card.id,
+            name: card.key.clone(),
+            place,
+        }
+    }
+
+    pub(crate) fn is_card(&self) -> bool {
+        self.place.card.is_some()
+    }
+
+    pub(crate) fn project(&self) -> &db::Project {
+        &self.place.project
+    }
 }
 
 pub(crate) fn about(db: &Db, task: &str) -> Result<About> {
     if let Some(card) = db.card_by_ref(task)? {
-        return Ok(About {
-            project: db.desk_project()?,
-            id: card.id,
-            name: card.key,
-            is_card: true,
-        });
+        return Ok(About::of_card(place::on_the_desk(db, card.clone())?, &card));
     }
     let line = task.trim().trim_matches(['[', ']']).parse::<i64>();
     let Some(line) = line.ok().map(|id| db.task_facts(id)).transpose()?.flatten() else {
         bail!("no task named '{task}'; a card's key, or the id `rigger version show` lists");
     };
     Ok(About {
-        project: db.project_of_task(line.id)?,
+        place: db.project_of_task(line.id)?.into(),
         id: line.id,
         name: format!("[{}] {}", line.id, trim_to(&line.title, 80)),
-        is_card: false,
     })
 }
 
@@ -54,17 +68,24 @@ pub(crate) fn write_about(db: &Db, about: &About, kind: &str, text: &str) -> Res
         "state" => bail!("a state line belongs to a project's README, not to a task"),
         "blocker" => bail!("a blocker stops a project's tag, not a task; write `rigger note <project> --kind blocker`"),
         "shipped" => bail!("a release belongs to a project's versions, not to a task; write `rigger note <project> --kind shipped`"),
-        "next" | "plan" if about.is_card => {}
+        "next" | "plan" if about.is_card() => {}
         reason if REASONS.contains(&reason) => {}
+        _ if about.is_card() => {
+            bail!("a card takes a decision, a finding, a pitfall, a change, a step of its plan or a next step; `{kind}` is not one of them")
+        }
         _ => bail!("a line of a plan takes a decision, a finding, a pitfall or a change; `{kind}` is not one of them"),
     }
-    about.project.ensure_working()?;
-    let change = db.record_task_event(about.project.id, about.id, kind, text, &db::now(), "assistant")?;
+    about.project().ensure_working()?;
+    let change = db.record_task_event(about.project().id, about.id, kind, text, &db::now(), "assistant")?;
+    // Something is known of it now that was not: it is begun.
+    if about.place.card.as_ref().is_some_and(|card| card.status == "new") && REASONS.contains(&kind) {
+        db.set_task_status(about.project().id, about.id, "active")?;
+    }
     let said = match kind {
         "next" => format!("Set the next step for {}", about.name),
         "plan" => format!("Recorded a step of the plan on {}", about.name),
-        _ if about.is_card => format!("Recorded a {kind} on {}", about.name),
-        _ => format!("Recorded a {kind} for {} about {}", about.project.name, about.name),
+        _ if about.is_card() => format!("Recorded a {kind} on {}", about.name),
+        _ => format!("Recorded a {kind} for {} about {}", about.project().name, about.name),
     };
     Ok((change, said))
 }
@@ -75,9 +96,9 @@ pub(crate) fn note_on_task(task: &str, kind: &str, text: &str, principle: Option
         bail!("a principle belongs to a decision; this is a {kind}");
     }
     let about = about(&db, task)?;
-    let opened = at_work(&db, &about.project, kind, Writer::of_command())?;
+    let opened = at_work(&db, &about.place, kind, Writer::of_command())?;
     let (change, said) = write_about(&db, &about, kind, text)?;
-    let id = db.event_id_by_body(about.project.id, Some(about.id), kind, text)?;
+    let id = db.event_id_by_body(about.project().id, Some(about.id), kind, text)?;
     if let (Some(id), Some(principle)) = (id, principle) {
         db.name_principle(id, principle)?;
     }
@@ -89,7 +110,7 @@ pub(crate) fn note_on_task(task: &str, kind: &str, text: &str, principle: Option
     if let Some(principle) = principle {
         println!("  on the principle {principle:?}");
     }
-    print!("{}", opened_line(opened, &about.project.name));
+    print!("{}", opened_line(opened, about.place.name()));
     print!("{}", known_lines(&known));
     Ok(())
 }
@@ -104,7 +125,7 @@ pub(crate) fn note_blocker(project: &str, text: &str, waits_for: Option<WaitsFor
     };
     let db = Db::current()?;
     let project = working_project(&db, project)?;
-    let opened = at_work(&db, &project, "blocker", Writer::of_command())?;
+    let opened = at_work(&db, &project.clone().into(), "blocker", Writer::of_command())?;
     let change = db.record_blocker(project.id, text, whom, "assistant")?;
     if json {
         let id = db.event_id_by_body(project.id, None, "blocker", text)?;
@@ -133,7 +154,7 @@ pub(crate) fn what_follows(whom: WaitsFor) -> String {
 pub(crate) fn note_shipped(project: &str, word: &delivery::Word, json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = working_project(&db, project)?;
-    let opened = at_work(&db, &project, "shipped", Writer::of_command())?;
+    let opened = at_work(&db, &project.clone().into(), "shipped", Writer::of_command())?;
     let recorded = delivery::record(&db, &project, word)?;
     if json {
         return print_json(&serde_json::json!({ "project": project.name, "shipped": recorded }));
@@ -148,7 +169,12 @@ pub(crate) fn note_shipped(project: &str, word: &delivery::Word, json: bool) -> 
 
 pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str>, asked_by: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let project = working_project(&db, project)?;
+    let place = place::named(&db, project)?;
+    if let Some(card) = &place.card {
+        return note_on_task(&card.key, kind, text, principle, json);
+    }
+    place.project.ensure_working()?;
+    let project = &place.project;
     // A state line is not an event: it is the top of the README's state
     // block, which an export writes from the record.
     if kind == "state" {
@@ -177,7 +203,7 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
     {
         bail!("{} cannot be the neighbour asking {} for something", asker.name, project.name);
     }
-    let opened = at_work(&db, &project, kind, Writer::of_command())?;
+    let opened = at_work(&db, &place, kind, Writer::of_command())?;
     let change = db.record_event(project.id, kind, text, &db::now(), "assistant")?;
     if let Some(id) = db.event_id_by_body(project.id, None, kind, text)? {
         if let Some(principle) = principle {

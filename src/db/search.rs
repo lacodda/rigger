@@ -13,11 +13,20 @@ pub struct Found {
     /// The id `rigger event` reads it whole by.
     pub id: i64,
     pub project: String,
+    /// The card it is about, by its key.
+    pub card: Option<String>,
     pub kind: String,
     pub date: String,
     pub body: String,
     pub from_git: bool,
     pub commit_hash: Option<String>,
+}
+
+impl Found {
+    /// What it is about: its card, or the project.
+    pub fn whose(&self) -> &str {
+        self.card.as_deref().unwrap_or(&self.project)
+    }
 }
 
 /// What narrows a reading of the events, with a word or without one.
@@ -128,7 +137,7 @@ impl Db {
         // see the reason for reads as a wrong result.
         let mut sql = String::from(
             "SELECT e.id, p.name, e.kind, e.created_at,
-                    snippet(events_fts, 0, '', '', '…', 12), e.author, e.commit_hash
+                    snippet(events_fts, 0, '', '', '…', 12), e.author, e.commit_hash, (SELECT key FROM tasks WHERE id = e.task_id)
              FROM events_fts f
              JOIN events e ON e.id = f.rowid
              JOIN projects p ON p.id = e.project_id
@@ -151,7 +160,7 @@ impl Db {
     /// no match to show the text around.
     pub fn latest_events(&self, narrow: &Narrow, limit: u32) -> Result<Vec<Found>> {
         let mut sql = String::from(
-            "SELECT e.id, p.name, e.kind, e.created_at, e.body, e.author, e.commit_hash
+            "SELECT e.id, p.name, e.kind, e.created_at, e.body, e.author, e.commit_hash, (SELECT key FROM tasks WHERE id = e.task_id)
              FROM events e
              JOIN projects p ON p.id = e.project_id
              WHERE 1 = 1",
@@ -180,6 +189,7 @@ impl Db {
                 body: r.get(4)?,
                 from_git: author == "git",
                 commit_hash: r.get(6)?,
+                card: r.get(7)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

@@ -113,9 +113,28 @@ The project leaves the order with that as its reason, so the line goes on withou
 
 "Hard", "long" and "not sure how" are not blockers.
 
+## At a desk
+
+Where the work goes by [tickets](/rigger/guides/tickets/), `go` takes the card that comes first in the [order](/rigger/reference/queue/#at-a-desk), or the one you name (v0.71.0):
+
+```console
+$ rigger go
+Work on ACME-4131  Export drops the footer
+  in hand · priority High · score 8
+Starting claude in C:\work\webapp
+...
+ACME-4131 is active, 1 commit.
+  next step: Check the rtf by hand.
+```
+
+- **Where.** In the repository whose checkout is on the ticket's branch. When none is, in the one it was worked in last, and the assistant is told that the branch is another. A ticket worked nowhere yet is begun in the root of the [profile](/rigger/reference/profile/), above the repositories; a profile without a root says so.
+- **The sitting** is on the ticket, held and closed the same way. `--force` goes past a ticket somebody is at, to the next in the order.
+- **The ticket** becomes the card in hand, and `active`.
+- **The first message** names the ticket and the commands that tell the rest. Nothing somebody else wrote - a title from the tracker - goes into it, for it passes through a command line.
+
 ## Which assistant
 
-`claude` by default. `RIGGER_ASSISTANT` names another, and any flags you set travel with it:
+The first of `claude`, `codex` and `gemini` on your `PATH` (the last two since v0.70.0). `RIGGER_ASSISTANT` names one, or a command of your own, and any flags you set travel with it:
 
 ```bash
 RIGGER_ASSISTANT="claude --model opus" rigger go
@@ -132,11 +151,12 @@ Under `--json` it starts nothing and opens no sitting, and prints what it would 
 <!-- json: go -->
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `project` | string or null | The project it would start; `null` when it would start nothing. |
+| `card` | string or null | The [card](#at-a-desk) it would start on, at a desk; `null` otherwise. |
+| `project` | string or null | The project it would start; `null` when it would start nothing. Of a card, the repository it would be started in. |
 | `version` | string or null | The stage it is on; `null` when none is planned. |
-| `title` | string or null | That stage's title, or `null`. |
+| `title` | string or null | That stage's title, or the card's; `null` for neither. |
 | `alpha` | string or null | The number of the milestone it builds [beside its stable line](/rigger/reference/milestone/#milestone-alpha); `null` when there is none. |
-| `reason` | string or null | Why it comes now: `unfinished`, `moved` or `turn`, as for [`queue`](/rigger/reference/queue/); `null` for a project named outright that the rule leaves out. |
+| `reason` | string or null | Why it comes now: `unfinished`, `moved` or `turn`, as for [`queue`](/rigger/reference/queue/), or the reason of a [card](/rigger/reference/queue/#at-a-desk); `null` for a project named outright that the rule leaves out. |
 | `unfinished` | object or null | What it holds that has not gone out, in the shape of `queue` `order[].unfinished`; `null` when nothing. |
 | `unfinished.changed` | integer | Tracked files changed and not committed. |
 | `unfinished.untracked` | integer | Files git does not know and does not ignore. |
@@ -151,12 +171,12 @@ Under `--json` it starts nothing and opens no sitting, and prints what it would 
 | `unfinished.sitting` | string or null | When the sitting left open began. |
 | `unfinished.sitting_live` | boolean or null | Whether anyone is at that sitting: `true` while the `go` that holds it runs, `false` once it has gone, `null` when nothing held it or no sitting is open. |
 | `dir` | string or null | The directory the assistant would be started in. |
-| `program` | string | The assistant's command: the first word of `RIGGER_ASSISTANT`, or `claude`. |
+| `program` | string | The assistant's command: the first word of `RIGGER_ASSISTANT`, or the first assistant found. |
 | `message` | string or null | The first message the assistant would receive. |
 | `passed_over` | array | The projects `--force` went past. |
 | `passed_over[]` | string | One project's name. |
 | `busy` | object or null | The project whose open sitting stops it, when one does. |
-| `busy.project` | string | That project. |
+| `busy.project` | string | That project, or card. |
 | `busy.since` | string | When the sitting began. |
 | `busy.live` | boolean | `true` when something holds it now; `false` when nothing held it, so the record cannot say. |
 | `busy.holder` | string or null | What holds it: `go`, or `conversation` for an assistant open in the project's directory; `null` when nothing does. |

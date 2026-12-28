@@ -227,6 +227,7 @@ it('leads from a number that waits to the question itself, opened', async () => 
     put_off_until: null,
     place: null,
     also_asks: [],
+    card: null,
   }
   openWindow('/today', {
     line: () => [row('sample', { waiting: [56] })],

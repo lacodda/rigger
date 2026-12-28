@@ -6,20 +6,34 @@
 //! it prints has to be what the page says. `RIGGER_BLESS=1 cargo test --test it
 //! pages::` writes what was printed into the page.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use crate::common::{commit, git, rigger};
+use crate::common::{commit, git, program, rigger};
 
 /// Where the pages say the reader keeps things, and the day they were there.
 const DEV: &str = r"C:\dev";
+const WORK: &str = r"C:\work";
 const DATA: &str = r"C:\Users\you\AppData\Local\lacodda\rigger\data";
 const DAY: &str = "2026-10-07";
+
+/// What the tracker has for the reader of the day with tickets.
+const TICKETS: &str = r#"{"issues":[
+  {"key":"ACME-4131","summary":"Export drops the footer","status":"In Progress","priority":"High","score":8.0,"taken_at":"2026-10-06T08:00:00"},
+  {"key":"ACME-4200","summary":"Import skips empty rows","status":"Open","priority":"Medium","score":5.0},
+  {"key":"ACME-4212","summary":"The report header wraps on A4","status":"Open","priority":"Low","score":2.0}
+]}"#;
 
 /// The machine a page is read on: a record, and a repository beside it.
 struct Machine {
     _home: tempfile::TempDir,
     dev: PathBuf,
     data: PathBuf,
+    /// Where the pages say `dev` is.
+    told: &'static str,
+    /// The folder the reader is in, once a page has said `cd`.
+    at: RefCell<PathBuf>,
+    kasl: Option<PathBuf>,
 }
 
 impl Machine {
@@ -35,7 +49,47 @@ impl Machine {
         git(&sample, &["remote", "add", "origin", "https://github.com/acme/sample.git"]);
         let about = "[package]\nname = \"sample\"\ndescription = \"Reads every spreadsheet you have\"\n";
         std::fs::write(sample.join("Cargo.toml"), about).unwrap();
-        Machine { _home: home, dev, data }
+        Machine {
+            _home: home,
+            at: RefCell::new(sample),
+            dev,
+            data,
+            told: DEV,
+            kasl: None,
+        }
+    }
+
+    /// The machine at work: two repositories in one folder, and a kasl with
+    /// three tickets.
+    fn at_work() -> Machine {
+        let mut machine = Machine::new();
+        let dev = machine.dev.with_file_name("work");
+        for name in ["webapp", "api"] {
+            let repo = dev.join(name);
+            std::fs::create_dir_all(&repo).unwrap();
+            git(&repo, &["init", "--quiet", "--initial-branch", "main"]);
+            git(&repo, &["remote", "add", "origin", &format!("https://git.example.com/acme/{name}.git")]);
+            commit(&repo, "page.txt", "feat: a page");
+        }
+        let answer = machine.dev.with_file_name("tickets.json");
+        std::fs::write(&answer, TICKETS).unwrap();
+        machine.kasl = Some(program(
+            answer.parent().unwrap(),
+            "kasl",
+            &format!("type \"{}\"", answer.display()),
+            &format!("cat '{}'", answer.display()),
+        ));
+        machine.dev = dev;
+        machine.told = WORK;
+        machine
+    }
+
+    /// The path a page means by one of its own.
+    fn here(&self, word: &str) -> String {
+        match word.strip_prefix(self.told) {
+            Some(rest) => format!("{}{}", self.dev.display(), rest.replace('\\', std::path::MAIN_SEPARATOR_STR)),
+            None => word.to_string(),
+        }
     }
 
     fn sample(&self) -> PathBuf {
@@ -48,21 +102,26 @@ impl Machine {
         let words = words(line);
         let printed = match words[0].as_str() {
             "rigger" => {
-                let args = words[1..].iter().map(|word| match word.strip_prefix(DEV) {
-                    Some(rest) => format!("{}{}", self.dev.display(), rest.replace('\\', std::path::MAIN_SEPARATOR_STR)),
-                    None => word.clone(),
-                });
-                let out = rigger(&self.data).args(args).output().unwrap();
+                let mut cmd = rigger(&self.data);
+                if let Some(kasl) = &self.kasl {
+                    cmd.env("RIGGER_KASL", kasl).env("CLAUDE_CODE_SESSION_ID", "a day");
+                    cmd.current_dir(&*self.at.borrow());
+                }
+                let out = cmd.args(words[1..].iter().map(|word| self.here(word))).output().unwrap();
                 assert!(out.status.success(), "{line}\n{}", String::from_utf8_lossy(&out.stderr));
                 String::from_utf8(out.stdout).unwrap()
             }
             "git" => {
                 let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
-                git(&self.sample(), &args)
+                git(&self.at.borrow(), &args)
+            }
+            "cd" => {
+                *self.at.borrow_mut() = PathBuf::from(self.here(&words[1]));
+                String::new()
             }
             _ => panic!("a page types something else than rigger and git: {line}"),
         };
-        let printed = told_from(&printed, &self.dev, DEV);
+        let printed = told_from(&printed, &self.dev, self.told);
         let printed = told_from(&printed, &self.data, DATA);
         on_the_day(&printed)
     }
@@ -178,7 +237,9 @@ fn block(text: &str, machine: &Machine, before: &impl Fn(&str, &Machine), wrong:
         return text.to_string();
     }
     let mut out = String::new();
+    let mut left = text.split("$ ").skip(1).count();
     for typed in text.split("$ ").skip(1) {
+        left -= 1;
         let (mut line, mut said) = typed.split_once('\n').unwrap();
         // A long command goes on after a backslash.
         let whole;
@@ -193,7 +254,12 @@ fn block(text: &str, machine: &Machine, before: &impl Fn(&str, &Machine), wrong:
         let lines: Vec<&str> = printed.trim_end().lines().map(str::trim_end).collect();
         let command = typed[..typed.len() - said.len()].to_string();
         // The blank lines between a command and the next are the page's.
-        let gap = &said[said.trim_end().len()..];
+        let gap = match (&said[said.trim_end().len()..], left) {
+            // Typed for the first time: what it prints is still to come.
+            ("", 0) => "\n",
+            ("", _) => "\n\n",
+            (gap, _) => gap,
+        };
         if is_said(&shown, &lines) {
             out += &format!("$ {command}{said}");
         } else {
@@ -229,6 +295,15 @@ fn the_first_week_is_what_happens() {
     walk("docs/src/content/docs/guides/first-week.md", &Machine::new(), |line, machine| {
         if line == "git tag v0.1.0" {
             work(machine);
+        }
+    });
+}
+
+#[test]
+fn a_day_with_tickets_is_what_happens() {
+    walk("docs/src/content/docs/guides/tickets.md", &Machine::at_work(), |line, machine| {
+        if line.starts_with("git commit") {
+            std::fs::write(machine.at.borrow().join("page.txt"), "the footer, once").unwrap();
         }
     });
 }

@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::commands::plural;
 use crate::context::{headline, named};
-use crate::db::{self, AskKind, CurrentStage, Db, NextStep, Project, RecentEvent, Stretch, WorkedOn};
+use crate::db::{self, AskKind, CurrentStage, Db, NextStep, On, Project, RecentEvent, Session, Stretch, WorkedOn};
 
 /// How much of an assistant's context a hook may fill, in characters: the rest
 /// is cut by the assistant, wherever it falls.
@@ -33,6 +33,24 @@ pub struct Report {
     pub since: String,
     pub sessions: usize,
     pub projects: Vec<Worked>,
+    /// The cards it worked on.
+    pub cards: Vec<WorkedCard>,
+}
+
+/// A card, and what a stretch of work came to on it.
+#[derive(Debug, Serialize)]
+pub struct WorkedCard {
+    pub card: String,
+    pub title: String,
+    pub status: String,
+    /// Where it is worked: a repository, and the branch when one is known.
+    pub worked_in: Vec<String>,
+    /// The first lines of the commits that name it, oldest first.
+    pub commits: Vec<String>,
+    pub decided: Vec<Line>,
+    pub found: Vec<Line>,
+    pub waiting: Vec<Waits>,
+    pub next_step: Option<NextStep>,
 }
 
 #[derive(Debug, Serialize)]
@@ -108,35 +126,75 @@ fn lines(events: &[RecentEvent], kinds: &[&str]) -> Vec<Line> {
     events.iter().filter(|e| kinds.contains(&e.kind.as_str())).map(line).collect()
 }
 
-/// Puts a stretch of work together; of one project, when one is named.
-pub fn of(db: &Db, stretch: &Stretch, only: Option<&Project>) -> Result<Report> {
-    let sittings = db.stretch_sittings(stretch)?;
+/// Puts a stretch of work together; of one project or one card, when it is named.
+pub fn of(db: &Db, stretch: &Stretch, only: Option<On>) -> Result<Report> {
+    let mut sittings = db.stretch_sittings(stretch)?;
+    sittings.retain(|s| only.is_none_or(|only| (s.project_id, s.card) == (only.project, only.card)));
     let first = sittings.first().map(|s| db::day_of(&s.started_at));
     let mut projects = Vec::new();
     for project in db.projects()? {
-        if only.is_some_and(|only| only.id != project.id) {
+        if only.is_some_and(|only| only.card.is_some() || only.project != project.id) {
             continue;
         }
         if let Some(worked) = worked(db, stretch, &project)? {
             projects.push(worked);
         }
     }
+    let mut cards = Vec::new();
+    for card in db.stretch_cards(stretch)? {
+        if only.is_none_or(|only| only.card == Some(card)) {
+            cards.extend(worked_card(db, stretch, card, &sittings)?);
+        }
+    }
     Ok(Report {
         conversation: stretch.conversation.is_some(),
         since: stretch.from.clone().or(first).unwrap_or_else(db::today),
-        sessions: sittings.iter().filter(|s| only.is_none_or(|only| only.id == s.project_id)).count(),
+        sessions: sittings.len(),
         projects,
+        cards,
     })
+}
+
+fn worked_card(db: &Db, stretch: &Stretch, id: i64, sittings: &[Session]) -> Result<Option<WorkedCard>> {
+    let Some(card) = db.card(id)? else { return Ok(None) };
+    let on = On {
+        project: db.desk_project()?.id,
+        card: Some(id),
+    };
+    let events = db.stretch_events(stretch, on)?;
+    let asked = events.iter().filter(|e| e.kind == "question").map(|e| e.id).collect();
+    let mut commits: Vec<String> = Vec::new();
+    for sitting in sittings.iter().filter(|s| s.card == Some(id)) {
+        for commit in db.sitting_commits(sitting, sitting.ended_at.as_deref().unwrap_or(&db::now()))? {
+            if !commits.contains(&commit) {
+                commits.push(commit);
+            }
+        }
+    }
+    Ok(Some(WorkedCard {
+        worked_in: db
+            .card_links(id)?
+            .into_iter()
+            .map(|link| match link.branch {
+                Some(branch) => format!("{} on {branch}", link.project),
+                None => link.project,
+            })
+            .collect(),
+        commits,
+        decided: lines(&events, &["decision"]),
+        found: lines(&events, &["finding", "pitfall"]),
+        waiting: waiting(db, &card.key, &asked)?,
+        next_step: db.next_step(on)?,
+        card: card.key,
+        title: card.title,
+        status: card.status,
+    }))
 }
 
 fn worked(db: &Db, stretch: &Stretch, project: &Project) -> Result<Option<Worked>> {
     let events = db.stretch_events(stretch, project.id)?;
     let plan = db.plan_now(project.id)?;
-    let went: Vec<Went> = db
-        .stretch_versions(stretch, project.id)?
-        .into_iter()
-        .map(|one| went(one, &plan.assembled))
-        .collect();
+    let went: Vec<Went> = versions(db, stretch, project)?.into_iter().map(|one| went(one, &plan.assembled)).collect();
     let decided = lines(&events, &["decision"]);
     let found = lines(&events, &["finding", "pitfall"]);
     let wished = lines(&events, &["wish"]);
@@ -160,13 +218,21 @@ fn worked(db: &Db, stretch: &Stretch, project: &Project) -> Result<Option<Worked
         decided,
         found,
         wished,
-        waiting: waiting(db, project, &asked)?,
+        waiting: waiting(db, &project.name, &asked)?,
         blocked,
         next: next.map(|stage| Next {
             version: stage.version,
             title: stage.title,
         }),
     }))
+}
+
+/// The versions a stretch went into. A desk has none: what it closed is cards.
+fn versions(db: &Db, stretch: &Stretch, project: &Project) -> Result<Vec<WorkedOn>> {
+    match project.name.as_str() {
+        db::DESK => Ok(Vec::new()),
+        _ => db.stretch_versions(stretch, project.id),
+    }
 }
 
 fn went(one: WorkedOn, assembled: &[CurrentStage]) -> Went {
@@ -184,11 +250,11 @@ fn went(one: WorkedOn, assembled: &[CurrentStage]) -> Went {
     }
 }
 
-fn waiting(db: &Db, project: &Project, asked: &BTreeSet<i64>) -> Result<Vec<Waits>> {
+fn waiting(db: &Db, whose: &str, asked: &BTreeSet<i64>) -> Result<Vec<Waits>> {
     Ok(db
         .open_questions()?
         .into_iter()
-        .filter(|question| question.project == project.name)
+        .filter(|question| question.whose() == whose)
         .map(|question| Waits {
             id: question.id,
             kind: question.ask.kind,
@@ -205,7 +271,7 @@ pub fn render(report: &Report) -> String {
         false => "What has been done",
     };
     let over = plural(report.sessions, "session", "sessions");
-    if report.projects.is_empty() {
+    if report.projects.is_empty() && report.cards.is_empty() {
         return format!("{whose} since {}: nothing that was written down, over {over}.\n", report.since);
     }
     let mut out = format!("{whose} since {}, over {over}.\n", report.since);
@@ -225,8 +291,26 @@ pub fn render(report: &Report) -> String {
             out.push_str(&format!("  next: {}\n", named(&next.version, next.title.as_deref())));
         }
     }
+    for card in &report.cards {
+        out.push_str(&format!("\n{} · {}\n  {}\n", card.card, card.title, standing(card)));
+        section(&mut out, "waits for the owner", card.waiting.iter().map(waits_line));
+        section(&mut out, "commits", card.commits.iter().cloned());
+        section(&mut out, "decided", card.decided.iter().map(|e| format!("[{}] {}", e.id, e.says)));
+        section(&mut out, "found", card.found.iter().map(|e| format!("[{}] {} · {}", e.id, e.kind, e.says)));
+        if let Some(next) = &card.next_step {
+            out.push_str(&format!("  next step, {}: {}\n", next.standing(), headline(&next.text)));
+        }
+    }
     out.push_str(&format!("\n{}\n", crate::search::read_whole()));
     out
+}
+
+/// A card's status and where it is worked, in one line.
+fn standing(card: &WorkedCard) -> String {
+    match card.worked_in.is_empty() {
+        true => card.status.clone(),
+        false => format!("{} · {}", card.status, card.worked_in.join(", ")),
+    }
 }
 
 /// Lines under a name; nothing at all when there are none.
@@ -260,6 +344,7 @@ fn waits_line(waits: &Waits) -> String {
 #[derive(Debug, Serialize)]
 pub struct Recall {
     pub projects: Vec<AtWork>,
+    pub cards: Vec<CardAtWork>,
     /// What else it worked on, and left.
     pub earlier: Vec<Earlier>,
 }
@@ -278,6 +363,14 @@ pub struct AtWork {
     /// The last things it wrote down, the newest first.
     pub written: Vec<Line>,
     pub next_step: Option<NextStep>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CardAtWork {
+    /// When its open session began; `null` when it has been closed.
+    pub open_since: Option<String>,
+    #[serde(flatten)]
+    pub worked: WorkedCard,
 }
 
 #[derive(Debug, Serialize)]
@@ -313,18 +406,24 @@ pub fn recall(db: &Db, conversation: &str) -> Result<Option<Recall>> {
     // Those it has open, and the one it was at last, whose session a hook may
     // have closed at the end of a turn.
     let mut at_work: Vec<i64> = Vec::new();
+    let mut cards_at_work: Vec<i64> = Vec::new();
     for sitting in sittings.iter().rev().filter(|s| s.ended_at.is_none() || s.id == last.id) {
-        if !at_work.contains(&sitting.project_id) && at_work.len() < PROJECTS_REMINDED {
-            at_work.push(sitting.project_id);
+        let (list, id) = match sitting.card {
+            Some(card) => (&mut cards_at_work, card),
+            None => (&mut at_work, sitting.project_id),
+        };
+        if !list.contains(&id) && list.len() < PROJECTS_REMINDED {
+            list.push(id);
         }
     }
     let mut out = Recall {
         projects: Vec::new(),
+        cards: Vec::new(),
         earlier: Vec::new(),
     };
     for id in &at_work {
         let Some(project) = projects.iter().find(|p| p.id == *id) else { continue };
-        let open = sittings.iter().rev().find(|s| s.project_id == *id && s.ended_at.is_none());
+        let open = sittings.iter().rev().find(|s| s.project_id == *id && s.card.is_none() && s.ended_at.is_none());
         let events = db.stretch_events(&stretch, *id)?;
         let asked = events.iter().filter(|e| e.kind == "question").map(|e| e.id).collect();
         let plan = db.plan_now(*id)?;
@@ -335,7 +434,7 @@ pub fn recall(db: &Db, conversation: &str) -> Result<Option<Recall>> {
             building: plan.current.map(stage),
             assembled: plan.assembled.iter().map(|stage| named(&stage.version, stage.title.as_deref())).collect(),
             shipped: shipped(db, &stretch, *id)?,
-            waiting: waiting(db, project, &asked)?,
+            waiting: waiting(db, &project.name, &asked)?,
             written: {
                 let mut written = lines(&events, &["decision", "finding", "pitfall", "blocker", "question", "wish"]);
                 written.reverse();
@@ -346,8 +445,16 @@ pub fn recall(db: &Db, conversation: &str) -> Result<Option<Recall>> {
             next_step: db.next_step(*id)?.filter(|next| next.at >= *since),
         });
     }
+    for id in cards_at_work {
+        let open = sittings.iter().rev().find(|s| s.card == Some(id) && s.ended_at.is_none());
+        let Some(worked) = worked_card(db, &stretch, id, &sittings)? else { continue };
+        out.cards.push(CardAtWork {
+            open_since: open.map(|s| s.started_at.clone()),
+            worked,
+        });
+    }
     for project in projects.iter().filter(|p| !at_work.contains(&p.id)) {
-        if sittings.iter().any(|s| s.project_id == project.id) {
+        if sittings.iter().any(|s| s.project_id == project.id && s.card.is_none()) {
             out.earlier.push(Earlier {
                 project: project.name.clone(),
                 shipped: shipped(db, &stretch, project.id)?,
@@ -390,12 +497,12 @@ fn span(names: &[String]) -> String {
 /// What is said to a conversation that has lost its beginning.
 pub fn render_recall(recall: &Recall) -> String {
     let mut out = String::from("From rigger, the record of the projects: what this conversation is in the middle of, whatever its summary left out.\n");
+    let open = |since: &Option<String>, name: &str| match since {
+        Some(at) => format!("a session is open since {}", db::day_of(at)),
+        None => format!("its session is closed; `rigger session start {name}` opens one"),
+    };
     for project in &recall.projects {
-        let open = match &project.open_since {
-            Some(at) => format!("a session is open since {}", db::day_of(at)),
-            None => format!("its session is closed; `rigger session start {}` opens one", project.project),
-        };
-        out.push_str(&format!("\n{} · {open}\n", project.project));
+        out.push_str(&format!("\n{} · {}\n", project.project, open(&project.open_since, &project.project)));
         if let Some(stage) = &project.building {
             out.push_str(&format!(
                 "  in the works: {}, {} done, {} open\n",
@@ -448,6 +555,28 @@ pub fn render_recall(recall: &Recall) -> String {
         if let Some(next) = &project.next_step {
             out.push_str(&format!("  next step, {}: {}\n", next.standing(), headline(&next.text)));
         }
+    }
+    for CardAtWork { open_since, worked } in &recall.cards {
+        out.push_str(&format!(
+            "\n{} · {} · {}\n  {}\n",
+            worked.card,
+            worked.title,
+            open(open_since, &worked.card),
+            standing(worked)
+        ));
+        section(&mut out, "waits for the owner", worked.waiting.iter().take(REMINDED).map(waits_line));
+        section(&mut out, "commits", worked.commits.iter().rev().take(REMINDED).cloned());
+        let mut written: Vec<&Line> = worked.decided.iter().chain(&worked.found).collect();
+        written.sort_by_key(|e| std::cmp::Reverse(e.id));
+        section(
+            &mut out,
+            "last written down",
+            written.iter().take(REMINDED).map(|e| format!("[{}] {} · {}", e.id, e.kind, e.says)),
+        );
+        if let Some(next) = &worked.next_step {
+            out.push_str(&format!("  next step, {}: {}\n", next.standing(), headline(&next.text)));
+        }
+        out.push_str(&format!("  the whole of it: `rigger context {}`\n", worked.card));
     }
     if !recall.earlier.is_empty() {
         let each = recall.earlier.iter().map(|one| match one.shipped.is_empty() {

@@ -23,6 +23,7 @@ mod connect;
 mod copies;
 mod corrections;
 mod days;
+mod desk;
 mod export;
 mod fit;
 mod folder;
@@ -43,6 +44,7 @@ mod milestone;
 mod moves;
 mod names;
 mod names_typed;
+mod newer_record;
 mod one_skill;
 mod owner;
 mod pages;
@@ -69,6 +71,9 @@ mod tail;
 mod theme;
 mod today;
 mod tray;
+// No build goes out for an Intel Mac, so there is nothing to update to there;
+// CI has such machines, and checks the rest on them.
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
 mod update;
 mod whole_hub;
 mod why;

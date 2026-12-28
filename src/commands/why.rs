@@ -37,7 +37,7 @@ pub(crate) fn why(asked: &Asked, json: bool) -> Result<()> {
     match db.project_by_name(of)? {
         Some(project) => why_project(&db, &project, asked.all, json),
         None => match about(&db, of) {
-            Ok(task) => why_task(&db, &task.project, task.id, json),
+            Ok(task) => why_task(&db, task.project(), task.id, json),
             Err(_) => {
                 let known = db.all_projects()?;
                 let known: Vec<&str> = known.iter().map(|project| project.name.as_str()).collect();
@@ -115,14 +115,14 @@ fn why_task(db: &Db, project: &Project, task: i64, json: bool) -> Result<()> {
 /// Whether it was one.
 pub(crate) fn answer_for_a_line(db: &Db, task: &str, json: bool) -> Result<bool> {
     match line_of_a_plan(db, task)? {
-        Some(line) => why_task(db, &line.project, line.id, json).map(|()| true),
+        Some(line) => why_task(db, line.project(), line.id, json).map(|()| true),
         None => Ok(false),
     }
 }
 
 /// The line of a plan a reference names, when it names no card.
 pub(crate) fn line_of_a_plan(db: &Db, task: &str) -> Result<Option<About>> {
-    Ok(about(db, task).ok().filter(|named| !named.is_card))
+    Ok(about(db, task).ok().filter(|named| !named.is_card()))
 }
 
 /// A line of a plan as the screen and the assistant read it.

@@ -4,7 +4,11 @@ import type { AskKind } from "./AskKind";
 /**
  * A question waiting for the owner, and where it came from.
  */
-export type Waiting = { project: string, id: number, date: string, body: string, 
+export type Waiting = { project: string, 
+/**
+ * The card it is asked about, by its key.
+ */
+card: string | null, id: number, date: string, body: string, 
 /**
  * The day an answer is needed by, when the question has one.
  */

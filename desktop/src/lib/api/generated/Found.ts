@@ -7,4 +7,8 @@ export type Found = {
 /**
  * The id `rigger event` reads it whole by.
  */
-id: number, project: string, kind: string, date: string, body: string, from_git: boolean, commit_hash: string | null, };
+id: number, project: string, 
+/**
+ * The card it is about, by its key.
+ */
+card: string | null, kind: string, date: string, body: string, from_git: boolean, commit_hash: string | null, };

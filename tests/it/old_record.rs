@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 #[path = "../../src/migrations.rs"]
-mod migrations;
+pub mod migrations;
 
 /// Where the record of the default profile lives under a data directory.
 pub fn path(data: &Path) -> PathBuf {

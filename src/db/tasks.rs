@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::mockups::{MOCKUP_COLUMNS, MOCKUP_JOIN, mockup_from};
 use super::theme::PLAN_ORDER;
-use super::{Change, Db, Theme, asleep_until, now, today, version_order, woke_on};
+use super::{Change, Db, On, Theme, asleep_until, now, today, version_order, woke_on};
 
 /// The words a task's status can be. Everything before `done` is work
 /// still to do; `dropped` is a line struck: from a hub by `import`, or in the
@@ -461,11 +461,13 @@ impl Db {
 
     /// Tasks closed in a sitting, the second it began included, as for
     /// `shipped_between`.
-    pub fn tasks_closed_between(&self, project_id: i64, from: &str, until: &str) -> Result<Vec<String>> {
+    pub fn tasks_closed_between(&self, on: impl Into<On>, from: &str, until: &str) -> Result<Vec<String>> {
+        let on = on.into();
         let mut stmt = self.conn.prepare(
-            "SELECT title FROM tasks              WHERE project_id = ?1 AND closed_at IS NOT NULL AND closed_at >= ?2 AND closed_at <= ?3 ORDER BY id",
+            "SELECT title FROM tasks
+             WHERE project_id = ?1 AND (?4 IS NULL OR id = ?4) AND closed_at IS NOT NULL AND closed_at >= ?2 AND closed_at <= ?3 ORDER BY id",
         )?;
-        let rows = stmt.query_map(params![project_id, from, until], |r| r.get::<_, String>(0))?;
+        let rows = stmt.query_map(params![on.project, from, until, on.card], |r| r.get::<_, String>(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 

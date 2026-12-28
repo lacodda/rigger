@@ -20,7 +20,7 @@ Updated rigger from 0.58.0 to 0.59.0. A session begun before works with the old 
 
 It never looks for a release by itself: nothing is asked and nothing is replaced until you say so.
 
-The work is done by the [installer](/rigger/getting-started/#install) this rigger came with, run once more over the directory the program is in. A rigger that is running - the server behind an assistant's session, most often - is moved aside rather than closed, and goes on until the session ends. When the release does not come down, the program stays as it was. An assistant that was [connected](/rigger/reference/connect/) is connected again, with the skill of the new release; one that was not is left alone.
+The work is done by the [installer](/rigger/getting-started/#install) this rigger came with, run once more over the directory the program is in. A rigger that is running - the server behind an assistant's session, most often - is moved aside rather than closed, and goes on until the session ends. When the release does not come down, the program stays as it was. Each assistant that was [connected](/rigger/reference/connect/) is connected again, with the skill of the new release; one that was not is left alone, and [`doctor`](/rigger/reference/doctor/) names it.
 
 ## Channels
 

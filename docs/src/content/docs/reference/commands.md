@@ -9,6 +9,8 @@ The command surface arrives one release at a time. Each release adds its command
 
 Wherever a command takes a project, `.` is the one whose directory you are in, however deep: `rigger doc show . vision`, `rigger wish sample "..." --from .`. `rigger show` and `rigger context` take the project here when no name is given at all.
 
+A [card](/rigger/reference/task/#named-where-a-project-is) is named the same way, by its key: `rigger context ACME-4131`, `rigger note ACME-4131 "..."`. Where the work goes by [tickets](/rigger/guides/tickets/), a repository on a ticket's branch is that ticket (v0.71.0).
+
 A name with a slip in it is not guessed at. rigger says which one it may have been and does nothing:
 
 ```console

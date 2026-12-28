@@ -175,7 +175,7 @@ impl Issue {
     }
 }
 
-fn trim_score(score: f64) -> String {
+pub fn trim_score(score: f64) -> String {
     if score.fract() == 0.0 {
         format!("{}", score as i64)
     } else {

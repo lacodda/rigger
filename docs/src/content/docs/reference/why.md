@@ -6,7 +6,7 @@ description: The decisions, findings and changes that led to a version, to a tas
 ```
 rigger why <PROJECT> <VERSION> [--json]
 rigger why <TASK> [--json]
-rigger why <PROJECT> [--all] [--json]
+rigger why <PROJECT|CARD> [--all] [--json]
 rigger why [PROJECT] --principle <NAME> [--json]
 rigger why --principles [--json]
 ```
@@ -128,6 +128,7 @@ Under `--json` a version prints its window: the project, the version, the versio
 | `events` | array | The events recorded in the window. |
 | `events[]` | object | One event. |
 | `events[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `events[].card` | string or null | The [card](/rigger/reference/task/) it is about, by its key, when it is about one; `null` otherwise. |
 | `events[].project` | string | The project it belongs to. |
 | `events[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
 | `events[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
@@ -165,6 +166,7 @@ A task prints itself, then the events in three lists.
 | `named` | array | The events its words name, oldest first. |
 | `named[]` | object | One event. |
 | `named[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `named[].card` | string or null | The [card](/rigger/reference/task/) it is about, by its key, when it is about one; `null` otherwise. |
 | `named[].project` | string | The project it belongs to. |
 | `named[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
 | `named[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
@@ -174,6 +176,7 @@ A task prints itself, then the events in three lists.
 | `about` | array | What was written about it or about a line beside it, oldest first. |
 | `about[]` | object | One event. |
 | `about[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `about[].card` | string or null | The [card](/rigger/reference/task/) it is about, by its key, when it is about one; `null` otherwise. |
 | `about[].project` | string | The project it belongs to. |
 | `about[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
 | `about[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
@@ -183,6 +186,7 @@ A task prints itself, then the events in three lists.
 | `meanwhile` | array | What was written of nothing in particular while it was being done, oldest first. |
 | `meanwhile[]` | object | One event. |
 | `meanwhile[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `meanwhile[].card` | string or null | The [card](/rigger/reference/task/) it is about, by its key, when it is about one; `null` otherwise. |
 | `meanwhile[].project` | string | The project it belongs to. |
 | `meanwhile[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
 | `meanwhile[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
@@ -220,6 +224,7 @@ A project prints its decisions, the newest version first.
 | `versions[].themes[].decisions` | array | The decisions, oldest first. |
 | `versions[].themes[].decisions[]` | object | One event. |
 | `versions[].themes[].decisions[].id` | integer | Its id, which `rigger event` reads it whole by. |
+| `versions[].themes[].decisions[].card` | string or null | The [card](/rigger/reference/task/) it is about, by its key, when it is about one; `null` otherwise. |
 | `versions[].themes[].decisions[].project` | string | The project it belongs to. |
 | `versions[].themes[].decisions[].kind` | string | `decision`, `finding`, `pitfall`, `change`, `question` or `wish`. |
 | `versions[].themes[].decisions[].date` | string | The day it was recorded, `YYYY-MM-DD`. |

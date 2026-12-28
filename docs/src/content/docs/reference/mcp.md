@@ -19,7 +19,7 @@ It answers clients of both kinds there are: those that open with a handshake, in
 $ rigger connect
 ```
 
-[`connect`](/rigger/reference/connect/) registers the server with Claude Code for every project, along with the line's skill and the `Stop` hook that closes a sitting; the installers run it for you. For another client, the command to start is `rigger mcp`.
+[`connect`](/rigger/reference/connect/) registers the server with Claude Code, Codex and Gemini CLI, whichever of them you have, for every project, along with the line's skill and the hook that closes a sitting; the installers run it for you. For another client, the command to start is `rigger mcp`.
 
 [`doctor`](/rigger/reference/doctor/) says whether the server answers:
 
@@ -46,9 +46,13 @@ The server looks once a second. A sitting already open when it starts is held, a
 
 When the client goes away, the server lets go of the sitting and closes it, if it is still open, exactly as the end-of-turn hook would have: the diary, the backup, the hub and the project's own closing command, run as a process of its own so that nothing it prints reaches the protocol. A server stopped without its client closing the stream - killed - leaves the sitting held by nobody, which the record reads as an assistant that has gone. The next assistant in that tree takes it over, as `go` does, and closes it when it leaves; where no server runs, the next end-of-turn hook closes it.
 
-Started in a directory no project is recorded at, the server holds nothing.
+A sitting on a [ticket](/rigger/reference/session/#a-session-on-a-ticket) is held by the server of a repository the ticket is worked in (v0.71.0).
+
+Started in a directory no project is recorded at, the server holds a ticket's sitting, if one is open, and otherwise nothing.
 
 ## Tools
+
+Where a tool below speaks of a ticket as well as of a project, `project` takes a card's key: `context`, `record_decision`, `record_finding`, `record_pitfall`, `record_change`, `record_plan`, `set_next_step` and `ask_owner` (v0.71.0).
 
 | Tool | What it does |
 | --- | --- |
@@ -138,8 +142,8 @@ The list of tools also says what each one does to the record, so a client can le
 
 The same packet is served two more ways, so a session can start without the assistant remembering to call a tool:
 
-- **Prompt `start session`**, taking a `project`. In Claude Code it appears under `/mcp`.
-- **Resource `rigger://<project>/context`**, one per recorded project, so a client can browse the record rather than having to know a name to ask for it.
+- **Prompt `start session`**, taking a `project`, or a card's key in its place. In Claude Code it appears under `/mcp`.
+- **Resource `rigger://<project>/context`**, one per recorded project and one per open [card](/rigger/reference/task/), by its key, so a client can browse the record rather than having to know a name to ask for it.
 
 The prompt wraps the packet in the instruction that tells an assistant what it is holding - the state of the work to pick up from, not a document to summarise.
 

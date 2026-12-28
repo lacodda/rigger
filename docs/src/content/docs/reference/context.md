@@ -4,7 +4,7 @@ description: Print what an assistant needs to start a session on a project.
 ---
 
 ```
-rigger context [PROJECT] [--json] [--explain] [--budget <TOKENS>]
+rigger context [PROJECT|CARD] [--json] [--explain] [--budget <TOKENS>]
 ```
 
 Without a name it is the project of the directory you are in.
@@ -51,6 +51,10 @@ What was read is found again by a word of it.
 (left 2026-09-03)
 Ship the importer next.
 ```
+
+## Of a ticket
+
+Named by its key, or found by the [branch the folder is on](/rigger/reference/task/#named-where-a-project-is), a ticket has a [packet of its own](/rigger/reference/task/#the-packet-of-a-card): what is asked, where it is worked, what was decided and found, what waits, and the next step (v0.71.0).
 
 ## The budget
 
@@ -368,6 +372,8 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `dropped[].head` | string | Its first line, so it can be asked for by name. |
 | `dropped[].tokens` | integer | What it would have cost, in estimated tokens. |
 | `dropped[].why` | string | Why it was left out. |
+
+Of a [ticket](#of-a-ticket) it is what [`task context`](/rigger/reference/task/#the-packet-of-a-card) prints, `card` and `packet`.
 
 ## Next step
 

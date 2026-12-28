@@ -24,6 +24,7 @@ const question = (id: number, more: Partial<Waiting> = {}): Waiting => ({
   put_off_until: null,
   place: null,
   also_asks: [],
+  card: null,
   ...more,
 })
 const inboxOf = (more: Partial<Inbox> = {}): Inbox => ({

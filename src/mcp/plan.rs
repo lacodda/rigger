@@ -42,21 +42,25 @@ pub(super) fn task_context(call: &Call) -> Result<String> {
         bail!("this tool needs a `task`: a card's key, alias or id, or the id of a line of a plan")
     };
     if let Some(line) = crate::commands::why::line_of_a_plan(db, &task)? {
-        let why = crate::why::of_task(db, &line.project, line.id)?;
+        let why = crate::why::of_task(db, line.project(), line.id)?;
         return Ok(format!(
             "A line of a plan: what the record knows of it. Record against it with the `task` argument of `record_decision`, \
              `record_finding`, `record_pitfall` and `record_change`, and close it with `close_task`.\n\n{}",
             crate::commands::why::render_task(&why)
         ));
     }
-    let Some(card) = db.card_by_ref(&task)? else {
+    card_packet(call, &task)
+}
+
+/// Where a card stands, with what to do about it.
+pub(super) fn card_packet(call: &Call, task: &str) -> Result<String> {
+    let Some(card) = call.db.card_by_ref(task)? else {
         bail!("no card named '{task}', and no line of a plan; `task_find` looks a card up, `plan` lists the lines by id")
     };
-    let budget = call.budget();
     let first = "This is where the task stands, from rigger. Pick up from the next step; record against it with the `task` argument \
          of `record_decision`, `record_finding`, `record_pitfall`, `record_plan` and `record_change`, and leave the next line \
          with `set_next_step`.\n\n";
-    Ok(first.to_string() + &crate::commands::card::render_card(db, &card, budget)?)
+    Ok(first.to_string() + &crate::commands::card::render_card(call.db, &card, call.budget())?)
 }
 
 pub(super) fn set_task_status(call: &Call) -> Result<String> {

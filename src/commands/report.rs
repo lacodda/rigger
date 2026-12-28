@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 
-use crate::commands::{open_project, print_json};
+use crate::commands::{place, print_json};
 use crate::db::{self, Db, Stretch};
 use crate::{fit, hook, report};
 
@@ -13,7 +13,7 @@ use crate::{fit, hook, report};
 /// everybody has done, from today on unless another day is named.
 pub(crate) fn session_report(project: Option<&str>, since: Option<&str>, all: bool, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let only = project.map(|name| open_project(&db, name)).transpose()?;
+    let only = project.map(|name| place::named(&db, name)).transpose()?;
     let conversation = db::conversation().filter(|_| !all);
     let from = match since {
         Some(day) => Some(db::parse_since(day, &db::today())?),
@@ -24,7 +24,7 @@ pub(crate) fn session_report(project: Option<&str>, since: Option<&str>, all: bo
         Some(id) => !db.knows_conversation(id)?,
         None => false,
     };
-    let report = report::of(&db, &Stretch { conversation, from }, only.as_ref())?;
+    let report = report::of(&db, &Stretch { conversation, from }, only.map(|place| place.on()))?;
     if json {
         return print_json(&report);
     }

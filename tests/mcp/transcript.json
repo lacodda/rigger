@@ -7,7 +7,7 @@
           "resources": {},
           "tools": {}
         },
-        "instructions": "The record of this project: what is done, what is next, what waits for the owner. When the owner names no project, `queue` says which one comes next and why. Start a session with the `context` tool, or the `start session` prompt; it names each question, wish and event in one line, and `event` reads one whole by its id. Record what you decide, find or break with `record_decision`, `record_finding`, `record_pitfall` and `record_change` as it happens, not at the end; what proves wrong is put right in its place with `correct`. Leave the next session one line with `set_next_step`. Anything only the owner can settle goes to `ask_owner`; anything for the plan later goes to `wish`.",
+        "instructions": "The record of this project: what is done, what is next, what waits for the owner. When the owner names no project, `queue` says which one comes next and why; where the work goes by tickets it says which ticket, and a ticket's key is taken wherever a project's name is. Start a session with the `context` tool, or the `start session` prompt; it names each question, wish and event in one line, and `event` reads one whole by its id. Record what you decide, find or break with `record_decision`, `record_finding`, `record_pitfall` and `record_change` as it happens, not at the end; what proves wrong is put right in its place with `correct`. Leave the next session one line with `set_next_step`. Anything only the owner can settle goes to `ask_owner`; anything for the plan later goes to `wish`.",
         "protocolVersion": "<day>",
         "serverInfo": {
           "name": "rigger",
@@ -52,7 +52,7 @@
                   "type": "integer"
                 },
                 "project": {
-                  "description": "Project name, as `rigger project list` shows it",
+                  "description": "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets",
                   "type": "string"
                 }
               },
@@ -70,7 +70,7 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "What comes next across the whole line: every project in the order it gets a turn, with its stage and the reason it comes where it does. Reads git first. Use it when the owner asks to get on with the line without naming a project - then read the first project's `context` and take its stage to a release.",
+            "description": "What comes next across the whole line: every project in the order it gets a turn, with its stage and the reason it comes where it does. Reads git first. Use it when the owner asks to get on with the line without naming a project - then read the first project's `context` and take its stage to a release. Where the work goes by tickets it is the tickets in their order, and what else is on the desk.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {},
@@ -280,7 +280,7 @@
                   "type": "string"
                 },
                 "project": {
-                  "description": "Project name, as `rigger project list` shows it",
+                  "description": "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets",
                   "type": "string"
                 },
                 "task": {
@@ -311,7 +311,7 @@
               "additionalProperties": false,
               "properties": {
                 "project": {
-                  "description": "Project name, as `rigger project list` shows it",
+                  "description": "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets",
                   "type": "string"
                 },
                 "task": {
@@ -342,7 +342,7 @@
               "additionalProperties": false,
               "properties": {
                 "project": {
-                  "description": "Project name, as `rigger project list` shows it",
+                  "description": "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets",
                   "type": "string"
                 },
                 "task": {
@@ -410,7 +410,7 @@
               "additionalProperties": false,
               "properties": {
                 "project": {
-                  "description": "Project name, as `rigger project list` shows it",
+                  "description": "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets",
                   "type": "string"
                 },
                 "task": {
@@ -491,7 +491,7 @@
               "additionalProperties": false,
               "properties": {
                 "project": {
-                  "description": "Project name, as `rigger project list` shows it",
+                  "description": "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets",
                   "type": "string"
                 },
                 "task": {
@@ -550,7 +550,7 @@
               "additionalProperties": false,
               "properties": {
                 "project": {
-                  "description": "Project name, as `rigger project list` shows it",
+                  "description": "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets",
                   "type": "string"
                 },
                 "task": {
@@ -617,7 +617,7 @@
                   "type": "array"
                 },
                 "project": {
-                  "description": "Project name, as `rigger project list` shows it",
+                  "description": "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets",
                   "type": "string"
                 },
                 "text": {
@@ -1217,12 +1217,12 @@
           {
             "arguments": [
               {
-                "description": "Project name, as `rigger project list` shows it",
+                "description": "Project name, as `rigger project list` shows it; or a ticket's key, where the work goes by tickets",
                 "name": "project",
                 "required": true
               }
             ],
-            "description": "Where the project stands, as the first message of a session",
+            "description": "Where the project or the ticket stands, as the first message of a session",
             "name": "start session"
           }
         ]
@@ -1252,6 +1252,12 @@
             "mimeType": "text/markdown",
             "name": "widget context",
             "uri": "rigger://widget/context"
+          },
+          {
+            "description": "Where the ticket stands: merged cells are lost",
+            "mimeType": "text/markdown",
+            "name": "ACME-7310 context",
+            "uri": "rigger://ACME-7310/context"
           }
         ]
       }
@@ -2678,7 +2684,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a finding on ACME-7310 [19].",
+            "text": "Recorded a finding on ACME-7310 [19].\n  no session was open: one on ACME-7310 began with this, and `rigger session end ACME-7310` closes it",
             "type": "text"
           }
         ]
@@ -2718,7 +2724,7 @@
       "result": {
         "content": [
           {
-            "text": "This is where the task stands, from rigger. Pick up from the next step; record against it with the `task` argument of `record_decision`, `record_finding`, `record_pitfall`, `record_plan` and `record_change`, and leave the next line with `set_next_step`.\n\n# ACME-7310 · merged cells are lost\n\nStatus: new\n\n## Worked in\n- sample (<data>/sample)\n\n## Next step\nWrite the test first.\n\n## Findings\n- <day> · The span is in the sheet, not in the cell.\n\n## Plan\n- <day> · Read the span before the cell.\n",
+            "text": "This is where the task stands, from rigger. Pick up from the next step; record against it with the `task` argument of `record_decision`, `record_finding`, `record_pitfall`, `record_plan` and `record_change`, and leave the next line with `set_next_step`.\n\n# ACME-7310 · merged cells are lost\n\nStatus: active\n\n## Worked in\n- sample (<data>/sample)\n\n## Next step\nWrite the test first.\n\n## Findings\n- <day> · The span is in the sheet, not in the cell.\n\n## Plan\n- <day> · Read the span before the cell.\n",
             "type": "text"
           }
         ]
@@ -3223,7 +3229,7 @@
     "answer": {
       "error": {
         "code": -32602,
-        "message": "`https://example.com` is not a rigger resource; they are `rigger://<project>/context`"
+        "message": "`https://example.com` is not a rigger resource; they are `rigger://<project>/context`, or a ticket's key for the project"
       }
     },
     "method": "resources/read",

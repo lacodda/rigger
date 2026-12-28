@@ -289,6 +289,10 @@ fn names(documented: &str, emitted: &str) -> bool {
         })
 }
 
+/// Commands that take a card where they take a project, and print of it what
+/// another command does: that one's page documents it.
+const OF_A_CARD: &[(&str, &str)] = &[("show", "task show"), ("context", "task context")];
+
 /// Every way the documented and the printed disagree.
 ///
 /// Forwards, per leaf: each path a command printed has a row, and came in
@@ -317,7 +321,9 @@ fn disagreements(leaves: &[String], seen: &Seen) -> Vec<String> {
             out.push(format!("{leaf}: never run here; add it to `fill`"));
             continue;
         };
-        let rows: Vec<&Row> = tables.iter().filter(|t| t.leaves.contains(leaf)).flat_map(|t| &t.rows).collect();
+        let of_a_card = OF_A_CARD.iter().find(|(name, _)| name == leaf).map(|(_, same)| *same);
+        let told = |table: &&Table| table.leaves.iter().any(|name| name == leaf || Some(name.as_str()) == of_a_card);
+        let rows: Vec<&Row> = tables.iter().filter(told).flat_map(|t| &t.rows).collect();
         if rows.is_empty() {
             out.push(format!("{leaf}: {}.md has no `{MARKER}{leaf} -->` before a JSON table", page_of(leaf)));
             continue;
@@ -362,6 +368,54 @@ fn the_help_is_read_whole() {
     for known in ["init", "task new", "doc template", "link drift", "doctor", "mcp"] {
         assert!(found.iter().any(|l| l == known), "`{known}` was not read from --help: {found:?}");
     }
+}
+
+/// A day of tickets: the order of the cards, a sitting on one, what it told,
+/// and what is asked about it.
+fn a_desk(r: &mut Record, repo: &Path) {
+    let main = crate::common::git(repo, &["branch", "--show-current"]).trim().to_string();
+    r.with("CLAUDE_CODE_SESSION_ID", "a day of tickets");
+    r.json("project add", &["project", "add", repo.to_str().unwrap()]);
+    r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
+    r.json("go", &["go"]);
+    r.json("task take", &["task", "take", "ACME-1", "--project", "alpha"]);
+    r.json("task alias", &["task", "alias", "ACME-1", "footer"]);
+    r.json("task take", &["task", "take", "ACME-2"]);
+    r.json("task new", &["task", "new", "Old import bug", "--id", "ACME-3"]);
+    r.json("task new", &["task", "new", "Slow first page", "--id", "ACME-5"]);
+    r.json("task snooze", &["task", "snooze", "ACME-5", "--until", "2999-01-01"]);
+    r.json("task new", &["task", "new", "Totals round twice", "--id", "ACME-6"]);
+    r.json("task close", &["task", "close", "ACME-6"]);
+    let shot = repo.with_file_name("shot.png");
+    std::fs::write(&shot, "what the tester saw").unwrap();
+    r.json("tray fetch", &["tray", "fetch", "ACME-1", "--from", shot.to_str().unwrap()]);
+    git(repo, &["checkout", "--quiet", "-b", "fix/ACME-1-footer"]);
+
+    r.json("session start", &["session", "start", "ACME-2"]);
+    r.json("session start", &["session", "start", "ACME-1"]);
+    commit(repo, "footer.txt", "fix(ACME-1): draw the footer once");
+    r.json("note", &["note", "ACME-1", "Draw it in the page.", "--kind", "decision"]);
+    r.json("note", &["note", "ACME-1", "The template is shared.", "--kind", "finding"]);
+    r.json("note", &["note", "ACME-1", "Look at the rtf.", "--kind", "next"]);
+    r.json("ask", &["ask", "ACME-1", "Is the invoice in scope?"]);
+    r.json("ask", &["ask", "ACME-2", "Which sheet is the right one?"]);
+    r.json("inbox", &["inbox"]);
+    r.json("find", &["find", "template"]);
+    r.json("context", &["context", "ACME-1"]);
+    r.json("show", &["show", "ACME-1"]);
+    r.json("why", &["why", "ACME-1"]);
+    r.json("session draft", &["session", "draft", "ACME-1"]);
+    r.json("session report", &["session", "report", "--all"]);
+    r.json("session recall", &["session", "recall"]);
+    r.json("queue", &["queue"]);
+    r.json("queue", &["queue", "ACME-1"]);
+    r.json("today", &["today"]);
+    r.json("go", &["go", "--force"]);
+    r.json("session end", &["session", "end", "ACME-1"]);
+    r.json("go", &["go", "ACME-1"]);
+    git(repo, &["checkout", "--quiet", &main]);
+    r.with("CLAUDE_CODE_SESSION_ID", "");
 }
 
 const LESSON: &str = "The ruler counts twips and not points, so two margins drift apart";
@@ -486,13 +540,17 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("init", &["init"]);
     // An assistant that takes every part, one that finds them, and one that
     // refuses what it is told.
-    r.json("connect", &["connect"]);
-    r.json("connect", &["connect"]);
+    r.json("connect", &["connect", "claude"]);
+    r.json("connect", &["connect", "claude"]);
+    let codex = program(&bin, "codex-at-work", "exit /b 0", "exit 0");
+    r.with("RIGGER_ASSISTANT", &codex);
+    r.json("connect", &["connect", "codex"]);
+    r.with("RIGGER_ASSISTANT", &assistant);
     std::fs::write(data.join("assistant").join("settings.json"), "[]").unwrap();
     std::fs::write(data.join("skills").join("line").join("SKILL.md"), "by hand").unwrap();
     let refusing = program(&bin, "refusing", "if \"%1\"==\"--version\" exit /b 0\nexit /b 1", "[ \"$1\" = --version ]");
     r.with("RIGGER_ASSISTANT", &refusing);
-    r.json("connect", &["connect"]);
+    r.json("connect", &["connect", "claude"]);
     r.with("RIGGER_ASSISTANT", &assistant);
     std::fs::remove_dir_all(data.join("skills")).unwrap();
     // Every theme has a mockup, so that each document that names one shows it.
@@ -1043,7 +1101,10 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("skill", &["skill"]);
     // Both take away the skill an older rigger wrote for one project.
     let single = skills.join("alpha");
-    for (leaf, args) in [("connect", vec!["connect"]), ("skill", vec!["skill", "--dir", skills.to_str().unwrap()])] {
+    for (leaf, args) in [
+        ("connect", vec!["connect", "claude"]),
+        ("skill", vec!["skill", "--dir", skills.to_str().unwrap()]),
+    ] {
         std::fs::create_dir_all(&single).unwrap();
         std::fs::write(
             single.join("SKILL.md"),
@@ -1509,6 +1570,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("profile show", &["profile", "show", "desk"]);
     // A ticket profile's inbox reads kasl's for the tickets taken without a card.
     r.json("inbox", &["inbox"]);
+    a_desk(r, &repos.join("alpha"));
     r.json("profile use", &["profile", "use", "line"]);
 
     // ---- a second place for the copies, and another computer ------------------

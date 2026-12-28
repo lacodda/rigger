@@ -46,14 +46,93 @@ The line
 
 The first four are printed only when there is something in them. Without GitHub the rest is the same, and the checks are as they stood when it was last asked.
 
+## At a desk
+
+Where the work goes by [tickets](/rigger/guides/tickets/), the morning is of cards (v0.71.0): the order [`queue`](/rigger/reference/queue/#at-a-desk) gives them, then what waits for your answer, and the cards closed in the last seven days. GitHub is not asked.
+
+```console
+$ rigger today
+2026-12-28
+
+Next: ACME-4131  Export drops the footer
+  in hand · priority High · score 8
+  webapp on fix/ACME-4131-footer
+  next step, left 2026-12-28: Check the rtf by hand.
+
+No card yet: `rigger task take <KEY>`
+  ACME-4090  Locale of the invoice  In Progress · taken 2026-12-20
+
+Waits for your answer: `rigger inbox`
+  [3] ACME-4131 · Is the invoice in scope?
+
+Closed in the last seven days
+  2026-12-28  ACME-3990  Totals round twice
+```
+
 ## JSON
 
-A project is one row with everything about it; what is on its way or red is picked out of the rows.
+A project is one row with everything about it; what is on its way or red is picked out of the rows. At a desk there are no projects in it, and `desk` has the cards.
 
 <!-- json: today -->
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `date` | string | The day, `YYYY-MM-DD`. |
+| `desk` | object or null | The cards, at a desk; `null` where the work goes by projects. |
+| `desk.order` | array | The cards to work on, in their order; the first is next. |
+| `desk.order[]` | object | One card. |
+| `desk.order[].card` | string | Its key. |
+| `desk.order[].title` | string | Its title. |
+| `desk.order[].status` | string | Its [status](/rigger/reference/task/#statuses). |
+| `desk.order[].reason` | string | Why it comes where it does: `in-hand`, `unfinished`, `woke`, `begun` or `new`. |
+| `desk.order[].worked_in` | array | The repositories it is worked in. |
+| `desk.order[].worked_in[]` | object | One of them. |
+| `desk.order[].worked_in[].project` | string | Its name. |
+| `desk.order[].worked_in[].path` | string | Where it is. |
+| `desk.order[].worked_in[].branch` | string or null | The card's branch there, when one is known. |
+| `desk.order[].worked_in[].role` | string or null | What is done there, when it was said. |
+| `desk.order[].priority` | string or null | The tracker's priority, when kasl knows the ticket. |
+| `desk.order[].score` | number or null | The score kasl gives it. |
+| `desk.order[].pinned` | boolean | Whether it is pinned in kasl. |
+| `desk.order[].quiet_days` | integer | Whole days since anything was written or committed on it. |
+| `desk.order[].next_step` | object or null | The line left for its next session. |
+| `desk.order[].next_step.text` | string | The line. |
+| `desk.order[].next_step.day` | string | The day it was left, `YYYY-MM-DD`. |
+| `desk.order[].next_step.shipped_since` | array | Always empty: a card makes no releases. |
+| `desk.order[].sitting` | object or null | The session open on it. |
+| `desk.order[].sitting.since` | string | When it began, an RFC 3339 UTC moment. |
+| `desk.order[].sitting.live` | boolean or null | Whether an assistant is at it; `null` when nothing can tell. |
+| `desk.left_out` | array | Open cards with no turn. |
+| `desk.left_out[]` | object | One of them. |
+| `desk.left_out[].card` | string | Its key. |
+| `desk.left_out[].title` | string | Its title. |
+| `desk.left_out[].why` | string | Why, in a few words. |
+| `desk.gone` | array | Open cards whose ticket is gone from the tracker. |
+| `desk.gone[]` | object | One of them. |
+| `desk.gone[].card` | string | Its key. |
+| `desk.gone[].title` | string | Its title. |
+| `desk.gone[].gone_at` | string | The day it went, `YYYY-MM-DD`. |
+| `desk.trays` | array | Cards with files waiting in their [tray](/rigger/reference/tray/). |
+| `desk.trays[]` | object | One of them. |
+| `desk.trays[].card` | string | Its key. |
+| `desk.trays[].files` | integer | How many files wait. |
+| `desk.trays[].form_filled` | boolean | Whether something is written in the tray's form. |
+| `desk.without_card` | array or null | Tickets in kasl's inbox with no card, those taken there first; `null` when kasl was not asked or did not answer. |
+| `desk.without_card[]` | object | One ticket. |
+| `desk.without_card[].key` | string | Its key. |
+| `desk.without_card[].summary` | string | Its title in the tracker. |
+| `desk.without_card[].status` | string | Its status there. |
+| `desk.without_card[].taken_at` | string or null | When it was taken in kasl; `null` when nobody took it. |
+| `desk.kasl_said` | string or null | Why kasl did not answer. |
+| `desk.waiting` | array | The questions that wait for your answer. |
+| `desk.waiting[]` | object | One of them. |
+| `desk.waiting[].id` | integer | Its id, for `rigger resolve`. |
+| `desk.waiting[].whose` | string | The card it is about, or the project. |
+| `desk.waiting[].says` | string | Its first words. |
+| `desk.closed` | array | The cards closed in the last seven days, the newest first. |
+| `desk.closed[]` | object | One of them. |
+| `desk.closed[].card` | string | Its key. |
+| `desk.closed[].title` | string | Its title. |
+| `desk.closed[].day` | string | The day it was closed, `YYYY-MM-DD`. |
 | `projects` | array | Every project in the work, the heavier ones first. |
 | `projects[]` | object | One of them. |
 | `projects[].project` | string | Its name. |

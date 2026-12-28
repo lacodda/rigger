@@ -2,16 +2,17 @@
 
 use anyhow::{Context, Result};
 
-use super::{print_json, working_project};
+use super::{place, print_json};
 use crate::asked::{asked_already, asked_already_lines, place_line};
 use crate::db::{self, Ask, Asking, Change, Db};
 
 pub(crate) fn ask(project: &str, text: &str, shape: Asking, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let project = working_project(&db, project)?;
+    let place = place::named(&db, project)?;
+    place.project.ensure_working()?;
     let due = due_day(shape.due)?;
     let shape = Asking { due: due.as_deref(), ..shape };
-    let (id, change) = db.ask(project.id, text, &shape, "assistant")?;
+    let (id, change) = db.ask(place.on(), text, &shape, "assistant")?;
     let known = match change {
         Change::Added => asked_already(&db, id)?,
         _ => Vec::new(),
@@ -21,14 +22,14 @@ pub(crate) fn ask(project: &str, text: &str, shape: Asking, json: bool) -> Resul
         return print_json(&serde_json::json!({ "event": event, "changed": change != Change::Unchanged, "known": known }));
     }
     match change {
-        Change::Added => println!("Asked the owner about {} [{id}]; it waits in the inbox until answered", project.name),
+        Change::Added => println!("Asked the owner about {} [{id}]; it waits in the inbox until answered", place.name()),
         Change::Updated => println!("[{id}] waits in the inbox already, and says more now"),
         _ => println!("[{id}] waits in the inbox already"),
     }
     if let Some(due) = due.filter(|day| !day.is_empty()) {
         println!("  due {due}");
     }
-    print!("{}{}", place_line(&db, &project.name, id)?, asked_already_lines(id, &known));
+    print!("{}{}", place_line(&db, place.name(), id)?, asked_already_lines(id, &known));
     Ok(())
 }
 

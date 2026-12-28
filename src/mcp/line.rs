@@ -5,11 +5,14 @@ use anyhow::{Result, bail};
 use super::call::Call;
 
 pub(super) fn queue(call: &Call) -> Result<String> {
-    let db = call.db;
-    Ok(crate::queue::render(&crate::queue::now(db)?))
+    if crate::profile::at_a_desk()? {
+        return Ok(crate::desk::render(&crate::desk::now(call.db)?));
+    }
+    Ok(crate::queue::render(&crate::queue::now(call.db)?))
 }
 
 pub(super) fn set_priority(call: &Call) -> Result<String> {
+    crate::commands::queue::projects_have_turns()?;
     let db = call.db;
     let mut project = call.working()?;
     let Some(change) = call.word("change") else {
@@ -42,6 +45,7 @@ pub(super) fn tail_done(call: &Call) -> Result<String> {
 }
 
 pub(super) fn move_first(call: &Call) -> Result<String> {
+    crate::commands::queue::projects_have_turns()?;
     let db = call.db;
     let project = call.working()?;
     let why = call.word("why").unwrap_or("the owner put it first");

@@ -101,6 +101,8 @@ Migrating schema 54 -> 55; the previous database is saved as ...\rigger.v54-2027
 
 A fresh database has nothing to lose and is not copied.
 
+An older rigger may still be running then: a session begun before the update, or the window. When the migration only added to the record, the older one goes on working on it. When it changed what was there, the older one refuses the record and asks to be updated.
+
 ## What a copy holds
 
 All that rigger keeps: projects, versions, tasks, sessions, events, every document with its history and every file of a hub, the line's own [templates](/rigger/reference/skill/#the-template), and the settings of the profile. What lies outside of the record is not in it: the repositories, which git has, and the [trays](/rigger/reference/tray/), which are folders of files.

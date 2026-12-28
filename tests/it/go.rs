@@ -16,7 +16,7 @@ use assert_cmd::Command as TestCommand;
 use assert_cmd::cargo::cargo_bin;
 use serde_json::Value;
 
-use crate::common::{commit, git, init, process, program, rigger};
+use crate::common::{commit, git, init, process, program, rigger, without_assistants};
 
 /// A project with a stage planned and one release behind it, its last sitting
 /// over: nothing presses, and nothing is left over.
@@ -69,6 +69,25 @@ fn go(data: &Path, bin: &Path, args: &[&str]) -> TestCommand {
         .arg("go")
         .args(args);
     cmd
+}
+
+/// With nobody chosen it is the assistant this machine has.
+#[test]
+fn go_starts_the_assistant_that_is_there() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    project(data.path(), "alpha");
+    let bin = data.path().join("codex bin");
+    std::fs::create_dir(&bin).unwrap();
+    program(&bin, "codex", "exit /b 0", "exit 0");
+    let path = std::iter::once(bin.clone()).chain(std::env::split_paths(without_assistants()));
+    let started = go(data.path(), &bin, &[])
+        .env_remove("RIGGER_ASSISTANT")
+        .env("PATH", std::env::join_paths(path).unwrap())
+        .assert()
+        .success();
+    let said = stdout(started);
+    assert!(said.contains("Starting codex in "), "{said}");
 }
 
 fn stdout(assert: assert_cmd::assert::Assert) -> String {

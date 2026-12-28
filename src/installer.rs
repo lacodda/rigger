@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
-use crate::commands::connect::connected;
+use crate::assistant::Assistant;
 
 /// Who put this program where it is, for the same hand has to replace it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -60,19 +60,45 @@ pub(crate) enum Says {
 }
 
 /// Installs over the rigger in `dir`, leaving the rest of the machine as it is:
-/// kept out of the PATH once, or not connected to an assistant, it stays so.
+/// kept out of the PATH once, or apart from an assistant, it stays so.
 pub(crate) fn over(what: What, dir: &Path, says: Says) -> Result<()> {
-    let on_path =
-        std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|entry| dunce::canonicalize(entry).is_ok_and(|entry| entry == dir)));
     let mut command = Command::new(if cfg!(windows) { "powershell" } else { "sh" });
-    command.env("RIGGER_INSTALL_DIR", dir);
-    if !on_path {
-        command.env("RIGGER_NO_PATH", "1");
+    // The program is replaced where it is: whether that is on the PATH was
+    // settled when it was put there.
+    command.env("RIGGER_INSTALL_DIR", dir).env("RIGGER_NO_PATH", "1");
+    run(command, what, says)?;
+    connect_again(&dir.join(if cfg!(windows) { "rigger.exe" } else { "rigger" }), says);
+    Ok(())
+}
+
+/// Has the new program connect the assistants that were connected before: a
+/// skill and hooks go with a release. One a person kept apart stays apart.
+///
+/// Never fatal: the update is done, and `doctor` says what is behind.
+fn connect_again(program: &Path, says: Says) {
+    let connected: Vec<&str> = Assistant::ALL
+        .into_iter()
+        .filter(|one| one.is_connected() && one.is_here())
+        .map(Assistant::command)
+        .collect();
+    if connected.is_empty() {
+        return;
     }
-    if !connected() {
-        command.env("RIGGER_NO_REGISTER", "1");
+    let mut command = Command::new(program);
+    command.arg("connect").args(&connected).stdin(Stdio::null());
+    match says {
+        Says::Aloud => {}
+        Says::ToStderr => {
+            command.stdout(std::io::stderr());
+        }
+        Says::WhenItFails => {
+            without_a_console(&mut command);
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+        }
     }
-    run(command, what, says)
+    if !command.status().is_ok_and(|ran| ran.success()) {
+        eprintln!("The assistants were not connected again: run `rigger connect {}`", connected.join(" "));
+    }
 }
 
 /// Installs where there is no rigger yet, as a person's first install does.

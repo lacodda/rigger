@@ -39,6 +39,26 @@ Take `rigger_2.0.0-alpha.1_x64-setup.exe` on Windows, the `.deb`, the `.rpm` or 
 - Take the day a week ago from the record's clock
 - Tell checks that did not finish from ones that failed
 
+## [0.70.0] - 2026-12-28
+
+### Breaking Changes
+
+- **Set up Codex and Gemini CLI beside Claude Code**
+`connect --json` lists `assistants`, each with its
+server, skill and hooks, and `skill --json` lists `places`.
+
+### Bug Fixes
+- Connect who was connected and leave the PATH alone
+
+### Documentation
+- Bring the registry of the line up to date
+
+### Features
+- Know a conversation of Codex and close it when it is over
+- Set up Codex and Gemini CLI beside Claude Code
+- Start the assistant this machine has
+- Say how each assistant stands with the record
+
 ## [0.69.0] - 2026-12-28
 
 ### Bug Fixes

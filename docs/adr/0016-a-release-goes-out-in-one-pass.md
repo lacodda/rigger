@@ -15,6 +15,7 @@ A release was three runs one after another. CI checked the commit with the numbe
 3. The page stays a draft until every file on it reads back with the SHA-256 of the file that was built. `SHA256SUMS` lists them for whoever downloads by hand.
 4. The registries stay in `publish.yml`, started by name for the tag. crates.io and npm trust that file and no other, and changing it is the owner's to do in two web forms.
 5. A run in which every failed job had no machine is started again by `rerun.yml`, five times at most. A run with a failure of its own is left alone.
+   Since v0.70.0 the macOS job of a push asks for an Intel machine, builds the arm64 archive there and takes an arm64 machine when it is started again: that release waited 36 minutes for an arm64 one and got none, while an Intel one came in four seconds. The archive is then not run by the machine that built it; the daily run is on arm64 and tests the same commit.
 6. Every commit on a branch is checked to the end. A push used to stop the run before it, which was cheaper, and left commits nobody had checked: a branch whose last run was stopped reads as unfinished, and a fix over a red release would have been stopped by the next push.
 
 ## Consequences

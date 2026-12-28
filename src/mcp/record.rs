@@ -4,20 +4,22 @@
 use anyhow::{Context, Result, bail};
 
 use super::call::Call;
+use super::plan::card_packet;
 use crate::asked::{asked_already, asked_already_lines, place_line};
 use crate::commands::ask::due_day;
 use crate::commands::note::{in_brackets, what_follows, write_about};
+use crate::commands::place::Place;
 use crate::commands::session::{at_work, opened_line};
 use crate::context;
-use crate::db::{AskKind, Asking, Change, Db, Project, Writer};
+use crate::db::{AskKind, Asking, Change, Db, Writer};
 use crate::lessons::{self, known_already, known_lines};
 use crate::why::REASONS;
 
 pub(super) fn context(call: &Call) -> Result<String> {
-    let db = call.db;
-    let project = call.project()?;
-    let budget = call.budget();
-    Ok(context::render(&context::build(db, &project, budget)?))
+    if let Some(task) = call.on_task()?.filter(|task| task.is_card()) {
+        return card_packet(call, &task.name);
+    }
+    Ok(context::render(&context::build(call.db, &call.project()?, call.budget())?))
 }
 
 pub(super) fn event(call: &Call) -> Result<String> {
@@ -36,7 +38,7 @@ pub(super) fn record_blocker(call: &Call) -> Result<String> {
         bail!("say whom it waits for: `waits_for` is `owner` when only the owner can put it right, `service` for a pipeline or a service outside");
     };
     let text = call.text()?;
-    let opened = at_work(db, &project, "blocker", Writer::Assistant)?;
+    let opened = at_work(db, &project.clone().into(), "blocker", Writer::Assistant)?;
     db.record_blocker(project.id, text, whom, "assistant")?;
     let said = format!("Recorded a blocker for {}: {}.\n", project.name, what_follows(whom));
     Ok((said + &opened_line(opened, &project.name)).trim_end().to_string())
@@ -50,7 +52,7 @@ pub(super) fn record_shipped(call: &Call) -> Result<String> {
     };
     let release = call.flag("release");
     let registries: Vec<String> = call.words("registries");
-    let opened = at_work(db, &project, "shipped", Writer::Assistant)?;
+    let opened = at_work(db, &project.clone().into(), "shipped", Writer::Assistant)?;
     let recorded = crate::delivery::record(
         db,
         &project,
@@ -177,15 +179,18 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
     if let Some(task) = call.on_task()? {
         // An id is one digit away from another project's, and the
         // project said beside it is what gives that away.
-        if !task.is_card
+        if !task.is_card()
             && let Some(name) = call.said("project")
-            && name != task.project.name
+            && name != task.project().name
         {
-            bail!("{} is a line of {}'s plan, not of {name}'s", task.name, task.project.name);
+            bail!("{} is a line of {}'s plan, not of {name}'s", task.name, task.project().name);
         }
-        let opened = opened_line(at_work(db, &task.project, kind, Writer::Assistant)?, &task.project.name);
+        if kind == "question" && task.is_card() {
+            return ask_owner(call, &task.place, text);
+        }
+        let opened = opened_line(at_work(db, &task.place, kind, Writer::Assistant)?, task.place.name());
         let (_, said) = write_about(db, &task, kind, text)?;
-        let id = db.event_id_by_body(task.project.id, Some(task.id), kind, text)?;
+        let id = db.event_id_by_body(task.project().id, Some(task.id), kind, text)?;
         if let (Some(principle), Some(id)) = (principle, id) {
             db.name_principle(id, principle)?;
         }
@@ -216,9 +221,9 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
         bail!("{} cannot be the neighbour asking itself for something", asker.name);
     }
     if kind == "question" {
-        return ask_owner(call, &project, text);
+        return ask_owner(call, &project.into(), text);
     }
-    let opened = opened_line(at_work(db, &project, kind, Writer::Assistant)?, &project.name);
+    let opened = opened_line(at_work(db, &project.clone().into(), kind, Writer::Assistant)?, &project.name);
     db.record_event(project.id, kind, text, &crate::db::now(), "assistant")?;
     let id = db.event_id_by_body(project.id, None, kind, text)?;
     if let Some(id) = id {
@@ -252,15 +257,15 @@ fn recorded(db: &Db, id: Option<i64>, said: &str, opened: &str) -> Result<String
 }
 
 /// Asks the owner a question, with the parts of it a tool was given.
-fn ask_owner(call: &Call, project: &Project, text: &str) -> Result<String> {
+fn ask_owner(call: &Call, place: &Place, text: &str) -> Result<String> {
     let (options, opens) = (call.words("options"), call.words("opens"));
     let shape = asking(call, &options, &opens)?;
     let due = due_day(shape.due)?;
     let shape = Asking { due: due.as_deref(), ..shape };
-    let (id, change) = call.db.ask(project.id, text, &shape, "assistant")?;
+    let (id, change) = call.db.ask(place.on(), text, &shape, "assistant")?;
     let due = due.map(|day| format!(", due {day}")).unwrap_or_default();
-    let mut said = format!("Asked the owner [{id}]; it waits in {}'s packet until they answer{due}.\n", project.name);
-    said += &place_line(call.db, &project.name, id)?;
+    let mut said = format!("Asked the owner [{id}]; it waits in {}'s packet until they answer{due}.\n", place.name());
+    said += &place_line(call.db, place.name(), id)?;
     if change == Change::Added {
         said += &asked_already_lines(id, &asked_already(call.db, id)?);
     }

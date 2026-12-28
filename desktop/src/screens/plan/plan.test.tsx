@@ -136,6 +136,7 @@ const WHY: OfTask = {
       date: '2026-12-22',
       body: 'Pages are read from the left.',
       from_git: false,
+      card: null,
       commit_hash: null,
     },
   ],

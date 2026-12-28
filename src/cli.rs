@@ -17,6 +17,7 @@ pub(crate) use plan::{IdeasCommand, LaterCommand, MilestoneCommand, QueueCommand
 pub(crate) use record::{DocCommand, NoteKind, SessionCommand, TrayCommand};
 pub(crate) use typed::{as_meant, command_line, explained, full_command_line, short_command_line};
 
+use crate::assistant::Assistant;
 use crate::context;
 use crate::copies;
 
@@ -95,7 +96,7 @@ pub(crate) enum Command {
     },
     /// Write the assistant's one skill for every project, from a template and the record
     Skill {
-        /// Write it into the assistant's skills directory instead of printing it
+        /// Write it where the assistants of this machine read their skills, instead of printing it
         #[arg(long)]
         install: bool,
         /// Write it under this directory instead; implies --install
@@ -113,12 +114,12 @@ pub(crate) enum Command {
     },
     /// The project's screen: what it is, where it stands, what it has written
     Show {
-        /// Project name; the project of the current directory when omitted
+        /// Project name, or a card's key; what the working directory is in when omitted: the card of its branch at a desk, or else the project
         project: Option<String>,
     },
-    /// Print what an assistant needs to start a session on a project
+    /// Print what an assistant needs to start a session on a project or a card
     Context {
-        /// Project name; the project of the current directory when omitted
+        /// Project name, or a card's key; what the working directory is in when omitted: the card of its branch at a desk, or else the project
         project: Option<String>,
         /// Show what each section of the packet costs
         #[arg(long)]
@@ -129,7 +130,7 @@ pub(crate) enum Command {
     },
     /// Record an event: a decision, a finding, a pitfall, a change, a next step
     Note {
-        /// Project name
+        /// Project name, or a card's key
         project: String,
         /// What happened, or `-` to read it from standard input; a release may leave it out and be described by its flags
         text: Option<String>,
@@ -160,7 +161,7 @@ pub(crate) enum Command {
     },
     /// Ask the owner something only they can settle; it waits in the inbox until answered
     Ask {
-        /// Project name
+        /// Project name, or a card's key
         project: String,
         /// The question, with enough around it to be answered cold, or `-` to read it from standard input
         text: String,
@@ -183,9 +184,9 @@ pub(crate) enum Command {
         #[arg(long, value_name = "DAY")]
         due: Option<String>,
     },
-    /// Work on what comes next: the project, its stage, your assistant started on it
+    /// Work on what comes next: the project and its stage, or the card at a desk, with your assistant started on it
     Go {
-        /// Work on this project instead of the one that comes next
+        /// Work on this project, or this card by its key, instead of what comes next
         project: Option<String>,
         /// Go past the projects left unfinished, to the next one with nothing left over
         #[arg(long)]
@@ -207,7 +208,7 @@ pub(crate) enum Command {
         #[arg(long, value_name = "FILE")]
         md: Option<PathBuf>,
     },
-    /// The morning of the line: what goes out, what is red, what comes next, and where every project stands
+    /// The morning: what goes out, what is red, what comes next, and where every project stands; at a desk, the cards
     Today,
     /// What moved lately, five lines per project
     Digest {
@@ -285,11 +286,11 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: ThemeCommand,
     },
-    /// What comes next: every project in the order it gets a turn, and why
+    /// What comes next, and why: every project in the order it gets a turn, or every card at a desk
     Queue {
         #[command(subcommand)]
         command: Option<QueueCommand>,
-        /// Project name, to see its place alone; the whole order when omitted
+        /// Project name, or a card's key, to see its place alone; the whole order when omitted
         #[arg(conflicts_with = "ahead")]
         project: Option<String>,
         /// Play it forward this many turns: who comes when, and on which stage
@@ -371,8 +372,12 @@ pub(crate) enum Command {
         #[arg(long, conflicts_with_all = ["hub", "line", "adopt", "docs"])]
         forget: bool,
     },
-    /// Connect your coding assistant: the record, the MCP server, the skill, the hooks that close a sitting and recall it
-    Connect,
+    /// Connect your coding assistants: the record, the MCP server, the skill, the hooks that close a sitting and recall it
+    Connect {
+        /// Which of them; every one found on this machine when omitted
+        #[arg(value_name = "ASSISTANT")]
+        assistants: Vec<Assistant>,
+    },
     /// Serve the record over MCP, on stdin and stdout
     Mcp,
     /// Read one recorded event whole: a wish, a question, a decision the packet shortened

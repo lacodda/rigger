@@ -421,7 +421,7 @@ fn is_bareword(word: &str) -> bool {
 pub fn render_event(event: &Found, show_project: bool) -> String {
     let mut out = String::new();
     if show_project {
-        out.push_str(&format!("{:<12} ", truncate(&event.project, 12)));
+        out.push_str(&format!("{:<12} ", truncate(event.whose(), 12)));
     }
     out.push_str(&format!("{}  {:<9} [{}] ", event.date, event.kind, event.id));
     out.push_str(&one_line(&event.body));
@@ -503,6 +503,7 @@ mod tests {
 
     fn event(kind: &str, body: &str) -> Found {
         Found {
+            card: None,
             id: 4321,
             project: "sample".into(),
             kind: kind.into(),

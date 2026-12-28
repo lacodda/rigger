@@ -54,7 +54,7 @@ pub enum Standing {
     Missing,
     /// An older rigger wrote it, and this one has to bring it up first.
     Older { record: u32, program: u32 },
-    /// A newer rigger wrote it, and this one cannot read it.
+    /// A newer rigger changed what was in it, and this one cannot read it.
     Newer { record: u32, program: u32 },
 }
 
@@ -80,10 +80,11 @@ fn standing_of(path: &Path) -> Result<Standing> {
     let program = SCHEMA_VERSION;
     Ok(match Db::schema_at(path)? {
         // A file with nothing in it is a record somebody was stopped making.
-        None | Some(0) => Standing::Missing,
-        Some(record) if record < program => Standing::Older { record, program },
-        Some(record) if record > program => Standing::Newer { record, program },
-        Some(_) => Standing::Ready,
+        None | Some((0, _)) => Standing::Missing,
+        Some((record, false)) => Standing::Newer { record, program },
+        Some((record, true)) if record < program => Standing::Older { record, program },
+        // One that a newer rigger has only added to is as good as its own.
+        Some((_, true)) => Standing::Ready,
     })
 }
 
@@ -255,15 +256,18 @@ mod tests {
         assert_eq!(standing_of(&path).unwrap(), Standing::Ready);
 
         let program = SCHEMA_VERSION;
-        for (record, standing) in [
-            (program - 1, Standing::Older { record: program - 1, program }),
-            (program + 1, Standing::Newer { record: program + 1, program }),
-            (0, Standing::Missing),
+        for (record, open_to, standing) in [
+            (program - 1, program, Standing::Older { record: program - 1, program }),
+            (program + 1, program + 1, Standing::Newer { record: program + 1, program }),
+            (program + 1, program, Standing::Ready),
+            (0, program, Standing::Missing),
         ] {
-            rusqlite::Connection::open(&path).unwrap().pragma_update(None, "user_version", record).unwrap();
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.pragma_update(None, "user_version", record).unwrap();
+            conn.execute("UPDATE open_to SET schema = ?1", [open_to]).unwrap();
             assert_eq!(standing_of(&path).unwrap(), standing);
             // Looked at, and not brought up: that is asked for.
-            assert_eq!(Db::schema_at(&path).unwrap(), Some(record));
+            assert_eq!(Db::schema_at(&path).unwrap().unwrap().0, record);
         }
     }
 

@@ -140,6 +140,11 @@ impl Config {
     }
 }
 
+/// Whether the work is told by tickets rather than by versions.
+pub fn at_a_desk() -> Result<bool> {
+    Ok(Config::load()?.current()?.1.kind == Kind::Tickets)
+}
+
 /// Where a profile keeps what is its own.
 pub fn dir(name: &str) -> Result<PathBuf> {
     Ok(paths::data_dir()?.join("profiles").join(name))

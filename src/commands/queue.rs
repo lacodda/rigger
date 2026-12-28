@@ -5,6 +5,8 @@ use std::path::Path;
 
 use crate::checks;
 use crate::cli::short_command_line;
+use crate::commands::desk::{go_on_card, show_order};
+use crate::commands::place::{self, Place};
 use crate::commands::session::{close_forgotten, session_end, tell_kasl};
 use crate::commands::{days_since_utc, open_project, plural, print_json, working_project};
 use crate::config;
@@ -13,8 +15,10 @@ use crate::db;
 use crate::db::Db;
 use crate::go;
 use crate::hold;
+use crate::hook::Closing;
 use crate::open;
 use crate::paths;
+use crate::profile;
 use crate::queue;
 use crate::refactor;
 use crate::tail;
@@ -35,6 +39,9 @@ fn first_order(db: &Db, project: &db::Project) -> Result<Option<String>> {
 /// owner sees each one end before the next begins.
 pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> {
     let db = Db::current()?;
+    if by_cards(&db, named)? {
+        return go_on_card(named, force, json);
+    }
     // A name that is no project is a typo, and must not read as "left out".
     if let Some(name) = named {
         working_project(&db, name)?;
@@ -58,6 +65,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
             _ => None,
         };
         return print_json(&serde_json::json!({
+            "card": null,
             "project": start.map(|t| &t.project),
             "version": start.and_then(|t| t.version.as_ref()),
             "title": start.and_then(|t| t.title.as_ref()),
@@ -73,7 +81,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
             "passed_over": start.filter(|_| force && named.is_none()).map(|t| go::passed_over(&chosen, t)).unwrap_or_default(),
             "busy": match &choice {
                 go::Choice::Busy { project, since, live } => {
-                    Some(serde_json::json!({ "project": project, "since": since, "live": live, "holder": holder_of(&db, project)? }))
+                    Some(serde_json::json!({ "project": project, "since": since, "live": live, "holder": holder_of(&db, &open_project(&db, project)?.into())? }))
                 }
                 _ => None,
             },
@@ -86,7 +94,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
 
     let target = match choice {
         go::Choice::Start(target) => target,
-        go::Choice::Busy { project, since, live } => bail!("{}", go::busy(&project, &since, live, holder_of(&db, &project)?)),
+        go::Choice::Busy { project, since, live } => bail!("{}", go::busy(&project, &since, live, holder_of(&db, &open_project(&db, &project)?.into())?)),
         go::Choice::Nothing(said) => {
             println!("{said}");
             return Ok(());
@@ -116,50 +124,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     print!("{}", go::before(&target, &program, &project.path));
 
     let shipped_before = db.latest_delivery(project.id)?.map(|d| d.version);
-    // Asked again here, whatever the queue said a moment ago: another
-    // terminal may have started on it since, and a project named outright was
-    // never asked at all.
-    close_forgotten(&db, &project)?;
-    let open = db.open_session(project.id)?;
-    let presence = open.as_ref().map(|s| hold::presence(db.path(), s.id));
-    if let (Some(open), Some(hold::Presence::Live)) = (&open, presence) {
-        bail!("{}", go::busy(&project.name, &open.started_at, true, holder_of(&db, &project.name)?));
-    }
-    // The sitting is opened here rather than left to the assistant, and held
-    // while the assistant runs, so that a second `go` in another terminal sees
-    // someone at work from the first moment to the last. One whose holder has
-    // gone is taken over: the work in it is this turn's to finish. One nothing
-    // ever held belongs to whoever opened it, and is theirs to close.
-    let joined = presence == Some(hold::Presence::Unknown);
-    let (change, held) = match joined {
-        true => (db.start_session(project.id, &db::now())?.1, None),
-        false => {
-            // Held from its first moment: a conversation left open in this
-            // directory takes a sitting it sees free, and would take this one.
-            let opened = db.start_session_held(project.id, &db::now(), |s| hold::take(db.path(), s.id, hold::Holder::Go));
-            match (opened, db.open_session(project.id)?) {
-                (Ok((_, change, held)), _) => (change, Some(held)),
-                // Somebody was quicker, and is at work in it.
-                (Err(_), Some(open)) if hold::presence(db.path(), open.id) == hold::Presence::Live => {
-                    bail!("{}", go::busy(&project.name, &open.started_at, true, hold::holder(db.path(), open.id)))
-                }
-                (Err(e), _) => return Err(e),
-            }
-        }
-    };
-    tell_kasl(&db, &project, change)?;
-    let began = db::now();
-    let code = open::run(dir, &message);
-    // Let go before closing: the close of a held sitting is left to its
-    // holder, and this is the holder.
-    drop(held);
-    if !joined {
-        // Unless the assistant ended the sitting itself, this is where it ends:
-        // the assistant has exited, and nobody is at it any more.
-        session_end(Some(&project.name), None, None, None, true, false, false)?;
-    }
-    let code = code?;
-
+    let Sat { code, began } = sit(&db, &project.clone().into(), dir, &message)?;
     let after = queue::now(&db)?;
     let shipped_now = db.latest_delivery(project.id)?.map(|d| d.version);
     let shipped = shipped_now.as_deref().filter(|_| shipped_now != shipped_before);
@@ -170,15 +135,86 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     Ok(())
 }
 
-/// What holds a project's open sitting, when something does.
-fn holder_of(db: &Db, project: &str) -> Result<Option<hold::Holder>> {
-    let project = open_project(db, project)?;
-    Ok(db.open_session(project.id)?.and_then(|s| hold::holder(db.path(), s.id)))
+/// Whether what is asked is a matter of cards: one is named, or none is and the
+/// work here is told by them.
+fn by_cards(db: &Db, named: Option<&str>) -> Result<bool> {
+    Ok(profile::at_a_desk()? || named.is_some_and(|name| place::named(db, name).is_ok_and(|place| place.card.is_some())))
+}
+
+/// Refuses what is said of a project's turn where the work goes by tickets:
+/// there it would be taken down and change nothing.
+pub(crate) fn projects_have_turns() -> Result<()> {
+    if profile::at_a_desk()? {
+        bail!("the work here goes by tickets, and a project has no turn: the ticket in hand comes first, and `rigger task open <KEY>` puts one there");
+    }
+    Ok(())
+}
+
+/// How a sitting ended: the code the assistant left with, and when it began.
+pub(crate) struct Sat {
+    pub(crate) code: i32,
+    pub(crate) began: String,
+}
+
+/// Runs the assistant in a sitting on a project or a card, and closes it after.
+pub(crate) fn sit(db: &Db, place: &Place, dir: &Path, message: &str) -> Result<Sat> {
+    open::check_dir(dir)?;
+    // Asked again here, whatever the queue said a moment ago: another
+    // terminal may have started on it since, and a project named outright was
+    // never asked at all.
+    close_forgotten(db, place)?;
+    let open = db.open_session(place.on())?;
+    let presence = open.as_ref().map(|s| hold::presence(db.path(), s.id));
+    if let (Some(open), Some(hold::Presence::Live)) = (&open, presence) {
+        bail!("{}", go::busy(place.name(), &open.started_at, true, holder_of(db, place)?));
+    }
+    // The sitting is opened here rather than left to the assistant, and held
+    // while the assistant runs, so that a second `go` in another terminal sees
+    // someone at work from the first moment to the last. One whose holder has
+    // gone is taken over: the work in it is this turn's to finish. One nothing
+    // ever held belongs to whoever opened it, and is theirs to close.
+    let joined = presence == Some(hold::Presence::Unknown);
+    let (change, held) = match joined {
+        true => (db.start_session(place.on(), &db::now())?.1, None),
+        false => {
+            // Held from its first moment: a conversation left open in this
+            // directory takes a sitting it sees free, and would take this one.
+            let opened = db.start_session_held(place.on(), &db::now(), |s| hold::take(db.path(), s.id, hold::Holder::Go));
+            match (opened, db.open_session(place.on())?) {
+                (Ok((_, change, held)), _) => (change, Some(held)),
+                // Somebody was quicker, and is at work in it.
+                (Err(_), Some(open)) if hold::presence(db.path(), open.id) == hold::Presence::Live => {
+                    bail!("{}", go::busy(place.name(), &open.started_at, true, hold::holder(db.path(), open.id)))
+                }
+                (Err(e), _) => return Err(e),
+            }
+        }
+    };
+    tell_kasl(db, place, change)?;
+    let began = db::now();
+    let code = open::run(dir, message);
+    // Let go before closing: the close of a held sitting is left to its
+    // holder, and this is the holder.
+    drop(held);
+    if !joined {
+        // Unless the assistant ended the sitting itself, this is where it ends:
+        // the assistant has exited, and nobody is at it any more.
+        session_end(Some(place.name()), None, None, None, Closing::Reminded, false)?;
+    }
+    Ok(Sat { code: code?, began })
+}
+
+/// What holds the open sitting on a project or a card, when something does.
+pub(crate) fn holder_of(db: &Db, place: &Place) -> Result<Option<hold::Holder>> {
+    Ok(db.open_session(place.on())?.and_then(|s| hold::holder(db.path(), s.id)))
 }
 
 /// What comes next, across the line.
 pub(crate) fn show_queue(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
+    if by_cards(&db, project)? {
+        return show_order(project, json);
+    }
     let project = project.map(|name| open_project(&db, name)).transpose()?;
     let mut found = queue::now(&db)?;
     if let Some(project) = project {
@@ -190,6 +226,8 @@ pub(crate) fn show_queue(project: Option<&str>, json: bool) -> Result<()> {
         found.left_out.retain(|one| one.project == project.name);
     }
     if json {
+        let mut found = serde_json::to_value(&found)?;
+        found["desk"] = serde_json::Value::Null;
         return print_json(&found);
     }
     print!("{}", queue::render(&found));
@@ -206,6 +244,7 @@ pub(crate) fn show_queue(project: Option<&str>, json: bool) -> Result<()> {
 
 /// The queue played forward.
 pub(crate) fn show_ahead(turns: usize, json: bool) -> Result<()> {
+    projects_have_turns()?;
     let db = Db::current()?;
     let found = queue::now(&db)?;
     let mut plans = std::collections::HashMap::new();
@@ -251,6 +290,7 @@ pub(crate) fn bare(json: bool) -> Result<()> {
 /// it stays in the record with its reason, and being settled by a release
 /// needs nobody to remember it.
 pub(crate) fn queue_first(project: &str, why: Option<&str>, json: bool) -> Result<()> {
+    projects_have_turns()?;
     let db = Db::current()?;
     let project = working_project(&db, project)?;
     if !project.kind.has_a_place() {
@@ -267,6 +307,7 @@ pub(crate) fn queue_first(project: &str, why: Option<&str>, json: bool) -> Resul
 
 /// Puts a project back in its turn.
 pub(crate) fn queue_back(project: &str, json: bool) -> Result<()> {
+    projects_have_turns()?;
     let db = Db::current()?;
     let project = working_project(&db, project)?;
     let settled = queue::settled_by(&db, &project)?;
@@ -295,6 +336,7 @@ pub(crate) fn queue_back(project: &str, json: bool) -> Result<()> {
 
 /// Shows the weights, or changes one.
 pub(crate) fn priority(name: Option<&str>, change: Option<&str>, json: bool) -> Result<()> {
+    projects_have_turns()?;
     let db = Db::current()?;
     let Some(name) = name else {
         return show_weights(&db, json);

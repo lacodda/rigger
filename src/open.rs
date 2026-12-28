@@ -1,29 +1,41 @@
 //! Starting a session: an assistant in the project's directory, with a first
 //! message that says what the sitting is for.
 //!
-//! rigger does not bundle an assistant: it launches whichever command the
-//! owner already uses, `claude` by default, and passes the message through
-//! its argument. `RIGGER_ASSISTANT` names another one.
+//! rigger does not bundle an assistant: it launches the one this machine has,
+//! and passes the message through its argument. `RIGGER_ASSISTANT` names which,
+//! where there are several, or a command of the owner's own.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-pub const ASSISTANT_ENV: &str = "RIGGER_ASSISTANT";
-const DEFAULT_ASSISTANT: &str = "claude";
+use crate::assistant::Assistant;
 
-/// The command a session is opened with, and its arguments.
+pub const ASSISTANT_ENV: &str = "RIGGER_ASSISTANT";
+
+/// The command a session is opened with, and its arguments: the one the owner
+/// named, else the first assistant this machine has.
+pub fn assistant() -> (String, Vec<String>) {
+    chosen().unwrap_or_else(|| {
+        let here = Assistant::ALL.into_iter().find(|one| find(one.command()).is_some());
+        (here.unwrap_or(Assistant::Claude).command().to_string(), Vec::new())
+    })
+}
+
+/// The command the owner named, and its arguments.
 ///
 /// The variable is split on spaces so that flags travel with it - a person
 /// who runs `claude --model opus` writes exactly that. Quoting is not
 /// supported on purpose: a path with spaces belongs in a wrapper script,
 /// and half-parsed quoting is worse than none.
-pub fn assistant() -> (String, Vec<String>) {
-    let raw = std::env::var(ASSISTANT_ENV).unwrap_or_else(|_| DEFAULT_ASSISTANT.to_string());
+pub fn chosen() -> Option<(String, Vec<String>)> {
+    split(&std::env::var(ASSISTANT_ENV).ok()?)
+}
+
+fn split(raw: &str) -> Option<(String, Vec<String>)> {
     let mut parts = raw.split_whitespace().map(str::to_string);
-    let program = parts.next().unwrap_or_else(|| DEFAULT_ASSISTANT.to_string());
-    (program, parts.collect())
+    Some((parts.next()?, parts.collect()))
 }
 
 /// Runs the assistant in `dir`, handing it `message` as its first message.
@@ -138,18 +150,39 @@ pub fn resolve(program: &str) -> std::ffi::OsString {
     if Path::new(program).extension().is_some() || program.contains(['/', '\\']) {
         return OsString::from(program);
     }
-    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_string());
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            for ext in pathext.split(';').filter(|e| !e.is_empty()) {
-                let candidate = dir.join(format!("{program}{ext}"));
-                if candidate.is_file() {
-                    return candidate.into_os_string();
-                }
-            }
-        }
+    find(program).map_or_else(|| OsString::from(program), PathBuf::into_os_string)
+}
+
+/// Where a program is, when it can be run at all.
+#[cfg(windows)]
+pub fn find(program: &str) -> Option<PathBuf> {
+    let path = Path::new(program);
+    if program.contains(['/', '\\']) {
+        return path.is_file().then(|| path.to_path_buf());
     }
-    OsString::from(program)
+    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_string());
+    // A name with its extension is looked for as it is.
+    let endings = if path.extension().is_some() {
+        vec![""]
+    } else {
+        pathext.split(';').filter(|e| !e.is_empty()).collect()
+    };
+    let paths = std::env::var_os("PATH")?;
+    std::env::split_paths(&paths)
+        .flat_map(|dir| endings.iter().map(move |ext| dir.join(format!("{program}{ext}"))).collect::<Vec<_>>())
+        .find(|candidate| candidate.is_file())
+}
+
+/// Where a program is, when it can be run at all.
+#[cfg(not(windows))]
+pub fn find(program: &str) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let runs = |path: &PathBuf| std::fs::metadata(path).is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0);
+    if program.contains('/') {
+        return Some(PathBuf::from(program)).filter(runs);
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|dir| dir.join(program)).find(runs)
 }
 
 #[cfg(not(windows))]
@@ -181,21 +214,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_assistant_is_claude() {
-        // Not `assistant()`: the environment is process-wide, and a test that
-        // set it would leak into every other test in this binary.
-        assert_eq!(DEFAULT_ASSISTANT, "claude");
-    }
-
-    #[test]
     fn flags_travel_with_the_command() {
-        // The parsing `assistant()` does, without touching the environment.
-        let raw = "claude --model opus";
-        let mut parts = raw.split_whitespace().map(str::to_string);
-        let program = parts.next().unwrap();
-        let args: Vec<String> = parts.collect();
-        assert_eq!(program, "claude");
-        assert_eq!(args, vec!["--model", "opus"]);
+        let (program, args) = split("claude --model opus").unwrap();
+        assert_eq!((program.as_str(), args), ("claude", vec!["--model".to_string(), "opus".to_string()]));
+        assert_eq!(split("  "), None, "nothing named is nobody chosen");
     }
 
     #[test]

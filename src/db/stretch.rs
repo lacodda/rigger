@@ -4,8 +4,8 @@
 use anyhow::Result;
 use rusqlite::{OptionalExtension, named_params};
 
-use super::sessions::row_to_session;
-use super::{Db, RecentEvent, Session, version_order};
+use super::sessions::{SESSION, row_to_session};
+use super::{Db, On, RecentEvent, Session, version_order};
 
 /// Which work is asked about.
 #[derive(Debug, Clone, Default)]
@@ -50,23 +50,44 @@ fn happened(project: &str, moment: &str) -> String {
 impl Db {
     /// The sittings of a stretch, oldest first.
     pub fn stretch_sittings(&self, stretch: &Stretch) -> Result<Vec<Session>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, project_id, started_at, ended_at, conversation FROM sessions
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {SESSION} FROM sessions
              WHERE (:conversation IS NULL OR conversation = :conversation)
                AND (:from IS NULL OR ended_at IS NULL OR day(ended_at) >= :from)
-             ORDER BY started_at, id",
-        )?;
+             ORDER BY started_at, id"
+        ))?;
         let rows = stmt.query_map(named_params! { ":conversation": stretch.conversation, ":from": stretch.from }, row_to_session)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// What was written about a project in a stretch, oldest first.
-    pub fn stretch_events(&self, stretch: &Stretch, project_id: i64) -> Result<Vec<RecentEvent>> {
+    /// The cards of a stretch, in the order they were come to: those it had a
+    /// sitting on, and those something was written about. Two come to within a
+    /// second go by their sittings.
+    pub fn stretch_cards(&self, stretch: &Stretch) -> Result<Vec<i64>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT e.id, e.kind, day(e.created_at), e.body FROM events e WHERE e.project_id = :project AND {WRITTEN} ORDER BY e.created_at, e.id"
+            "SELECT card FROM (
+                 SELECT s.task_id AS card, s.started_at AS at, s.id AS sitting FROM sessions s
+                 WHERE (:conversation IS NULL OR s.conversation = :conversation)
+                   AND (:from IS NULL OR s.ended_at IS NULL OR day(s.ended_at) >= :from)
+                 UNION ALL
+                 SELECT e.task_id, e.created_at, e.session_id FROM events e WHERE {WRITTEN})
+             WHERE card IN (SELECT id FROM tasks WHERE key IS NOT NULL) GROUP BY card ORDER BY MIN(at), MIN(sitting), card"
+        ))?;
+        let rows = stmt.query_map(named_params! { ":conversation": stretch.conversation, ":from": stretch.from }, |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// What was written about a project or a card in a stretch, oldest first.
+    /// What is about a card is the card's, and not its project's.
+    pub fn stretch_events(&self, stretch: &Stretch, on: impl Into<On>) -> Result<Vec<RecentEvent>> {
+        let on = on.into();
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT e.id, e.kind, day(e.created_at), e.body FROM events e
+             WHERE e.project_id = :project AND (SELECT id FROM tasks WHERE id = e.task_id AND key IS NOT NULL) IS :card AND {WRITTEN}
+             ORDER BY e.created_at, e.id"
         ))?;
         let rows = stmt.query_map(
-            named_params! { ":conversation": stretch.conversation, ":from": stretch.from, ":project": project_id },
+            named_params! { ":conversation": stretch.conversation, ":from": stretch.from, ":project": on.project, ":card": on.card },
             |r| {
                 Ok(RecentEvent {
                     id: r.get(0)?,

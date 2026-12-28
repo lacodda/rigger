@@ -9,8 +9,10 @@ use crate::commands::{first_line, plural, print_card_json, print_json, print_tas
 use crate::context;
 use crate::db;
 use crate::db::Db;
+use crate::desk;
 use crate::handoff;
 use crate::kasl;
+use crate::sync;
 use crate::tray;
 
 /// The setting that names the card in hand, and when it was taken up.
@@ -134,7 +136,7 @@ pub(crate) fn task_freeze(task: &str, why: Option<&str>, json: bool) -> Result<(
     let (project_id, id) = find_task(&db, task)?;
     let (title, was) = db.set_task_status(project_id, id, "frozen")?;
     if let Some(why) = why.map(str::trim).filter(|w| !w.is_empty()) {
-        db.record_task_event(project_id, id, "decision", &format!("Set aside: {why}"), &db::now(), "assistant")?;
+        db.record_task_event(project_id, id, "decision", &format!("{}{why}", desk::SET_ASIDE), &db::now(), "assistant")?;
     }
     let_go_of(&db, id)?;
     if json {
@@ -255,9 +257,9 @@ fn link_and_hold(db: &Db, card: &card::Card, projects: &[String], branch: Option
         let project = working_project(db, name)?;
         db.link_card(card.id, project.id, branch, None)?;
     }
-    db.set_setting(ACTIVE_CARD, Some(&card.id.to_string()))?;
-    db.set_setting(ACTIVE_SINCE, Some(&db::now()))?;
-    Ok(())
+    // The branch is often there before the card is.
+    sync::cards(db)?;
+    hold(db, card.id)
 }
 
 fn print_links(db: &Db, task_id: i64) -> Result<()> {
@@ -322,7 +324,7 @@ pub(crate) fn task_find(query: &str, json: bool) -> Result<()> {
 }
 
 /// The card in hand, unless it was left open longer than a working day.
-fn active_card(db: &Db) -> Result<Option<card::Card>> {
+pub(crate) fn active_card(db: &Db) -> Result<Option<card::Card>> {
     let Some(id) = db.setting(ACTIVE_CARD)? else { return Ok(None) };
     if let Some(since) = db.setting(ACTIVE_SINCE)?
         && let Ok(then) = since.parse::<jiff::Timestamp>()
@@ -338,13 +340,34 @@ fn active_card(db: &Db) -> Result<Option<card::Card>> {
 pub(crate) fn task_open(task: &str, json: bool) -> Result<()> {
     let db = Db::current()?;
     let card = find_card(&db, task)?;
-    db.set_setting(ACTIVE_CARD, Some(&card.id.to_string()))?;
-    db.set_setting(ACTIVE_SINCE, Some(&db::now()))?;
+    take_up(&db, &card)?;
     if json {
         return print_card_json(&db, card.id);
     }
     println!("Card {} is in hand: {}", card.key, card.title);
+    if let Some(day) = &card.snoozed_until {
+        println!("  it slept until {day}, and is awake now");
+    }
     Ok(())
+}
+
+/// Puts a card in hand to work on it: one nobody had begun is begun, and one
+/// put aside or asleep is taken up again.
+pub(crate) fn take_up(db: &Db, card: &card::Card) -> Result<()> {
+    hold(db, card.id)?;
+    let desk = db.desk_project()?.id;
+    if matches!(card.status.as_str(), "new" | "frozen") {
+        db.set_task_status(desk, card.id, "active")?;
+    }
+    if card.snoozed_until.is_some() {
+        db.set_snooze(desk, card.id, None)?;
+    }
+    Ok(())
+}
+
+fn hold(db: &Db, card: i64) -> Result<()> {
+    db.set_setting(ACTIVE_CARD, Some(&card.to_string()))?;
+    db.set_setting(ACTIVE_SINCE, Some(&db::now()))
 }
 
 pub(crate) fn task_active(json: bool) -> Result<()> {

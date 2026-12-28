@@ -4,7 +4,7 @@ description: What comes next - every project in the order it gets a turn, the re
 ---
 
 ```
-rigger queue [PROJECT] [--json]
+rigger queue [PROJECT|CARD] [--json]
 rigger queue --ahead [TURNS]
 rigger queue first <PROJECT> [--why <TEXT>]
 rigger queue back <PROJECT>
@@ -124,6 +124,48 @@ A project with nothing planned is in the queue: its turn is what plans it, as [`
 
 After the projects, the queue prints what [`rigger link drift`](/rigger/reference/link/#drift) prints: the [pairs](/rigger/reference/link/) whose halves have parted company. A pair belongs to no single project, so no screen that reads one project at a time would ever show it.
 
+## At a desk
+
+Where the work goes by tickets - a [profile](/rigger/reference/profile/) of the kind `tickets` - one repository is in three of them at once, and what comes next is a card (v0.71.0). The same command, `rigger` with no word, and the `queue` tool show the cards:
+
+```console
+$ rigger queue
+Next: ACME-4131  Export drops the footer
+  in hand · priority High · score 8
+  webapp on fix/ACME-4131-footer
+  next step, left 2026-12-28: Check the rtf by hand.
+
+Then
+  ACME-4200  Import skips empty rows  not begun · priority Medium · score 5
+
+Not in the order
+  ACME-3100  Old import dialog  set aside: the vendor has to answer first
+  ACME-3500  Slow first page    asleep until 2027-01-05
+
+The ticket is closed or somebody else's, and the card is open: `rigger task close <KEY>`
+  ACME-4001  Login page logo  gone 2026-12-26
+
+No card yet: `rigger task take <KEY>`
+  ACME-4090  Locale of the invoice          In Progress · taken 2026-12-20
+  ACME-4212  The report header wraps on A4  Open
+```
+
+The first reason that holds for a card is its reason:
+
+| Reason | Holds when |
+| --- | --- |
+| `in-hand` | it is the [card in hand](/rigger/reference/task/#making-and-keeping-a-card) |
+| `unfinished` | a session on it was left open |
+| `woke` | it slept, and its day has come |
+| `begun` | there is work in it: it is `active` |
+| `new` | nothing has been done about it |
+
+Within one reason a ticket pinned in kasl comes first, then the higher score kasl gives it, then the one that has been quiet the longest. Git is read before the order is made, so a branch begun a minute ago counts. Kasl is asked for its inbox; without it the order is of the cards alone.
+
+A frozen card, one that sleeps and one handed to somebody else are left out, each with its reason. A ticket that is gone from the tracker and one that has no card yet are not in the order: they are named, with the command that settles them.
+
+`rigger queue <KEY>` says where one card stands. A project has no turn here, so `queue first`, `queue back`, `queue --ahead` and [`priority`](/rigger/reference/priority/) are refused: to put a ticket first, take it in hand with `rigger task open <KEY>`.
+
 ## `queue first`
 
 ```
@@ -154,11 +196,11 @@ gadget is back in its turn.
 
 ## Over MCP
 
-The same answer is the [`queue` tool](/rigger/reference/mcp/#tools), so an assistant told to get on with the line, with no project named, asks the record which one and then reads that project's [`context`](/rigger/reference/context/). `move_first` is `queue first`.
+The same answer is the [`queue` tool](/rigger/reference/mcp/#tools), so an assistant told to get on with the line, with no project named, asks the record which one and then reads that project's [`context`](/rigger/reference/context/). `move_first` is `queue first`. At a desk the tool prints the cards.
 
 ## The JSON is a contract
 
-Every field is named here, and the test suite fails when the JSON prints one this page does not name. `queue first` and `queue back` print the queue as it now stands, in the same shape. Every item of `order` has one shape.
+Every field is named here, and the test suite fails when the JSON prints one this page does not name. `queue first` and `queue back` print the queue as it now stands, in the same shape. Every item of `order` has one shape. At a desk `order` and the rest are empty, and `desk` has the cards.
 
 <!-- json: queue, queue first, queue back -->
 | Field | Type | Meaning |
@@ -244,6 +286,58 @@ Every field is named here, and the test suite fails when the JSON prints one thi
 | `parted[].behind.shipped` | boolean | Whether that version has a tag; null when no version is anchored. |
 | `parted[].versions` | integer or null | The versions between the two ends for `run-ahead`; null for `shipped-alone`. |
 | `parted[].note` | string or null | The note the link was recorded with. |
+| `desk` | object or null | The cards, [at a desk](#at-a-desk); `null` where the work goes by projects. |
+
+The fields of `desk`:
+
+<!-- json: queue -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `desk.order` | array | The cards to work on, in their order; the first is next. |
+| `desk.order[]` | object | One card. |
+| `desk.order[].card` | string | Its key. |
+| `desk.order[].title` | string | Its title. |
+| `desk.order[].status` | string | Its [status](/rigger/reference/task/#statuses). |
+| `desk.order[].reason` | string | Why it comes where it does: `in-hand`, `unfinished`, `woke`, `begun` or `new`. |
+| `desk.order[].worked_in` | array | The repositories it is worked in. |
+| `desk.order[].worked_in[]` | object | One of them. |
+| `desk.order[].worked_in[].project` | string | Its name. |
+| `desk.order[].worked_in[].path` | string | Where it is. |
+| `desk.order[].worked_in[].branch` | string or null | The card's branch there, when one is known. |
+| `desk.order[].worked_in[].role` | string or null | What is done there, when it was said. |
+| `desk.order[].priority` | string or null | The tracker's priority, when kasl knows the ticket. |
+| `desk.order[].score` | number or null | The score kasl gives it. |
+| `desk.order[].pinned` | boolean | Whether it is pinned in kasl. |
+| `desk.order[].quiet_days` | integer | Whole days since anything was written or committed on it. |
+| `desk.order[].next_step` | object or null | The line left for its next session. |
+| `desk.order[].next_step.text` | string | The line. |
+| `desk.order[].next_step.day` | string | The day it was left, `YYYY-MM-DD`. |
+| `desk.order[].next_step.shipped_since` | array | Always empty: a card makes no releases. |
+| `desk.order[].sitting` | object or null | The session open on it. |
+| `desk.order[].sitting.since` | string | When it began, an RFC 3339 UTC moment. |
+| `desk.order[].sitting.live` | boolean or null | Whether an assistant is at it; `null` when nothing can tell. |
+| `desk.left_out` | array | Open cards with no turn. |
+| `desk.left_out[]` | object | One of them. |
+| `desk.left_out[].card` | string | Its key. |
+| `desk.left_out[].title` | string | Its title. |
+| `desk.left_out[].why` | string | Why, in a few words. |
+| `desk.gone` | array | Open cards whose ticket is gone from the tracker. |
+| `desk.gone[]` | object | One of them. |
+| `desk.gone[].card` | string | Its key. |
+| `desk.gone[].title` | string | Its title. |
+| `desk.gone[].gone_at` | string | The day it went, `YYYY-MM-DD`. |
+| `desk.trays` | array | Cards with files waiting in their [tray](/rigger/reference/tray/). |
+| `desk.trays[]` | object | One of them. |
+| `desk.trays[].card` | string | Its key. |
+| `desk.trays[].files` | integer | How many files wait. |
+| `desk.trays[].form_filled` | boolean | Whether something is written in the tray's form. |
+| `desk.without_card` | array or null | Tickets in kasl's inbox with no card, those taken there first; `null` when kasl was not asked or did not answer. |
+| `desk.without_card[]` | object | One ticket. |
+| `desk.without_card[].key` | string | Its key. |
+| `desk.without_card[].summary` | string | Its title in the tracker. |
+| `desk.without_card[].status` | string | Its status there. |
+| `desk.without_card[].taken_at` | string or null | When it was taken in kasl; `null` when nobody took it. |
+| `desk.kasl_said` | string or null | Why kasl did not answer. |
 
 Fields may be added; none is renamed or removed without a major version.
 

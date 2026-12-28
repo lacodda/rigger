@@ -4,10 +4,10 @@ description: Open and close a sitting, so that its events belong together and th
 ---
 
 ```
-rigger session start [<project>] [--json]
-rigger session draft [<project>] [--heading <TEXT>] [--json]
-rigger session end [<project>] [--heading <TEXT>] [--diary <FILE>] [--entry <FILE>] [--remind] [--json]
-rigger session report [<project>] [--since <DAY>] [--all] [--json]
+rigger session start [<project|card>] [--json]
+rigger session draft [<project|card>] [--heading <TEXT>] [--json]
+rigger session end [<project|card>] [--heading <TEXT>] [--diary <FILE>] [--entry <FILE>] [--remind] [--json]
+rigger session report [<project|card>] [--since <DAY>] [--all] [--json]
 rigger session recall [--json]
 ```
 
@@ -51,6 +51,25 @@ A session on sample is already open, since 2026-09-05T09:12:44Z.
 
 An assistant that lost its place, or a hook that fired again, would otherwise orphan half its events under a session nobody ever ends.
 
+### A session on a ticket
+
+Where the work goes by [tickets](/rigger/guides/tickets/), a sitting is about a ticket, in as many repositories as the ticket touches (v0.71.0):
+
+```console
+$ rigger session start ACME-4131
+Session open on ACME-4131. Everything recorded now belongs to it.
+How the work is done in webapp: `rigger rules webapp`; what is known of it: `rigger context webapp`
+
+# ACME-4131 · Export drops the footer
+...
+```
+
+- In a repository on the ticket's branch the name may be left out, and [so it may](/rigger/reference/task/#named-where-a-project-is) above the repositories, where it is the card in hand.
+- What is written against the card in it, and the commits that name the ticket, are the sitting's. So is what the same conversation writes about a repository.
+- The card becomes the one in hand, and `active`; one that slept or was frozen is taken up.
+- One ticket at a time: a conversation that opens a second one closes its sitting on the first, and says so. Another conversation keeps its own.
+- The entry in the diary is headed by the ticket, so one diary tells of all of them.
+
 ### Work with no sitting open
 
 An assistant ends its sitting, and is asked for one thing more. What it writes down then used to belong to no sitting, and no diary had it. Since v0.66.0 a decision, a finding, a pitfall, a change, a blocker or a release that an assistant records with no sitting open begins one, and the answer says so:
@@ -85,6 +104,8 @@ Under `--json` it prints the session and whether it was already open, without th
 | `session.project_id` | integer | The id of the project it belongs to. |
 | `session.started_at` | string | When it opened, an RFC 3339 UTC moment. |
 | `session.ended_at` | null | Always `null`: the sitting is open. |
+| `card` | string or null | The card it is on, by its key; `null` for a sitting on a project. |
+| `put_down` | string or null | The card whose sitting this conversation had open, and that was closed for this one. |
 | `already_open` | boolean | `true` when a sitting was already open and this call joined it. |
 | `forgotten_until` | string or null | When the sitting before was last written in, an RFC 3339 UTC moment, if it had been [left open](#a-sitting-nobody-closed) and was closed by this; `null` otherwise. |
 | `kasl` | object or null | What kasl made of being told about the sitting; `null` when it was open already, and kasl had been told. |
@@ -298,7 +319,9 @@ sample
 
 What waits for an answer comes first in each project, asked in this conversation or before it. Then the versions the work went into - gone out, waiting for their release, in the works - each with what was done in it; then what was decided, found and wished for. It is what a report is written from, not the report: which of nine decisions somebody else has to know of is a thing the assistant judges.
 
-A project named tells of that one alone, and `--since` of the days from one on, for a conversation that has reported once already. `--all` tells of everybody's work and not of this conversation's, from today unless `--since` says from when; so does the command in a terminal of your own, where there is no conversation to ask about.
+At a desk the [tickets](#a-session-on-a-ticket) come first, each with its status, where it is worked, its commits, what was decided and found, what waits and the next step (v0.71.0).
+
+A project or a card named tells of that one alone, and `--since` of the days from one on, for a conversation that has reported once already. `--all` tells of everybody's work and not of this conversation's, from today unless `--since` says from when; so does the command in a terminal of your own, where there is no conversation to ask about.
 
 A version belongs to the conversation that opened the last sitting on its project before it went out: a tag lands minutes after its release was started, and the sitting may be closed by then.
 
@@ -351,12 +374,41 @@ A version belongs to the conversation that opened the last sitting on its projec
 | `projects[].next` | object or null | The version its plan goes on with, when none of the above is it. |
 | `projects[].next.version` | string | Its number. |
 | `projects[].next.title` | string or null | Its title. |
+| `cards` | array | The [tickets](#a-session-on-a-ticket) something was done on. |
+| `cards[]` | object | One card. |
+| `cards[].card` | string | Its key. |
+| `cards[].title` | string | Its title. |
+| `cards[].status` | string | Its [status](/rigger/reference/task/#statuses) now. |
+| `cards[].worked_in` | array | Where it is worked. |
+| `cards[].worked_in[]` | string | A repository, and the branch when one is known: `webapp on fix/ACME-4131-footer`. |
+| `cards[].commits` | array | The commits of this stretch that name it, the oldest first. |
+| `cards[].commits[]` | string | One commit's subject. |
+| `cards[].decided` | array | Decisions, in the shape of a project's. |
+| `cards[].decided[]` | object | One. |
+| `cards[].decided[].id` | integer | Its id. |
+| `cards[].decided[].kind` | string | `decision`. |
+| `cards[].decided[].says` | string | Its first words. |
+| `cards[].found` | array | Findings and pitfalls. |
+| `cards[].found[]` | object | One. |
+| `cards[].found[].id` | integer | Its id. |
+| `cards[].found[].kind` | string | `finding` or `pitfall`. |
+| `cards[].found[].says` | string | Its first words. |
+| `cards[].waiting` | array | Everything the owner is asked about it. |
+| `cards[].waiting[]` | object | One question. |
+| `cards[].waiting[].id` | integer | Its id. |
+| `cards[].waiting[].kind` | string | `decide`, `look`, `give` or `check`. |
+| `cards[].waiting[].says` | string | Its subject. |
+| `cards[].waiting[].asked_now` | boolean | Whether it was asked in this stretch. |
+| `cards[].next_step` | object or null | The line left for its next session. |
+| `cards[].next_step.text` | string | The line. |
+| `cards[].next_step.day` | string | The day it was left. |
+| `cards[].next_step.shipped_since` | array | Always empty: a card makes no releases. |
 
 ## `session recall`
 
 When a conversation grows past what the assistant can hold, the beginning of it is cut off and a summary put in its place. The packet it began with goes, and the rules of the house with it. Told nothing, an assistant goes on from the summary, and seldom reads the packet again.
 
-`session recall` says in a page what the conversation is in the middle of (v0.67.0). [`rigger connect`](/rigger/reference/connect/) has Claude Code run it by itself at such a moment and hand over what it prints:
+`session recall` says in a page what the conversation is in the middle of (v0.67.0). [`rigger connect`](/rigger/reference/connect/) has Claude Code and Codex run it by themselves at such a moment and hand over what it prints:
 
 ```console
 $ rigger session recall
@@ -417,6 +469,36 @@ The hook is told which conversation it is, so it works from a folder that is no 
 | `projects[].next_step.day` | string | The day it was left. |
 | `projects[].next_step.shipped_since` | array | The versions that have gone out since. |
 | `projects[].next_step.shipped_since[]` | string | One version. |
+| `cards` | array | The tickets it is at, in the shape [`report`](#session-report) has. |
+| `cards[]` | object | One card. |
+| `cards[].open_since` | string or null | When its open sitting began, an RFC 3339 UTC moment; `null` when it is closed. |
+| `cards[].card` | string | Its key. |
+| `cards[].title` | string | Its title. |
+| `cards[].status` | string | Its status now. |
+| `cards[].worked_in` | array | Where it is worked. |
+| `cards[].worked_in[]` | string | A repository, and the branch when one is known. |
+| `cards[].commits` | array | The commits of this conversation that name it. |
+| `cards[].commits[]` | string | One commit's subject. |
+| `cards[].decided` | array | Decisions. |
+| `cards[].decided[]` | object | One. |
+| `cards[].decided[].id` | integer | Its id. |
+| `cards[].decided[].kind` | string | `decision`. |
+| `cards[].decided[].says` | string | Its first words. |
+| `cards[].found` | array | Findings and pitfalls. |
+| `cards[].found[]` | object | One. |
+| `cards[].found[].id` | integer | Its id. |
+| `cards[].found[].kind` | string | `finding` or `pitfall`. |
+| `cards[].found[].says` | string | Its first words. |
+| `cards[].waiting` | array | What the owner is asked about it. |
+| `cards[].waiting[]` | object | One question. |
+| `cards[].waiting[].id` | integer | Its id. |
+| `cards[].waiting[].kind` | string | `decide`, `look`, `give` or `check`. |
+| `cards[].waiting[].says` | string | Its subject. |
+| `cards[].waiting[].asked_now` | boolean | Whether this conversation asked it. |
+| `cards[].next_step` | object or null | The line left for its next session. |
+| `cards[].next_step.text` | string | The line. |
+| `cards[].next_step.day` | string | The day it was left. |
+| `cards[].next_step.shipped_since` | array | Always empty: a card makes no releases. |
 | `earlier` | array | What else it worked on. |
 | `earlier[]` | object | One project. |
 | `earlier[].project` | string | Its name. |
@@ -475,7 +557,7 @@ Standard input is read only when it is not a terminal, and for two seconds at mo
 
 ## As hooks
 
-Claude Code fires a `Stop` hook at the end of every turn. Pointing it at `session end --remind` is what makes the ritual stop depending on the assistant remembering it:
+An assistant runs a command of yours at the end of every turn. Pointing that at `session end --remind` is what makes the ritual stop depending on the assistant remembering it. In Claude Code the moment is called `Stop`:
 
 ```json
 {
@@ -493,6 +575,10 @@ Claude Code fires a `Stop` hook at the end of every turn. Pointing it at `sessio
 in `~/.claude/settings.json`. `Stop` takes no `matcher` - it fires every time, and `--remind` tells a pause from an end (see [above](#--remind)). `SessionStart` is the moment a conversation begins, is taken up again, or goes on from a summary of itself; the last two are when it has something to be [reminded of](#session-recall).
 
 [`rigger connect`](/rigger/reference/connect/) writes both entries, and the installers run it, so a fresh install has a record that closes its own sittings. The rest of the file stays as you wrote it, and nothing is added where an entry naming the command is already there.
+
+Codex and Gemini CLI are configured in the same shape, in files of their own (v0.70.0): `Stop` and `SessionEnd` in `~/.codex/hooks.json`, `AfterAgent` in `~/.gemini/settings.json`. Codex stops its MCP servers without a word when it closes, so its `SessionEnd` closes the sitting that server held; and it runs no hook you have not [looked at](/rigger/reference/connect/#what-differs).
+
+What the hook has to say it prints as `{"systemMessage": "..."}`, which each of the three shows to you. Run by hand, `--remind` prints the same in plain words.
 
 The first names no project, because the hook has none to give: it is handed a working directory and nothing else. It runs **in** the project, and the record already knows every project by its path, so the directory is the name. Directories above are searched too, since a session ends wherever the last command left the shell rather than at the checkout's root.
 

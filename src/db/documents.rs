@@ -86,7 +86,7 @@ pub enum Writer {
 }
 
 /// What the programs assistants run their commands from put in the environment.
-const ASSISTANTS: [&str; 5] = ["AI_AGENT", "CLAUDECODE", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI"];
+const ASSISTANTS: [&str; 6] = ["AI_AGENT", "CLAUDECODE", "CODEX_SANDBOX", "CODEX_THREAD_ID", "CURSOR_AGENT", "GEMINI_CLI"];
 
 impl Writer {
     pub const ALL: [Writer; 3] = [Writer::Person, Writer::Assistant, Writer::Hub];

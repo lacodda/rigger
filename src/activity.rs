@@ -15,6 +15,8 @@
 //! no card is somebody else's ticket, or one never handed to this desk, and
 //! making a card for it would fill the desk with work nobody took.
 
+use std::collections::{HashMap, HashSet};
+
 use anyhow::{Context, Result};
 use furca_core::{Repository, Tips};
 
@@ -35,6 +37,9 @@ pub struct BranchSeen {
     /// The moment of the tip commit, in UTC.
     pub tip_at: String,
     pub subject: String,
+    /// Nothing on it is its own: the tip is a commit of the line it was made
+    /// from, and says nothing of the card.
+    pub empty: bool,
 }
 
 /// A commit whose message carries a card's name.
@@ -115,6 +120,20 @@ fn named(text: &str, cards: &[(i64, Vec<String>)]) -> Vec<i64> {
         .collect()
 }
 
+/// The commits the given tips stand on, each by its first parents: the lines
+/// a branch is made from, without what was merged into them.
+fn lines_of<'a>(tips: impl Iterator<Item = &'a str>, commits: &'a [furca_core::Commit]) -> HashSet<&'a str> {
+    let first: HashMap<&str, Option<&str>> = commits.iter().map(|c| (c.id.as_str(), c.parents.first().map(String::as_str))).collect();
+    let mut out = HashSet::new();
+    for tip in tips {
+        let mut at = Some(tip);
+        while let Some(id) = at.filter(|id| out.insert(*id)) {
+            at = first.get(id).copied().flatten();
+        }
+    }
+    out
+}
+
 /// Reads one repository for the cards given.
 pub fn read(repo: &Repository, cards: &[Card]) -> Result<Seen> {
     let mut seen = Seen::default();
@@ -146,8 +165,20 @@ pub fn read(repo: &Repository, cards: &[Card]) -> Result<Seen> {
         branches.push((name, Some(remote), branch.target));
     }
 
-    for (name, remote, tip) in &branches {
-        let ids = named(name, &wanted);
+    let of_cards: Vec<Vec<i64>> = branches.iter().map(|(name, _, _)| named(name, &wanted)).collect();
+    let log = match branches.is_empty() {
+        true => None,
+        false => Some(repo.log(Tips::All, READ_DEPTH).context("cannot walk the history")?),
+    };
+    let commits = log.as_ref().map(|log| log.commits.as_slice()).unwrap_or_default();
+    let others = branches
+        .iter()
+        .zip(&of_cards)
+        .filter(|(_, ids)| ids.is_empty())
+        .map(|((_, _, tip), _)| tip.as_str());
+    let shared = lines_of(others, commits);
+
+    for ((name, remote, tip), ids) in branches.iter().zip(of_cards) {
         if ids.is_empty() {
             continue;
         }
@@ -162,15 +193,12 @@ pub fn read(repo: &Repository, cards: &[Card]) -> Result<Seen> {
                 tip: tip.clone(),
                 tip_at: at.clone(),
                 subject: subject.clone(),
+                empty: shared.contains(tip.as_str()),
             });
         }
     }
 
-    if branches.is_empty() {
-        return Ok(seen);
-    }
-    let log = repo.log(Tips::All, READ_DEPTH).context("cannot walk the history")?;
-    for commit in &log.commits {
+    for commit in commits {
         let Ok(message) = repo.message(&commit.id) else { continue };
         let ids = named(&message, &wanted);
         if ids.is_empty() {
@@ -188,6 +216,12 @@ pub fn read(repo: &Repository, cards: &[Card]) -> Result<Seen> {
                 subject: subject.clone(),
             });
         }
+    }
+    // Merged by moving the line forward, a branch is on it too, and is not
+    // empty for that: its commits name the card.
+    let worked: HashSet<i64> = seen.commits.iter().map(|commit| commit.task_id).collect();
+    for branch in &mut seen.branches {
+        branch.empty &= !worked.contains(&branch.task_id);
     }
     Ok(seen)
 }
