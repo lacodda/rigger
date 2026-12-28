@@ -244,6 +244,18 @@ mod tests {
         }
     }
 
+    /// On Windows the archive is unpacked by the system's own tar. Expand-Archive
+    /// of a Windows PowerShell that was started from PowerShell 7 fails, and the
+    /// npm wrapper started one from whatever shell npm was called in.
+    #[test]
+    fn windows_unpacks_with_its_own_tar() {
+        for file in ["tools/install.ps1", "npm/download.js"] {
+            let text = read(file);
+            assert!(text.contains("System32") && text.contains("tar.exe"), "{file} takes another tar");
+            assert!(!text.contains("Expand-Archive -"), "{file} unpacks with Expand-Archive");
+        }
+    }
+
     /// Every way of installing ends in the same one step, and an install that
     /// works does not fail because an assistant could not be connected.
     #[test]
