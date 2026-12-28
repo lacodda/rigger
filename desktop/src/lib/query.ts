@@ -87,6 +87,7 @@ export const queries = {
       staleTime: 30_000,
       refetchInterval: 120_000,
     }),
+  commandLine: () => queryOptions({ queryKey: ['command-line'], queryFn: api.commandLine }),
   channel: () => queryOptions({ queryKey: ['channel'], queryFn: api.updateChannel }),
   /** Asked of GitHub: once a window and by a press, not on every focus. */
   update: () =>

@@ -5,6 +5,7 @@
 //! What the page may ask for is in `commands`; bringing a newer rigger down in
 //! `updates`; why something did not come about in `problem`.
 
+pub mod command_line;
 pub mod commands;
 pub mod problem;
 pub mod updates;
@@ -51,6 +52,7 @@ pub fn run() {
             show_in_the_end(app.handle());
             tell_of_changes(app.handle());
             look_at_the_checks();
+            command_line::bring_at_start();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -78,6 +80,8 @@ pub fn run() {
             commands::journal,
             commands::calendar,
             commands::went_out,
+            command_line::command_line,
+            command_line::bring_command_line,
             updates::update_channel,
             updates::set_update_channel,
             updates::new_rigger,

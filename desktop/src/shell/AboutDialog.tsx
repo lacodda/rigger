@@ -16,7 +16,13 @@ import {
 import { Progress } from '@/components/ui/progress'
 import { Segment, SegmentedControl } from '@/components/ui/segmented-control'
 import { Markdown } from '@/components/Markdown'
-import { onUpdateProgress, setUpdateChannel, updateRigger, type Channel } from '@/lib/api'
+import {
+  bringCommandLine,
+  onUpdateProgress,
+  setUpdateChannel,
+  updateRigger,
+  type Channel,
+} from '@/lib/api'
 import { openExternal } from '@/lib/open'
 import { why } from '@/lib/problem'
 import { queries } from '@/lib/query'
@@ -40,6 +46,7 @@ export function AboutDialog({
   const client = useQueryClient()
   const channel = useQuery({ ...queries.channel(), enabled: open }).data
   const update = useQuery({ ...queries.update(), enabled: open })
+  const command = useQuery({ ...queries.commandLine(), enabled: open }).data
   const [share, setShare] = useState(0)
 
   useEffect(() => {
@@ -55,10 +62,14 @@ export function AboutDialog({
       await client.resetQueries({ queryKey: queries.update().queryKey })
     },
   })
+  const bring = useMutation({
+    mutationFn: bringCommandLine,
+    onSuccess: (now) => client.setQueryData(queries.commandLine().queryKey, now),
+  })
   const install = useMutation({ mutationFn: updateRigger, onMutate: () => setShare(0) })
 
   const newer = update.data ?? null
-  const problem = install.error ?? follow.error ?? update.error
+  const problem = install.error ?? bring.error ?? follow.error ?? update.error
   return (
     // While it comes down, closing would only hide that rigger is about to
     // start again.
@@ -86,6 +97,24 @@ export function AboutDialog({
               {t(channel === 'alpha' ? 'about.alphaIs' : EARLY ? 'about.stays' : 'about.stableIs')}
             </p>
           </div>
+
+          {command && (
+            <div className="flex flex-col items-start gap-1.5">
+              <span className="text-xs text-dim">{t('about.commandLine')}</span>
+              <p>
+                {command.version === null
+                  ? t('about.commandLineNone')
+                  : t('about.commandLineIs', { version: command.version })}
+              </p>
+              {command.brings !== null && (
+                <Button disabled={bring.isPending} onClick={() => bring.mutate()}>
+                  {t(bring.isPending ? 'about.bringing' : 'about.bring', {
+                    version: command.brings,
+                  })}
+                </Button>
+              )}
+            </div>
+          )}
 
           <div role="status" className="flex flex-col gap-2">
             {update.isFetching ? (

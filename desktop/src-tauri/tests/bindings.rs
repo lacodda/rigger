@@ -39,6 +39,7 @@ fn export_all(dir: &Path) {
         rigger::window::Journal,
         rigger::window::Lane,
         rigger::window::Went,
+        rigger::window::CommandLine,
         rigger_desktop::problem::Problem,
         rigger::releases::Channel,
         rigger_desktop::updates::NewRigger,

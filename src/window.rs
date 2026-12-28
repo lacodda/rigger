@@ -12,6 +12,7 @@
 //! until it is updated too.
 
 mod calendar;
+mod command_line;
 mod documents;
 mod plan;
 
@@ -31,6 +32,7 @@ pub use crate::today::{Row, Turn};
 use crate::why::of_task;
 pub use crate::why::{Journal, OfTask};
 pub use calendar::{Lane, Went, calendar, went_out};
+pub use command_line::{CommandLine, bring_command_line, command_line};
 pub use documents::{Kept, Reading, Shelf, document, documents, edit, edits, journal, write_document};
 pub use plan::{Plan, Stood, meet, move_later, move_theme, move_version, name_version, plan};
 

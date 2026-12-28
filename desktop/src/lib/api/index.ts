@@ -6,6 +6,7 @@ import { listen } from '@tauri-apps/api/event'
 import type { Answer } from '@/lib/api/generated/Answer'
 import type { Edit } from '@/lib/api/generated/Edit'
 import type { Channel } from '@/lib/api/generated/Channel'
+import type { CommandLine } from '@/lib/api/generated/CommandLine'
 import type { Face } from '@/lib/api/generated/Face'
 import type { Inbox } from '@/lib/api/generated/Inbox'
 import type { Journal } from '@/lib/api/generated/Journal'
@@ -26,6 +27,7 @@ import type { Whole } from '@/lib/api/generated/Whole'
 export type {
   Answer,
   Channel,
+  CommandLine,
   Edit,
   Face,
   Inbox,
@@ -104,6 +106,11 @@ export const writeDocument = (project: string, slug: string, body: string, over:
   invoke<Kept>('write_document', { project, slug, body, over })
 /** Every decision of a project, by the version it led to. */
 export const journal = (project: string) => invoke<Journal>('journal', { project })
+
+/** What a terminal and an assistant get when they say `rigger`. */
+export const commandLine = () => invoke<CommandLine>('command_line')
+/** Put the one this window carries in its place. */
+export const bringCommandLine = () => invoke<CommandLine>('bring_command_line')
 
 export const updateChannel = () => invoke<Channel>('update_channel')
 export const setUpdateChannel = (channel: Channel) =>

@@ -41,7 +41,7 @@ fn version_of(app: &AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
-fn installs() -> bool {
+pub(crate) fn installs() -> bool {
     tauri::utils::platform::bundle_type().is_some()
 }
 

@@ -174,18 +174,18 @@ jobs:
           path: target/release/rigger-window.exe
           if-no-files-found: error
           retention-days: 5
+      # Asked for by hand, they are made and tried, and go nowhere.
       - name: Build the bundles
-        if: needs.plan.outputs.due == 'true'
+        if: needs.plan.outputs.due == 'true' || github.event_name == 'workflow_dispatch'
         working-directory: desktop
-        run: pnpm tauri build
+        run: pnpm bundle
       # By their whole names, not by a pattern: one that was not built stops the
       # release here.
       - name: Gather the bundles
-        if: needs.plan.outputs.due == 'true'
+        if: needs.plan.outputs.due == 'true' || github.event_name == 'workflow_dispatch'
         shell: bash
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
         run: |
+          VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "rigger-desktop") | .version')
           mkdir bundles
           from=target/release/bundle
           case "$RUNNER_OS" in
@@ -198,6 +198,24 @@ jobs:
               cp "$from/rpm/rigger-${VERSION}-1.x86_64.rpm" bundles/
               ;;
           esac
+      - name: Install it, and see it bring the command line
+        if: (needs.plan.outputs.due == 'true' || github.event_name == 'workflow_dispatch') && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem bundles -Filter *-setup.exe).FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $window = Start-Process "$env:LOCALAPPDATA\rigger\rigger-window.exe" -PassThru
+          $line = "$env:LOCALAPPDATA\Programs\rigger\rigger.exe"
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $line); $i++) { Start-Sleep 1 }
+          if ($window.HasExited) { throw "the window ended by itself: $($window.ExitCode)" }
+          Stop-Process $window
+          & $line --version
+      - name: Install it, and find the command line
+        if: (needs.plan.outputs.due == 'true' || github.event_name == 'workflow_dispatch') && runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./bundles/*.deb
+          test "$(command -v rigger)" = /usr/bin/rigger
+          rigger --version
       - uses: actions/upload-artifact@v7
         if: needs.plan.outputs.due == 'true'
         with:

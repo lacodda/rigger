@@ -6,12 +6,16 @@ $repo = "lacodda/rigger"
 # $env:RIGGER_RELEASES names another place that answers as these pages do.
 $releases = if ($env:RIGGER_RELEASES) { $env:RIGGER_RELEASES } else { "https://github.com/$repo/releases" }
 
+# $env:RIGGER_FROM is a rigger.exe that is here already, such as the one the
+# window carries: it is put in place, and nothing is asked of the network.
+$from = $env:RIGGER_FROM
+
 # The tag comes from the /releases/latest redirect rather than the REST API:
 # unauthenticated API calls are capped at 60 per hour per IP, and an installer
 # that fails because someone else on the same address ran it is no installer.
 # $env:RIGGER_VERSION pins a specific release.
 $tag = $env:RIGGER_VERSION
-if (-not $tag) {
+if (-not $tag -and -not $from) {
     $request = [Net.HttpWebRequest]::Create("$releases/latest")
     $request.AllowAutoRedirect = $false
     $request.UserAgent = "rigger-installer"
@@ -23,7 +27,7 @@ if (-not $tag) {
         throw "Cannot resolve the latest release of ${repo}: $($_.Exception.Message)"
     }
 }
-if (-not $tag -or $tag -notmatch '^v\d') {
+if (-not $from -and (-not $tag -or $tag -notmatch '^v\d')) {
     throw "Cannot resolve the latest release of $repo - set `$env:RIGGER_VERSION to a tag like vX.Y.Z"
 }
 
@@ -58,14 +62,18 @@ function Clear-Aside([string]$dir) {
 }
 
 try {
-    Write-Host "Downloading $url"
-    Invoke-WebRequest $url -OutFile (Join-Path $tmp "rigger.zip")
-    # Expand-Archive rather than tar: with Git Bash installed, GNU tar comes
-    # first in PATH and chokes on C:\ paths.
-    Expand-Archive (Join-Path $tmp "rigger.zip") -DestinationPath $tmp -Force
+    if ($from) {
+        $exe = Get-Item $from
+    } else {
+        Write-Host "Downloading $url"
+        Invoke-WebRequest $url -OutFile (Join-Path $tmp "rigger.zip")
+        # Expand-Archive rather than tar: with Git Bash installed, GNU tar comes
+        # first in PATH and chokes on C:\ paths.
+        Expand-Archive (Join-Path $tmp "rigger.zip") -DestinationPath $tmp -Force
+        $exe = Get-ChildItem $tmp -Recurse -Filter "rigger.exe" | Select-Object -First 1
+        if (-not $exe) { throw "rigger.exe not found in the downloaded archive" }
+    }
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $exe = Get-ChildItem $tmp -Recurse -Filter "rigger.exe" | Select-Object -First 1
-    if (-not $exe) { throw "rigger.exe not found in the downloaded archive" }
     Clear-Aside $dir
     Move-Aside (Join-Path $dir "rigger.exe")
     Copy-Item $exe.FullName (Join-Path $dir "rigger.exe") -Force

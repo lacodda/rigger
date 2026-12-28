@@ -81,6 +81,23 @@ it('says why an update did not come, in the words of the window', async () => {
   expect((await screen.findByRole('alert')).textContent).toMatch(/no more questions/)
 })
 
+it('names the command line beside it, and puts its own there when that is due', async () => {
+  let version: string | null = null
+  openWindow('/', {
+    command_line: () => ({ version, brings: version === null ? '2.0.0' : null }),
+    bring_command_line: () => {
+      version = '2.0.0'
+      return { version, brings: null }
+    },
+  })
+  await screen.findByRole('navigation', { name: 'Screens' })
+  press(/^About rigger/)
+  await screen.findByText(/^None on this computer/)
+  press('Install 2.0.0')
+  await screen.findByText(/^2\.0\.0 - what a terminal/)
+  expect(screen.queryByRole('button', { name: 'Install 2.0.0' })).toBeNull()
+})
+
 it('speaks the language chosen at the foot of the menu', async () => {
   openWindow()
   await screen.findByRole('navigation', { name: 'Screens' })

@@ -67,13 +67,7 @@ fn start(args: &[&str], input: Option<&str>) -> Result<Ran, Unread> {
     let mut command = Command::new(&program);
     command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
     command.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
-    // Asked by a window, which has no console, it would open one of its own.
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    crate::installer::without_a_console(&mut command);
     let failed = |e: std::io::Error| match e.kind() {
         std::io::ErrorKind::NotFound => Unread::NoGh,
         _ => Unread::Failed(e.to_string()),

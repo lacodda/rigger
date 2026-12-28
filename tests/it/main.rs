@@ -29,6 +29,7 @@ mod handoff;
 mod history;
 mod hubview;
 mod incoming;
+mod installers;
 mod json_contract;
 mod later;
 mod line;

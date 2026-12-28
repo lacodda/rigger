@@ -30,13 +30,17 @@ esac
 # unauthenticated API calls are capped at 60 per hour per IP, and an installer
 # that fails because someone else on the same address ran it is no installer.
 # RIGGER_VERSION pins a specific release.
+#
+# RIGGER_FROM is a rigger that is here already, such as the one the window
+# carries: it is put in place, and nothing is asked of the network.
+FROM="${RIGGER_FROM:-}"
 TAG="${RIGGER_VERSION:-}"
-if [ -z "$TAG" ]; then
+if [ -z "$TAG" ] && [ -z "$FROM" ]; then
     LOCATION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$RELEASES/latest" || true)
     TAG="${LOCATION##*/}"
 fi
-case "$TAG" in
-    v[0-9]*) ;;
+case "$TAG$FROM" in
+    v[0-9]* | /*) ;;
     *)
         echo "Cannot resolve the latest release of $REPO - set RIGGER_VERSION to a tag like vX.Y.Z" >&2
         exit 1
@@ -48,12 +52,15 @@ URL="$RELEASES/download/$TAG/$NAME.tar.gz"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-echo "Downloading $URL"
-curl -fsSL "$URL" | tar xz -C "$TMP"
+if [ -z "$FROM" ]; then
+    echo "Downloading $URL"
+    curl -fsSL "$URL" | tar xz -C "$TMP"
+    FROM="$TMP/$NAME/rigger"
+fi
 
 BIN_DIR="${RIGGER_INSTALL_DIR:-$HOME/.local/bin}"
 mkdir -p "$BIN_DIR"
-install -m 755 "$TMP/$NAME/rigger" "$BIN_DIR/rigger"
+install -m 755 "$FROM" "$BIN_DIR/rigger"
 echo "Installed rigger $TAG to $BIN_DIR/rigger"
 
 # Short alias `rgr`, unless something else in PATH already answers to that name

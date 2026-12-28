@@ -64,6 +64,7 @@ Both scripts read these environment variables:
 | --- | --- |
 | `RIGGER_VERSION` | Install this tag (e.g. `v0.1.0`) instead of the newest release |
 | `RIGGER_INSTALL_DIR` | Where the binary lands; defaults to `%LOCALAPPDATA%\Programs\rigger` on Windows and `~/.local/bin` elsewhere |
+| `RIGGER_FROM` | A `rigger` that is on this machine already, by its full path: it is put in place, and nothing is downloaded |
 | `RIGGER_NO_ALIAS` | Set to `1` to skip the `rgr` alias |
 | `RIGGER_NO_REGISTER` | Set to `1` to leave your coding assistant alone |
 | `RIGGER_NO_PATH` | Set to `1` to leave your `PATH` and your coding assistant alone |

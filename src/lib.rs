@@ -37,6 +37,7 @@ mod hook;
 mod hub;
 mod hubfile;
 mod import;
+mod installer;
 mod kasl;
 mod line;
 mod link;

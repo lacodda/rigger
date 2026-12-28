@@ -29,6 +29,7 @@ const USUAL: Record<string, Answer> = {
   inbox: () => NOTHING_WAITS,
   line: () => [],
   next_turns: () => [],
+  command_line: () => ({ version: '1.4.0', brings: null }),
   update_channel: () => 'stable',
   new_rigger: () => null,
 }
