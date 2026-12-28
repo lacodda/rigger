@@ -76,13 +76,13 @@ What git cannot confirm is reported, never corrected: [`doctor`](/rigger/referen
 $ rigger doctor
 profile:   line (C:\Users\you\AppData\Local\lacodda\rigger\data\config.toml)
 database:  C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.db
-schema:    version 27
+schema:    version 59
 projects:  1
 versions:  3
 tasks:     3
 sessions:  0
 events:    4
-mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
+mcp:       answers - protocol 2026-07-28, 36 tools, 1 prompt
 backup:    none - one file, no copy of it; run `rigger backup`
 elsewhere: nowhere - every copy is on the disk the record is on; `rigger profile set --copies <DIR>` names a second place
 ```
@@ -100,10 +100,10 @@ Last shipped: v0.1.0 on 2026-10-07
 1 commit since the last release, the last one today
 
 ## Current stage: v0.2.0 · Charts
-- label the axes [task 3]
+- label the axes [task 2]
 
 ## Wishes, not yet sorted
-- [2] 05.09.2026 · Read ODS too (+49 chars)
+- [2] - 05.09.2026 · Read ODS too (+51 chars)
 
 ## Recent
 - [4] 2026-10-07 · change · fix: keep merged cells
@@ -122,9 +122,9 @@ A wish is one line there, however many paragraphs the hub gave it; [`event`](/ri
 $ rigger event 2
 [2] wish · sample · 2026-10-07
 
-**05.09.2026 · Read ODS too**
+- **05.09.2026 · Read ODS too**
 
-Some of the sheets arrive from LibreOffice.
+  Some of the sheets arrive from LibreOffice.
 ```
 
 ## Hand the hub over
@@ -133,16 +133,16 @@ From here on the record is where things are written: through the assistant's [MC
 
 ```console
 $ rigger export sample --check --hub C:\dev\notes\sample
-  План.md        would change 171 bytes
-  Изменения.md   would change 173 bytes
+  План.md        would change 173 bytes
+  Изменения.md   would change 153 bytes
   Дневник.md     would change 57 bytes
   README.md      would change 57 bytes
 ...
 4 of 4 files differ from the record.
 
 $ rigger export sample --adopt --hub C:\dev\notes\sample
-  План.md        written      171 bytes
-  Изменения.md   written      173 bytes
+  План.md        written      173 bytes
+  Изменения.md   written      153 bytes
   Дневник.md     written      57 bytes
   README.md      written      57 bytes
 
@@ -156,8 +156,8 @@ $ rigger version add sample v0.3.0 --task "write a CSV"
 v0.3.0 was in the plan already; 1 task added
 
 $ rigger export sample --hub C:\dev\notes\sample
-  План.md        written      189 bytes
-  Изменения.md   unchanged    173 bytes
+  План.md        written      191 bytes
+  Изменения.md   unchanged    153 bytes
   Дневник.md     unchanged    57 bytes
   README.md      unchanged    57 bytes
 
