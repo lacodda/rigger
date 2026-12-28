@@ -269,7 +269,7 @@ fn what_is_written_about_a_version_is_shown_and_goes_with_it() {
     let shown = output(data, &["version", "show", "sample", "v2.0.0"]);
     assert!(shown.contains("The window\n\nBegins with a mockup.\nSmall screens too.\n\n"), "{shown}");
     let packet = output(data, &["context", "sample"]);
-    assert!(packet.contains("rigger version show sample v2.0.0"), "{packet}");
+    assert!(packet.contains(&format!("The window\n{words}\n\n- ")), "{packet}");
 
     let put = json(data, &["later", "put", "sample", "v2.0.0", "--kind", "candidate"]);
     assert_eq!(text(&put["later"]["notes"]), words);

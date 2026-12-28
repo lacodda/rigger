@@ -103,7 +103,7 @@ The recording tools - `record_decision`, `record_finding`, `record_pitfall`, `re
 
 A `project` is the name [`rigger project list`](/rigger/reference/project/) shows. The recording tools take a `text`; an empty one is refused, because a record with nothing in it helps nobody.
 
-`plan` prints the ids `close_task` and `close_theme` take, which is why it exists beside `context`:
+`close_task` and `close_theme` take the ids the packet names its open work by. `plan` is that work alone, read again in the middle of a session, with the tasks asleep that the packet only counts:
 
 ```
 sample · v0.3.0 · Search

@@ -269,7 +269,7 @@ fn a_task_is_put_to_sleep_and_woken_through_the_same_door() {
     let woken = server.call(5, "snooze_task", json!({ "project": "proj", "task": id }));
     assert!(woken.contains("is awake"), "{woken}");
     let packet = server.call(6, "context", json!({ "project": "proj" }));
-    assert!(packet.contains("- first task\n"), "{packet}");
+    assert!(packet.contains("- first task [task "), "{packet}");
 
     server.finish();
 }

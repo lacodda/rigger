@@ -43,7 +43,7 @@
               "openWorldHint": false,
               "readOnlyHint": true
             },
-            "description": "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
+            "description": "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Its open tasks and themes come with the ids `close_task` and `close_theme` take. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -879,7 +879,7 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Give a task of the current stage a status: new, active, waiting-handoff, frozen, done or dropped. Ids come from `plan`. `active` is the one being worked on; `waiting-handoff` is handed to someone else; `frozen` is set aside on purpose; `dropped` strikes it, such as a copy that stands in another stage too.",
+            "description": "Give a task of the current stage a status: new, active, waiting-handoff, frozen, done or dropped. Ids come from `context` or `plan`. `active` is the one being worked on; `waiting-handoff` is handed to someone else; `frozen` is set aside on purpose; `dropped` strikes it, such as a copy that stands in another stage too.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -944,7 +944,7 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Mark a task of the current stage done. Ids come from `plan`.",
+            "description": "Mark a task of the current stage done. Ids come from `context` or `plan`.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -1006,7 +1006,7 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Mark every open task of a theme done, when the theme is: one coherent thing of the version, which is what a turn finishes. Its id comes from `plan`.",
+            "description": "Mark every open task of a theme done, when the theme is: one coherent thing of the version, which is what a turn finishes. Its id comes from `context` or `plan`.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -1181,7 +1181,7 @@
       "result": {
         "content": [
           {
-            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 3 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart**\n  - draw a chart\n  - name the axis\n",
+            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 3 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** [theme 1]\n  - draw a chart [task 1]\n  - name the axis [task 2]\n",
             "type": "text"
           }
         ]
@@ -1200,7 +1200,7 @@
       "result": {
         "content": [
           {
-            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 3 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart**\n  - draw a chart\n  - name the axis\n",
+            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 3 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** [theme 1]\n  - draw a chart [task 1]\n  - name the axis [task 2]\n",
             "type": "text"
           }
         ]
@@ -2676,7 +2676,7 @@
       "result": {
         "content": [
           {
-            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart**\n  - name the axis\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n\n## Recent\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
+            "text": "# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** [theme 1]\n  - name the axis [task 2]\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n\n## Recent\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
             "type": "text"
           }
         ]
@@ -2992,7 +2992,7 @@
         "messages": [
           {
             "content": {
-              "text": "This is where the project stands, from rigger. Pick up from the next step; record what you decide or find with `record_decision` and `record_finding` as it happens, leave the next session a line with `set_next_step`, and send anything only the owner can settle to `ask_owner`.\n\n# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** (mockup approved: https://example.com/m)\n  - name the axis\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n- [22] The key of the registry\n\n## Recent\n- [25] <day> · decision · The mockup of 'The first chart': https://example.com/m — Approved.\n- [24] <day> · answered · The mockup of 'The first chart': https://example.com/m\n- [23] <day> · decision · Sign the archives? — Live with the warning\n- [21] <day> · answered · Sign the archives?\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
+              "text": "This is where the project stands, from rigger. Pick up from the next step; record what you decide or find with `record_decision` and `record_finding` as it happens, leave the next session a line with `set_next_step`, and send anything only the owner can settle to `ask_owner`.\n\n# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 2 tasks open\n\n## Current stage: v0.2.0 · Charts\n- **The first chart** (mockup approved: https://example.com/m) [theme 1]\n  - name the axis [task 2]\n\n## Waiting for the owner\n- [8] Which colour is the axis?\n- [22] The key of the registry\n\n## Recent\n- [25] <day> · decision · The mockup of 'The first chart': https://example.com/m — Approved.\n- [24] <day> · answered · The mockup of 'The first chart': https://example.com/m\n- [23] <day> · decision · Sign the archives? — Live with the warning\n- [21] <day> · answered · Sign the archives?\n- [17] <day> · moved · it is needed by Monday\n- [14] <day> · decision · Which formats come first? — CSV; the rest later.\n- [13] <day> · refactor · Looked at the loader; it did not need it.\n- [12] <day> · tail · Two wishes sorted.\n- [9] <day> · sorted · Count the empty rows.\n- [7] <day> · answered · Which formats come first?\n- [5] <day> · change · The report has a heading.\n- [4] <day> · pitfall · An empty sheet has one empty row.\n- [3] <day> · finding · A merged cell is read as its first cell.\n- [1] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\nDraw the first chart.\n",
               "type": "text"
             },
             "role": "user"
@@ -3053,7 +3053,7 @@
         "contents": [
           {
             "mimeType": "text/markdown",
-            "text": "# widget\n\n<data>/widget\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.2.0 on <day>\n2 versions planned, 2 tasks open\n\n## Current stage: v0.3.0 · Export\n- write a file\n\n## Alpha, beside the stable line: v1.0.0 · By itself\n> It runs by itself\nReady when:\n- [ ] It runs at night [condition 1]\n- the schedule\n\n## Blocked: out of reach, and the queue has gone on without it\n- [16] (today, waits for the owner) The signing key has expired.\n\n## Recent\n- [16] <day> · blocker · The signing key has expired.\n- [15] <day> · shipped · v0.2.0 went out: the release with its archives, crates.io, npm; installed — Went out at once.\n- [10] <day> · built · Say which sheet failed.\n- [2] <day> · decision · The record is the database.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n",
+            "text": "# widget\n\n<data>/widget\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.2.0 on <day>\n2 versions planned, 2 tasks open\n\n## Current stage: v0.3.0 · Export\n- write a file [task 6]\n\n## Alpha, beside the stable line: v1.0.0 · By itself\n> It runs by itself\nReady when:\n- [ ] It runs at night [condition 1]\n- the schedule [task 7]\n\n## Blocked: out of reach, and the queue has gone on without it\n- [16] (today, waits for the owner) The signing key has expired.\n\n## Recent\n- [16] <day> · blocker · The signing key has expired.\n- [15] <day> · shipped · v0.2.0 went out: the release with its archives, crates.io, npm; installed — Went out at once.\n- [10] <day> · built · Say which sheet failed.\n- [2] <day> · decision · The record is the database.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n",
             "uri": "rigger://widget/context"
           }
         ]

@@ -49,14 +49,14 @@ fn a_task_asleep_leaves_the_packet_and_is_counted_there() {
     assert!(out.contains("sleeps until") && out.contains("do one thing"), "{out}");
     let packet = output(data.path(), &["context", "sample"]);
     assert!(!packet.contains("do one thing"), "an asleep task is out of sight: {packet}");
-    assert!(packet.contains("- do another\n"), "{packet}");
+    assert!(packet.contains("- do another [task "), "{packet}");
     assert!(packet.contains("(1 task asleep until "), "and counted, not forgotten: {packet}");
     assert!(packet.contains("Current stage: v0.2.0"), "one task awake keeps the stage: {packet}");
 
     let out = output(data.path(), &["task", "unsnooze", &id]);
     assert!(out.contains("is awake (it slept until"), "{out}");
     let packet = output(data.path(), &["context", "sample"]);
-    assert!(packet.contains("- do one thing\n") && !packet.contains("asleep"), "{packet}");
+    assert!(packet.contains("- do one thing [task ") && !packet.contains("asleep"), "{packet}");
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn a_day_that_has_come_wakes_the_task_by_itself() {
         .execute("UPDATE tasks SET snoozed_until = '2001-01-01' WHERE id = ?1", [&id])
         .unwrap();
     let packet = output(data.path(), &["context", "sample"]);
-    assert!(packet.contains("- do one thing\n") && !packet.contains("asleep"), "{packet}");
+    assert!(packet.contains("- do one thing [task ") && !packet.contains("asleep"), "{packet}");
 }
 
 #[test]
@@ -192,8 +192,8 @@ fn a_task_whose_day_came_is_back_from_sleep_for_two_days() {
 
     ended("+0 days");
     let packet = output(data.path(), &["context", "sample"]);
-    assert!(packet.contains("- do one thing (back from sleep)\n"), "{packet}");
-    assert!(packet.contains("- do another\n") && !packet.contains("asleep"), "{packet}");
+    assert!(packet.contains("- do one thing (back from sleep) [task "), "{packet}");
+    assert!(packet.contains("- do another [task ") && !packet.contains("asleep"), "{packet}");
     let day: String = db(data.path()).query_row("SELECT date('now', 'localtime')", [], |r| r.get(0)).unwrap();
     let json: serde_json::Value = serde_json::from_str(&output(data.path(), &["context", "sample", "--json"])).unwrap();
     let tasks = json["current"]["tasks"].as_array().unwrap();
@@ -206,17 +206,17 @@ fn a_task_whose_day_came_is_back_from_sleep_for_two_days() {
 
     ended("-1 days");
     let packet = output(data.path(), &["context", "sample"]);
-    assert!(packet.contains("- do one thing (back from sleep)\n"), "the next day too: {packet}");
+    assert!(packet.contains("- do one thing (back from sleep) [task "), "the next day too: {packet}");
 
     ended("-2 days");
     let packet = output(data.path(), &["context", "sample"]);
-    assert!(packet.contains("- do one thing\n") && !packet.contains("back from sleep"), "{packet}");
+    assert!(packet.contains("- do one thing [task ") && !packet.contains("back from sleep"), "{packet}");
 
     // A status says itself beside it.
     ended("+0 days");
     output(data.path(), &["task", "status", &id, "active"]);
     let packet = output(data.path(), &["context", "sample"]);
-    assert!(packet.contains("- do one thing (active, back from sleep)\n"), "{packet}");
+    assert!(packet.contains("- do one thing (active, back from sleep) [task "), "{packet}");
 
     // Woken by hand, it is not back from anything anyone missed.
     output(data.path(), &["task", "snooze", &id, "--until", "+3d"]);

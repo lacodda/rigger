@@ -132,7 +132,7 @@ fn an_alpha_stands_beside_the_stable_line() {
     assert_eq!((&now["current"]["version"], &now["alpha"]["version"]), (&"v0.2.0".into(), &"v1.0.0".into()));
     let packet = output(data, &["context", "sample"]);
     assert!(
-        packet.contains("## Alpha, beside the stable line: v1.0.0 · Stage v1.0.0\n- the work of v1.0.0\n"),
+        packet.contains("## Alpha, beside the stable line: v1.0.0 · Stage v1.0.0\n- the work of v1.0.0 [task "),
         "{packet}"
     );
     let first = &queue(data)["order"][0];

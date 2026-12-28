@@ -339,7 +339,7 @@ fn tools() -> Vec<Tool> {
     vec![
         reads(
             "context",
-            "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
+            "Where the project stands: what shipped, what is being built, what waits for the owner, what happened recently, and the line the last session left behind. Read this before doing anything else in a project. Its open tasks and themes come with the ids `close_task` and `close_theme` take. Questions, wishes and events come one line each with an [id]; `event` reads one whole.",
             json!({
                 "project": project_arg(),
                 "budget": { "type": "integer", "description": "Token budget for the packet; the default is 3000" },
@@ -557,7 +557,7 @@ fn tools() -> Vec<Tool> {
         ),
         changes(
             "set_task_status",
-            "Give a task of the current stage a status: new, active, waiting-handoff, frozen, done or dropped. Ids come from `plan`. `active` is the one being worked on; `waiting-handoff` is handed to someone else; `frozen` is set aside on purpose; `dropped` strikes it, such as a copy that stands in another stage too.",
+            "Give a task of the current stage a status: new, active, waiting-handoff, frozen, done or dropped. Ids come from `context` or `plan`. `active` is the one being worked on; `waiting-handoff` is handed to someone else; `frozen` is set aside on purpose; `dropped` strikes it, such as a copy that stands in another stage too.",
             json!({
                 "project": project_arg(),
                 "task": { "type": "integer", "description": "Task id, as `plan` lists it" },
@@ -577,7 +577,7 @@ fn tools() -> Vec<Tool> {
         ),
         changes(
             "close_task",
-            "Mark a task of the current stage done. Ids come from `plan`.",
+            "Mark a task of the current stage done. Ids come from `context` or `plan`.",
             json!({
                 "project": project_arg(),
                 "task": { "type": "integer", "description": "Task id, as `plan` lists it" },
@@ -596,7 +596,7 @@ fn tools() -> Vec<Tool> {
         ),
         changes(
             "close_theme",
-            "Mark every open task of a theme done, when the theme is: one coherent thing of the version, which is what a turn finishes. Its id comes from `plan`.",
+            "Mark every open task of a theme done, when the theme is: one coherent thing of the version, which is what a turn finishes. Its id comes from `context` or `plan`.",
             json!({ "theme": { "type": "integer", "description": "Theme id, as `plan` shows it after the title" } }),
             &["theme"],
         ),

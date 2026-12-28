@@ -202,8 +202,8 @@ fn a_plan_written_by_hand_is_read_with_its_themes() {
     );
 }
 
-/// The packet groups the open lines by theme and spends no words on ids; a
-/// turn of the forecast is a theme.
+/// The packet groups the open lines by theme, each with its id; a turn of the
+/// forecast is a theme.
 #[test]
 fn the_packet_and_the_forecast_go_by_themes() {
     let data = tempfile::tempdir().unwrap();
@@ -214,7 +214,11 @@ fn the_packet_and_the_forecast_go_by_themes() {
         .assert()
         .success();
     let packet = output(data.path(), &["context", "sample"]);
-    assert!(packet.contains("- **Reading**\n  - one\n  - two\n  - three\n- four\n- five\n"), "{packet}");
+    let lines: Vec<&str> = packet.lines().map(|line| line.split(" [t").next().unwrap()).collect();
+    assert!(
+        lines.join("\n").contains("- **Reading**\n  - one\n  - two\n  - three\n- four\n- five"),
+        "{packet}"
+    );
 
     let ahead = json(data.path(), &["queue", "--ahead", "4"]);
     let ships: Vec<bool> = ahead["ahead"].as_array().unwrap().iter().map(|t| t["ships"].as_bool().unwrap()).collect();

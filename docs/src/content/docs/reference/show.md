@@ -144,6 +144,7 @@ The screen as data: the same facts, without the text form's sentences.
 | `alpha` | object or null | The milestone [built beside the stable line](/rigger/reference/milestone/#milestone-alpha); `null` when there is none. |
 | `alpha.version` | string | Its number. |
 | `alpha.title` | string or null | Its title. |
+| `alpha.notes` | string or null | What is [written about it](/rigger/reference/version/#version-add) beyond its tasks, in full. |
 | `alpha.milestone` | object | What it [promises](/rigger/reference/milestone/). |
 | `alpha.milestone.promise` | string or null | What it will be, in one line. |
 | `alpha.milestone.conditions` | array | What has to be true for it to go out. |
