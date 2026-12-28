@@ -1038,7 +1038,7 @@ fn render_stage(stage: &Stage, project: &str) -> String {
 fn render_notes(notes: Option<&str>, project: &str, version: &str) -> String {
     match notes {
         None => String::new(),
-        Some(notes) if notes.chars().count() <= NOTES_CHARS => format!("{notes}\n\n"),
+        Some(notes) if notes.chars().count() <= NOTES_CHARS => format!("\n{notes}\n\n"),
         Some(_) => format!("(More is written about it: `rigger version show {project} {version}`)\n"),
     }
 }

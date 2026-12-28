@@ -22,6 +22,7 @@ Last shipped: v0.2.0 on 2026-09-03
 Gate: cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 ## Current stage: v0.3.0 · Search
+
 What was read is found again by a word of it.
 
 - full-text index [task 14]

@@ -211,7 +211,7 @@ fn a_session_is_told_what_is_written_about_the_stage() {
     let packet = output(data, &["context", "sample"]);
     // Its task by the id it is closed by, or the plan would be read next.
     let task = &json(data, &["context", "sample"])["current"]["tasks"][0]["id"];
-    let said = format!("## Current stage: v0.2.0\n{short}\n\n- a reader [task {task}]\n");
+    let said = format!("## Current stage: v0.2.0\n\n{short}\n\n- a reader [task {task}]\n");
     assert!(packet.contains(&said), "{packet}");
     assert_eq!(json(data, &["context", "sample"])["current"]["notes"], short);
 
