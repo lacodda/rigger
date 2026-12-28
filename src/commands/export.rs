@@ -3,15 +3,21 @@
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
+use crate::commands::doctor::{Drift, HubDrift, hub_drift, hubs_with_wishes, one_hub_drift};
 use crate::commands::import::recorded_hub;
 use crate::commands::{open_project, plural, print_json};
 use crate::db;
 use crate::db::Db;
 use crate::export;
+use crate::hub;
 use crate::hubfile;
 use crate::line;
 use crate::paths;
+use crate::profile;
 use crate::repo;
+
+/// How many files that stand in the way of forgetting are named one by one.
+const LEFT_SHOWN: usize = 12;
 
 /// Writes the line's public registry.
 pub(crate) fn export_line(to: Option<&Path>, check: bool, json_out: bool) -> Result<()> {
@@ -294,6 +300,115 @@ Check what would change with `--check`, then hand them over with `--adopt`.",
         (0, _) => println!("\nEvery hub is already what the record says."),
         (n, true) => println!("\n{} would change across {}.", plural(n, "file", "files"), plural(hubs.len(), "hub", "hubs")),
         (n, false) => println!("\nWrote {} across {}.", plural(n, "file", "files"), plural(hubs.len(), "hub", "hubs")),
+    }
+    Ok(())
+}
+
+/// Stops writing the hub of a project, or of every one: the record keeps
+/// everything itself, and a view of it that nobody reads is work at the end
+/// of every session.
+///
+/// Refused while a hub holds anything the record does not. A hub that is
+/// forgotten is not looked at again, so an edit left in it would be lost
+/// without a word - and with every hub asked for, one that is refused stops
+/// them all: half a line in the vault is a state nobody asked for.
+///
+/// The files stay where they are. They are the person's to delete, and with
+/// them goes nothing.
+pub(crate) fn forget_hubs(project: Option<&str>, check: bool, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let projects = match project {
+        Some(name) => vec![open_project(&db, name)?],
+        None => db.all_projects()?,
+    };
+    let hubs: Vec<(&db::Project, &Path)> = projects
+        .iter()
+        .filter_map(|project| Some((project, Path::new(project.hub_path.as_deref()?))))
+        .collect();
+    let found = match project {
+        Some(_) => {
+            let mut found = HubDrift::default();
+            for (project, dir) in &hubs {
+                one_hub_drift(&db, project, dir, &mut found)?;
+            }
+            found
+        }
+        // With the files in the directory the hubs lie in, which are nobody's.
+        None => hub_drift(&db)?,
+    };
+    let mut left: Vec<(String, String, String)> = found
+        .drift
+        .into_iter()
+        .filter(Drift::at_stake)
+        .map(|drift| (drift.project, drift.file, drift.why.to_string()))
+        .collect();
+    for (name, wishes) in hubs_with_wishes(&db)? {
+        if hubs.iter().any(|(project, _)| project.name == name) {
+            let why = format!("{} the record does not hold; `rigger import` takes them in", plural(wishes, "wish", "wishes"));
+            left.push((name, hub::WISHES_FILE.to_string(), why));
+        }
+    }
+    if !left.is_empty() && !check {
+        let mut said: Vec<String> = left
+            .iter()
+            .take(LEFT_SHOWN)
+            .map(|(project, file, why)| format!("  {project}: {file} - {why}"))
+            .collect();
+        if left.len() > LEFT_SHOWN {
+            said.push(format!("  and {} more; `rigger doctor --hubs` names them", left.len() - LEFT_SHOWN));
+        }
+        bail!("the record does not hold all of it yet, so nothing was forgotten:\n{}", said.join("\n"));
+    }
+    if !check {
+        for (project, _) in &hubs {
+            db.forget_hub(project.id)?;
+        }
+        // Else the directory is taken for the line's own files that nobody
+        // holds, for as long as it is there.
+        if project.is_none() {
+            let mut config = profile::Config::load()?;
+            let name = config.current_name();
+            if let Some(profile) = config.profiles.get_mut(&name)
+                && profile.hubs.take().is_some()
+            {
+                config.save()?;
+            }
+        }
+    }
+    if json {
+        let hubs: Vec<_> = hubs
+            .iter()
+            .map(|(project, dir)| serde_json::json!({ "project": project.name, "hub": dir, "forgotten": !check }))
+            .collect();
+        let left: Vec<_> = left
+            .iter()
+            .map(|(project, file, why)| serde_json::json!({ "project": project, "file": file, "why": why }))
+            .collect();
+        return print_json(&serde_json::json!({ "hubs": hubs, "left": left }));
+    }
+    if hubs.is_empty() {
+        match project {
+            Some(name) => println!("{name} keeps no hub: nothing is written anywhere but into the record."),
+            None => println!("No project keeps a hub: nothing is written anywhere but into the record."),
+        }
+        return Ok(());
+    }
+    for (project, dir) in &hubs {
+        println!("  {:<14} {}", project.name, dir.display());
+    }
+    if !left.is_empty() {
+        println!("\nThe record does not hold all of it yet:");
+        for (project, file, why) in &left {
+            println!("  {project}: {file} - {why}");
+        }
+    } else if check {
+        println!(
+            "\nThe record holds every file there: forgetting {} loses nothing.",
+            plural(hubs.len(), "hub", "hubs")
+        );
+    } else {
+        println!("\nForgot {}: nothing is written there any more.", plural(hubs.len(), "hub", "hubs"));
+        println!("The record holds every file, so the directories are yours to delete; `rigger export <project> --hub <dir>` begins one again.");
     }
     Ok(())
 }

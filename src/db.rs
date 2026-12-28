@@ -1985,6 +1985,13 @@ impl Db {
     /// The hub of a project need not sit beside its repository - every hub
     /// of this line lives in a notes vault - and a check that guesses looks
     /// at nothing and says everything matches.
+    /// Has the record keep no hub for a project: nothing is written outside
+    /// of it any more.
+    pub fn forget_hub(&self, project_id: i64) -> Result<()> {
+        self.conn.execute("UPDATE projects SET hub_path = NULL WHERE id = ?1", [project_id])?;
+        Ok(())
+    }
+
     pub fn set_hub_path(&self, project_id: i64, dir: &std::path::Path) -> Result<()> {
         self.conn
             .execute("UPDATE projects SET hub_path = ?2 WHERE id = ?1", params![project_id, dir.to_string_lossy()])?;

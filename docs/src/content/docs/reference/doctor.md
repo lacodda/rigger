@@ -64,9 +64,11 @@ Before `init`, only `profile`, `database` and `initialised` (false) are printed.
 | `hubs` | array or null | Hub files the record cannot vouch for; null unless `--hubs` is given. |
 | `hubs[]` | object | One such hub file. |
 | `hubs[].project` | string | The project's name. |
-| `hubs[].file` | string | The file, several joined by `, ` when kept by hand, or `-` when no hub is known. |
-| `hubs[].state` | string | `edited` (written in since the record wrote it, or a kept file whose bytes differ), `unaccounted` (differs, and the record has no note of writing it), `by-hand` (never handed over), `not-held` (lives only in the hub), `too-large` (larger than the record keeps), `unrecorded-hub` (a hub no project names), `no-hub` or `hub-missing`. |
+| `hubs[].file` | string | The file, several joined by `, ` when kept by hand, or `-` when the hub is gone. |
+| `hubs[].state` | string | `edited` (written in since the record wrote it, or a kept file whose bytes differ), `unaccounted` (differs, and the record has no note of writing it), `by-hand` (never handed over), `not-held` (lives only in the hub), `too-large` (larger than the record keeps), `unrecorded-hub` (a hub no project names) or `hub-missing`. |
 | `hubs[].why` | string | The reason the file cannot be vouched for, and what to do about it. |
+| `without_a_hub` | array or null | The working projects that keep no hub; null unless `--hubs` is given. |
+| `without_a_hub[]` | string | One of them. |
 | `hubs_behind` | array or null | Hub files the record wrote and has moved on from since - nothing in them is lost; null unless `--hubs` is given. |
 | `hubs_behind[]` | object | One such file. |
 | `hubs_behind[].project` | string | The project's name. |
@@ -245,13 +247,13 @@ behind the record (3 files in 2 hubs): alpha, beta
 
 Reported in one list, the second kind buried the first: of the 66 files an earlier `doctor` named across one line's hubs, 64 were only behind, and the two that held an edit were lost among them. A file the record has no note of - written before it kept them - is named apart, as `unaccounted`, with `export --check` to see how it differs; after the next export it has one.
 
-A project whose hub the record has never seen is named too, rather than passed over:
+A project that keeps no hub is named too, rather than passed over:
 
 ```console
-  gamma        -              no hub recorded; import or export one
+in the record alone, with no hub: gamma
 ```
 
-That is not pedantry. A check that skips what it cannot find prints the same clean line as a check that looked and found nothing wrong - and the record learns where a hub is only when one is imported or exported, so before that it genuinely cannot speak for it.
+A check that skips what it cannot find prints the same clean line as a check that looked and found nothing wrong. Where [no project keeps one](/rigger/reference/export/#--forget-no-hub-at-all), that is what it says, and there is nothing more to check.
 
 A hub still kept by hand is named as such, with the files that are:
 
@@ -295,7 +297,7 @@ Each file counts once, by what it is:
 | `Хотелки.md` | every wish in it is in the record |
 | any other file | the record keeps it, with the same bytes |
 
-What is not held is named: `not-held` lives only in the hub, `too-large` is more than the record keeps (64 MB), and `unrecorded-hub` is a directory with a plan or a changelog that no project names - somebody's hub, not the line's text. A project with no hub, or whose hub is already gone, has nothing at stake and does not count. Under `--json` the answer is `hubs_verdict`.
+What is not held is named: `not-held` lives only in the hub, `too-large` is more than the record keeps (64 MB), and `unrecorded-hub` is a directory with a plan or a changelog that no project names - somebody's hub, not the line's text. A project whose hub is already gone has nothing at stake and does not count. Under `--json` the answer is `hubs_verdict`.
 
 ## What it leaves out
 
