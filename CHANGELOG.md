@@ -2,6 +2,40 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.59.0] - 2026-12-28
+
+### Breaking Changes
+
+- **Write one skill for every project**
+`rigger skill <project>`, `--line` and the templates
+skill.md and skill.folder.md are gone; `rigger skill` writes the skill
+that `--line` wrote, from skill.line.md.
+
+### Bug Fixes
+- Tell a day by the clock on the wall
+- Learn a repository's address whenever git is read
+
+### CI
+- Keep macOS for releases and a daily run
+
+### Documentation
+- Bring the registry of the line up to date
+
+### Features
+- Write one skill for every project
+- Stop keeping hubs once the record holds them
+
+### Performance
+- Read git side by side and write only what is news
+
+### Refactoring
+- Split the record's file by what it stores
+- Open the record in one place
+
+### Testing
+- Have another process write the programs tests start
+- Write every stand-in program with one helper
+
 ## [0.58.0] - 2026-12-28
 
 ### Bug Fixes
