@@ -4141,7 +4141,7 @@ dependencies = [
 
 [[package]]
 name = "rigger-desktop"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "anyhow",
  "rigger",

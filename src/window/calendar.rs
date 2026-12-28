@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::plan::Stand;
 use super::{named, open};
-use crate::commands::day_before;
+use crate::db::day_before;
 use crate::db::{Db, HeldTag, LaterKind, Project, VersionLine, is_milestone};
 use crate::today::{self, Conditions, LATELY, Row};
 
@@ -191,7 +191,7 @@ mod tests {
         assert_eq!(names(&lane.next), next);
         assert_eq!((lane.now[0].done, lane.now[0].themes), (0, 2));
         assert!(!lane.moved, "it went out months ago");
-        db.record_activity(project.id, 1, Some(&crate::commands::day_before(1))).unwrap();
+        db.record_activity(project.id, 1, Some(&day_before(1))).unwrap();
         assert!(lanes(&db).unwrap()[0].moved);
     }
 
