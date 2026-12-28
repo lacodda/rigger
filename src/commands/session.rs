@@ -302,8 +302,8 @@ fn close_sitting(
     };
 
     // The project's own closing command, after the record is written and
-    // before anything is reported. After, because what it does - rhapsod
-    // publishes its novellas - belongs to the sitting that has just been
+    // before anything is reported. After, because what it does - publishing
+    // the pages written, say - belongs to the sitting that has just been
     // written down, and a command that ran first would publish a session
     // the record had not yet closed.
     let hook = run_session_hook(&db, &project, json)?;

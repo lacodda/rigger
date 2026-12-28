@@ -122,7 +122,7 @@ The body carries the table of projects, and `project add` rewrites it when a ski
 
 Every assistant loads all of its skills' descriptions at once, to decide which one a request belongs to. Anthropic's limit is 1024 characters, and a description over it is not truncated - the skill is rejected whole. The failure is silent: the skill does not announce itself, it simply never matches anything.
 
-So `--line` measures what it writes, and refuses a description that is too long or that carries `<` or `>`, which break the catalogue's parse. The names of the projects go into the description while they fit - a router matching "continue midda" has to see that word somewhere - and the rest of the list is in the body, which is not loaded until the skill is already chosen.
+So `--line` measures what it writes, and refuses a description that is too long or that carries `<` or `>`, which break the catalogue's parse. The names of the projects go into the description while they fit - a router matching "continue gadget" has to see that word somewhere - and the rest of the list is in the body, which is not loaded until the skill is already chosen.
 
 The line template's placeholders are its own: `{{line}}`, `{{description}}` and `{{projects}}`. A project's `{{name}}` would have to pick a project arbitrarily, so it is an error instead. `--line --print-template` prints the template; a `skill.line.md` in the data directory replaces it.
 

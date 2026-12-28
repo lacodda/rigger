@@ -328,10 +328,10 @@ A sitting that ends is when the code has just changed and nobody is waiting, so 
 Some projects end a session by doing something: publishing what was written, running a linter over it, pushing a stand. [`project set --on-session-end`](/rigger/reference/project/) states it once, and `session end` runs it after the sitting is written down, records the outcome as a change, and says how it went:
 
 ```console
-$ rigger session end rhapsod
-Session on rhapsod closed, open since 2026-09-19T08:12:04Z.
+$ rigger session end gadget
+Session on gadget closed, open since 2026-09-19T08:12:04Z.
 ...
-pnpm publish:novellas: green in 6 seconds
+pnpm publish:pages: green in 6 seconds
 ```
 
 A red result does not fail the close - the session is already over and already recorded - but it is listed among what the ritual still asks for, so it is not something the next sitting discovers for itself.

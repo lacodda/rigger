@@ -197,7 +197,7 @@ fn intake_takes_what_was_written_lately_and_nothing_older() {
 
     // What an installer or a browser leaves is not material: a shortcut, a
     // download still under way, the folder's own file about itself.
-    for noise in ["kilna.lnk", "tracker.url", "big.iso.crdownload", "desktop.ini"] {
+    for noise in ["gadget.lnk", "tracker.url", "big.iso.crdownload", "desktop.ini"] {
         write(&shots.join(noise), 10);
     }
     let out = rigger(data.path())
@@ -212,7 +212,7 @@ fn intake_takes_what_was_written_lately_and_nothing_older() {
         0,
         "noise is not even listed: {noisy:#}"
     );
-    for noise in ["kilna.lnk", "tracker.url", "big.iso.crdownload", "desktop.ini"] {
+    for noise in ["gadget.lnk", "tracker.url", "big.iso.crdownload", "desktop.ini"] {
         assert!(!tray.join(noise).exists(), "{noise} is not material");
     }
 

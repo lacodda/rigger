@@ -516,7 +516,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     // Changes read from commits get a share of what is left; everything
     // written by a person competes for the rest.
     //
-    // Without this the chronicle crowds out the reasoning: kasl's packet came
+    // Without this the chronicle crowds out the reasoning: one packet came
     // back as seventy commit lines against nineteen decisions, with ninety-one
     // events dropped. A commit can always be read again in git; a decision or
     // a pitfall exists nowhere else, and losing one costs a session the

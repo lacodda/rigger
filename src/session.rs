@@ -269,7 +269,7 @@ mod tests {
             event("finding", "the grid wraps at 46 releases", false),
             event("pitfall", "a byte index panics on a dash", false),
             event("change", "added the calendar", false),
-            event("question", "which tier for dowel?", false),
+            event("question", "which tier for widget?", false),
         ];
         let summary = summarise("alpha", &session(), &events, vec![], vec![], vec![], None);
         assert_eq!(summary.decisions.len(), 1);

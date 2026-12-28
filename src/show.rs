@@ -314,16 +314,16 @@ pub fn render(screen: &Screen) -> String {
 
 /// Who this project stands beside, and who is waiting on it.
 ///
-/// This is the half of a project's README that used to be prose - "kasl and
-/// kasl-server are two halves of one thing", "the HTTPS door rhapsod built
-/// is what hilvan needs" - written once in each of two hubs and true in
+/// This is the half of a project's README that used to be prose - "the agent
+/// and its server are two halves of one thing", "the door one built is what
+/// the other needs" - written once in each of two hubs and true in
 /// neither after a month. Printed from the links instead, so it is as
 /// current as the last thing recorded.
 ///
 /// The three kinds get three headings because they are three different
-/// facts. Folding them into one list of neighbours would say that lyrid
-/// stands beside dowel the way kasl stands beside kasl-server, and the
-/// whole point of the distinction is that it does not.
+/// facts. Folding them into one list of neighbours would say that an
+/// application stands beside its library the way an agent stands beside its
+/// server, and the whole point of the distinction is that it does not.
 fn render_neighbours(screen: &Screen) -> String {
     let mut out = String::new();
     let heading = |out: &mut String, text: &str| {
@@ -547,11 +547,11 @@ mod tests {
         s.asked = vec![Asked {
             id: 42,
             body: "A gate for the docs address".into(),
-            asked_by: "lyrn".into(),
+            asked_by: "gadget".into(),
         }];
         let text = render(&s);
         assert!(text.contains("Neighbours are asking for:"), "{text}");
-        assert!(text.contains("[42] A gate for the docs address — lyrn"), "{text}");
+        assert!(text.contains("[42] A gate for the docs address — gadget"), "{text}");
     }
 
     #[test]

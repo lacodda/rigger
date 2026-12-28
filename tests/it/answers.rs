@@ -30,7 +30,7 @@ const FILLED: &str = r#"{
   "answered": "2026-09-11",
   "forks": [{
     "question": "Where knowledge of the code comes from",
-    "chosen": "nooma as a library",
+    "chosen": "the index as a library",
     "against": ["a tree-sitter index of its own", "asking an assistant each time"],
     "why": "One index for the line, not one per product."
   }],
@@ -54,7 +54,7 @@ fn a_fork_becomes_a_decision_that_names_what_it_beat() {
         .stdout(predicate::str::contains("3 added"));
 
     rigger(data.path()).args(["context", "sample"]).assert().success().stdout(
-        predicate::str::contains("nooma as a library")
+        predicate::str::contains("the index as a library")
             .and(predicate::str::contains("Rather than"))
             .and(predicate::str::contains("tree-sitter")),
     );
@@ -128,7 +128,7 @@ fn check_says_what_it_would_take_and_records_nothing() {
         .args(["context", "sample"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("nooma as a library").not());
+        .stdout(predicate::str::contains("the index as a library").not());
 }
 
 #[test]

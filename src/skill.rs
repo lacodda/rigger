@@ -118,7 +118,7 @@ pub fn line_description(line: &str, projects: &[Listed]) -> String {
         "Work on any project of {line}: the record says where a project stands, what the current stage is, and how the work is done there. Name the project in the request, or work in its directory - the path is recorded. Triggers on \"work on NAME\", \"continue NAME\", \"what is next for NAME\", \"wishes for NAME\", \"add this project to rigger\", \"what is next\" or \"get on with the line\" with no project named - `rigger queue` then names one - and any change under a recorded project's directory."
     );
     // The names themselves, while they fit. A router matching "continue
-    // midda" has to see the word `midda` somewhere, and the body is not
+    // gadget" has to see the word `gadget` somewhere, and the body is not
     // loaded until the skill is already chosen. What does not fit is in
     // the body, which is why running out of room here is not an error.
     let names: Vec<&str> = projects.iter().map(|p| p.name.as_str()).collect();

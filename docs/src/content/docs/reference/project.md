@@ -169,8 +169,8 @@ A repository whose `release.toml` states a gate has that one, and `--gate` is re
 The command to run when a sitting on this project closes.
 
 ```console
-$ rigger project set rhapsod --on-session-end "pnpm publish:novellas"
-rhapsod: a closing session runs `pnpm publish:novellas`
+$ rigger project set gadget --on-session-end "pnpm publish:pages"
+gadget: a closing session runs `pnpm publish:pages`
 It runs after the sitting is written down, and its outcome is recorded.
 ```
 
@@ -181,13 +181,13 @@ It runs after the session is written down, because what it does belongs to the s
 A red result does not fail the close. The session is already over and already written down; refusing to end it would leave a sitting open for ever because a publish step could not reach the network. So it is said out loud and listed among what the ritual still asks for - visible, not fatal:
 
 ```console
-$ rigger session end rhapsod
-Session on rhapsod closed, open since 2026-09-19T08:12:04Z.
+$ rigger session end gadget
+Session on gadget closed, open since 2026-09-19T08:12:04Z.
 ...
-pnpm publish:novellas: red (exit 1) in 4 seconds
+pnpm publish:pages: red (exit 1) in 4 seconds
 
 before you stop:
-  `pnpm publish:novellas` came back red (exit 1) in 4 seconds
+  `pnpm publish:pages` came back red (exit 1) in 4 seconds
 ```
 
 `--no-on-session-end` takes it off. It is a field of the project rather than a setting of the profile: what has to happen when a sitting on one project ends has nothing to do with the others.

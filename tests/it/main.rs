@@ -35,6 +35,7 @@ mod links;
 mod mcp;
 mod milestone;
 mod moves;
+mod names;
 mod one_skill;
 mod owner;
 mod plan;

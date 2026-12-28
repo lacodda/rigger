@@ -17,8 +17,8 @@ A line of products is not a list of products. Some of them are two halves of one
 A link makes it a fact of the record, so it can be checked instead of read.
 
 ```console
-$ rigger link add kasl@v1.13.0 kasl-server@v0.23.0 --note "the machine report"
-[1] kasl v1.13.0 <-> kasl-server v0.23.0 (pair)
+$ rigger link add sample@v1.13.0 sample-server@v0.23.0 --note "the machine report"
+[1] sample v1.13.0 <-> sample-server v0.23.0 (pair)
 ```
 
 ## The three kinds
@@ -34,11 +34,11 @@ $ rigger link add kasl@v1.13.0 kasl-server@v0.23.0 --note "the machine report"
 `consumer` and `donor` are the same tie from its two ends, so a project can state whichever side it knows about. The row is recorded once and read from both:
 
 ```console
-$ rigger link add lyrid dowel --kind consumer
-[2] lyrid -> dowel (consumer)
+$ rigger link add gadget widget --kind consumer
+[2] gadget -> widget (consumer)
 
-$ rigger link list dowel
-[2] donor     dowel -> lyrid
+$ rigger link list widget
+[2] donor     widget -> gadget
 ```
 
 ## Anchoring a version
@@ -46,11 +46,11 @@ $ rigger link list dowel
 A side is a project, or a project and a version written together:
 
 ```
-kasl              the product, whatever version it is on
-kasl@v1.13.0      that product at that version
+sample              the product, whatever version it is on
+sample@v1.13.0      that product at that version
 ```
 
-The version is part of one argument rather than a positional of its own. With two optional versions between two projects, `rigger link kasl v1.13.0 kasl-server` has two readings, and a command line that guessed would anchor the wrong half - which is worse than not anchoring at all, because a link tied to the wrong version never reports the drift it was recorded to catch.
+The version is part of one argument rather than a positional of its own. With two optional versions between two projects, `rigger link sample v1.13.0 sample-server` has two readings, and a command line that guessed would anchor the wrong half - which is worse than not anchoring at all, because a link tied to the wrong version never reports the drift it was recorded to catch.
 
 The number is matched by value rather than by text, the way [`why`](/rigger/reference/why/) already reads one: `v1.13`, `1.13` and `v1.13.0` all find the stage the record holds. The hubs of a line do not agree on how to spell a version - one product writes `v1.13` where its own other half writes `v0.23.0` - and a door that insisted on the text would make anchoring a pair a matter of remembering which of the two spells it which way. The confirmation prints the version as the record spells it, not as you typed it.
 
@@ -62,7 +62,7 @@ A link with no version on either side is a tie between products rather than a pr
 
 ```console
 $ rigger link drift
-kasl v1.13.0 shipped without kasl-server v0.23.0 — the machine report
+sample v1.13.0 shipped without sample-server v0.23.0 — the machine report
 alpha is 3 versions ahead of beta, which is still at v0.1.0
 ```
 
@@ -79,21 +79,21 @@ You do not have to ask. [`rigger queue`](/rigger/reference/queue/) prints the sa
 `rigger link list <PROJECT>` reads from that project's side - the near end is always the project you asked about, however the row was written. Without a project it lists every link in the record, once each.
 
 ```console
-$ rigger link list kasl
-[1] pair      kasl v1.13.0 <-> kasl-server v0.23.0  the machine report
+$ rigger link list sample
+[1] pair      sample v1.13.0 <-> sample-server v0.23.0  the machine report
 ```
 
 `rigger link remove <ID>` forgets one, by the id the list prints.
 
-Recording the same link twice changes nothing rather than adding a second row - and so does recording it from its other end: `rigger link add dowel lyrid --kind donor` after `rigger link add lyrid dowel --kind consumer`, or a pair in the other order, is the link already recorded. Since v0.50.0 the record keeps every tie one way round, as a consumer or as a pair in one order, and refuses any other shape; until then the same tie written from the far end was a second row. A note added to a link that was recorded bare is kept, since the tie is the same tie.
+Recording the same link twice changes nothing rather than adding a second row - and so does recording it from its other end: `rigger link add widget gadget --kind donor` after `rigger link add gadget widget --kind consumer`, or a pair in the other order, is the link already recorded. Since v0.50.0 the record keeps every tie one way round, as a consumer or as a pair in one order, and refuses any other shape; until then the same tie written from the far end was a second row. A note added to a link that was recorded bare is kept, since the tie is the same tie.
 
-The version anchors are part of what makes a link one link, so that each step of a pair is kept: `kasl@v1.12.0 kasl-server@v0.22.0` and `kasl@v1.13.0 kasl-server@v0.23.0` are two links, the history of the pair. But the same tie recorded once bare and once with versions reads as one fact, and the list would print it twice. So when you record a link, `link add` names the links of the same kind between the same two projects that do not contradict it - on each side the same version, or a version on one and none on the other, and the same note, or a note on one only. Two links whose notes differ are two ties - a product drawn on for one thing, and since a version for another - and are not named:
+The version anchors are part of what makes a link one link, so that each step of a pair is kept: `sample@v1.12.0 sample-server@v0.22.0` and `sample@v1.13.0 sample-server@v0.23.0` are two links, the history of the pair. But the same tie recorded once bare and once with versions reads as one fact, and the list would print it twice. So when you record a link, `link add` names the links of the same kind between the same two projects that do not contradict it - on each side the same version, or a version on one and none on the other, and the same note, or a note on one only. Two links whose notes differ are two ties - a product drawn on for one thing, and since a version for another - and are not named:
 
 ```console
-$ rigger link add kasl@v1.13.0 kasl-server@v0.23.0
-[3] kasl v1.13.0 <-> kasl-server v0.23.0 (pair)
-  kasl and kasl-server are tied this way already:
-    [1] kasl <-> kasl-server, without versions
+$ rigger link add sample@v1.13.0 sample-server@v0.23.0
+[3] sample v1.13.0 <-> sample-server v0.23.0 (pair)
+  sample and sample-server are tied this way already:
+    [1] sample <-> sample-server, without versions
   Both are kept; `rigger link remove <ID>` forgets the one that is not meant.
 ```
 

@@ -245,7 +245,7 @@ pub fn sync(db: &Db, project: &Project) -> Result<Report> {
     }
 
     // A release the plan never mentioned is only news if the plan was
-    // supposed to know about it. Every hub starts somewhere - kasl's plan
+    // supposed to know about it. Every hub starts somewhere - one plan
     // begins at v1.4 and its repository carries twenty-one releases from
     // 2024 - and calling all of those unplanned buries the one that matters
     // under the history of the project. So the floor is the oldest version

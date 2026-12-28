@@ -6,8 +6,8 @@
 //! is the only place any of it is written down. The plan that comes out
 //! says what was decided; it does not say what it was decided *against*,
 //! and that is the half worth keeping. A year later "why is `find` going
-//! through nooma rather than FTS5" is answerable only by finding the
-//! artifact again.
+//! through an index of meaning rather than FTS5" is answerable only by finding
+//! the artifact again.
 //!
 //! So the answers come in as events. A fork becomes a decision naming the
 //! option taken and the ones it beat. An idea taken becomes a wish, to be
@@ -176,7 +176,7 @@ mod tests {
               "answered": "2026-09-11",
               "forks": [{
                 "question": "Where does knowledge of the code come from",
-                "chosen": "nooma as a library",
+                "chosen": "the index as a library",
                 "against": ["a tree-sitter index of its own", "asking an assistant each time"],
                 "why": "One index for the line, not one per product."
               }]
@@ -186,7 +186,7 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].kind, "decision");
         let body = &entries[0].body;
-        assert!(body.contains("nooma as a library"), "{body}");
+        assert!(body.contains("the index as a library"), "{body}");
         assert!(
             body.contains("Rather than: a tree-sitter index of its own; asking an assistant each time"),
             "{body}"

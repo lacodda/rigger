@@ -492,9 +492,9 @@ pub(crate) enum LinkCommand {
     /// Record a tie between two projects, or two of their versions
     ///
     /// Each side is a project, or a project and a version written
-    /// `kasl@v1.13.0`. The version is part of one argument rather than a
+    /// `sample@v1.13.0`. The version is part of one argument rather than a
     /// positional of its own: with two optional versions between two
-    /// projects, `rigger link kasl v1.13.0 kasl-server` has two readings
+    /// projects, `rigger link sample v1.13.0 gadget` has two readings
     /// and a command line that guesses would anchor the wrong half.
     Add {
         /// Project on this side, optionally `project@version`
@@ -1426,9 +1426,9 @@ pub(crate) fn command_line() -> clap::Command {
 mod tests {
     /// Quoted to say what not to type, each with why it is quoted.
     const COUNTEREXAMPLES: [&str; 1] = [
-        // The reason a version is written `kasl@v1.13.0`: two optional
+        // The reason a version is written `sample@v1.13.0`: two optional
         // positionals would have two readings.
-        "rigger link kasl v1.13.0 kasl-server",
+        "rigger link sample v1.13.0 gadget",
     ];
 
     /// What a quoted command would be typed as: placeholders filled with a

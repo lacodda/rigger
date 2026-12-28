@@ -136,8 +136,8 @@ Wishes have their own section in the packet, and the same text recorded twice st
 When one product needs something of another, `--from` records who is asking:
 
 ```console
-$ rigger wish dowel "A status colour that is not the accent." --from lyrid
-Recorded a wish for dowel from lyrid
+$ rigger wish widget "A status colour that is not the accent." --from gadget
+Recorded a wish for widget from gadget
 ```
 
 It is still a wish - the same row, sorted by the same `resolve`, competing for the same stages. What changes is that somebody is waiting for it, so the packet names them on the line and [`inbox`](/rigger/reference/inbox/) gathers them into a group of their own, where the owner looks for what is waiting.

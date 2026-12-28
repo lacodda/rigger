@@ -139,7 +139,7 @@ pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
     // is the one that knows it shipped, and the plan must not undo that.
     //
     // Nor may it undo where the changelog put it. A plan keeps its shipped
-    // stages in the major map - lyrn lists four of them as `###` under a
+    // stages in the major map - one lists four of them as `###` under a
     // block heading, and the changelog writes the same four as `##` with
     // the entry about each - so a second pass that rewrote the shape moved
     // every one of them out of the changelog and into the plan's order.

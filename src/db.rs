@@ -141,8 +141,8 @@ pub struct Project {
     pub docs_url: Option<String>,
     /// What to run when a sitting on this project closes, if anything.
     ///
-    /// Ordered by rhapsod, whose sessions end by publishing the novellas
-    /// through a linter. The record cannot know such a thing, and a ritual
+    /// A library of texts ends a session by publishing them through a
+    /// linter. The record cannot know such a thing, and a ritual
     /// that depends on an assistant remembering it at the end of a session
     /// is a ritual that stops happening - which is the argument `session`
     /// was built on in the first place.
@@ -3368,7 +3368,7 @@ impl Db {
     ///
     /// Either alone is ordinary - a tag not fetched yet, a release older
     /// than the plan. Side by side they are the shape of a plan that ran a
-    /// step ahead of its tags: rhapsod's stage v0.10.0 took the tag of the
+    /// step ahead of its tags: a stage v0.10.0 took the tag of the
     /// stage before it, and the record read both as true. Each pair comes
     /// back as (closed without a tag, tagged without a stage), neighbours in
     /// version order.
@@ -4727,7 +4727,7 @@ impl Db {
         };
         // Matched by value rather than by text, the way `why` already reads
         // a version: the hubs of this line do not agree on how to spell one,
-        // and kasl writes `v1.13` where kasl-server writes `v0.23.0`. A door
+        // and one writes `v1.13` where the other writes `v0.23.0`. A door
         // that insisted on the text would make anchoring a pair a matter of
         // remembering which of two products spells it which way.
         let wanted = version_order(name);
@@ -5721,14 +5721,14 @@ mod tests {
 
     #[test]
     fn a_two_part_number_is_a_version_too() {
-        // kasl writes `v1.9 · Title — shipped, released **v1.9.0**`.
+        // A hub writes `v1.9 · Title — shipped, released **v1.9.0**`.
         assert_eq!(version_order("v1.9"), (1, 9, 0));
         assert!(version_order("v1.10") > version_order("v1.9"));
     }
 
     #[test]
     fn a_suffix_after_the_digits_is_ignored() {
-        // dowel writes `v0.19.0+` for a stage that shipped as two releases.
+        // A hub writes `v0.19.0+` for a stage that shipped as two releases.
         assert_eq!(version_order("v0.19.0+"), (0, 19, 0));
     }
 

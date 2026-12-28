@@ -282,7 +282,7 @@ fn a_stage_that_shipped_is_updated_rather_than_duplicated() {
         .stdout(predicate::str::contains("versions:  3"));
 }
 
-/// A stage whose heading numbers it one way and its release another - kasl
+/// A stage whose heading numbers it one way and its release another - a plan
 /// writes `v1.9 · Title — closed, released **v1.9.0**` - is recorded under
 /// the number git will carry. And a database that already held it under the
 /// old number is corrected rather than left with two rows for one stage.
@@ -1199,12 +1199,12 @@ fn a_skeleton_of_your_own_replaces_the_one_that_ships() {
         .stdout(predicate::str::contains("## 1. Зачем").and(predicate::str::contains("doc.vision.md")));
 
     let shown = rigger(data.path())
-        .args(["doc", "add", "demo", "kilna", "--kind", "vision"])
+        .args(["doc", "add", "demo", "gadget", "--kind", "vision"])
         .env("RIGGER_EDITOR", editor_that_prints(data.path()))
         .assert()
         .success();
     let seed = String::from_utf8(shown.get_output().stdout.clone()).unwrap();
-    assert!(seed.contains("# Видение kilna"), "the placeholder becomes the title: {seed}");
+    assert!(seed.contains("# Видение gadget"), "the placeholder becomes the title: {seed}");
     assert!(!seed.contains("## Why"), "the built-in skeleton must be gone: {seed}");
 
     // A kind without a file of its own still gets what ships.
