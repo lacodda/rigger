@@ -68,6 +68,9 @@ mod tail;
 mod theme;
 mod today;
 mod tray;
+// No build goes out for an Intel Mac, so there is nothing to update to there;
+// CI has such machines, and checks the rest on them.
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
 mod update;
 mod whole_hub;
 mod why;
