@@ -266,38 +266,29 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
     let known_before = db.version_names(project.id)?;
     let sitting = db.commit_sitting(project.id)?;
 
-    for tag in early {
-        let change = db.mark_early(project.id, &tag.version, &tag.date, &tag.moment, "tag")?;
-        report.early.push(Shipped {
-            version: tag.version,
-            date: tag.date,
-            newly: change != Change::Unchanged,
-        });
-    }
-    for tag in &tags {
-        // A tag is proof the version shipped; the plan does not get a vote.
-        let change = db.mark_shipped(project.id, &tag.version, &tag.date, &tag.moment)?;
-        match change {
-            Change::Unchanged => report.shipped.push(Shipped {
-                version: tag.version.clone(),
-                date: tag.date.clone(),
-                newly: false,
-            }),
-            Change::Updated => report.shipped.push(Shipped {
-                version: tag.version.clone(),
-                date: tag.date.clone(),
-                newly: true,
-            }),
-            // No such version in the plan: the tag is a fact all the same,
-            // so it is recorded. Whether that is worth reporting depends on
-            // where it falls - see `unplanned` below.
-            Change::Added => report.shipped.push(Shipped {
-                version: tag.version.clone(),
-                date: tag.date.clone(),
-                newly: true,
-            }),
+    db.at_once(|| {
+        for tag in early {
+            let change = db.mark_early(project.id, &tag.version, &tag.date, &tag.moment, "tag")?;
+            report.early.push(Shipped {
+                version: tag.version,
+                date: tag.date,
+                newly: change != Change::Unchanged,
+            });
         }
-    }
+        for tag in &tags {
+            // A tag is proof the version shipped; the plan does not get a vote.
+            // With no such version in the plan, the tag is a fact all the same
+            // and is recorded. Whether that is worth reporting depends on where
+            // it falls - see `unplanned` below.
+            let change = db.mark_shipped(project.id, &tag.version, &tag.date, &tag.moment)?;
+            report.shipped.push(Shipped {
+                version: tag.version.clone(),
+                date: tag.date.clone(),
+                newly: change != Change::Unchanged,
+            });
+        }
+        Ok(())
+    })?;
 
     // A release the plan never mentioned is only news if the plan was
     // supposed to know about it. Every hub starts somewhere - one plan
@@ -339,16 +330,19 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
     // even though history is walked backwards.
     let before = db.newest_event()?;
     let mut added = 0;
-    for change in history.changes.iter().rev() {
-        // The timestamp is the commit's own: an event about a change that
-        // landed in August must not date from the sync that read it, and a
-        // change made after a tag must not sort before it. The sitting is
-        // the one open now, for a commit young enough to be its work.
-        let session = sitting.as_ref().filter(|(_, from)| change.moment.as_str() >= from.as_str()).map(|(id, _)| *id);
-        if db.record_commit_event(project.id, &change.hash, &change.body, &change.moment, &change.authored, session)? == Change::Added {
-            added += 1;
+    db.at_once(|| {
+        for change in history.changes.iter().rev() {
+            // The timestamp is the commit's own: an event about a change that
+            // landed in August must not date from the sync that read it, and a
+            // change made after a tag must not sort before it. The sitting is
+            // the one open now, for a commit young enough to be its work.
+            let session = sitting.as_ref().filter(|(_, from)| change.moment.as_str() >= from.as_str()).map(|(id, _)| *id);
+            if db.record_commit_event(project.id, &change.hash, &change.body, &change.moment, &change.authored, session)? == Change::Added {
+                added += 1;
+            }
         }
-    }
+        Ok(())
+    })?;
     let found = crate::rewritten::find_again(db, project, &repo)?;
     // One read a moment ago that proved to be an old one is no news.
     let old = found.iter().flat_map(|one| &one.given_up).filter(|id| **id > before).count();

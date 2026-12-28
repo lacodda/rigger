@@ -111,6 +111,17 @@ pub fn lf(text: &str) -> std::borrow::Cow<'_, str> {
 }
 
 impl Db {
+    /// Writes several things as one: all of them are kept or none is, and a
+    /// thousand of them cost one write to the disk and not a thousand.
+    ///
+    /// Nothing slow belongs in it, for nobody else writes meanwhile.
+    pub(crate) fn at_once<T>(&self, write: impl FnOnce() -> Result<T>) -> Result<T> {
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let written = write()?;
+        tx.commit()?;
+        Ok(written)
+    }
+
     /// Creates the database (and its directory) if needed and migrates it
     /// to the current schema. Used by `rigger init`.
     pub fn create(path: &Path) -> Result<Db> {
