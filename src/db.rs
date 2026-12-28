@@ -322,6 +322,7 @@ pub struct SetAside {
 /// assistant that is shown the stage is the one that closes its lines, and
 /// a title is not a name: two stages can spell the same step.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Task {
     pub id: i64,
     pub title: String,
@@ -440,6 +441,7 @@ pub struct TaskWritten {
 
 /// An event as a search returns it.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Found {
     /// The id `rigger event` reads it whole by.
     pub id: i64,

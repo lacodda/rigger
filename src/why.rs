@@ -59,6 +59,7 @@ pub fn of_version(db: &Db, project: &Project, version: &str) -> Result<OfVersion
 
 /// A task, and everything the record can say about where it came from.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct OfTask {
     pub project: String,
     pub task: TaskFacts,

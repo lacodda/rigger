@@ -11,9 +11,11 @@
 //! the command line behind every session refuses the record from then on
 //! until it is updated too.
 
+mod plan;
+
 use std::path::Path;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::checks;
@@ -23,6 +25,9 @@ use crate::db::{self, Db, SCHEMA_VERSION};
 use crate::paths;
 use crate::today;
 pub use crate::today::{Row, Turn};
+pub use crate::why::OfTask;
+use crate::why::of_task;
+pub use plan::{Plan, Stood, meet, move_later, move_theme, move_version, name_version, plan};
 
 /// How many turns ahead the window names.
 const TURNS: usize = 5;
@@ -151,6 +156,13 @@ pub fn line() -> Result<Vec<Row>> {
 /// The turns ahead and why. Reads git across the line, which takes seconds.
 pub fn next() -> Result<Vec<Turn>> {
     today::next(&open()?, TURNS)
+}
+
+/// Where a line of a plan came from, and what was said on the way.
+pub fn why(task: i64) -> Result<OfTask> {
+    let db = open()?;
+    db.task_facts(task)?.with_context(|| format!("there is no [{task}] in the plan"))?;
+    of_task(&db, &db.project_of_task(task)?, task)
 }
 
 /// Asks GitHub how the main branches stand, where the last answer has grown

@@ -5,7 +5,7 @@
 //! The number is the next free one, and stays provisional until the release: a
 //! version struck, or gone out as part of another, leaves no hole behind it.
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use rusqlite::{Transaction, params};
 use serde::Serialize;
 
@@ -198,6 +198,25 @@ impl Db {
         give_numbers(&tx, project_id, &moves)?;
         tx.commit()?;
         Ok(moves.into_iter().map(|(row, to)| Renumbered { from: row.name.clone(), to }).collect())
+    }
+
+    /// Gives versions still to come the numbers they have between them, in the
+    /// order they are named: the first of them the lowest.
+    pub fn reorder_versions(&self, project_id: i64, order: &[String]) -> Result<()> {
+        let rows = self.numbered(project_id)?;
+        let row = |name: &String| {
+            rows.iter()
+                .find(|row| row.is_planned() && row.order() == version_order(name))
+                .with_context(|| format!("{name} is not a stage of the plan"))
+        };
+        let named: Vec<&Row> = order.iter().map(row).collect::<Result<_>>()?;
+        let mut numbers: Vec<String> = named.iter().map(|row| row.name.clone()).collect();
+        numbers.sort_by_key(|number| version_order(number));
+        let moves: Vec<(&Row, String)> = named.into_iter().zip(numbers).filter(|(row, to)| row.name != *to).collect();
+        let tx = self.conn.unchecked_transaction()?;
+        give_numbers(&tx, project_id, &moves)?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// The number a version gets when nobody names one: the next minor at the

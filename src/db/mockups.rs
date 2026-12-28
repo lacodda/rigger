@@ -13,6 +13,7 @@ use serde::Serialize;
 use super::{AskKind, Asking, Db, Resolved, Theme, now};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum MockupState {
     /// Still to be drawn, or drawn again after what the owner said.
@@ -23,6 +24,7 @@ pub enum MockupState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Mockup {
     pub state: MockupState,
     /// Where it is, once there is one.

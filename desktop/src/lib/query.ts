@@ -41,6 +41,10 @@ export const queries = {
   faces: () => queryOptions({ queryKey: ['record', 'faces'], queryFn: api.faces }),
   inbox: () => queryOptions({ queryKey: ['record', 'inbox'], queryFn: api.inbox }),
   line: () => queryOptions({ queryKey: ['record', 'line'], queryFn: api.line }),
+  plan: (project: string) =>
+    queryOptions({ queryKey: ['record', 'plan', project], queryFn: () => api.plan(project) }),
+  why: (task: number) =>
+    queryOptions({ queryKey: ['record', 'why', task], queryFn: () => api.why(task) }),
   /** Reads git in every project, so it is not asked for again with each word
    *  somebody writes in the record: now and then, and on coming back. */
   turns: () =>

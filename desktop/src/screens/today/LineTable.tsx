@@ -57,7 +57,12 @@ function Line({ row }: { row: Row }) {
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
         <span className="flex min-h-6 min-w-0 items-center gap-2 font-semibold">
           <ProjectMark project={row.project} size={18} />
-          <span className="min-w-0">{row.project}</span>
+          <Link
+            to={`/plan/${row.project}`}
+            className="min-w-0 rounded-xs hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {row.project}
+          </Link>
         </span>
         {row.checks?.standing === 'red' && (
           <Note tone="text-bad" className="pl-6.5" icon={<TriangleAlert aria-hidden />}>

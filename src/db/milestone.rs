@@ -22,6 +22,8 @@ pub fn is_milestone(name: &str) -> bool {
 
 /// What a milestone is for, and when it is ready.
 #[derive(Debug, Clone, Default, Serialize)]
+// The page has a `Milestone` already: one still to begin.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "Promised"))]
 pub struct Milestone {
     /// What it will be, in one line.
     pub promise: Option<String>,
@@ -37,6 +39,7 @@ impl Milestone {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Condition {
     pub id: i64,
     pub text: String,

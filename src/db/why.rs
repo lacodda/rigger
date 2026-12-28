@@ -10,6 +10,7 @@ use super::{Db, Found, PROJECT_COLUMNS, Project, THEME_OF, VersionFacts, is_open
 
 /// A task as an answer about it says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct TaskFacts {
     pub id: i64,
     pub title: String,
@@ -22,6 +23,7 @@ pub struct TaskFacts {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThemeNamed {
     pub id: i64,
     pub title: String,

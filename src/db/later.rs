@@ -14,6 +14,7 @@ use serde::Serialize;
 use super::{Change, Condition, Db, PLAN_ORDER, Renumbered, Task, now, row_to_task, task_columns, today};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, clap::ValueEnum)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum LaterKind {
     /// A milestone waiting for its turn: large, and not begun
@@ -58,6 +59,7 @@ impl fmt::Display for LaterKind {
 
 /// One thing that waits outside the plan.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Later {
     pub id: i64,
     pub kind: LaterKind,

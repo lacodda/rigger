@@ -8,11 +8,14 @@ import type { Channel } from '@/lib/api/generated/Channel'
 import type { Face } from '@/lib/api/generated/Face'
 import type { Inbox } from '@/lib/api/generated/Inbox'
 import type { NewRigger } from '@/lib/api/generated/NewRigger'
+import type { OfTask } from '@/lib/api/generated/OfTask'
+import type { Plan } from '@/lib/api/generated/Plan'
 import type { RecordAt } from '@/lib/api/generated/RecordAt'
 import type { Row } from '@/lib/api/generated/Row'
+import type { Stood } from '@/lib/api/generated/Stood'
 import type { Turn } from '@/lib/api/generated/Turn'
 
-export type { Answer, Channel, Face, Inbox, NewRigger, RecordAt, Row, Turn }
+export type { Answer, Channel, Face, Inbox, NewRigger, OfTask, Plan, RecordAt, Row, Stood, Turn }
 
 /** The page has painted: the window can be seen. */
 export const showPainted = () => invoke<void>('show_painted')
@@ -38,6 +41,26 @@ export const answer = (id: number, answer: Answer) => invoke<void>('answer', { i
 /** Put a question off until a day, as `+7d`; `today` has it back. Answers with
  *  the day. */
 export const putOff = (id: number, day: string) => invoke<string>('put_off', { id, day })
+
+/** The plan of a project, whole. */
+export const plan = (project: string) => invoke<Plan>('plan', { project })
+/** Where a line of a plan came from, and what was said on the way. */
+export const why = (task: number) => invoke<OfTask>('why', { task })
+/** Bring the theme of a line into a version, to a place in it or to its end.
+ *  Answers with where it stood; with nothing, for what was outside the plan. */
+export const moveTheme = (project: string, line: number, version: string, place: number | null) =>
+  invoke<Stood | null>('move_theme', { project, line, version, place })
+/** Put a version to a place among its neighbours. Answers with where it stood,
+ *  under the number it has now. */
+export const moveVersion = (project: string, version: string, place: number) =>
+  invoke<Stood>('move_version', { project, version, place })
+export const nameVersion = (project: string, version: string, title: string) =>
+  invoke<void>('name_version', { project, version, title })
+export const meetCondition = (condition: number, met: boolean) =>
+  invoke<void>('meet_condition', { condition, met })
+/** Put what waits outside the plan to a place among its kind. Answers with the
+ *  place it had. */
+export const moveLater = (id: number, place: number) => invoke<number>('move_later', { id, place })
 
 export const updateChannel = () => invoke<Channel>('update_channel')
 export const setUpdateChannel = (channel: Channel) =>

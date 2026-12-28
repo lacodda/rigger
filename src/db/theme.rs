@@ -26,6 +26,7 @@ pub const PLAN_ORDER: &str = "COALESCE((SELECT MIN(COALESCE(first.position, firs
 pub const THEME_OF: &str = "COALESCE(t.theme_id, -t.id)";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Theme {
     pub id: i64,
     pub title: String,

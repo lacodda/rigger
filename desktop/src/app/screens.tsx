@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { CalendarDays, FileText, Inbox, ListTree, Sunrise, type LucideIcon } from 'lucide-react'
 import { InboxScreen } from '@/screens/inbox/InboxScreen'
+import { PlanScreen } from '@/screens/plan/PlanScreen'
 import { TodayScreen } from '@/screens/today/TodayScreen'
 
 /** The screens, in the order of the menu. */
@@ -20,7 +21,7 @@ export interface Screen {
 export const SCREENS: readonly Screen[] = [
   { key: 'inbox', path: '/inbox', icon: Inbox, letter: 'I', view: () => <InboxScreen /> },
   { key: 'today', path: '/today', icon: Sunrise, letter: 'T', view: () => <TodayScreen /> },
-  { key: 'plan', path: '/plan', icon: ListTree, letter: 'P' },
+  { key: 'plan', path: '/plan', icon: ListTree, letter: 'P', view: () => <PlanScreen /> },
   { key: 'documents', path: '/documents', icon: FileText, letter: 'D' },
   { key: 'calendar', path: '/calendar', icon: CalendarDays, letter: 'C' },
 ]
