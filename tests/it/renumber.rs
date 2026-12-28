@@ -758,12 +758,14 @@ fn a_stage_moved_to_its_own_number_stays() {
     assert_eq!(titles(data.path(), "v0.3.0"), ["alpha", "beta", "gamma"]);
 }
 
-/// What is not a version is refused the way `version add` refuses it.
+/// A number is one with or without its `v`, and what is not a version is
+/// refused the way `version add` refuses it.
 #[test]
-fn a_number_has_to_be_written_as_a_tag_would_be() {
+fn a_number_is_read_the_way_version_add_reads_it() {
     let data = tempfile::tempdir().unwrap();
     let hub = project(data.path());
     write_plan(data.path(), &hub, PLAN);
 
-    assert!(refused(data.path(), &["v0.3.0", "0.7"]).contains("not a version"));
+    assert!(refused(data.path(), &["v0.3.0", "seven"]).contains("not a version"));
+    assert_eq!(moved(data.path(), &["0.3.0", "0.7.0"])["moved"][0]["to"], "v0.7.0");
 }

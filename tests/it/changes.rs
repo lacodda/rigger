@@ -277,8 +277,7 @@ fn a_wish_can_be_sorted_and_a_question_answered() {
     assert!(!packet.contains("Wishes, not yet sorted"), "{packet}");
     assert!(!packet.contains("Waiting for the owner"), "{packet}");
     // ...and the answer stays in the record as what it is.
-    assert!(packet.contains("Tier B, reviewed each cycle."), "{packet}");
-    assert!(packet.contains("decision"), "{packet}");
+    assert!(packet.contains("decision · Tier B, reviewed each cycle - Which tier"), "{packet}");
 }
 
 /// An id is one count across the record: it finds its project by itself, and a
@@ -294,9 +293,9 @@ fn an_answer_goes_to_the_project_whose_question_it_is() {
         rigger(data.path()).args(["ask", name, "Which registry goes first?"]).assert().success();
     }
     rigger(data.path()).args(["resolve", "2", "npm, then the rest."]).assert().success();
-    assert!(recorded(data.path(), "second").contains("npm, then the rest."));
+    assert!(recorded(data.path(), "second").contains("npm, then the rest"));
     let first = recorded(data.path(), "first");
-    assert!(!first.contains("npm, then the rest."), "{first}");
+    assert!(!first.contains("npm, then the rest"), "{first}");
     assert!(first.contains("Waiting for the owner"), "{first}");
 
     // The form before v0.55.0, for each command that took it: refused, with
