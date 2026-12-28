@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.63.0] - 2026-12-28
+
+### Features
+- Open a sitting with its packet
+- Give an assistant a long answer in parts
+- Ask the texts the rules send to as well
+
 ## [0.62.0] - 2026-12-28
 
 ### Bug Fixes
