@@ -11,6 +11,7 @@ use crate::db;
 use crate::db::{Db, VersionCard};
 use crate::delivery;
 use crate::fit;
+use crate::lessons;
 use crate::show::trim_to;
 
 /// Numbers skipped between one version and the next planned one: after 1.0 comes
@@ -147,11 +148,13 @@ pub(crate) fn version_add(project: &str, new: &NewVersion, json: bool) -> Result
     if let Some(notes) = new.notes {
         db.note_version(version_id, notes)?;
     }
-    let mut added = 0;
+    let mut added = Vec::new();
     let mut named = Vec::new();
     for task in tasks.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
         let (id, change) = db.add_plan_task(project.id, version_id, task)?;
-        added += usize::from(change == db::Change::Added);
+        if change == db::Change::Added {
+            added.push((id, task));
+        }
         named.push(id);
     }
     if let Some(theme) = theme {
@@ -160,11 +163,16 @@ pub(crate) fn version_add(project: &str, new: &NewVersion, json: bool) -> Result
     if json {
         return version_show(&project.name, &[name], true);
     }
-    let tasks = plural(added, "task", "tasks");
+    let tasks = plural(added.len(), "task", "tasks");
     match change {
         db::Change::Added => println!("Added {name} to {}, with {tasks}", project.name),
         db::Change::Updated => println!("{name} is now called {}; {tasks} added", title.unwrap_or_default()),
         db::Change::Unchanged => println!("{name} was in the plan already; {tasks} added"),
+    }
+    let known = lessons::about_tasks(&db, &project.name, &added, Some(&db::today()))?;
+    if !known.is_empty() {
+        println!("Known about them already; `rigger event <id>` reads one whole:");
+        known.iter().for_each(|one| println!("  {}", one.line()));
     }
     Ok(())
 }

@@ -412,7 +412,8 @@ fn a_recorded_note_reaches_the_packet_and_a_next_step_stands_alone() {
         predicate::str::contains("finding · The parser must take hubs as they are.")
             .and(predicate::str::contains("## Wishes, not yet sorted"))
             .and(predicate::str::contains("Show days without a commit."))
-            .and(predicate::str::contains("## Next step\nShip the importer next."))
+            .and(predicate::str::contains("## Next step\n(left "))
+            .and(predicate::str::contains(")\nShip the importer next."))
             // A next step is not repeated among the recent events.
             .and(predicate::str::contains("next · Ship").not()),
     );

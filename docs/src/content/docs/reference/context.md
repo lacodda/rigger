@@ -34,6 +34,9 @@ What was read is found again by a word of it.
 ## Wishes, not yet sorted
 - [5] (charts asks) Read ODS too (+82 chars)
 
+## Known about these tasks
+- [7] 2026-08-20 · finding · The index is rebuilt whole when a sheet is renamed. (task 14)
+
 ## Recent
 - [3] 2026-09-03 · decision · The record is the database — Prose cannot be filtered.
 
@@ -45,6 +48,7 @@ What was read is found again by a word of it.
 (9 more modules; `nooma repo summary --under <path>` describes them)
 
 ## Next step
+(left 2026-09-03)
 Ship the importer next.
 ```
 
@@ -141,6 +145,10 @@ One line per [document](/rigger/reference/doc/) - its kind, its title, when it l
 The documents themselves are not in the packet: a vision runs to thousands of characters and would eat it whole. But a session that does not know a vision exists cannot ask for it, and the commonest way to contradict one is not to have heard of it.
 
 The vision, the decisions and the rituals are always named. Of the notes, which a project gathers for years, the eight that changed last are, with a count of the older ones: ``(24 older notes: `rigger doc list sample`)``.
+
+## Known about these tasks
+
+What was decided, found or hit about the tasks of the current stage before it began, of whatever age: a decision that a task was weighed and left alone, or what a trap cost the last time, is of no use to a session that learns of it afterwards (v0.65.0). One line at most for a task, five at most in all, and never over a quarter of what the budget has left; when nothing in the record is near a task, nothing is said of it. Only the project's own record is asked. The same lines come when the [stage is planned](/rigger/reference/version/#version-add).
 
 ## The code
 
@@ -316,6 +324,14 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `wishes[].more` | integer | How many characters longer the whole is than `head`. |
 | `wishes[].asked_by` | string | The neighbour project that asked for it. Absent for the owner's own wishes. |
 | `wishes_omitted` | integer | How many wishes the budget left out. |
+| `known` | array | What is [known about the tasks](#known-about-these-tasks) of the current stage; empty when nothing is. |
+| `known[]` | object | One of them. |
+| `known[].task` | integer | The id of the task it is about. |
+| `known[].id` | integer | Its id. |
+| `known[].project` | string | The project it was recorded against. |
+| `known[].kind` | string | `decision`, `finding` or `pitfall`. |
+| `known[].day` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `known[].says` | string | What it says, in one line. |
 | `events` | array | Recent events the budget kept, newest first. |
 | `events[]` | object | One event. |
 | `events[].id` | integer | The event's id; `rigger event` reads it whole. |
@@ -337,7 +353,11 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `code.modules[].path` | string | Its file, from the root of the repository. |
 | `code.modules[].head` | string | The first sentence of the comment it opens with. |
 | `code.omitted` | integer | How many more say what they are and did not fit. |
-| `next_step` | string or null | The line the last session left behind. |
+| `next_step` | object or null | The [line the last session left behind](#next-step); `null` when none did. |
+| `next_step.text` | string | The line. |
+| `next_step.day` | string | The day it was left, `YYYY-MM-DD`. |
+| `next_step.shipped_since` | array | The versions that have gone out since, the earliest first. |
+| `next_step.shipped_since[]` | string | One version. |
 | `events_omitted` | integer | How many recent events the budget left out. |
 | `events_beyond_window` | integer | How many events are older than the window the packet looks at. |
 | `dropped` | array | Only with `--explain`: the questions, wishes and events the budget left out, in the order it refused them. |
@@ -348,6 +368,18 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `dropped[].head` | string | Its first line, so it can be asked for by name. |
 | `dropped[].tokens` | integer | What it would have cost, in estimated tokens. |
 | `dropped[].why` | string | Why it was left out. |
+
+## Next step
+
+The one line the last session left for this one, with the day it was left. When versions have gone out since, it says which (v0.66.0):
+
+```
+## Next step
+(left 2026-09-03, before v0.3.0 to v0.5.0 went out: read it beside the plan above)
+Release v0.3.0, then start on the importer.
+```
+
+A line is left by a session that is about to end, and most often names the version in hand. Once that version is out the line is history, and used to read as if it were not.
 
 ## Since the last sitting
 

@@ -13,7 +13,7 @@ Records an event against a project. This is how the record grows during a sessio
 
 ```console
 $ rigger note sample "The parser must take hubs as they are." --kind finding
-Recorded a finding for sample
+Recorded a finding for sample [9]
 
 $ rigger note sample "Ship the importer next." --kind next
 Set the next step for sample; the next session starts from it
@@ -23,7 +23,7 @@ A text of several paragraphs comes through a pipe: `-` in its place reads standa
 
 ```console
 $ rigger note sample --kind decision - < why.md
-Recorded a decision for sample
+Recorded a decision for sample [10]
 ```
 
 ## Kinds
@@ -55,6 +55,23 @@ Added a state line for sample; `rigger export` writes it into the README
 
 Written while a [sitting](/rigger/reference/session/) is open, the line belongs to it, as an event does, and the sitting's diary entry says it under **Где стоит.**, beside the work that followed. A line read back from a hub keeps the sitting it was written in.
 
+## What was written about the same before
+
+A trap is written down so that nobody falls into it again, and somebody does, often in the project next door. Nobody searches for what they do not know is there. So a finding or a pitfall is held against every finding, pitfall and decision of the record, and what says the same is named at once (v0.65.0):
+
+```console
+$ rigger note sample "gh run list -c accepts only the full hash; a short one gives an empty list" --kind pitfall
+Recorded a pitfall for sample [214]
+  written about the same before; `rigger event <id>` reads one whole:
+  [97] widget · 2026-10-07 · pitfall · `gh run list --commit` takes the full hash only: given a short one it answers with an…
+```
+
+It is written down all the same; what to do about a lesson learnt twice is for whoever learnt it - a check, a rule of the line, a word in the tool's own message. [`rigger find --again`](/rigger/reference/find/#lessons-met-again) lists every one of them.
+
+A decision is held against decisions only: taken again, it is one that was kept to or one that changed, and either way the earlier one is worth reading. What was written the same day is not named - a sitting writes about one thing in parts. Nor is anything while the record holds fewer than forty such texts: which words are rare is not known yet, and everything resembles everything.
+
+Two texts are alike by the words they share, a rare word counting for more than a common one. No model is asked and nothing leaves the machine; a lesson told in quite other words is not recognised, and nor is one told in another language.
+
 ## The principle a decision stands on
 
 Most decisions of a line are not new: they are one more instance of something already believed. `--principle` names which, so the instances can be read together.
@@ -62,7 +79,7 @@ Most decisions of a line are not new: they are one more instance of something al
 ```console
 $ rigger note sample "Dropped the old column outright." --kind decision \
       --principle "no users, no compatibility"
-Recorded a decision for sample
+Recorded a decision for sample [11]
   on the principle "no users, no compatibility"
 ```
 
@@ -126,7 +143,7 @@ A wish is something to sort into the plan later, so it needs no kind. Placed by 
 
 ```console
 $ rigger wish sample "Show how many days the project has gone without a commit."
-Recorded a wish for sample
+Recorded a wish for sample [12]
 ```
 
 Wishes have their own section in the packet, and the same text recorded twice stays one wish - unlike a dated event, a wish is identified by what it says. Once a wish is in the plan, [`rigger resolve`](/rigger/reference/resolve/) takes it off the list.
@@ -137,7 +154,7 @@ When one product needs something of another, `--from` records who is asking:
 
 ```console
 $ rigger wish widget "A status colour that is not the accent." --from gadget
-Recorded a wish for widget from gadget
+Recorded a wish for widget from gadget [13]
 ```
 
 It is still a wish - the same row, sorted by the same `resolve`, competing for the same stages. What changes is that somebody is waiting for it, so the packet names them on the line and [`inbox`](/rigger/reference/inbox/) gathers them into a group of their own, where the owner looks for what is waiting.
@@ -153,6 +170,13 @@ A name the record does not have is refused: a wish recorded from a neighbour tha
 | --- | --- | --- |
 | `event` | object | The event as recorded. |
 | `changed` | boolean | False when the same event was already in the record. |
+| `known` | array | What was [written about the same](#what-was-written-about-the-same-before) before, the nearest first, three at most; empty when it is news, and for a wish. |
+| `known[]` | object | One of them. |
+| `known[].id` | integer | Its id. |
+| `known[].project` | string | The project it was recorded against. |
+| `known[].kind` | string | `decision`, `finding` or `pitfall`. |
+| `known[].day` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `known[].says` | string | What it says, in one line. |
 | `event.id` | integer | The id of the event, as `resolve` takes it. |
 | `event.project` | string | The name of the project it was recorded against. |
 | `event.card` | string or null | The key of the card it was written against; null for a project. |

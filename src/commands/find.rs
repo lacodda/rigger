@@ -9,6 +9,7 @@ use crate::commands::{open_project, print_json};
 use crate::context;
 use crate::db::{self, Db, Narrow};
 use crate::fit;
+use crate::lessons::Lessons;
 use crate::search::{self, Hits, Numbered, Provider as _};
 
 /// Searches every project's events at once; with no word, lists the newest.
@@ -44,6 +45,43 @@ pub(crate) fn find(query: Option<&str>, project: Option<&str>, kinds: &[String],
         return print_json(&hits);
     }
     print(&db, &hits, query, &narrow, limit, whole)
+}
+
+/// The lessons the record was taught more than once: findings and pitfalls met
+/// on more than one day, in any project.
+pub(crate) fn met_again(project: Option<&str>, kinds: &[String], since: Option<&str>, limit: u32, json: bool) -> Result<()> {
+    let db = Db::current()?;
+    if let Some(name) = project {
+        open_project(&db, name)?;
+    }
+    let since = since.map(|s| db::parse_since(s, &db::today())).transpose()?;
+    let mut lessons = Lessons::of(&db)?.met_again();
+    lessons.retain(|lesson| {
+        project.is_none_or(|name| lesson.projects.iter().any(|met| met == name))
+            && (kinds.is_empty() || kinds.contains(&lesson.last.kind))
+            && since.as_deref().is_none_or(|day| lesson.last.day.as_str() >= day)
+    });
+    let omitted = lessons.len().saturating_sub(limit as usize);
+    lessons.truncate(limit as usize);
+    if json {
+        return print_json(&serde_json::json!({ "lessons": lessons, "omitted": omitted }));
+    }
+    if lessons.is_empty() {
+        println!("No lesson was written down on more than one day.");
+        return Ok(());
+    }
+    let mut out = String::new();
+    for lesson in &lessons {
+        writeln!(out, "{} times, in {}", lesson.times, lesson.projects.join(", "))?;
+        writeln!(out, "  {}", lesson.last.line())?;
+        let before: Vec<String> = lesson.before.iter().map(|id| format!("[{id}]")).collect();
+        writeln!(out, "  before that {}", before.join(" "))?;
+    }
+    if omitted > 0 {
+        writeln!(out, "({omitted} more; `--limit` shows them)")?;
+    }
+    print!("{}", fit::list(&out));
+    Ok(())
 }
 
 /// What answers a query: what says all of it, or else the nearest there is.

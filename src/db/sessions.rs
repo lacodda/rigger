@@ -15,6 +15,35 @@ pub struct Session {
     pub started_at: String,
     /// `None` while it is still open.
     pub ended_at: Option<String>,
+    /// The assistant's conversation that is at it, where one said so.
+    #[serde(skip)]
+    pub conversation: Option<String>,
+}
+
+impl Session {
+    /// Whether this command is a part of the conversation that is at it.
+    pub fn is_ours(&self) -> bool {
+        self.conversation.is_some() && self.conversation == conversation()
+    }
+}
+
+/// Something a sitting wrote about another project than its own.
+#[derive(Debug, Clone, Serialize)]
+pub struct ToNeighbour {
+    pub id: i64,
+    pub project: String,
+    pub kind: String,
+    pub body: String,
+}
+
+/// A sitting nothing was written in for this long is over: a night has passed,
+/// or whoever opened it has gone and left it open.
+const QUIET_FOR: jiff::SignedDuration = jiff::SignedDuration::from_hours(12);
+
+/// The conversation this command is a part of, as the assistant that runs it
+/// says: the same in its terminal and in the server it keeps running.
+fn conversation() -> Option<String> {
+    std::env::var("CLAUDE_CODE_SESSION_ID").ok().filter(|id| !id.is_empty())
 }
 
 fn row_to_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
@@ -23,6 +52,7 @@ fn row_to_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
         project_id: row.get(1)?,
         started_at: row.get(2)?,
         ended_at: row.get(3)?,
+        conversation: row.get(4)?,
     })
 }
 
@@ -32,7 +62,7 @@ impl Db {
         Ok(self
             .conn
             .query_row(
-                "SELECT id, project_id, started_at, ended_at FROM sessions                  WHERE project_id = ?1 AND ended_at IS NULL ORDER BY id DESC LIMIT 1",
+                "SELECT id, project_id, started_at, ended_at, conversation FROM sessions                  WHERE project_id = ?1 AND ended_at IS NULL ORDER BY id DESC LIMIT 1",
                 [project_id],
                 row_to_session,
             )
@@ -45,7 +75,7 @@ impl Db {
         Ok(self
             .conn
             .query_row(
-                "SELECT id, project_id, started_at, ended_at FROM sessions                  WHERE project_id = ?1 AND ended_at IS NOT NULL ORDER BY ended_at DESC, id DESC LIMIT 1",
+                "SELECT id, project_id, started_at, ended_at, conversation FROM sessions                  WHERE project_id = ?1 AND ended_at IS NOT NULL ORDER BY ended_at DESC, id DESC LIMIT 1",
                 [project_id],
                 row_to_session,
             )
@@ -58,11 +88,20 @@ impl Db {
     /// a hook that fired again, should join the sitting rather than split
     /// it in two and orphan half its events.
     pub fn start_session(&self, project_id: i64, at: &str) -> Result<(Session, Change)> {
+        let conversation = conversation();
         if let Some(open) = self.open_session(project_id)? {
+            // `go` opens it and the assistant it starts joins, or one goes on
+            // with what another left: it is the sitting of who is at it now.
+            self.conn.execute(
+                "UPDATE sessions SET conversation = coalesce(?2, conversation) WHERE id = ?1",
+                params![open.id, conversation],
+            )?;
             return Ok((open, Change::Unchanged));
         }
-        self.conn
-            .execute("INSERT INTO sessions (project_id, started_at) VALUES (?1, ?2)", params![project_id, at])?;
+        self.conn.execute(
+            "INSERT INTO sessions (project_id, started_at, conversation) VALUES (?1, ?2, ?3)",
+            params![project_id, at, &conversation],
+        )?;
         let id = self.conn.last_insert_rowid();
         Ok((
             Session {
@@ -70,6 +109,7 @@ impl Db {
                 project_id,
                 started_at: at.to_string(),
                 ended_at: None,
+                conversation,
             },
             Change::Added,
         ))
@@ -87,6 +127,40 @@ impl Db {
         let held = hold(&session)?;
         opening.commit()?;
         Ok((session, change, held))
+    }
+
+    /// The sitting something written about a project now belongs to: that of
+    /// whoever writes it. It is the project's own, unless the project's is
+    /// another conversation's and this one has a sitting of its own - what a
+    /// sitting on one project decides, finds or asks for about its neighbour is
+    /// that sitting's work, and used to be nobody's.
+    pub fn sitting(&self, project_id: i64) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id FROM sessions
+                 WHERE ended_at IS NULL AND (project_id = ?1 OR conversation = ?2)
+                 ORDER BY project_id = ?1 AND (conversation IS NULL OR ?2 IS NULL OR conversation = ?2) DESC,
+                          conversation IS ?2 DESC, id DESC
+                 LIMIT 1",
+                params![project_id, conversation()],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// The moment an open sitting really ended, when it has been quiet for so
+    /// long that nobody can still be at it: that of the last thing written in it.
+    pub fn quiet_since(&self, session: &Session) -> Result<Option<String>> {
+        let last: String = self.conn.query_row(
+            "SELECT max(?2, coalesce((SELECT max(created_at) FROM events WHERE session_id = ?1 AND commit_hash IS NULL), ''))",
+            params![session.id, session.started_at],
+            |r| r.get(0),
+        )?;
+        let quiet = last
+            .parse::<jiff::Timestamp>()
+            .is_ok_and(|at| jiff::Timestamp::now().duration_since(at) >= QUIET_FOR);
+        Ok(quiet.then_some(last))
     }
 
     /// Closes the open session.
@@ -128,11 +202,31 @@ impl Db {
         Ok(Some((open.id, previous.unwrap_or(open.started_at))))
     }
 
-    /// The events written while one session was open, oldest first.
+    /// What a sitting wrote about other projects than its own, by project and in
+    /// the order it was written.
+    pub fn to_neighbours(&self, session: &Session) -> Result<Vec<ToNeighbour>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT e.id, p.name, e.kind, e.body FROM events e JOIN projects p ON p.id = e.project_id
+             WHERE e.session_id = ?1 AND e.project_id <> ?2 AND e.commit_hash IS NULL AND e.kind <> 'gate'
+             ORDER BY p.name, e.id",
+        )?;
+        let rows = stmt.query_map([session.id, session.project_id], |r| {
+            Ok(ToNeighbour {
+                id: r.get(0)?,
+                project: r.get(1)?,
+                kind: r.get(2)?,
+                body: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The events written about its own project while one session was open,
+    /// oldest first.
     pub fn session_events(&self, session_id: i64) -> Result<Vec<RecentEvent>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT kind, day(created_at), body, commit_hash IS NOT NULL, id              FROM events WHERE session_id = ?1 ORDER BY id")?;
+            .prepare("SELECT kind, day(created_at), body, commit_hash IS NOT NULL, id              FROM events WHERE session_id = ?1 AND project_id = (SELECT project_id FROM sessions WHERE id = ?1) ORDER BY id")?;
         let rows = stmt.query_map([session_id], |r| {
             Ok(RecentEvent {
                 id: r.get(4)?,

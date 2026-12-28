@@ -6,6 +6,16 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command;
 use serde_json::Value;
 
+/// What an assistant's terminal says of itself.
+pub const ASSISTANTS: [&str; 6] = [
+    "AI_AGENT",
+    "CLAUDECODE",
+    "CODEX_SANDBOX",
+    "CURSOR_AGENT",
+    "GEMINI_CLI",
+    "CLAUDE_CODE_SESSION_ID",
+];
+
 /// Rigger on the record in `data`, and on nothing else of this machine: skills
 /// are written beside the record, and no neighbour is asked. A test that wants
 /// one of these names its own over them.
@@ -19,7 +29,7 @@ pub fn rigger(data: &Path) -> Command {
     }
     // Whose command it is follows from these, and a test has to say the same
     // from an assistant's terminal as from any other.
-    for assistant in ["AI_AGENT", "CLAUDECODE", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI"] {
+    for assistant in ASSISTANTS {
         cmd.env_remove(assistant);
     }
     cmd

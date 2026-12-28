@@ -75,6 +75,38 @@ pub struct EventWritten {
     pub corrected: Vec<Correction>,
 }
 
+/// The line a sitting left for the next one.
+#[derive(Debug, Clone, Serialize)]
+pub struct NextStep {
+    pub text: String,
+    /// The day it was left.
+    pub day: String,
+    /// The versions that have gone out since, the earliest first.
+    pub shipped_since: Vec<String>,
+    #[serde(skip)]
+    pub at: String,
+}
+
+impl NextStep {
+    /// What has to be known of it before it is followed.
+    pub fn standing(&self) -> String {
+        match self.shipped_since.as_slice() {
+            [] => format!("left {}", self.day),
+            [one] => format!("left {}, before {one} went out: read it beside the plan above", self.day),
+            [first, .., last] => format!("left {}, before {first} to {last} went out: read it beside the plan above", self.day),
+        }
+    }
+}
+
+/// An event as one text among others.
+pub struct EventText {
+    pub id: i64,
+    pub project: String,
+    pub kind: String,
+    pub body: String,
+    pub created_at: String,
+}
+
 /// A big idea waiting for the owner.
 #[derive(Debug, Clone, Serialize)]
 pub struct Idea {
@@ -214,7 +246,7 @@ impl Db {
         // session a container rather than a pair of timestamps. Nothing has
         // to be told to do this: the assistant records as it always has, and
         // the boundary is applied by the record.
-        let session = self.open_session(project_id)?.map(|s| s.id);
+        let session = self.sitting(project_id)?;
         let task = match author {
             "assistant" if crate::why::REASONS.contains(&kind) => self.theme_in_hand(project_id)?,
             _ => None,
@@ -548,15 +580,25 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn latest_event_body(&self, project_id: i64, kind: &str) -> Result<Option<String>> {
-        Ok(self
+    /// The line the last sitting left for the next one, the day it was left,
+    /// and what has gone out since: a step that says to release a version is
+    /// done once that version is out, and used to read as if it were not.
+    pub fn next_step(&self, project_id: i64) -> Result<Option<NextStep>> {
+        let step: Option<(String, String)> = self
             .conn
             .query_row(
-                "SELECT body FROM events WHERE project_id = ?1 AND kind = ?2 ORDER BY created_at DESC, id DESC LIMIT 1",
-                params![project_id, kind],
-                |r| r.get(0),
+                "SELECT body, created_at FROM events WHERE project_id = ?1 AND kind = 'next' ORDER BY created_at DESC, id DESC LIMIT 1",
+                [project_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
-            .optional()?)
+            .optional()?;
+        let Some((text, at)) = step else { return Ok(None) };
+        Ok(Some(NextStep {
+            day: super::day_of(&at),
+            shipped_since: self.shipped_between(project_id, &at, &now())?,
+            text,
+            at,
+        }))
     }
 
     /// The most recent events worth reading at the start of a session:
@@ -604,10 +646,13 @@ impl Db {
     /// recorded after a sitting could vanish from "since last time", which
     /// is precisely the thing the line exists to report. A session's own
     /// events are excluded by their `session_id`, not by the clock, so
-    /// including the boundary cannot pull them back in.
+    /// including the boundary cannot pull them back in. What a neighbour's
+    /// session wrote about this project is news to it, and counts.
     pub fn events_since(&self, project_id: i64, after: &str) -> Result<Vec<RecentEvent>> {
         let mut stmt = self.conn.prepare(
-            "SELECT kind, day(created_at), body, commit_hash IS NOT NULL, id              FROM events WHERE project_id = ?1 AND created_at >= ?2 AND session_id IS NULL              AND kind NOT IN ('wish', 'next', 'withdrawn') ORDER BY created_at DESC, id DESC",
+            "SELECT kind, day(created_at), body, commit_hash IS NOT NULL, id              FROM events WHERE project_id = ?1 AND created_at >= ?2
+                 AND (session_id IS NULL OR session_id NOT IN (SELECT id FROM sessions WHERE project_id = ?1))
+                 AND kind NOT IN ('wish', 'next', 'withdrawn') ORDER BY created_at DESC, id DESC",
         )?;
         let rows = stmt.query_map(params![project_id, after], |r| {
             Ok(RecentEvent {
@@ -656,6 +701,25 @@ impl Db {
                 |r| r.get(0),
             )
             .optional()?)
+    }
+
+    /// Every event of these kinds with its whole text, across the projects, the
+    /// oldest first.
+    pub fn events_said(&self, kinds: &[&str]) -> Result<Vec<EventText>> {
+        let mut found = self.conn.prepare(
+            "SELECT e.id, p.name, e.kind, e.body, e.created_at FROM events e JOIN projects p ON p.id = e.project_id
+             WHERE e.kind IN (SELECT value FROM json_each(?1)) ORDER BY e.created_at, e.id",
+        )?;
+        let rows = found.query_map([serde_json::to_string(kinds)?], |row| {
+            Ok(EventText {
+                id: row.get(0)?,
+                project: row.get(1)?,
+                kind: row.get(2)?,
+                body: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// One event whole, with its project and card named rather than

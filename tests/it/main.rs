@@ -35,6 +35,7 @@ mod incoming;
 mod installers;
 mod json_contract;
 mod later;
+mod lessons;
 mod line;
 mod links;
 mod mcp;

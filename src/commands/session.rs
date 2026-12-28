@@ -18,6 +18,7 @@ use crate::hold;
 use crate::hub;
 use crate::hubfile;
 use crate::kasl;
+use crate::lessons;
 use crate::nooma;
 use crate::session;
 use crate::sync;
@@ -120,6 +121,7 @@ pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = project_here(&db, project)?;
     project.ensure_working()?;
+    let forgotten = close_forgotten(&db, &project)?;
     let (session, change) = db.start_session(project.id, &db::now())?;
     let kasl = tell_kasl(&db, &project, change)?;
     // The packet read next says whether the main branch is red.
@@ -131,10 +133,14 @@ pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
             serde_json::to_string_pretty(&serde_json::json!({
                 "session": session,
                 "already_open": change == db::Change::Unchanged,
+                "forgotten_until": forgotten,
                 "kasl": kasl,
             }))?
         );
         return Ok(());
+    }
+    if let Some(ended) = &forgotten {
+        println!("The session before was left open; it is closed as of {ended}, when it was last written in.");
     }
     match change {
         // Joining rather than splitting: an assistant that lost its place,
@@ -146,6 +152,14 @@ pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
     // sittings in a month, all did, by two more commands. The rules are as
     // long as an answer may be, so they stay one.
     println!("How the work is done here: `rigger rules {}`\n", project.name);
+    let met = lessons::of_the_line(&db)?;
+    if !met.is_empty() {
+        println!("Met in more than one project, so look before stepping (`rigger find --again` has the rest):");
+        for lesson in &met {
+            println!("  [{}] {} · {}", lesson.last.id, lesson.last.says, lesson.projects.join(", "));
+        }
+        println!();
+    }
     show_context(Some(&project.name), false, false, context::DEFAULT_BUDGET)
 }
 
@@ -222,7 +236,8 @@ fn close_sitting(
         return Ok(None);
     }
 
-    let at = db::now();
+    // One nobody has written in since yesterday ended yesterday.
+    let at = db.quiet_since(&open)?.unwrap_or_else(db::now);
     let summary = session_summary(&db, &project, &open, &at)?;
     // The owner's words, when the draft was edited: they replace what was
     // composed, in the record and in the file alike. Read before anything
@@ -270,15 +285,7 @@ fn close_sitting(
     // text, so an edited entry with a title of its own lost it in the
     // record, a `--heading` lost it in the file, and the hub's diary read
     // differently from the record it was generated from after either.
-    let (title, body) = session::split_entry(&text);
-    let entry = hub::DiaryEntry {
-        heading: (!title.is_empty() && title != day).then_some(title),
-        date: day.clone(),
-        body: body.to_string(),
-        followed_by_rule: false,
-        gap_after: 1,
-        rank: 0,
-    };
+    let entry = diary_of(&text, &day);
     if !summary.empty() || edited {
         db.write_session_diary(open.id, project.id, &day, entry.heading.as_deref(), &entry.body)?;
     }
@@ -377,7 +384,7 @@ fn close_sitting(
         }
     }
     if let Some(next) = &summary.next_step {
-        println!("next: {}", first_line(next));
+        println!("next: {}", first_line(&next.text));
     }
 
     if let Some(target) = &insured {
@@ -416,6 +423,79 @@ Write it into a diary with: rigger session end {} --diary <file>",
     Ok(Some(project))
 }
 
+/// An entry of the diary out of its text.
+fn diary_of(text: &str, day: &str) -> hub::DiaryEntry {
+    let (title, body) = session::split_entry(text);
+    hub::DiaryEntry {
+        heading: (!title.is_empty() && title != day).then_some(title),
+        date: day.to_string(),
+        body: body.to_string(),
+        followed_by_rule: false,
+        gap_after: 1,
+        rank: 0,
+    }
+}
+
+/// Closes a sitting somebody left open, as of the last thing written in it,
+/// and leaves its entry in the diary. Says when that was; nothing when there is
+/// no such sitting.
+///
+/// A sitting has no end of its own when nobody is there to end it: the
+/// assistant's window was closed, or it worked from a folder of no project and
+/// no hook knew whose sitting to close. The next one used to join it, days
+/// later, and two days' work was one sitting with a night in the middle.
+pub(crate) fn close_forgotten(db: &Db, project: &db::Project) -> Result<Option<String>> {
+    let Some(open) = db.open_session(project.id)? else { return Ok(None) };
+    let Some(at) = db.quiet_since(&open)? else { return Ok(None) };
+    // `go` closes the sitting it opened when its assistant exits. A conversation
+    // may be waiting for a long run of its own; that a night has passed is for
+    // itself to say, by going on.
+    let live = hold::presence(db.path(), open.id) == hold::Presence::Live;
+    if live && (!open.is_ours() || hold::holder(db.path(), open.id) == Some(hold::Holder::Go)) {
+        return Ok(None);
+    }
+    // Ended before its commits are read, or today's would be its own.
+    db.end_session(open.id, &at)?;
+    hold::clear(db.path(), open.id);
+    let summary = session_summary(db, project, &open, &at)?;
+    if !summary.empty() {
+        let day = db::day_of(&at);
+        let entry = diary_of(&session::diary_entry(&summary, &day, None), &day);
+        db.write_session_diary(open.id, project.id, &day, None, &entry.body)?;
+    }
+    Ok(Some(at))
+}
+
+/// What is work on a project, as against a wish, a line for the next sitting
+/// or the record's own bookkeeping.
+const WORK: [&str; 6] = ["decision", "finding", "pitfall", "change", "blocker", "shipped"];
+
+/// Sees to it that what an assistant writes down about its work has a sitting
+/// to belong to, before it is written; says whether it had to open one.
+///
+/// An assistant ends its sitting and is asked for one thing more. What it
+/// wrote after that belonged to no sitting, and no diary has it.
+pub(crate) fn at_work(db: &Db, project: &db::Project, kind: &str, writer: db::Writer) -> Result<bool> {
+    if writer != db::Writer::Assistant || !WORK.contains(&kind) || project.kind == db::Kind::Service {
+        return Ok(false);
+    }
+    close_forgotten(db, project)?;
+    if db.sitting(project.id)?.is_some() {
+        return Ok(false);
+    }
+    let (_, change) = db.start_session(project.id, &db::now())?;
+    tell_kasl(db, project, change)?;
+    Ok(true)
+}
+
+/// What is said when a sitting was opened by what was written.
+pub(crate) fn opened_line(opened: bool, project: &str) -> String {
+    match opened {
+        true => format!("  no session was open: one on {project} began with this, and `rigger session end {project}` closes it\n"),
+        false => String::new(),
+    }
+}
+
 /// What a session holds up to a moment: the summary `end` writes and
 /// `draft` shows.
 ///
@@ -434,13 +514,14 @@ fn session_summary(db: &Db, project: &db::Project, open: &db::Session, at: &str)
     let shipped = db.shipped_between(project.id, &open.started_at, at)?;
     let closed = db.tasks_closed_between(project.id, &open.started_at, at)?;
     let commits = db.sitting_commits(open, at)?;
-    let next_step = db.latest_event_body(project.id, "next")?;
+    let next_step = db.next_step(project.id)?;
     let ended = db::Session {
         ended_at: Some(at.to_string()),
         ..open.clone()
     };
     let mut summary = session::summarise(&project.name, &ended, &events, shipped, closed, commits, next_step);
     summary.state = db.session_state_lines(open.id)?;
+    summary.to_neighbours = db.to_neighbours(open)?;
     Ok(summary)
 }
 
@@ -474,7 +555,8 @@ pub(crate) fn session_draft(project: Option<&str>, heading: Option<&str>, json: 
     let Some(open) = db.open_session(project.id)? else {
         bail!("no session is open on {}; a draft is of the sitting in progress", project.name);
     };
-    let at = db::now();
+    // One nobody has written in since yesterday ended yesterday.
+    let at = db.quiet_since(&open)?.unwrap_or_else(db::now);
     let summary = session_summary(&db, &project, &open, &at)?;
     let entry = session::diary_entry(&summary, &db::today(), heading);
     if json {

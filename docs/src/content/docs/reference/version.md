@@ -32,6 +32,15 @@ $ rigger version add sample v0.1 --task "read the sheet" --task "draw the chart"
 v0.1.0 was in the plan already; 1 task added
 ```
 
+What the project has [decided, found or hit](/rigger/reference/context/#known-about-these-tasks) about a new task is named under it, unless it was written today (v0.65.0): a task that was weighed once and left alone is planned again with the reason in view.
+
+```console
+$ rigger version add sample v0.2.0 --task "keep the index when a sheet is renamed"
+v0.2.0 was in the plan already; 1 task added
+Known about them already; `rigger event <id>` reads one whole:
+  [7] 2026-08-20 · finding · The index is rebuilt whole when a sheet is renamed. (task 16)
+```
+
 `--theme` puts the tasks it is given under one [theme](/rigger/reference/theme/), so a stage of several is planned with one command for each:
 
 ```console

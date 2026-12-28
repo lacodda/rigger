@@ -3,12 +3,14 @@
 use anyhow::{Result, bail};
 
 use crate::blocker::{LOOK_AGAIN_AFTER, WaitsFor};
+use crate::commands::session::{at_work, opened_line};
 use crate::commands::{plural, print_event_json, print_json, working_project};
 use crate::context;
 use crate::db;
-use crate::db::Db;
+use crate::db::{Db, Writer};
 use crate::delivery;
 use crate::fit;
+use crate::lessons::{self, Known, Read, known_already, known_lines};
 use crate::show::trim_to;
 use crate::why::REASONS;
 
@@ -72,18 +74,22 @@ pub(crate) fn note_on_task(task: &str, kind: &str, text: &str, principle: Option
         bail!("a principle belongs to a decision; this is a {kind}");
     }
     let about = about(&db, task)?;
+    let opened = at_work(&db, &about.project, kind, Writer::of_command())?;
     let (change, said) = write_about(&db, &about, kind, text)?;
     let id = db.event_id_by_body(about.project.id, Some(about.id), kind, text)?;
     if let (Some(id), Some(principle)) = (id, principle) {
         db.name_principle(id, principle)?;
     }
+    let known = known_already(&db, id)?;
     if json {
-        return print_event_json(&db, id, change != db::Change::Unchanged);
+        return print_note_json(&db, id, change, &known);
     }
-    println!("{said}");
+    println!("{said}{}", in_brackets(id));
     if let Some(principle) = principle {
         println!("  on the principle {principle:?}");
     }
+    print!("{}", opened_line(opened, &about.project.name));
+    print!("{}", known_lines(&known));
     Ok(())
 }
 
@@ -97,12 +103,14 @@ pub(crate) fn note_blocker(project: &str, text: &str, waits_for: Option<WaitsFor
     };
     let db = Db::current()?;
     let project = working_project(&db, project)?;
+    let opened = at_work(&db, &project, "blocker", Writer::of_command())?;
     let change = db.record_blocker(project.id, text, whom, "assistant")?;
     if json {
         let id = db.event_id_by_body(project.id, None, "blocker", text)?;
         return print_event_json(&db, id, change != db::Change::Unchanged);
     }
     println!("Recorded a blocker for {}: {}", project.name, what_follows(whom));
+    print!("{}", opened_line(opened, &project.name));
     if change == db::Change::Unchanged {
         println!("  the record already held it");
     }
@@ -124,11 +132,13 @@ pub(crate) fn what_follows(whom: WaitsFor) -> String {
 pub(crate) fn note_shipped(project: &str, word: &delivery::Word, json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = working_project(&db, project)?;
+    let opened = at_work(&db, &project, "shipped", Writer::of_command())?;
     let recorded = delivery::record(&db, &project, word)?;
     if json {
         return print_json(&serde_json::json!({ "project": project.name, "shipped": recorded }));
     }
     println!("{}", recorded.sentence(&project.name));
+    print!("{}", opened_line(opened, &project.name));
     if !recorded.registries.is_empty() {
         println!("  reached {}", recorded.registries.join(", "));
     }
@@ -166,6 +176,7 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
     {
         bail!("{} cannot be the neighbour asking {} for something", asker.name, project.name);
     }
+    let opened = at_work(&db, &project, kind, Writer::of_command())?;
     let change = db.record_event(project.id, kind, text, &db::now(), "assistant")?;
     if let Some(id) = db.event_id_by_body(project.id, None, kind, text)? {
         if let Some(principle) = principle {
@@ -175,14 +186,15 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
             db.name_asker(id, asker.id)?;
         }
     }
+    let id = db.event_id_by_body(project.id, None, kind, text)?;
+    let known = known_already(&db, id)?;
     if json {
-        let id = db.event_id_by_body(project.id, None, kind, text)?;
-        return print_event_json(&db, id, change != db::Change::Unchanged);
+        return print_note_json(&db, id, change, &known);
     }
     match (kind, &asker) {
-        ("wish", Some(asker)) => println!("Recorded a wish for {} from {}", project.name, asker.name),
+        ("wish", Some(asker)) => println!("Recorded a wish for {} from {}{}", project.name, asker.name, in_brackets(id)),
         ("next", _) => println!("Set the next step for {}; the next session starts from it", project.name),
-        _ => println!("Recorded a {kind} for {}", project.name),
+        _ => println!("Recorded a {kind} for {}{}", project.name, in_brackets(id)),
     }
     if let Some(principle) = principle {
         println!("  on the principle {principle:?}");
@@ -190,7 +202,21 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
     if change == db::Change::Unchanged {
         println!("  the record already held it");
     }
+    print!("{}", opened_line(opened, &project.name));
+    print!("{}", known_lines(&known));
     Ok(())
+}
+
+/// The id a thing was recorded under, after what says that it was.
+pub(crate) fn in_brackets(id: Option<i64>) -> String {
+    id.map(|id| format!(" [{id}]")).unwrap_or_default()
+}
+
+/// A note as `--json` prints it: the event, and what the record had already
+/// that says the same.
+fn print_note_json(db: &Db, id: Option<i64>, change: db::Change, known: &[Known]) -> Result<()> {
+    let event = id.map(|id| context::read(db, id)).transpose()?;
+    print_json(&serde_json::json!({ "event": event, "changed": change != db::Change::Unchanged, "known": known }))
 }
 
 /// One event whole, by the id the packet printed. Under `--json` it is the
@@ -198,13 +224,14 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
 pub(crate) fn show_events(ids: &[i64], json: bool) -> Result<()> {
     let db = Db::current()?;
     let events = ids.iter().map(|id| context::read(&db, *id)).collect::<Result<Vec<_>>>()?;
+    let events = lessons::with_the_same(&db, events)?;
     if json {
         return print_json(&match events.as_slice() {
             [event] => serde_json::json!({ "event": event }),
             several => serde_json::json!({ "events": several }),
         });
     }
-    let events: Vec<String> = events.iter().map(context::render_whole).collect();
+    let events: Vec<String> = events.iter().map(Read::whole).collect();
     let rest = |shown: usize| format!("rigger event {}", ids[shown..].iter().map(i64::to_string).collect::<Vec<_>>().join(" "));
     print!("{}", fit::several(&events, "\n", rest));
     Ok(())

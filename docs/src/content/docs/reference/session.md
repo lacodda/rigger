@@ -26,6 +26,13 @@ How the work is done here: `rigger rules sample`
 
 Under that comes the [context packet](/rigger/reference/context/), the same that `rigger context sample` prints (v0.63.0): whoever opens a sitting reads it next, every time, so one command gives both. The [rituals](/rigger/reference/rules/) stay a command of their own, for they can be as long as an answer may be.
 
+Between the two stand the lessons more than one project has been taught, five at most, the most often met first (v0.65.0). A sitting that opens on one project is about to work with the same tools as the rest:
+
+```
+Met in more than one project, so look before stepping (`rigger find --again` has the rest):
+  [214] gh run list -c accepts only the full hash; a short one gives an empty list · sample, widget
+```
+
 Nothing else has to change. [`note`](/rigger/reference/note/), `wish`, and the [MCP](/rigger/reference/mcp/) recording tools work exactly as before; the record applies the boundary itself.
 
 For a project on GitHub it also asks how the [checks of its branches](/rigger/reference/sync/#the-checks-of-the-branches) stand, when the answer in the record is older than ten minutes, so that the packet under it says a red one.
@@ -42,6 +49,30 @@ A session on sample is already open, since 2026-09-05T09:12:44Z.
 
 An assistant that lost its place, or a hook that fired again, would otherwise orphan half its events under a session nobody ever ends.
 
+### Work with no sitting open
+
+An assistant ends its sitting, and is asked for one thing more. What it writes down then used to belong to no sitting, and no diary had it. Since v0.66.0 a decision, a finding, a pitfall, a change, a blocker or a release that an assistant records with no sitting open begins one, and the answer says so:
+
+```console
+$ rigger note sample "The reader drops the last row" --kind finding
+Recorded a finding for sample [31]
+  no session was open: one on sample began with this, and `rigger session end sample` closes it
+```
+
+A wish, a question or a line for the next session begins none, and nor does anything a person writes at a terminal of their own.
+
+### What it wrote about a neighbour
+
+A sitting on one project finds things about another: a defect in the library it uses, a wish to place. That is the work of the sitting that wrote it. An assistant names its conversation to every program it starts, so the record knows which sitting that is, whichever project the line is about, and whether or not somebody else has a sitting open there (v0.66.0).
+
+The entry of the sitting lists them under **Соседям.**, a line each. To the neighbour they are news: its packet counts them among what was recorded [since its last session](/rigger/reference/context/#since-the-last-sitting).
+
+### A sitting nobody closed
+
+A window is closed, a machine goes to sleep, and a sitting stays open. Once nothing has been written in it for twelve hours it is over, and it ended when it was last written in: `session start` closes it as of that moment, leaves its entry in the diary and opens another, and so does the first thing an assistant writes down (v0.66.0). `session end` on such a sitting closes it as of the same moment.
+
+Until then the next sitting joined it, and two days' work was one sitting with a night in the middle.
+
 Under `--json` it prints the session and whether it was already open, without the packet - `context --json` gives that:
 
 <!-- json: session start -->
@@ -53,7 +84,8 @@ Under `--json` it prints the session and whether it was already open, without th
 | `session.started_at` | string | When it opened, an RFC 3339 UTC moment. |
 | `session.ended_at` | null | Always `null`: the sitting is open. |
 | `already_open` | boolean | `true` when a sitting was already open and this call joined it. |
-| `kasl` | object | What kasl made of being told about the sitting. |
+| `forgotten_until` | string or null | When the sitting before was last written in, an RFC 3339 UTC moment, if it had been [left open](#a-sitting-nobody-closed) and was closed by this; `null` otherwise. |
+| `kasl` | object or null | What kasl made of being told about the sitting; `null` when it was open already, and kasl had been told. |
 | `kasl.state` | string | `taken` (kasl took it), `absent` (no kasl, or one that does not know `focus`) or `refused` (kasl said no; its first line follows in `kasl.said`). |
 | `kasl.said` | string | Only when `refused`: the first line kasl said. |
 
@@ -103,7 +135,17 @@ Under `--json` it prints the sitting's summary, then what came of closing it:
 | `session.changes[]` | string | One change. |
 | `session.questions` | array | Questions raised for the owner during the sitting. |
 | `session.questions[]` | string | One question. |
-| `session.next_step` | string or null | The line the next session starts from; `null` when none was set. |
+| `session.next_step` | object or null | The line the next session starts from; `null` when none was ever set. |
+| `session.next_step.text` | string | The line. |
+| `session.next_step.day` | string | The day it was left, `YYYY-MM-DD`. |
+| `session.next_step.shipped_since` | array | The versions that have gone out since, the earliest first. |
+| `session.next_step.shipped_since[]` | string | One version. |
+| `session.to_neighbours` | array | What the sitting [wrote about other projects](#what-it-wrote-about-a-neighbour). |
+| `session.to_neighbours[]` | object | One thing. |
+| `session.to_neighbours[].id` | integer | Its id, which `rigger event` reads it by. |
+| `session.to_neighbours[].project` | string | The project it is about. |
+| `session.to_neighbours[].kind` | string | What it is: `decision`, `finding`, `wish` and the rest. |
+| `session.to_neighbours[].body` | string | The text. |
 | `session.shipped` | array | Versions whose tags landed inside the sitting. |
 | `session.shipped[]` | string | One version. |
 | `session.state` | array | What the sitting said about where the work stands: the [state lines](/rigger/reference/note/) written while it was open, oldest first. |
@@ -139,7 +181,7 @@ Under `--json` it prints the sitting's summary, then what came of closing it:
 
 ## What the ritual asks for
 
-The end-of-session ritual has always been a list in a skill file that the assistant had to remember at exactly the moment it was running out of context — which is when it is least likely to remember anything. `end` checks the two things that list names, and says so when they are missing:
+The end-of-session ritual has always been a list in a skill file that the assistant had to remember at exactly the moment it was running out of context — which is when it is least likely to remember anything. `end` checks the two things that list names - a next step and a reason - and says so when they are missing:
 
 ```console
 $ rigger session end sample
@@ -152,6 +194,8 @@ The ritual asks for:
 ```
 
 Work with nothing written down about why is work the record cannot explain later. A sitting that only reasoned is not asked to justify itself — the check looks for changes without reasoning, not for reasoning without changes.
+
+A next step has to be this sitting's own: one left by an earlier sitting says nothing of the work just done, and is asked for again (v0.66.0).
 
 This is not a gate: the session closes either way. rigger reports; what to do about it is yours.
 

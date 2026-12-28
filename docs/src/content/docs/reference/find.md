@@ -5,6 +5,7 @@ description: Search the record across every project at once.
 
 ```
 rigger find [QUERY]... [--project <PROJECT>] [--kind <KIND>]... [--since <DAY>] [--limit <N>] [--whole] [--json]
+rigger find --again [--project <PROJECT>] [--kind <KIND>]... [--since <DAY>] [--limit <N>] [--json]
 ```
 
 Searches every event of every project - decisions, findings, pitfalls, and the changes read out of commit messages - every [document](/rigger/reference/doc/): the visions, the rituals, the research notes - and the [prose of the hubs' own files](#the-prose-of-the-hubs-own-files): the preamble of a plan, its map, the sections of a README. It exists because a record that has been accumulating for a year is past the point where anyone remembers where a thing was settled, and re-deciding something already argued through is the expensive kind of forgetting.
@@ -157,6 +158,39 @@ $ rigger find 57
 Event 57 of sample is finding: `rigger event 57` reads it whole.
 Task 57 of sample is new: Name the axis
 ```
+
+## Lessons met again
+
+`--again` lists the findings and pitfalls that were written down more than once, on different days, in whatever projects: the ones met most often first, and of those the one met last (v0.65.0).
+
+```console
+$ rigger find --again
+3 times, in sample, widget
+  [214] sample · 2026-12-14 · pitfall · gh run list -c accepts only the full hash; a short one gives an empty list
+  before that [130] [97]
+```
+
+A lesson on this list was written down and did not help the next one who needed it. That makes it a candidate for something stronger than a note: a check, a rule of the line, a message of the tool that sets the trap. How two texts are found to say the same is told [where they are written](/rigger/reference/note/#what-was-written-about-the-same-before).
+
+`--project` keeps the lessons that project met, `--kind` and `--since` go by the last time each was written down.
+
+<!-- json: find -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `lessons` | array | The lessons met more than once, the most often met first. |
+| `lessons[]` | object | One lesson. |
+| `lessons[].times` | integer | How many times it was written down. |
+| `lessons[].projects` | array | The projects it was met in, by name. |
+| `lessons[].projects[]` | string | One of them. |
+| `lessons[].last` | object | How it was put the last time. |
+| `lessons[].last.id` | integer | Its id, which `rigger event` reads it whole by. |
+| `lessons[].last.project` | string | The project it was recorded against. |
+| `lessons[].last.kind` | string | `finding` or `pitfall`. |
+| `lessons[].last.day` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `lessons[].last.says` | string | What it says, in one line. |
+| `lessons[].before` | array | The times before that, the newest first. |
+| `lessons[].before[]` | integer | The id of one. |
+| `omitted` | integer | How many more there are than `--limit` let through. |
 
 ## Read whole
 

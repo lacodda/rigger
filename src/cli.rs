@@ -234,6 +234,9 @@ pub(crate) enum Command {
         /// The events whole, as `event` prints them, and what each text says of it
         #[arg(long)]
         whole: bool,
+        /// The lessons met on more than one day, the most often met first
+        #[arg(long, conflicts_with_all = ["query", "whole"])]
+        again: bool,
     },
     /// What led to a version, to a task, or to a project as it is: what was decided, found and hit
     Why {

@@ -30,6 +30,13 @@ The first line says what it is, whose, and when it was recorded. Under it, what 
 
 One that was [put right](/rigger/reference/correct/) says so under its text, with what it said until then.
 
+A finding, a pitfall or a decision that was [written about on other days too](/rigger/reference/note/#what-was-written-about-the-same-before) names them last, the nearest first, five at most (v0.65.0):
+
+```
+Written down on other days too:
+[214] sample · 2026-12-14 · pitfall · gh run list -c accepts only the full hash; a short one gives an empty list
+```
+
 A question or a wish that was [resolved](/rigger/reference/resolve/) is still there to read; its kind says what happened to it - `answered` or `sorted`.
 
 Several ids are read one after another, in the order they are given: `rigger event 4 12 19`. One of them that the record does not have refuses the whole command, naming it.
@@ -84,6 +91,13 @@ The event in the form a write prints it - [`note`](/rigger/reference/note/) and 
 | `event.corrected[].said` | string | The text, whole. |
 | `event.corrected[].by` | string | Who put it right: `owner` or `assistant`. |
 | `event.corrected[].at` | string | When, in RFC 3339 UTC: it said that until then. |
+| `event.same` | array | What says the same and was written down on another day, the nearest first; absent when nothing does. |
+| `event.same[]` | object | One of them. |
+| `event.same[].id` | integer | Its id. |
+| `event.same[].project` | string | The project it was recorded against. |
+| `event.same[].kind` | string | `decision`, `finding` or `pitfall`. |
+| `event.same[].day` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `event.same[].says` | string | What it says, in one line. |
 | `event.ask` | object or null | What a [question](/rigger/reference/ask/) asks of the owner, open or answered; null for anything else. |
 | `event.ask.kind` | string | What it asks: `decide`, `look`, `give` or `check`. |
 | `event.ask.options` | array | The answers to choose from; empty when it is answered in words. |

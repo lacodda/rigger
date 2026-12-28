@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command as TestCommand;
 use serde_json::Value;
 
-use crate::common::{commit, ffmpeg, git, program, releases};
+use crate::common::{ASSISTANTS, commit, ffmpeg, git, program, releases};
 
 /// Commands with no `--json` document of their own, and why.
 const EXEMPT: &[(&str, &str)] = &[("mcp", "it speaks JSON-RPC on stdin and stdout; there is no one document to print")];
@@ -114,6 +114,9 @@ impl Record {
         cmd.env("RIGGER_DATA_DIR", &self.data);
         cmd.env("RIGGER_SKILLS_DIR", self.data.join("skills"));
         cmd.env("CLAUDE_CONFIG_DIR", self.data.join("assistant"));
+        for assistant in ASSISTANTS {
+            cmd.env_remove(assistant);
+        }
         for (key, value) in &self.env {
             cmd.env(key, value);
         }
@@ -361,6 +364,22 @@ fn the_help_is_read_whole() {
     }
 }
 
+const LESSON: &str = "The ruler counts twips and not points, so two margins drift apart";
+
+/// The same lesson from an earlier day, among enough others for the record to
+/// tell a rare word from a common one.
+fn learnt_before(data: &Path) {
+    let conn = rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db")).unwrap();
+    let on_the_day = "INSERT INTO events (project_id, kind, body, created_at) SELECT id, ?1, ?2, '2026-03-11T12:00:00Z' FROM projects WHERE name = ?3";
+    for n in 0..45 {
+        let text = format!("Tray{n} hides drawer{n} behind handle{n}");
+        conn.execute(on_the_day, ["finding", &text, "alpha"]).unwrap();
+    }
+    for project in ["alpha", "echo"] {
+        conn.execute(on_the_day, ["pitfall", LESSON, project]).unwrap();
+    }
+}
+
 #[test]
 fn every_command_prints_the_json_its_page_documents() {
     let data = tempfile::tempdir().unwrap();
@@ -486,6 +505,8 @@ fn fill(r: &mut Record, data: &Path) {
         )
         .unwrap();
 
+    let echo = data.join("echo");
+    std::fs::create_dir(&echo).unwrap();
     let repos = data.join("repos");
     let alpha = repos.join("alpha");
     let beta = repos.join("beta");
@@ -1329,6 +1350,36 @@ fn fill(r: &mut Record, data: &Path) {
         let id = note["event"]["id"].as_i64().unwrap().to_string();
         r.json("resolve", &["resolve", &id]);
     }
+    // A lesson learnt twice, and a stage something is known about.
+    r.json("project add", &["project", "add", echo.to_str().unwrap()]);
+    learnt_before(data);
+    r.json("note", &["note", "beta", LESSON, "--kind", "pitfall"]);
+    let again = r.json(
+        "task note",
+        &["task", "note", "ACME-7310", &format!("{LESSON}, on every page"), "--kind", "finding"],
+    );
+    r.json("event", &["event", &again["event"]["id"].to_string()]);
+    r.json("find", &["find", "--again"]);
+    r.json("version add", &["version", "add", "echo", "v0.1.0", "--task", "the ruler between two margins"]);
+    r.json("context", &["context", "echo"]);
+    // A sitting that wrote about a neighbour, and one nobody closed.
+    r.with("CLAUDE_CODE_SESSION_ID", "a conversation");
+    r.json("session start", &["session", "start", "echo"]);
+    r.json("note", &["note", "beta", "The margin is counted twice", "--kind", "finding"]);
+    r.json("session start", &["session", "start", "echo"]);
+    r.json("session draft", &["session", "draft", "echo"]);
+    r.json("session end", &["session", "end", "echo"]);
+    r.json("session start", &["session", "start", "echo"]);
+    rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute(
+            "UPDATE sessions SET started_at = '2026-03-11T12:00:00Z' WHERE ended_at IS NULL AND conversation IS NOT NULL",
+            [],
+        )
+        .unwrap();
+    r.json("session start", &["session", "start", "echo"]);
+    r.json("session end", &["session", "end", "echo"]);
+    r.with("CLAUDE_CODE_SESSION_ID", "");
     // A neighbour's stage waiting, and what it was waiting for built.
     let waited = r.json("wish", &["wish", "beta", "A reader block", "--from", "alpha", "--waits"]);
     r.json("context", &["context", "beta"]);

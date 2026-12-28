@@ -380,7 +380,7 @@ A line of a project's plan is written about the same way, by the id [`version sh
 
 ```console
 $ rigger task note 57 "A bare word is searched as a prefix: nobody types the star." --kind decision
-Recorded a decision for sample about [57] Search by a bare word (wish 41)
+Recorded a decision for sample about [57] Search by a bare word (wish 41) [214]
 ```
 
 `--principle` names what a decision stands on, as it does in [`note`](/rigger/reference/note/).
@@ -405,6 +405,13 @@ Recorded a decision for sample about [57] Search by a bare word (wish 41)
 | `event.waits_for` | string or null | Whom a [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) waits for, `owner` or `service`; null for anything else. |
 | `event.ask` | null | Always null: a question is asked about a project, not a card. |
 | `changed` | boolean | Whether this write put the event there; `false` when the record already held it. |
+| `known` | array | What was [written about the same](/rigger/reference/note/#what-was-written-about-the-same-before) before, the nearest first, three at most; empty when it is news. |
+| `known[]` | object | One of them. |
+| `known[].id` | integer | Its id. |
+| `known[].project` | string | The project it was recorded against. |
+| `known[].kind` | string | `decision`, `finding` or `pitfall`. |
+| `known[].day` | string | The day it was recorded, `YYYY-MM-DD`. |
+| `known[].says` | string | What it says, in one line. |
 
 ## The packet of a card
 
