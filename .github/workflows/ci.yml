@@ -7,6 +7,16 @@ on:
     paths-ignore: ['docs/**']
   pull_request:
     paths-ignore: ['docs/**']
+  # Once a day, macOS with it.
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+# A push makes the run of the one before it pointless. A release commit is
+# never such a one: its run is what the tag waits for.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.sha || github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -38,8 +48,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # An early build is not made for macOS, and its machines are few.
-        os: ${{ fromJSON(github.ref_name == 'next' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+        # The machines with macOS are few, and a push waited an hour for one:
+        # they take the release commit, the daily run and whoever asks. An early
+        # build is not made for them.
+        os: ${{ fromJSON(github.ref_name != 'next' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'chore(release)')) && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable

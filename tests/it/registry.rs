@@ -164,4 +164,9 @@ fn a_repository_given_an_address_later_is_found_by_the_next_sync() {
     sync("said");
     sync("nothing");
     assert_eq!(remote(data.path()), "https://github.com/acme/sample.git");
+
+    // Whoever reads git learns it: nobody has to know which command does.
+    git(&root, &["remote", "set-url", "origin", "https://github.com/acme/widget.git"]);
+    crate::common::output(data.path(), &["queue"]);
+    assert_eq!(remote(data.path()), "https://github.com/acme/widget.git");
 }
