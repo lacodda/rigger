@@ -670,12 +670,16 @@ fn two_projects() -> tempfile::TempDir {
     data
 }
 
-/// Puts everything a sitting holds a day and a half into the past.
-fn long_ago(data: &Path) {
-    let ago = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-36 hours')";
-    database(data)
-        .execute_batch(&format!("UPDATE sessions SET started_at = {ago}; UPDATE events SET created_at = {ago};"))
+/// Puts everything a sitting holds a day and a half into the past, and says
+/// which moment that is.
+fn long_ago(data: &Path) -> String {
+    let db = database(data);
+    let at: String = db
+        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-36 hours')", [], |r| r.get(0))
         .unwrap();
+    db.execute("UPDATE sessions SET started_at = ?1", [&at]).unwrap();
+    db.execute("UPDATE events SET created_at = ?1", [&at]).unwrap();
+    at
 }
 
 #[test]
@@ -749,8 +753,7 @@ fn a_forgotten_sitting_ends_when_it_was_last_written_in() {
     let data = data.path();
     output(data, &["session", "start", "sample"]);
     note(data, "sample", "decision", "Rows are counted from one");
-    long_ago(data);
-    let last: String = database(data).query_row("SELECT max(created_at) FROM events", [], |r| r.get(0)).unwrap();
+    let last = long_ago(data);
 
     let started = json(data, &["session", "start", "sample"]);
     assert_eq!(started["forgotten_until"], last.as_str());
@@ -763,12 +766,9 @@ fn a_forgotten_sitting_ends_when_it_was_last_written_in() {
 
     // And one closed by hand after a night ends the evening before.
     note(data, "sample", "decision", "Rows are named");
-    long_ago(data);
+    let last = long_ago(data);
     let ended = json(data, &["session", "end", "sample"]);
-    assert!(
-        ended["session"]["ended_at"].as_str().unwrap() <= last.as_str().max(ended["session"]["started_at"].as_str().unwrap()),
-        "{ended}"
-    );
+    assert_eq!(ended["session"]["ended_at"], last.as_str());
 }
 
 #[test]
