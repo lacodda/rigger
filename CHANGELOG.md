@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.65.0] - 2026-12-28
+
+### Features
+- Say what was written about the same before
+- List the lessons met more than once
+- Name what is known about the tasks of a stage
+
 ## [0.64.0] - 2026-12-28
 
 ### Features
