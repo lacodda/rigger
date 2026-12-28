@@ -40,6 +40,16 @@ export const queries = {
   record: () => queryOptions({ queryKey: ['record'], queryFn: api.record }),
   faces: () => queryOptions({ queryKey: ['record', 'faces'], queryFn: api.faces }),
   inbox: () => queryOptions({ queryKey: ['record', 'inbox'], queryFn: api.inbox }),
+  line: () => queryOptions({ queryKey: ['record', 'line'], queryFn: api.line }),
+  /** Reads git in every project, so it is not asked for again with each word
+   *  somebody writes in the record: now and then, and on coming back. */
+  turns: () =>
+    queryOptions({
+      queryKey: ['turns'],
+      queryFn: api.nextTurns,
+      staleTime: 30_000,
+      refetchInterval: 120_000,
+    }),
   channel: () => queryOptions({ queryKey: ['channel'], queryFn: api.updateChannel }),
   /** Asked of GitHub: once a window and by a press, not on every focus. */
   update: () =>

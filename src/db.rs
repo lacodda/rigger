@@ -229,6 +229,7 @@ impl Project {
 /// repository it made `sync` warn on every run; recorded as a service it
 /// vanished from the line's skill, which is where a session looks for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     /// A checkout on disk, which `sync` reads.

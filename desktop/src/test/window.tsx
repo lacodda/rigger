@@ -27,6 +27,8 @@ const USUAL: Record<string, Answer> = {
   record: () => READY,
   faces: () => [{ name: 'sample', code: 'sa', accent: null, accent2: null }],
   inbox: () => NOTHING_WAITS,
+  line: () => [],
+  next_turns: () => [],
   update_channel: () => 'stable',
   new_rigger: () => null,
 }

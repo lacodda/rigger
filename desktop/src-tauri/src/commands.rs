@@ -1,6 +1,6 @@
 //! What the page may ask for.
 
-use rigger::window::{self, Answer, Face, Inbox, RecordAt};
+use rigger::window::{self, Answer, Face, Inbox, RecordAt, Row, Turn};
 use tauri::WebviewWindow;
 
 use crate::problem::{Result, aside};
@@ -34,6 +34,18 @@ pub async fn faces() -> Result<Vec<Face>> {
 #[tauri::command]
 pub async fn inbox() -> Result<Inbox> {
     aside(|| Ok(window::inbox()?)).await
+}
+
+/// Where every project stands.
+#[tauri::command]
+pub async fn line() -> Result<Vec<Row>> {
+    aside(|| Ok(window::line()?)).await
+}
+
+/// The turns ahead and why.
+#[tauri::command]
+pub async fn next_turns() -> Result<Vec<Turn>> {
+    aside(|| Ok(window::next()?)).await
 }
 
 /// Records what the owner said to a question or a blocker.

@@ -66,6 +66,7 @@ use crate::db::{Db, Kind};
 
 /// Why a project comes where it does, strongest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum Reason {
     Unfinished,
@@ -75,6 +76,7 @@ pub enum Reason {
 
 /// What a project holds that has not gone out: the turn it is on is not over.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Unfinished {
     /// Tracked files changed and not committed.
     pub changed: usize,
@@ -158,6 +160,7 @@ impl Unfinished {
 
 /// An event that asked for a project to come first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Note {
     /// The id `rigger resolve` closes it by.
     pub id: i64,
@@ -219,6 +222,7 @@ pub struct Standing {
 
 /// A version somebody is building.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Building {
     pub version: String,
     pub title: Option<String>,
@@ -261,6 +265,7 @@ pub struct Stage {
 
 /// One project in the order, with what put it there.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Candidate {
     pub project: String,
     pub kind: Kind,

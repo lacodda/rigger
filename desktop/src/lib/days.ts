@@ -25,6 +25,13 @@ export function useDays() {
     short: written({ day: 'numeric', month: 'long' }),
     /** `Thursday, 24 December` */
     long: written({ weekday: 'long', day: 'numeric', month: 'long' }),
+    /** `24.12`, for a day among others */
+    number: written({ day: '2-digit', month: '2-digit' }),
+    /** `14:05`, of a moment and not of a day */
+    time: (moment: string) =>
+      new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' }).format(
+        new Date(moment),
+      ),
     /** `21 days`, or `today` */
     age: (days: number) => (days === 0 ? t('days.today') : t('days.count', { count: days })),
   }

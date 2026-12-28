@@ -24,6 +24,7 @@ pub const LOOK_AGAIN_AFTER: i64 = 3;
 
 /// Whom a blocker waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, clap::ValueEnum)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum WaitsFor {
     /// Only the owner can put it right: a key, an account, a month of use
@@ -54,6 +55,7 @@ impl WaitsFor {
 
 /// A blocker as every screen says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Blocker {
     /// The id `rigger resolve` closes it by.
     pub id: i64,

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, ArrowUp, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUp, Bell, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useCommand } from '@/components/ui/commands'
 import { Kbd } from '@/components/ui/kbd'
@@ -66,6 +66,8 @@ export function Titlebar() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [searching, setSearching] = useState(false)
+  const line = useQuery(queries.line()).data ?? []
+  const red = line.filter((row) => row.checks?.standing === 'red').length
   useCommand({
     id: 'palette',
     label: t('palette.open'),
@@ -91,6 +93,20 @@ export function Titlebar() {
             {t('palette.open')}
             <Kbd keys="Mod+K" className="ml-auto" />
           </Button>
+        }
+        actions={
+          red > 0 && (
+            <Button
+              variant="icon"
+              size="sm"
+              render={<Link to="/today" />}
+              aria-label={t('shell.red', { count: red })}
+              title={t('shell.red', { count: red })}
+            >
+              <Bell aria-hidden />
+              <span className="text-bad">{red}</span>
+            </Button>
+          )
         }
       >
         <div className="flex items-center">

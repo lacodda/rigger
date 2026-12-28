@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, GitFork, Hand, KeyRound, OctagonPause, type LucideIcon } from 'lucide-react'
 import { useCommands, type Command } from '@/components/ui/commands'
@@ -24,6 +25,7 @@ import {
   type Entry,
   type Group,
 } from '@/screens/inbox/entries'
+import { TodayAside } from '@/screens/today/TodayAside'
 
 const ICONS: Record<Group, LucideIcon> = {
   holds: OctagonPause,
@@ -43,8 +45,10 @@ export function InboxScreen() {
   const inbox = useQuery(queries.inbox())
   const entries = inbox.data === undefined ? [] : entriesOf(inbox.data)
 
-  const [stand, setStand] = useState({ id: 0, place: 0 })
-  const [openId, setOpen] = useState<number>()
+  // Another screen that names an entry leads to it opened.
+  const asked = (useLocation().state as { open?: number } | null)?.open
+  const [stand, setStand] = useState({ id: asked ?? 0, place: 0 })
+  const [openId, setOpen] = useState(asked)
   const [draft, setDraft] = useState(NOTHING)
   const rows = useRef(new Map<number, HTMLElement>())
 
@@ -197,76 +201,79 @@ export function InboxScreen() {
     undefined,
   )
   return (
-    <ScrollArea render={<main />} orientation="vertical" className="h-full">
-      <header className="border-b border-line px-5 pt-3 pb-2.5">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold">{t('screen.inbox')}</h1>
-          <span className="text-sm text-faint">{days.long(new Date())}</span>
-          <Hints />
-        </div>
-        <p className="text-sm text-dim">
-          {oldest === undefined
-            ? t('inbox.nothingLong')
-            : `${t('inbox.waiting', { count: entries.length })} ${t('inbox.oldest', {
-                id: oldest.id,
-                age: days.age(daysSince(oldest.date)),
-              })}`}
-        </p>
-      </header>
-      {entries.length === 0 && (
-        <div className="grid place-items-center p-10">
-          <EmptyState title={t('inbox.nothing')} body={t('inbox.nothingIs')} />
-        </div>
-      )}
-      {GROUPS.map((key) => {
-        const mine = entries.filter((entry) => entry.group === key)
-        const Icon = ICONS[key]
-        return (
-          mine.length > 0 && (
-            <section key={key} aria-label={t(`inbox.group.${key}`)}>
-              <h2 className="flex items-center gap-2 border-b border-line px-5 pt-3.5 pb-1.5 text-sm font-semibold">
-                <Icon aria-hidden className="size-4 text-dim" />
-                {t(`inbox.group.${key}`)}
-                <span className="font-mono font-normal text-faint">{mine.length}</span>
-                <span className="text-xs font-normal text-faint">{t(`inbox.hint.${key}`)}</span>
-              </h2>
-              <ul>
-                {mine.map((entry) => (
-                  <li key={entry.id}>
-                    {entry.id === open?.id ? (
-                      <EntryCard
-                        entry={entry}
-                        draft={draft}
-                        busy={busy}
-                        ready={answer != null}
-                        onDraft={setDraft}
-                        onPick={(number) => pick(entry, number)}
-                        onSend={send}
-                        onLater={() => later(entry)}
-                        onFold={fold}
-                      />
-                    ) : (
-                      <EntryRow
-                        entry={entry}
-                        current={open === undefined && entry.id === at?.id}
-                        hold={(row) => {
-                          if (row === null) rows.current.delete(entry.id)
-                          else rows.current.set(entry.id, row)
-                        }}
-                        onOpen={() => unfold(entry)}
-                        onPick={(number) => pick(entry, number)}
-                        onLater={() => later(entry)}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
+    <div className="grid h-full min-h-0 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <ScrollArea render={<main />} orientation="vertical" className="h-full">
+        <header className="border-b border-line px-5 pt-3 pb-2.5">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="text-xl font-semibold">{t('screen.inbox')}</h1>
+            <span className="text-sm text-faint">{days.long(new Date())}</span>
+            <Hints />
+          </div>
+          <p className="text-sm text-dim">
+            {oldest === undefined
+              ? t('inbox.nothingLong')
+              : `${t('inbox.waiting', { count: entries.length })} ${t('inbox.oldest', {
+                  id: oldest.id,
+                  age: days.age(daysSince(oldest.date)),
+                })}`}
+          </p>
+        </header>
+        {entries.length === 0 && (
+          <div className="grid place-items-center p-10">
+            <EmptyState title={t('inbox.nothing')} body={t('inbox.nothingIs')} />
+          </div>
+        )}
+        {GROUPS.map((key) => {
+          const mine = entries.filter((entry) => entry.group === key)
+          const Icon = ICONS[key]
+          return (
+            mine.length > 0 && (
+              <section key={key} aria-label={t(`inbox.group.${key}`)}>
+                <h2 className="flex items-center gap-2 border-b border-line px-5 pt-3.5 pb-1.5 text-sm font-semibold">
+                  <Icon aria-hidden className="size-4 text-dim" />
+                  {t(`inbox.group.${key}`)}
+                  <span className="font-mono font-normal text-faint">{mine.length}</span>
+                  <span className="text-xs font-normal text-faint">{t(`inbox.hint.${key}`)}</span>
+                </h2>
+                <ul>
+                  {mine.map((entry) => (
+                    <li key={entry.id}>
+                      {entry.id === open?.id ? (
+                        <EntryCard
+                          entry={entry}
+                          draft={draft}
+                          busy={busy}
+                          ready={answer != null}
+                          onDraft={setDraft}
+                          onPick={(number) => pick(entry, number)}
+                          onSend={send}
+                          onLater={() => later(entry)}
+                          onFold={fold}
+                        />
+                      ) : (
+                        <EntryRow
+                          entry={entry}
+                          current={open === undefined && entry.id === at?.id}
+                          hold={(row) => {
+                            if (row === null) rows.current.delete(entry.id)
+                            else rows.current.set(entry.id, row)
+                          }}
+                          onOpen={() => unfold(entry)}
+                          onPick={(number) => pick(entry, number)}
+                          onLater={() => later(entry)}
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
           )
-        )
-      })}
-      <Quiet inbox={inbox.data} onBack={(id) => putting.mutate({ id, day: 'today' })} />
-    </ScrollArea>
+        })}
+        <Quiet inbox={inbox.data} onBack={(id) => putting.mutate({ id, day: 'today' })} />
+      </ScrollArea>
+      <TodayAside />
+    </div>
   )
 }
 

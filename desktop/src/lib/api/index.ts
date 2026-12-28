@@ -9,8 +9,10 @@ import type { Face } from '@/lib/api/generated/Face'
 import type { Inbox } from '@/lib/api/generated/Inbox'
 import type { NewRigger } from '@/lib/api/generated/NewRigger'
 import type { RecordAt } from '@/lib/api/generated/RecordAt'
+import type { Row } from '@/lib/api/generated/Row'
+import type { Turn } from '@/lib/api/generated/Turn'
 
-export type { Answer, Channel, Face, Inbox, NewRigger, RecordAt }
+export type { Answer, Channel, Face, Inbox, NewRigger, RecordAt, Row, Turn }
 
 /** The page has painted: the window can be seen. */
 export const showPainted = () => invoke<void>('show_painted')
@@ -27,6 +29,10 @@ export const onRecordChanged = (told: () => void) => listen('record-changed', to
 export const faces = () => invoke<Face[]>('faces')
 /** What waits for the owner. */
 export const inbox = () => invoke<Inbox>('inbox')
+/** Where every project of the line stands. */
+export const line = () => invoke<Row[]>('line')
+/** The turns ahead and why. Reads git across the line: seconds, not a blink. */
+export const nextTurns = () => invoke<Turn[]>('next_turns')
 /** Record what the owner said to a question or a blocker. */
 export const answer = (id: number, answer: Answer) => invoke<void>('answer', { id, answer })
 /** Put a question off until a day, as `+7d`; `today` has it back. Answers with

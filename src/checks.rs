@@ -21,6 +21,7 @@ use crate::github::{self, Unread};
 
 /// How a branch's checks stand, taken together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum Standing {
     /// Its newest commit has none.
@@ -32,6 +33,7 @@ pub enum Standing {
 
 /// How a check that did not pass ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum End {
     Failed,
@@ -59,6 +61,7 @@ impl End {
 
 /// A check that did not pass.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Failed {
     /// The workflow it is a job of; a status another service set has none.
     pub workflow: Option<String>,
@@ -96,6 +99,7 @@ pub struct Seen {
 
 /// The same as the record holds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Checks {
     pub standing: Standing,
     pub branch: String,

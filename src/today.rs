@@ -26,6 +26,7 @@ const LATELY: i64 = 7;
 
 /// Where one project stands.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Row {
     pub project: String,
     pub kind: Kind,
@@ -55,6 +56,7 @@ pub struct Row {
 
 /// A version that went out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Out {
     pub version: String,
     pub title: Option<String>,
@@ -63,6 +65,7 @@ pub struct Out {
 
 /// A release between its commit and its shops.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Release {
     pub version: String,
     pub step: Step,
@@ -73,6 +76,7 @@ pub struct Release {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum Step {
     /// Its commit is being checked; the tag comes after.
@@ -83,6 +87,7 @@ pub enum Step {
 
 /// A version being built, and how far it got.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Stretch {
     pub version: String,
     pub title: Option<String>,
@@ -94,6 +99,7 @@ pub struct Stretch {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Conditions {
     pub met: usize,
     pub of: usize,
@@ -101,6 +107,7 @@ pub struct Conditions {
 
 /// A milestone still to begin. One that waits outside the plan has no number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Milestone {
     pub version: Option<String>,
     pub title: Option<String>,
@@ -108,6 +115,7 @@ pub struct Milestone {
 
 /// One turn ahead: whose it is, why, and what it is about.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Turn {
     #[serde(flatten)]
     pub candidate: Candidate,
@@ -118,6 +126,7 @@ pub struct Turn {
 
 /// A theme and where it stands in its version, counted from one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Place {
     pub title: String,
     pub place: usize,

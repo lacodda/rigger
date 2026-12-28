@@ -27,6 +27,8 @@ fn export_all(dir: &Path) {
         rigger::window::Face,
         rigger::window::Inbox,
         rigger::window::Answer,
+        rigger::window::Row,
+        rigger::window::Turn,
         rigger_desktop::problem::Problem,
         rigger_desktop::releases::Channel,
         rigger_desktop::updates::NewRigger,

@@ -23,6 +23,9 @@ const PAINTED_WITHIN: Duration = Duration::from_secs(5);
 /// How often the record is looked at for what others wrote in it.
 const LOOKED_AT_EVERY: Duration = Duration::from_secs(1);
 
+/// How often it is seen to whether GitHub has to be asked about the checks.
+const CHECKS_ASKED_EVERY: Duration = Duration::from_secs(60);
+
 /// Runs the application until its window is closed.
 ///
 /// # Panics
@@ -49,6 +52,7 @@ pub fn run() {
         .setup(|app| {
             show_in_the_end(app.handle());
             tell_of_changes(app.handle());
+            look_at_the_checks();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -57,6 +61,8 @@ pub fn run() {
             commands::prepare_record,
             commands::faces,
             commands::inbox,
+            commands::line,
+            commands::next_turns,
             commands::answer,
             commands::put_off,
             updates::update_channel,
@@ -102,6 +108,18 @@ fn tell_of_changes(app: &AppHandle) {
                 seen = now;
                 let _ = app.emit("record-changed", ());
             }
+        }
+    });
+}
+
+/// Keeps the record's word on the checks fresh while the window is open. What
+/// it learns reaches the page as any other change of the record does.
+fn look_at_the_checks() {
+    std::thread::spawn(|| {
+        loop {
+            // A record that is not ready yet, or no network: the next time.
+            let _ = rigger::window::look();
+            std::thread::sleep(CHECKS_ASKED_EVERY);
         }
     });
 }

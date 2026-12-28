@@ -16,10 +16,20 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::checks;
 pub use crate::commands::inbox::Inbox;
 use crate::commands::{inbox, note};
 use crate::db::{self, Db, SCHEMA_VERSION};
 use crate::paths;
+use crate::today;
+pub use crate::today::{Row, Turn};
+
+/// How many turns ahead the window names.
+const TURNS: usize = 5;
+
+/// How long an answer of GitHub's is good for, in minutes: a branch being
+/// checked is watched, the rest is looked at now and then.
+const LOOKED_AT: (i64, i64) = (1, 5);
 
 /// How the record of this machine stands against this program.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -131,6 +141,35 @@ pub fn faces() -> Result<Vec<Face>> {
 /// What waits for the owner, across the line.
 pub fn inbox() -> Result<Inbox> {
     inbox::gather(&open()?, None)
+}
+
+/// Where every project of the line stands. Reads the record alone.
+pub fn line() -> Result<Vec<Row>> {
+    today::rows(&open()?)
+}
+
+/// The turns ahead and why. Reads git across the line, which takes seconds.
+pub fn next() -> Result<Vec<Turn>> {
+    today::next(&open()?, TURNS)
+}
+
+/// Asks GitHub how the main branches stand, where the last answer has grown
+/// old, and keeps it in the record. Without `gh` or a network nothing changes.
+pub fn look() -> Result<()> {
+    let db = open()?;
+    let projects = db.projects()?;
+    let mut running = Vec::new();
+    let mut resting = Vec::new();
+    for project in projects {
+        let checks = db.checks(project.id)?;
+        match checks.is_some_and(|checks| checks.standing == checks::Standing::Running) {
+            true => running.push(project),
+            false => resting.push(project),
+        }
+    }
+    let (soon, later) = LOOKED_AT;
+    checks::look(&db, &running, jiff::SignedDuration::from_mins(soon))?;
+    checks::look(&db, &resting, jiff::SignedDuration::from_mins(later))
 }
 
 /// What the owner says to something that waits for them.

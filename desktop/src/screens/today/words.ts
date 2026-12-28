@@ -1,0 +1,98 @@
+import type { TFunction } from 'i18next'
+import type { Turn } from '@/lib/api'
+import type { Checks } from '@/lib/api/generated/Checks'
+import type { Note } from '@/lib/api/generated/Note'
+import type { Release } from '@/lib/api/generated/Release'
+import type { Unfinished } from '@/lib/api/generated/Unfinished'
+import type { useDays } from '@/lib/days'
+import { bare, spoken } from '@/lib/versions'
+import type { Outing } from '@/screens/today/digest'
+
+type Days = ReturnType<typeof useDays>
+
+/** A line of the record without the marks of its markdown code. */
+const plain = (line: string) => line.replaceAll('`', '')
+
+/** What a turn is about: its release, a theme, a refactoring, a version. */
+export function aboutOf(t: TFunction, turn: Turn): string {
+  // Nothing can go out of a red branch: mending it is what the turn begins with.
+  if (turn.unfinished?.red != null) return t('today.about.mend')
+  const version = spoken(turn.version)
+  if (turn.assembled > 0) return t('today.about.release', { version: bare(turn.version) })
+  if (turn.refactor) return t('today.about.refactor')
+  if (turn.theme !== null)
+    return t('today.about.theme', { ...turn.theme, theme: plain(turn.theme.title), version })
+  if (turn.title !== null) return t('today.about.version', { version, title: turn.title })
+  return turn.version === 'unplanned' ? t('today.about.unplanned') : version
+}
+
+/** Why a turn comes where it does, in the order the queue weighs it. */
+export function whyOf(t: TFunction, days: Days, turn: Turn): string {
+  const [stopped] = turn.blockers
+  const asks = turn.moved.length > 0 ? [headsOf(t, turn.moved)] : []
+  const reason = {
+    unfinished: () => [...leftOver(t, days, turn.unfinished), ...asks],
+    moved: () => asks,
+    turn: () => [
+      turn.last_turn === null
+        ? t('today.why.first')
+        : t('today.why.turn', { count: turn.waited, weight: turn.weight }),
+      ...asks,
+    ],
+  }[turn.reason]()
+  return [
+    ...(stopped ? [t('today.why.lookAgain', { what: plain(stopped.head), id: stopped.id })] : []),
+    ...reason,
+  ].join('; ')
+}
+
+function headsOf(t: TFunction, [first, ...rest]: Note[]): string {
+  if (first === undefined) return ''
+  const said = `${plain(first.head)} [${first.id}]`
+  return rest.length === 0 ? said : t('today.why.andMore', { said, count: rest.length })
+}
+
+function leftOver(t: TFunction, days: Days, left: Unfinished | null): string[] {
+  if (left === null) return []
+  const files = left.changed + left.untracked
+  return [
+    left.assembled !== null && t('today.why.assembled', { version: spoken(left.assembled) }),
+    left.red !== null && t('today.why.red'),
+    left.undelivered !== null && t('today.why.undelivered'),
+    left.operation !== null && t('today.why.operation', { operation: left.operation }),
+    files > 0 && t('today.why.files', { count: files }),
+    left.unpushed > 0 && t('today.why.unpushed', { count: left.unpushed }),
+    left.untagged.length > 0 && t('today.why.untagged', { count: left.untagged.length }),
+    left.sitting !== null &&
+      t(left.sitting_live === true ? 'today.why.atWork' : 'today.why.sitting', {
+        day: days.number(left.sitting),
+      }),
+  ].filter((said) => said !== false)
+}
+
+/** What failed, by the names of the checks, and since when. */
+export function redOf(t: TFunction, days: Days, checks: Checks): string {
+  const [first, second, ...rest] = checks.failed.map((one) => one.job)
+  const named = [first, second].filter(Boolean).join(', ')
+  const what =
+    rest.length === 0 ? named : t('today.why.andMore', { said: named, count: rest.length })
+  return checks.red_since === null
+    ? what
+    : t('today.redSince', { what, day: days.number(new Date(checks.red_since)) })
+}
+
+/** How far a release got. */
+export function stepOf(t: TFunction, release: Release): string {
+  const step = t(`today.step.${release.step}`)
+  return release.done === null || release.total === null
+    ? step
+    : `${step}, ${t('today.ofChecks', { done: release.done, total: release.total })}`
+}
+
+/** `1.29.1`, or `5 releases, up to 1.39.0`: a week of patches is one line. */
+export function outOf(t: TFunction, { versions }: Outing): string {
+  const newest = versions[0] === undefined ? '' : bare(versions[0].version)
+  return versions.length < 3
+    ? versions.map((one) => bare(one.version)).join(', ')
+    : t('today.releases', { count: versions.length, newest })
+}
