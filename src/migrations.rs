@@ -1132,9 +1132,11 @@ pub const MIGRATIONS: &[&str] = &[
     CREATE INDEX asks_within ON asks(within) WHERE within IS NOT NULL;
     ",
     // 58: what a release is called in its repository, where that is not what
-    // the version is called here: `1.60.0`, `jq-1.8.2`.
+    // the version is called here: `1.60.0`, `jq-1.8.2`. And a stage read from
+    // `(as v0.4.1)` is not called `v0.4.1)`.
     "
     ALTER TABLE versions ADD COLUMN tag TEXT;
+    UPDATE OR IGNORE versions SET name = rtrim(name, ')],;:.') WHERE name <> rtrim(name, ')],;:.');
     ",
     // 59: what a decision is the answer to. An answer used to be kept as the
     // question with the answer under it, so every list of decisions showed the

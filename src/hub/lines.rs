@@ -58,7 +58,8 @@ pub(super) fn heading(line: &str) -> Option<(usize, &str)> {
 /// version it leads to, so a heading about one closed that stage. It stays
 /// what it is in the file, a heading of its prose.
 pub(super) fn leading_version(text: &str) -> Option<&str> {
-    let word = text.split_whitespace().next()?;
+    // The sentence around it ends a word too: `(as v0.4.1)`, `v0.4.0: Charts`.
+    let word = text.split_whitespace().next()?.trim_end_matches([')', ']', ',', ';', ':', '.']);
     let rest = word.strip_prefix('v')?;
     let mut parts = rest.split('.');
     let first = parts.next()?;
@@ -103,9 +104,7 @@ pub(super) fn trailing_date(text: &str) -> Option<String> {
 pub(super) fn released_version(tail: &str) -> Option<&str> {
     let at = tail.find("выпущен")?;
     let rest = &tail[at..];
-    rest.split(|c: char| c.is_whitespace() || c == '*')
-        .filter_map(|word| leading_version(word).filter(|v| v.len() == word.len()))
-        .next()
+    rest.split(|c: char| c.is_whitespace() || c == '*').find_map(leading_version)
 }
 
 /// The text of a heading line without its marks: `## Блок «Ядро»` says
