@@ -731,6 +731,8 @@ fn without_gate<'a>(kind: &str, body: &'a str, gate: Option<&str>) -> std::borro
 pub fn headline(text: &str) -> String {
     let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
     let first = first.trim_start_matches('#').trim_start();
+    // Written in a list, it came with the mark of the list.
+    let first = first.strip_prefix("- ").or(first.strip_prefix("* ")).unwrap_or(first).trim_start();
     if let Some(rest) = first.strip_prefix("**")
         && let Some(end) = rest.find("**")
     {
@@ -1557,6 +1559,8 @@ mod tests {
         let wish = "`rigger why <task>` - only versions today. A task has no bounds in time.\n\nMore detail.";
         assert_eq!(headline(wish), "`rigger why <task>` - only versions today.");
         assert_eq!(headline("# A title line\n\nbody"), "A title line");
+        assert_eq!(headline("- **Read ODS too**\n\n  Some arrive so."), "Read ODS too");
+        assert_eq!(headline("* read ODS too"), "read ODS too");
     }
 
     #[test]

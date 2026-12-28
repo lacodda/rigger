@@ -103,7 +103,7 @@ Last shipped: v0.1.0 on 2026-10-07
 - label the axes [task 2]
 
 ## Wishes, not yet sorted
-- [2] - 05.09.2026 · Read ODS too (+51 chars)
+- [2] 05.09.2026 · Read ODS too (+53 chars)
 
 ## Recent
 - [4] 2026-10-07 · change · fix: keep merged cells
