@@ -98,17 +98,30 @@ fn a_release_that_does_not_come_down_leaves_the_program_as_it_was() {
 #[test]
 fn the_alpha_is_for_whoever_asked_for_it() {
     let current = concat!("v", env!("CARGO_PKG_VERSION"));
-    let tags = ["v99.0.0-alpha.10", current, "v99.0.0-alpha.9", "lacodda-mcp-v100.0.0"];
-    let installed = Installed::new(current, &tags);
+    // An early build goes on with the early ones until its person says, and
+    // goes back to a release though its number is the lower one.
+    let early = current.contains('-');
+    let release = if early { "v1.0.0" } else { current };
+    let unasked = if early { "alpha" } else { "stable" };
+    let of_stable = if early { "1.0.0".into() } else { Value::Null };
+
+    let tags = ["v99.0.0-alpha.10", release, "v99.0.0-alpha.9", "lacodda-mcp-v100.0.0"];
+    let installed = Installed::new(release, &tags);
     let newest = |args: &[&str]| -> Value { serde_json::from_str(&installed.said(args)).unwrap() };
-    let stable = newest(&["--check", "--json"]);
-    assert_eq!((&stable["channel"], &stable["newest"]), (&"stable".into(), &Value::Null));
+    assert_eq!(newest(&["--check", "--json"])["channel"], unasked);
+    let stable = newest(&["--check", "--json", "--channel", "stable"]);
+    assert_eq!((&stable["channel"], &stable["newest"]), (&"stable".into(), &of_stable));
     let alpha = newest(&["--check", "--json", "--channel", "alpha"]);
     assert_eq!((&alpha["channel"], &alpha["newest"]), (&"alpha".into(), &"99.0.0-alpha.10".into()));
     // Chosen once, it stays chosen.
     assert_eq!(newest(&["--check", "--json"])["channel"], "alpha");
-    let back = installed.said(&["--channel", "stable"]);
-    assert!(back.contains("is the newest of the stable channel"), "{back}");
+    let back = installed.said(&["--check", "--channel", "stable"]);
+    let told = if early {
+        "rigger 1.0.0 is out"
+    } else {
+        "is the newest of the stable channel"
+    };
+    assert!(back.contains(told), "{back}");
 }
 
 #[test]
