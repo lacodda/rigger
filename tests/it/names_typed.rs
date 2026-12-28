@@ -104,7 +104,7 @@ fn a_search_is_as_many_words_as_were_typed() {
     assert!(!said.contains("in quotes"), "{said}");
 }
 
-/// What is typed most and was refused: the plan by its name, a project in the
+/// What is typed most and was refused: a project in the
 /// place of a group's second word, a task by its id alone.
 #[test]
 fn a_name_stands_in_the_place_of_the_second_word() {
@@ -119,13 +119,12 @@ fn a_name_stands_in_the_place_of_the_second_word() {
     let id = crate::common::json(data.path(), &["version", "show", "sample"])["tasks"][0]["id"].to_string();
     for (typed, meant) in [
         (vec!["version", "sample"], vec!["version", "list", "sample"]),
-        (vec!["plan", "sample"], vec!["version", "list", "sample"]),
-        (vec!["plan", "sample", "v0.2.0"], vec!["version", "show", "sample", "v0.2.0"]),
-        (vec!["--json", "plan", "sample"], vec!["version", "list", "sample", "--json"]),
+        (vec!["version", "sample", "v0.2.0"], vec!["version", "show", "sample", "v0.2.0"]),
+        (vec!["--json", "version", "sample"], vec!["version", "list", "sample", "--json"]),
         (vec!["project", "sample"], vec!["project", "show", "sample"]),
         (vec!["doc", "sample"], vec!["doc", "list", "sample"]),
         (vec!["doc", "sample", "vision"], vec!["doc", "show", "sample", "vision"]),
-        (vec!["links", "sample"], vec!["link", "list", "sample"]),
+        (vec!["link", "sample"], vec!["link", "list", "sample"]),
         (vec!["later", "sample"], vec!["later", "list", "sample"]),
         (vec!["ideas", "list"], vec!["ideas"]),
         (vec!["task", &id], vec!["why", &id]),

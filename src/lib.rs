@@ -106,6 +106,7 @@ use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_re
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
 use crate::commands::moved::project_moved;
 use crate::commands::note::{ask_within, correct, note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
+use crate::commands::plan::plan;
 use crate::commands::print_json;
 use crate::commands::profile::{init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -397,6 +398,7 @@ fn run(cli: Cli) -> Result<()> {
         } => write_skill(install || dir.is_some(), dir.as_deref(), replace, template.as_deref(), print_template, json),
         Command::Show { project } => show_project(project.as_deref(), json),
         Command::Context { project, explain, budget } => show_context(project.as_deref(), json, explain, budget),
+        Command::Plan { project } => plan(project.as_deref(), json),
         Command::Go { project, force } => go_on(project.as_deref(), force, json),
         Command::Note {
             project,

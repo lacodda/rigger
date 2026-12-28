@@ -222,7 +222,6 @@ pub(crate) enum Command {
         md: Option<PathBuf>,
     },
     /// Search the record: where was this decided, when was that fixed
-    #[command(alias = "search")]
     Find {
         /// What to look for, one word or several; FTS5 syntax, so `budget OR packet` works. Without it, the newest events
         query: Option<String>,
@@ -265,8 +264,12 @@ pub(crate) enum Command {
         #[arg(long)]
         principles: bool,
     },
-    /// One version whole, and adding stages to the plan
-    #[command(alias = "plan")]
+    /// What is open in the stage being built and in the alpha beside it, each line with its id
+    Plan {
+        /// Project name; the one the working directory sits in when omitted
+        project: Option<String>,
+    },
+    /// The versions of a project: one whole, all to come, and adding one to them
     Version {
         #[command(subcommand)]
         command: Option<VersionCommand>,
@@ -453,7 +456,6 @@ pub(crate) enum Command {
         waits: bool,
     },
     /// Tie two projects together: a pair, what one draws on, what draws on it
-    #[command(alias = "links")]
     Link {
         #[command(subcommand)]
         command: Option<LinkCommand>,

@@ -3,12 +3,9 @@
 use anyhow::{Result, bail};
 
 use super::call::Call;
-use crate::db::{Db, Project};
 
 pub(super) fn plan(call: &Call) -> Result<String> {
-    let db = call.db;
-    let project = call.project()?;
-    render_plan(db, &project)
+    Ok(crate::commands::plan::Plan::of(call.db, &call.project()?)?.text())
 }
 
 pub(super) fn task_find(call: &Call) -> Result<String> {
@@ -93,72 +90,4 @@ fn give(call: &Call, status: &str) -> Result<String> {
     let lines = tasks.iter().zip(&given);
     let lines = lines.map(|(task, (title, was))| crate::commands::task::status_line(task, title, was, status));
     Ok(lines.collect::<Vec<_>>().join("\n"))
-}
-
-/// The stage and its tasks, with the ids `close_task` takes.
-fn render_plan(db: &Db, project: &Project) -> Result<String> {
-    let plan = db.plan_now(project.id)?;
-    let assembled: Vec<crate::context::Assembled> = plan.assembled.into_iter().map(Into::into).collect();
-    let mut out = String::new();
-    match &plan.current {
-        Some(stage) => out.push_str(&render_stage(&project.name, stage)),
-        None => out.push_str(&format!("{}: no stage is planned.\n", project.name)),
-    }
-    if let Some(alpha) = &plan.alpha {
-        out.push_str(&format!("\nBeside it, the alpha: {}", render_stage(&project.name, alpha)));
-    }
-    if !assembled.is_empty() {
-        out.push_str(&format!("\n{}", crate::context::assembled_line(&assembled)));
-    }
-    Ok(out)
-}
-
-/// One stage with the ids of all that is open in it.
-fn render_stage(project: &str, stage: &crate::db::CurrentStage) -> String {
-    let mut out = format!("{project} · {}\n", crate::context::named(&stage.version, stage.title.as_deref()));
-    if let Some(milestone) = &stage.milestone {
-        for condition in milestone.conditions.iter().filter(|c| c.met_at.is_none()) {
-            out.push_str(&format!("Not met yet: {} [condition {}]\n", condition.text, condition.id));
-        }
-    }
-    if stage.tasks.is_empty() && stage.asleep.is_empty() {
-        out.push_str("Every task of this stage is done.\n");
-    }
-    // The plan names the sleeping tasks with their ids, where the packet
-    // only counts them: this is where the id to wake one comes from.
-    let mut tasks: Vec<&crate::db::Task> = stage.tasks.iter().chain(&stage.asleep).collect();
-    // A sleeping line stands with the theme it belongs to.
-    let first_of = |task: &crate::db::Task| task.theme.as_ref().and_then(|own| tasks.iter().position(|t| t.theme.as_ref() == Some(own)));
-    let places: Vec<usize> = tasks.iter().enumerate().map(|(at, t)| first_of(t).unwrap_or(at)).collect();
-    let mut placed: Vec<(usize, &crate::db::Task)> = places.into_iter().zip(tasks.iter().copied()).collect();
-    placed.sort_by_key(|(place, _)| *place);
-    tasks = placed.into_iter().map(|(_, task)| task).collect();
-    for (theme, tasks) in crate::db::by_theme(tasks) {
-        if let Some(theme) = theme {
-            let mark = theme.mockup_mark().map(|mark| format!(" ({mark})")).unwrap_or_default();
-            out.push_str(&format!("- {} [theme {}]{mark}\n", theme.title, theme.id));
-        }
-        let indent = if theme.is_some() { "  " } else { "" };
-        for task in tasks {
-            let mut marks = Vec::new();
-            if task.status != "new" {
-                marks.push(task.status.clone());
-            }
-            if let Some(day) = &task.snoozed_until {
-                marks.push(format!("asleep until {day}"));
-            }
-            if task.woke.is_some() {
-                marks.push(crate::context::BACK.to_string());
-            }
-            let marks = match marks.is_empty() {
-                true => String::new(),
-                false => format!(" ({})", marks.join(", ")),
-            };
-            out.push_str(&format!("{indent}- [{}] {}{marks}\n", task.id, task.title));
-        }
-    }
-    for line in crate::context::put_down_lines(&[], &stage.set_aside) {
-        out.push_str(&format!("({line})\n"));
-    }
-    out
 }

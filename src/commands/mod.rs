@@ -17,6 +17,7 @@ pub(crate) mod milestone;
 pub(crate) mod moved;
 pub(crate) mod note;
 pub(crate) mod place;
+pub(crate) mod plan;
 pub(crate) mod profile;
 pub(crate) mod project;
 pub(crate) mod queue;

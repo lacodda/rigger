@@ -951,6 +951,7 @@ fn fill(r: &mut Record, data: &Path) {
 
     // ---- reading the record ----------------------------------------------------
     r.json("context", &["context", "alpha"]);
+    r.json("plan", &["plan", "alpha"]);
     r.json("context", &["context", "beta", "--budget", "400"]);
     r.json("context", &["context", "alpha", "--explain", "--budget", "300"]);
     r.json("show", &["show", "alpha"]);
@@ -1162,6 +1163,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("project unretire", &["project", "unretire", "late", "--why", "Split out again"]);
     r.json("project retire", &["project", "retire", "late", "--why", "Folded into alpha for good"]);
     r.json("context", &["context", "late"]);
+    r.json("plan", &["plan", "late"]);
     r.json("show", &["show", "late"]);
 
     for dir in [&hub, &out_hub] {
@@ -1263,6 +1265,7 @@ fn fill(r: &mut Record, data: &Path) {
     // Beta's waits for the owner, so it is in the inbox with the tag it holds.
     r.json("inbox", &["inbox"]);
     r.json("context", &["context", "beta"]);
+    r.json("plan", &["plan", "beta"]);
     r.json("queue", &["queue"]);
     r.json("today", &["today"]);
     r.json("go", &["go"]);
@@ -1280,6 +1283,7 @@ fn fill(r: &mut Record, data: &Path) {
     let done = r.json("version add", &["version", "add", "delta", "v0.1.0", "--title", "First", "--task", "the table"]);
     r.json("task status", &["task", "status", &id(&done, "/tasks/0/id"), "done"]);
     r.json("context", &["context", "delta"]);
+    r.json("plan", &["plan", "delta"]);
     let untitled = r.json("version add", &["version", "add", "delta", "v0.2.0", "--task", "the ruler"]);
     r.json("task status", &["task", "status", &id(&untitled, "/tasks/0/id"), "done"]);
     for version in ["v1.0.0", "v2.0.0"] {
@@ -1291,10 +1295,12 @@ fn fill(r: &mut Record, data: &Path) {
         r.json("version add", &["version", "add", "delta", version, "--task", "the bulb", "--task", "the plug"]);
         r.json("milestone set", &["milestone", "set", "delta", version, "--condition", "It shines"]);
         r.json("context", &["context", "delta"]);
+        r.json("plan", &["plan", "delta"]);
         r.json("show", &["show", "delta"]);
         if version == "v2.0.0" {
             r.json("milestone alpha", &["milestone", "alpha", "delta", version]);
             r.json("context", &["context", "delta"]);
+            r.json("plan", &["plan", "delta"]);
             r.json("show", &["show", "delta"]);
             r.json("queue", &["queue"]);
             r.json("today", &["today"]);
@@ -1330,6 +1336,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("version list", &["version", "list", "delta"]);
     r.json("version move", &["version", "move", "delta", "v2.0.0", "v3.0.0"]);
     r.json("context", &["context", "delta"]);
+    r.json("plan", &["plan", "delta"]);
     r.json("show", &["show", "delta"]);
     r.json("queue", &["queue"]);
     r.json("today", &["today"]);
@@ -1446,6 +1453,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("find", &["find", "--again"]);
     r.json("version add", &["version", "add", "echo", "v0.1.0", "--task", "the ruler between two margins"]);
     r.json("context", &["context", "echo"]);
+    r.json("plan", &["plan", "echo"]);
     // A sitting that wrote about a neighbour, and one nobody closed.
     r.with("CLAUDE_CODE_SESSION_ID", "a conversation");
     r.json("session start", &["session", "start", "echo"]);
@@ -1496,6 +1504,7 @@ fn fill(r: &mut Record, data: &Path) {
     // A neighbour's stage waiting, and what it was waiting for built.
     let waited = r.json("wish", &["wish", "beta", "A reader block", "--from", "alpha", "--waits"]);
     r.json("context", &["context", "beta"]);
+    r.json("plan", &["plan", "beta"]);
     r.json("queue", &["queue"]);
     r.json("today", &["today"]);
     // Its release commit is being checked.
