@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.73.0] - 2026-12-28
+
+### Bug Fixes
+- Keep both copies taken in the same second
+- Lose no word when several write at once
+
+### CI
+- Walk the first minute after every publishing
+
+### Documentation
+- Bring the registry of the line up to date
+
 ## [0.72.0] - 2026-12-28
 
 ### Breaking Changes
