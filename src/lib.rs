@@ -91,7 +91,9 @@ use crate::cli::{
 use crate::commands::ask::ask;
 use crate::commands::connect::connect;
 use crate::commands::copies::{backup, restore};
-use crate::commands::doc::{answer_text, doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
+use crate::commands::doc::{
+    answer_text, doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, notes_text, rules,
+};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line, forget_hubs};
 use crate::commands::find::{find, met_again};
@@ -499,7 +501,7 @@ fn run(cli: Cli) -> Result<()> {
                     version: version.as_deref(),
                     milestone,
                     title: title.as_deref(),
-                    notes: notes.as_deref(),
+                    notes: notes.as_deref().map(notes_text).transpose()?.as_deref(),
                     theme: theme.as_deref(),
                     tasks: &tasks,
                 },
@@ -550,7 +552,7 @@ fn run(cli: Cli) -> Result<()> {
                 kind,
                 notes,
                 tasks,
-            } => later_add(&project, &title, kind, notes.as_deref(), &tasks, json),
+            } => later_add(&project, &title, kind, notes.as_deref().map(notes_text).transpose()?.as_deref(), &tasks, json),
             LaterCommand::Put { project, version, kind, title } => later_put(&project, &version, kind, title.as_deref(), json),
             LaterCommand::Plan { id, into } => later_plan(id, into.as_deref(), json),
             LaterCommand::Move { id, place } => later_move(id, place as usize, json),
@@ -587,7 +589,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Tail { command, project } => match command {
             None => show_tail(project.as_deref(), json),
             Some(TailCommand::Ritual { project }) => tail_ritual(project.as_deref(), json),
-            Some(TailCommand::Done { project, text }) => tail_done(&project, &text, json),
+            Some(TailCommand::Done { project, text }) => tail_done(&project, &event_text(&text)?, json),
         },
         Command::Refactor { command } => match command {
             None => show_refactor(json),
@@ -596,11 +598,11 @@ fn run(cli: Cli) -> Result<()> {
                 print!("{}", refactor::RITUAL);
                 Ok(())
             }
-            Some(RefactorCommand::Done { project, text }) => refactor_done(&project, &text, json),
+            Some(RefactorCommand::Done { project, text }) => refactor_done(&project, &event_text(&text)?, json),
         },
         Command::Ideas { command, project } => match command {
             None => show_ideas(project.as_deref(), json),
-            Some(IdeasCommand::Add { project, text }) => idea_add(&project, &text, json),
+            Some(IdeasCommand::Add { project, text }) => idea_add(&project, &event_text(&text)?, json),
             Some(IdeasCommand::Take { id, note }) => idea_answer(id, true, note.as_deref(), json),
             Some(IdeasCommand::Drop { id, note }) => idea_answer(id, false, note.as_deref(), json),
             Some(IdeasCommand::Asked) => ideas_asked(json),

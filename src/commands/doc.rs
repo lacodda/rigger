@@ -49,6 +49,15 @@ pub(crate) fn answer_text(text: &str) -> Result<String> {
     Ok(text.to_string())
 }
 
+/// What there is to know about a stage: an empty text takes away what was there.
+pub(crate) fn notes_text(text: &str) -> Result<String> {
+    let text = body_argument(text)?;
+    if !text.trim().is_empty() {
+        says_something(&text)?;
+    }
+    Ok(text.trim().to_string())
+}
+
 /// Whether a text is one: a dash or a full stop alone is what was left when the
 /// words were lost on the way, and the record keeps it for good.
 pub(crate) fn says_something(text: &str) -> Result<()> {

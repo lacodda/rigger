@@ -48,7 +48,7 @@ $ rigger version add sample v0.2.0 --theme "Export" --task "to a sheet" --task "
 Added v0.2.0 to sample, with 2 tasks
 ```
 
-`--notes` keeps what there is to know about the version beyond its tasks: where it begins, what it waits for, what was decided about it. [`version show`](#version-show) prints it, and the [packet](/rigger/reference/context/) says that it is there. A text given again replaces the one before, and an empty one takes it away.
+`--notes` keeps what there is to know about the version beyond its tasks: where it begins, what it waits for, what was decided about it; `-` reads it from standard input (v0.69.0). [`version show`](#version-show) prints it, and the [packet](/rigger/reference/context/) says that it is there. A text given again replaces the one before, and an empty one takes it away.
 
 ```console
 $ rigger version add sample v0.2.0 --notes "Begins when the format is settled."
