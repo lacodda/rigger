@@ -15,7 +15,7 @@ use jiff::civil::Date;
 use rusqlite::Connection;
 use serde::Serialize;
 
-use super::{Db, SCHEMA_VERSION, now};
+use super::{Db, now};
 
 /// How the name of a copy ends. Before v0.64.0 a copy was not packed.
 const PACKED: &str = ".bak.gz";
@@ -269,12 +269,7 @@ fn proven(copy: &Path, plain: &Path) -> Result<Connection> {
     if version == 0 {
         bail!("{} is not a record of rigger", copy.display());
     }
-    if version > SCHEMA_VERSION {
-        bail!(
-            "{} is at schema version {version}, newer than this rigger understands ({SCHEMA_VERSION}); update rigger",
-            copy.display()
-        );
-    }
+    super::understood(&conn, version, copy)?;
     Ok(conn)
 }
 

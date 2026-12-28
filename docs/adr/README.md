@@ -5,7 +5,7 @@ Technical decisions that shape rigger, in the order they were made. Format: Cont
 | # | Title | Status |
 | --- | --- | --- |
 | [0001](0001-rust.md) | Rust as the implementation language | accepted, amended by 0009 |
-| [0002](0002-sqlite-is-the-truth.md) | SQLite is the record; markdown is an export | accepted |
+| [0002](0002-sqlite-is-the-truth.md) | SQLite is the record; markdown is an export | accepted, amended by 0017 |
 | [0003](0003-one-binary-two-profiles.md) | One binary, profiles as configuration | accepted |
 | [0004](0004-cli-and-mcp-first.md) | CLI and an MCP server before any window | accepted |
 | [0005](0005-facts-from-git.md) | Facts from git outrank recorded claims | accepted, amended by 0009 |
@@ -19,3 +19,4 @@ Technical decisions that shape rigger, in the order they were made. Format: Cont
 | [0013](0013-one-mcp-server-for-the-line.md) | One MCP server for the line, spoken by hand | accepted |
 | [0014](0014-the-command-line-and-the-window-are-one-library.md) | The command line and the window are one library | accepted |
 | [0016](0016-a-release-goes-out-in-one-pass.md) | A release goes out in one pass | accepted |
+| [0017](0017-a-migration-that-only-adds-locks-nobody-out.md) | A migration that only adds locks nobody out | accepted |

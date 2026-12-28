@@ -1,6 +1,6 @@
 # ADR 0002: SQLite is the record; markdown is an export
 
-- Status: accepted
+- Status: accepted, amended by [0017](0017-a-migration-that-only-adds-locks-nobody-out.md)
 - Date: 2026-09-04
 
 ## Context

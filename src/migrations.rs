@@ -9,6 +9,15 @@
 //!
 //! An applied migration is frozen: a change is a new migration.
 
+/// The migrations a program of an older schema cannot work past, by the schema
+/// they bring the record to (docs/adr/0017).
+///
+/// Every other one from the first of these on only adds - a table, an index, a
+/// column with a default or without a value - and a session or a window that was
+/// open before the update goes on with the record as it is. One that changes
+/// what is there already, or adds a trigger, is listed here.
+pub const LOCKING: &[u32] = &[60];
+
 /// Migrations in order. Index + 1 is the schema version they bring the
 /// database to.
 pub const MIGRATIONS: &[&str] = &[
@@ -1167,9 +1176,12 @@ pub const MIGRATIONS: &[&str] = &[
     // 60: the card a sitting is about, where it is about one: a desk has a
     // sitting on each of its cards, and not one on all of them. And whether a
     // card's branch has nothing of its own, its tip being the commit it was
-    // made from.
+    // made from. And the oldest schema whose programs may work on the record,
+    // for one that finds it newer than itself.
     "
     ALTER TABLE sessions ADD COLUMN task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL;
     ALTER TABLE task_branches ADD COLUMN empty INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE open_to (schema INTEGER NOT NULL);
+    INSERT INTO open_to (schema) VALUES (60);
     ",
 ];

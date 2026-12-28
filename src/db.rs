@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
-use crate::migrations::MIGRATIONS;
+use crate::migrations::{LOCKING, MIGRATIONS};
 
 mod asks;
 mod backups;
@@ -85,6 +85,26 @@ pub use why::TaskFacts;
 const REPAIRS: [(&str, &str, &str); 1] = [("versions", "after_prose", "ALTER TABLE versions ADD COLUMN after_prose INTEGER")];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
+
+/// Refuses a record that a newer rigger has changed past what this one can
+/// work on. One it has only added to is worked on as it is: what was added is
+/// left alone, and the newer rigger reads what is written here as it reads what
+/// was there before the addition.
+fn understood(conn: &Connection, schema: u32, path: &Path) -> Result<()> {
+    if schema <= SCHEMA_VERSION {
+        return Ok(());
+    }
+    // A record from before the first of `LOCKING` has no such table, and no
+    // schema newer than this one.
+    let open_to: u32 = conn.query_row("SELECT schema FROM open_to", [], |row| row.get(0)).unwrap_or(schema);
+    if open_to <= SCHEMA_VERSION {
+        return Ok(());
+    }
+    bail!(
+        "{} is at schema version {schema}, newer than this rigger understands ({SCHEMA_VERSION}); update rigger",
+        path.display()
+    )
+}
 
 pub struct Db {
     conn: Connection,
@@ -175,10 +195,7 @@ impl Db {
     fn migrate(&self) -> Result<()> {
         let current = self.schema_version()?;
         if current > SCHEMA_VERSION {
-            bail!(
-                "{} is at schema version {current}, newer than this rigger understands ({SCHEMA_VERSION}); update rigger",
-                self.path.display()
-            );
+            return understood(&self.conn, current, &self.path);
         }
         // A migration rewrites the record, and the record is the truth here:
         // copy it aside first, so a migration that goes wrong costs nothing.
@@ -224,7 +241,11 @@ impl Db {
                 .execute_batch(sql)
                 .with_context(|| format!("migration to schema version {} failed", i + 1))?;
         }
-        self.conn.pragma_update(None, "user_version", migrations.len() as u32)?;
+        let schema = migrations.len() as u32;
+        if let Some(oldest) = LOCKING.iter().rev().find(|locking| **locking <= schema) {
+            self.conn.execute("UPDATE open_to SET schema = ?1", params![oldest])?;
+        }
+        self.conn.pragma_update(None, "user_version", schema)?;
         write.commit()?;
         Ok(())
     }

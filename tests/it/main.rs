@@ -43,6 +43,7 @@ mod milestone;
 mod moves;
 mod names;
 mod names_typed;
+mod newer_record;
 mod one_skill;
 mod owner;
 mod pages;
