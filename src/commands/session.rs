@@ -6,7 +6,9 @@ use std::path::Path;
 use crate::checks;
 use crate::commands::doc::body_argument;
 use crate::commands::profile::{BACKUP_STALE_DAYS, KEEP_BACKUPS};
+use crate::commands::show::show_context;
 use crate::commands::{days_since_utc, first_line, plural, project_here};
+use crate::context;
 use crate::db;
 use crate::db::Db;
 use crate::export;
@@ -139,7 +141,11 @@ pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
         db::Change::Unchanged => println!("A session on {} is already open, since {}.", project.name, session.started_at),
         _ => println!("Session open on {}. Everything recorded now belongs to it.", project.name),
     }
-    Ok(())
+    // Whoever opens a sitting reads the packet and the rules next: of 74
+    // sittings in a month, all did, by two more commands. The rules are as
+    // long as an answer may be, so they stay one.
+    println!("How the work is done here: `rigger rules {}`\n", project.name);
+    show_context(Some(&project.name), false, false, context::DEFAULT_BUDGET)
 }
 
 /// Closes the sitting and says what it held.

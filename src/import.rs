@@ -11,8 +11,9 @@ use serde::Serialize;
 
 use std::collections::HashSet;
 
-use crate::db::{Change, Claims, Db, LineRule, NewText, ProseFrom, Upserted, Writer};
+use crate::db::{Change, Claims, Db, Document, LineRule, NewText, ProseFrom, Upserted, Writer};
 use crate::hub::{Hub, Stage};
+use crate::hubfile::{State, differing, document_text};
 
 #[derive(Debug, Default, Serialize)]
 pub struct Report {
@@ -109,6 +110,25 @@ struct Reading<'a> {
     another_stage: bool,
     /// The tasks its lines name by their text in this stage.
     named: HashSet<i64>,
+}
+
+/// What to say of a text whose file and record differ when neither is known to
+/// be the older: `parted` when both have moved since they last agreed.
+fn left_alone(db: &Db, project_id: i64, held: &Document, file: &str, parted: bool) -> Result<String> {
+    let project = db.project_name(project_id)?;
+    let how = match parted {
+        true => format!("{file} and the record's text of it both changed since they agreed"),
+        false => format!("{file} says something else than the text written into the record"),
+    };
+    // The preamble of the decisions is the head of a file no export writes.
+    let or_back = match held.kind.as_str() {
+        "decisions" => String::new(),
+        _ => format!(", `rigger export {project} --docs` writes the record's"),
+    };
+    Ok(format!(
+        "{how}; the record's stands: `rigger doc edit {project} {} --body -` takes the file's{or_back}",
+        held.slug
+    ))
 }
 
 pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
@@ -391,10 +411,12 @@ pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
     // the record could not rebuild, and taking them in is what lets a hub
     // become an export rather than half the truth.
     //
-    // A text already in the record is only rewritten when the file differs,
-    // so re-importing an unchanged hub reports nothing - and a document
-    // written through `doc edit` and not yet exported is not silently
-    // replaced by the older file it came from.
+    // A text already in the record is only rewritten when the file differs
+    // and is the one of the two that moved: re-importing an unchanged hub
+    // reports nothing, and a text written through `doc edit` and not yet
+    // exported is not replaced by the older file it came from. That was said
+    // here long before it was so, and `doctor` sent people to the command that
+    // wrote August over December.
     for document in &hub.documents {
         // Found by the file it came from first: that is the one name a
         // text has that cannot collide within a hub. By its slug second,
@@ -406,7 +428,7 @@ pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
         // assistant's tool has no file and an address of its own choosing,
         // and the same words in the hub - put there by an export, or by hand
         // as well - are that text, not a second one.
-        let unfiled = |held: &crate::db::Document| held.source_file.as_deref().is_none_or(str::is_empty);
+        let unfiled = |held: &Document| held.source_file.as_deref().is_none_or(str::is_empty);
         let existing = match db.document_by_source(project_id, &document.source_file)? {
             Some(held) => Some(held),
             None => match db
@@ -435,6 +457,24 @@ pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
                 }
             }
             held => {
+                if let Some(held) = held {
+                    let noted = db.hub_file_digest(project_id, &document.source_file)?;
+                    match differing(noted.as_deref(), &document.digest, &document_text(&held.body)) {
+                        State::Behind => {
+                            report.untouched.push(document.source_file.clone());
+                            continue;
+                        }
+                        // With no note of the file, a text somebody wrote into
+                        // the record is still theirs.
+                        State::Unaccounted if !matches!(held.written_by, Some(Writer::Person | Writer::Assistant)) => {}
+                        state @ (State::Parted | State::Unaccounted) => {
+                            let said = left_alone(db, project_id, held, &document.source_file, state == State::Parted)?;
+                            report.warnings.push(said);
+                            continue;
+                        }
+                        _ => {}
+                    }
+                }
                 let slug = match held {
                     Some(held) => {
                         report.documents_updated += 1;

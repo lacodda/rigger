@@ -8,6 +8,7 @@ use crate::context;
 use crate::db;
 use crate::db::Db;
 use crate::delivery;
+use crate::fit;
 use crate::show::trim_to;
 use crate::why::REASONS;
 
@@ -204,7 +205,8 @@ pub(crate) fn show_events(ids: &[i64], json: bool) -> Result<()> {
         });
     }
     let events: Vec<String> = events.iter().map(context::render_whole).collect();
-    print!("{}", events.join("\n"));
+    let rest = |shown: usize| format!("rigger event {}", ids[shown..].iter().map(i64::to_string).collect::<Vec<_>>().join(" "));
+    print!("{}", fit::several(&events, "\n", rest));
     Ok(())
 }
 

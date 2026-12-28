@@ -26,6 +26,7 @@ mod deps;
 #[allow(dead_code)]
 mod doc;
 mod export;
+mod fit;
 mod gate;
 mod git;
 mod github;
@@ -670,7 +671,13 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Doc { command } => match command.unwrap_or(DocCommand::List { project: None, kind: None }) {
             DocCommand::List { project, kind } => doc_list(project.as_deref(), kind.as_deref(), json),
-            DocCommand::Show { project, slug, about, at } => doc_show(&project, &slug, &about, at, json),
+            DocCommand::Show {
+                project,
+                slug,
+                about,
+                at,
+                part,
+            } => doc_show(&project, &slug, &about, at, part, json),
             DocCommand::History { project, slug, edit } => doc_history(&project, &slug, edit, json),
             DocCommand::Add {
                 project,
@@ -685,7 +692,7 @@ fn run(cli: Cli) -> Result<()> {
             DocCommand::Template { kind, write } => doc_template(&kind, write, json),
         },
         Command::Gate { project, check } => gate(project.as_deref(), check, json),
-        Command::Rules { project, about } => rules(project.as_deref(), &about, json),
+        Command::Rules { project, about, part } => rules(project.as_deref(), &about, part, json),
         Command::Backup { keep, list } => backup(keep, list, json),
         Command::Doctor { hubs } => doctor(hubs, json),
     }

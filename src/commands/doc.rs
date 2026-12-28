@@ -1,11 +1,14 @@
 //! `rigger doc` and `rigger rules`: a project's handwritten texts, and how the work is done.
 
+use std::fmt::Write as _;
+
 use anyhow::{Context, Result, bail};
 
 use crate::commands::{days_since_utc, first_line, open_project, plural, print_json, project_here, working_project};
 use crate::db;
 use crate::db::{Db, NewText, Writer};
 use crate::doc;
+use crate::fit;
 use crate::history::{self, Edit, How};
 use crate::passage;
 use crate::profile;
@@ -128,45 +131,52 @@ pub(crate) fn doc_list(project: Option<&str>, kind: Option<&str>, json: bool) ->
         }));
         return print_json(&rows);
     }
+    let mut out = String::new();
     if docs.is_empty() && !prose_alone {
-        println!("{} has no documents yet.", project.name);
-        println!("Write one with: rigger doc add {} \"Vision\" --kind vision", project.name);
+        writeln!(out, "{} has no documents yet.", project.name)?;
+        writeln!(out, "Write one with: rigger doc add {} \"Vision\" --kind vision", project.name)?;
     }
     if !docs.is_empty() {
-        list_documents(&docs);
+        list_documents(&mut out, &docs)?;
     }
     if prose_alone && pieces.is_empty() {
-        println!("{} has no prose in the files its hub is written from.", project.name);
+        writeln!(out, "{} has no prose in the files its hub is written from.", project.name)?;
     }
     if !pieces.is_empty() {
         if !prose_alone {
-            println!();
+            writeln!(out)?;
         }
-        println!("{} in the hub's own files:", plural(pieces.len(), "piece of prose", "pieces of prose"));
+        writeln!(out, "{} in the hub's own files:", plural(pieces.len(), "piece of prose", "pieces of prose"))?;
         for p in &pieces {
-            println!(
+            writeln!(
+                out,
                 "  {:>9}  {:<12} {}",
                 size_of(p.text.len() as u64),
                 last_changed(p.updated_at.as_deref()),
                 p.address
-            );
+            )?;
         }
         if pieces.iter().any(|p| p.updated_at.is_none()) {
-            println!("(day unknown: not changed since the record began to keep the day, or since its hub was first read)");
+            writeln!(
+                out,
+                "(day unknown: not changed since the record began to keep the day, or since its hub was first read)"
+            )?;
         }
     }
+    print!("{}", fit::list(&out));
     Ok(())
 }
 
-fn list_documents(docs: &[db::Document]) {
-    println!("{}:", plural(docs.len(), "document", "documents"));
+fn list_documents(out: &mut String, docs: &[db::Document]) -> Result<()> {
+    writeln!(out, "{}:", plural(docs.len(), "document", "documents"))?;
     // The addresses set the column, so one long slug pushes the rest along
     // rather than stepping out of a fixed width and bending the whole table.
     let width = docs.iter().map(|d| d.slug.chars().count()).max().unwrap_or(0).max(12);
     for d in docs {
         let when = last_changed(Some(&d.updated_at));
-        println!("  {:<width$} {:<10} {:<12} {}", d.slug, d.kind, when, first_line(&d.title));
+        writeln!(out, "  {:<width$} {:<10} {:<12} {}", d.slug, d.kind, when, first_line(&d.title))?;
     }
+    Ok(())
 }
 
 /// How long ago a text last changed, in a word or two: what tells a preamble
@@ -188,16 +198,40 @@ pub(crate) fn narrowed(text: String, about: &[String]) -> String {
     }
 }
 
+/// The documents a text sends its reader to, by the command that opens each:
+/// `rigger doc show <project> <slug>`. In the order they are named, once each,
+/// with the project of each; a command of something the record does not have
+/// names nothing.
+fn texts_named_in<'a>(db: &Db, texts: impl Iterator<Item = &'a db::Document>) -> Result<Vec<(String, db::Document)>> {
+    let mut found: Vec<(String, db::Document)> = Vec::new();
+    for text in texts {
+        for named in text.body.split("rigger doc show ").skip(1) {
+            let mut words = named.split(|c: char| c.is_whitespace() || c == '`');
+            let (Some(whose), Some(slug)) = (words.next(), words.next()) else { continue };
+            let Some(project) = db.project_by_name(whose)? else { continue };
+            let Some(doc) = db.document(project.id, slug)? else { continue };
+            if doc.kind != db::RULES_KIND && found.iter().all(|(_, had)| had.id != doc.id) {
+                found.push((project.name, doc));
+            }
+        }
+    }
+    Ok(found)
+}
+
 /// A text without a word of what it was asked about, as a refusal: an empty
 /// answer reads like a text that is not there.
 fn says_nothing(whose: &str, about: &[String], whole: &str) -> anyhow::Error {
     anyhow::anyhow!("{whose} says nothing of '{}'; `{whole}` prints it whole", about.join(" "))
 }
 
-pub(crate) fn doc_show(project: &str, slug: &str, about: &[String], at: Option<usize>, json: bool) -> Result<()> {
+pub(crate) fn doc_show(project: &str, slug: &str, about: &[String], at: Option<usize>, part: Option<usize>, json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = open_project(&db, project)?;
     let whole = format!("rigger doc show {} {slug}", project.name);
+    let asked = match at {
+        Some(number) => asked_for(&format!("{whole} --at {number}"), about),
+        None => asked_for(&whole, about),
+    };
     if let Some(mut piece) = open_piece(&db, &project, slug)? {
         if at.is_some() {
             bail!("{NO_HISTORY}");
@@ -218,8 +252,7 @@ pub(crate) fn doc_show(project: &str, slug: &str, about: &[String], at: Option<u
         if json {
             return print_json(&piece.as_document(project.id));
         }
-        println!("{}", piece.text);
-        return Ok(());
+        return print_text(&piece.text, part, &asked);
     }
     let mut doc = open_document(&db, &project, slug)?;
     if let Some(number) = at {
@@ -238,7 +271,27 @@ pub(crate) fn doc_show(project: &str, slug: &str, about: &[String], at: Option<u
     }
     // The body alone, so that `rigger doc show x vision > vision.md` gives
     // back a file rather than a screen with a header glued to the top.
-    println!("{}", doc.body.trim_end());
+    print_text(&doc.body, part, &asked)
+}
+
+/// The command as it was asked, words and all, to name a part of its answer.
+fn asked_for(command: &str, about: &[String]) -> String {
+    match about.join(" ") {
+        words if words.is_empty() => command.to_string(),
+        words => format!("{command} {words}"),
+    }
+}
+
+/// A text of the record, or a part of it. Never less than was asked for: what
+/// is printed whole is saved, edited and written back, and a part of a text
+/// written back would be the loss of the rest.
+fn print_text(text: &str, part: Option<usize>, command: &str) -> Result<()> {
+    if part.is_none() {
+        fit::warn_if_cut(text, command);
+        println!("{}", text.trim_end());
+        return Ok(());
+    }
+    println!("{}", fit::in_parts(text, part, command)?);
     Ok(())
 }
 
@@ -405,7 +458,7 @@ pub(crate) fn doc_add(project: &str, title: &str, kind: &str, slug: Option<&str>
         plural(written.body.len(), "byte", "bytes"),
         project.name
     );
-    Ok(())
+    say_outgrown(&db, &project, kind)
 }
 
 pub(crate) fn doc_edit(project: &str, slug: &str, title: Option<&str>, body: Option<&str>, json: bool) -> Result<()> {
@@ -455,7 +508,51 @@ pub(crate) fn doc_edit(project: &str, slug: &str, title: Option<&str>, body: Opt
         return print_json(&serde_json::json!({ "document": written, "changed": true }));
     }
     println!("Wrote {} ({}, {})", written.slug, written.kind, plural(written.body.len(), "byte", "bytes"));
+    say_outgrown(&db, &project, &written.kind)
+}
+
+/// Said to whoever has just written rules that no longer arrive in one answer.
+/// They are read at the start of every sitting, so a rule added costs every
+/// one of them, and its writer is the only one placed to shorten the rest.
+fn say_outgrown(db: &Db, project: &db::Project, kind: &str) -> Result<()> {
+    if kind != db::RULES_KIND {
+        return Ok(());
+    }
+    if let Some(long) = long_rules(db, project)? {
+        println!(
+            "note: `rigger rules {}` runs to {} KB and reaches an assistant in {} answers; under {} KB it is read in one",
+            long.project,
+            long.bytes / 1000,
+            long.answers,
+            fit::SHOWN / 1000
+        );
+    }
     Ok(())
+}
+
+/// Rules that take more than one answer to read.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct LongRules {
+    pub project: String,
+    pub bytes: usize,
+    pub answers: usize,
+}
+
+/// What `rules` gives of a project - the line's text and its own - when that is
+/// more than reaches an assistant at once.
+pub(crate) fn long_rules(db: &Db, project: &db::Project) -> Result<Option<LongRules>> {
+    let line = db.service_project()?.filter(|line| line.id != project.id);
+    let mut texts = Vec::new();
+    for whose in line.iter().chain([project]) {
+        texts.extend(db.singular_document(whose.id, db::RULES_KIND)?.map(|doc| doc.body.trim_end().to_string()));
+    }
+    let text = texts.join("\n\n");
+    let answers = fit::answers(&text);
+    Ok((answers > 1).then(|| LongRules {
+        project: project.name.clone(),
+        bytes: text.len(),
+        answers,
+    }))
 }
 
 /// Edits a piece of the prose in a hub's own files.
@@ -608,7 +705,7 @@ pub(crate) fn doc_template(kind: &str, write: bool, json: bool) -> Result<()> {
 ///
 /// Read by an assistant at the start of a sitting, which is why it prints
 /// a document and nothing around it: no counts, no timestamps, no advice.
-pub(crate) fn rules(project: Option<&str>, about: &[String], json: bool) -> Result<()> {
+pub(crate) fn rules(project: Option<&str>, about: &[String], part: Option<usize>, json: bool) -> Result<()> {
     let db = Db::current()?;
     let line = db.service_project()?;
     let line_rules = match &line {
@@ -616,19 +713,32 @@ pub(crate) fn rules(project: Option<&str>, about: &[String], json: bool) -> Resu
         None => None,
     };
     let project = project.map(|name| open_project(&db, name)).transpose()?;
+    // The line keeps its text against a project of its own, and asked of that
+    // one by name it is still one text.
     let project_rules = match &project {
-        Some(p) => db.singular_document(p.id, db::RULES_KIND)?,
-        None => None,
+        Some(p) if line.as_ref().is_none_or(|line| line.id != p.id) => db.singular_document(p.id, db::RULES_KIND)?,
+        _ => None,
     };
 
     let written = line_rules.is_some() || project_rules.is_some();
+    // Asked for one thing, the rules answer with the texts they send to as
+    // well: a rule moved out to be read before its own task is still a rule.
+    let mut sent_to = Vec::new();
+    if !about.is_empty() {
+        for (whose, mut doc) in texts_named_in(&db, [&line_rules, &project_rules].into_iter().flatten())? {
+            doc.body = narrowed(doc.body, about);
+            if !doc.body.is_empty() {
+                sent_to.push((whose, doc));
+            }
+        }
+    }
     let of_it = |rules: Option<db::Document>| {
         let mut doc = rules?;
         doc.body = narrowed(doc.body, about);
         (about.is_empty() || !doc.body.is_empty()).then_some(doc)
     };
     let (line_rules, project_rules) = (of_it(line_rules), of_it(project_rules));
-    if written && line_rules.is_none() && project_rules.is_none() {
+    if written && line_rules.is_none() && project_rules.is_none() && sent_to.is_empty() {
         let (whose, whole) = match &project {
             Some(p) => (format!("what is written down for {}", p.name), format!("rigger rules {}", p.name)),
             None => ("what the line has written down".to_string(), "rigger rules".to_string()),
@@ -643,24 +753,31 @@ pub(crate) fn rules(project: Option<&str>, about: &[String], json: bool) -> Resu
                 "line": line_rules.as_ref().map(|d| &d.body),
                 "project": project.as_ref().map(|p| &p.name),
                 "project_rules": project_rules.as_ref().map(|d| &d.body),
+                "sent_to": sent_to
+                    .iter()
+                    .map(|(whose, doc)| serde_json::json!({ "project": whose, "slug": doc.slug, "body": doc.body }))
+                    .collect::<Vec<_>>(),
             }))?
         );
         return Ok(());
     }
 
-    let mut printed = false;
-    if let Some(doc) = &line_rules {
-        println!("{}", doc.body.trim_end());
-        printed = true;
-    }
-    if let Some(doc) = &project_rules {
-        if printed {
-            println!();
-        }
-        println!("{}", doc.body.trim_end());
-        printed = true;
-    }
-    if printed {
+    let mut texts: Vec<String> = [&line_rules, &project_rules]
+        .into_iter()
+        .flatten()
+        .map(|doc| doc.body.trim_end().to_string())
+        .collect();
+    texts.extend(
+        sent_to
+            .iter()
+            .map(|(whose, doc)| format!("{}\n\n(from `rigger doc show {whose} {}`)", doc.body.trim_end(), doc.slug)),
+    );
+    if !texts.is_empty() {
+        let command = match &project {
+            Some(p) => format!("rigger rules {}", p.name),
+            None => "rigger rules".to_string(),
+        };
+        println!("{}", fit::in_parts(&texts.join("\n\n"), part, &asked_for(&command, about))?);
         return Ok(());
     }
 

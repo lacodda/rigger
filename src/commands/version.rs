@@ -1,5 +1,7 @@
 //! `rigger version`: one version whole, and stages added to the plan or moved in it.
 
+use std::fmt::Write as _;
+
 use anyhow::{Result, bail};
 
 use crate::commands::milestone::condition_state;
@@ -8,6 +10,7 @@ use crate::context;
 use crate::db;
 use crate::db::{Db, VersionCard};
 use crate::delivery;
+use crate::fit;
 use crate::show::trim_to;
 
 /// Numbers skipped between one version and the next planned one: after 1.0 comes
@@ -56,8 +59,9 @@ pub(crate) fn version_list(project: Option<&str>, all: bool, json: bool) -> Resu
     if json {
         return print_json(&serde_json::json!({ "project": project.name, "versions": lines, "skipped": skipped, "later": later_lines(&later) }));
     }
+    let mut out = String::new();
     if lines.is_empty() {
-        println!("Nothing is planned for {}.", project.name);
+        writeln!(out, "Nothing is planned for {}.", project.name)?;
     }
     let width = lines.iter().map(|line| line.version.chars().count()).max().unwrap_or(0);
     for line in &lines {
@@ -76,20 +80,21 @@ pub(crate) fn version_list(project: Option<&str>, all: bool, json: bool) -> Resu
             _ if line.assembled => "waits for release".to_string(),
             _ => format!("{} open of {}", line.open_themes, plural(line.themes, "theme", "themes")),
         };
-        println!("{mark} {:<width$}  {state:<20}  {title}", line.version);
+        writeln!(out, "{mark} {:<width$}  {state:<20}  {title}", line.version)?;
     }
     if !skipped.is_empty() {
-        println!("\nSkipped in the numbering: {}", skipped.join(", "));
+        writeln!(out, "\nSkipped in the numbering: {}", skipped.join(", "))?;
         if !all {
-            println!("  `rigger version renumber {}` closes the gap", project.name);
+            writeln!(out, "  `rigger version renumber {}` closes the gap", project.name)?;
         }
     }
     if !later.is_empty() {
-        println!("\nLater, with no place in the order (`rigger later list {}`):", project.name);
+        writeln!(out, "\nLater, with no place in the order (`rigger later list {}`):", project.name)?;
         for one in &later {
-            println!("  {:<9}  {:<15}  {}", one.kind, plural(one.open(), "task", "tasks"), one.title);
+            writeln!(out, "  {:<9}  {:<15}  {}", one.kind, plural(one.open(), "task", "tasks"), one.title)?;
         }
     }
+    print!("{}", fit::list(&out));
     Ok(())
 }
 
@@ -435,12 +440,15 @@ pub(crate) fn version_show(project: &str, versions: &[String], json: bool) -> Re
             _ => serde_json::json!({ "versions": whole }),
         });
     }
-    for (at, card) in cards.iter().enumerate() {
-        if at > 0 {
-            println!();
-        }
-        print_version(&project, card, &owed(card));
-    }
+    let texts = cards
+        .iter()
+        .map(|card| version_text(&project, card, &owed(card)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let rest = |shown: usize| {
+        let left: Vec<&str> = cards[shown..].iter().map(|card| card.version.as_str()).collect();
+        format!("rigger version show {} {}", project.name, left.join(" "))
+    };
+    print!("{}", fit::several(&texts, "\n", rest));
     Ok(())
 }
 
@@ -474,36 +482,38 @@ fn version_json(project: &db::Project, card: &VersionCard, owed: &[delivery::Owe
     })
 }
 
-fn print_version(project: &db::Project, card: &VersionCard, owed: &[delivery::Owed]) {
+/// One version as it is printed.
+fn version_text(project: &db::Project, card: &VersionCard, owed: &[delivery::Owed]) -> Result<String, std::fmt::Error> {
+    let mut out = String::new();
     let open = card.tasks.iter().filter(|t| db::is_open_status(&t.status)).count();
     let themes = db::by_theme(&card.tasks);
     match &card.title {
-        Some(title) => println!("{} {} · {title}", project.name, card.version),
-        None => println!("{} {}", project.name, card.version),
+        Some(title) => writeln!(out, "{} {} · {title}", project.name, card.version)?,
+        None => writeln!(out, "{} {}", project.name, card.version)?,
     }
-    println!();
+    writeln!(out)?;
     if let Some(notes) = &card.notes {
-        println!("{notes}\n");
+        writeln!(out, "{notes}\n")?;
     }
     if card.status == "shipped" {
         let on = card.shipped_at.as_deref().unwrap_or("an unknown day");
         match card.delivery {
-            Some(delivery) => println!("shipped    on {on} - {}", delivery.describe()),
+            Some(delivery) => writeln!(out, "shipped    on {on} - {}", delivery.describe())?,
             None => match &card.shipped_in {
-                Some(carrier) => println!("shipped    on {on}, in {carrier}"),
-                None => println!("shipped    on {on}"),
+                Some(carrier) => writeln!(out, "shipped    on {on}, in {carrier}")?,
+                None => writeln!(out, "shipped    on {on}")?,
             },
         }
         if !card.registries.is_empty() {
-            println!("reached    {}", card.registries.join(", "));
+            writeln!(out, "reached    {}", card.registries.join(", "))?;
         }
         for (what, at, debt) in [
             ("installed", &card.installed_at, delivery::Owed::Install),
             ("deployed", &card.deployed_at, delivery::Owed::Deploy),
         ] {
             match at.as_deref().map(crate::db::day_of) {
-                Some(day) => println!("{what:<10} on {day}"),
-                None if owed.contains(&debt) => println!("{what:<10} not yet"),
+                Some(day) => writeln!(out, "{what:<10} on {day}")?,
+                None if owed.contains(&debt) => writeln!(out, "{what:<10} not yet")?,
                 None => {}
             }
         }
@@ -513,35 +523,36 @@ fn print_version(project: &db::Project, card: &VersionCard, owed: &[delivery::Ow
             0 => String::new(),
             n => format!(", {n} before it"),
         };
-        println!("early      {} on {}{before}", newest.version, newest.shipped_at);
+        writeln!(out, "early      {} on {}{before}", newest.version, newest.shipped_at)?;
     }
     if card.alpha {
-        println!("the alpha, built beside the stable line");
+        writeln!(out, "the alpha, built beside the stable line")?;
     }
     if let Some(milestone) = &card.milestone {
         if let Some(promise) = &milestone.promise {
-            println!("promise    {promise}");
+            writeln!(out, "promise    {promise}")?;
         }
         if !milestone.conditions.is_empty() {
             let met = milestone.conditions.len() - milestone.unmet();
-            println!(
+            writeln!(
+                out,
                 "ready when {met} of {} met",
                 plural(milestone.conditions.len(), "condition is", "conditions are")
-            );
+            )?;
         }
         for condition in &milestone.conditions {
-            println!("  {}", condition_state(condition));
+            writeln!(out, "  {}", condition_state(condition))?;
         }
     }
     // Without a theme named, themes and tasks are the same count.
     if themes.iter().any(|(theme, _)| theme.is_some()) {
-        println!("themes     {} open of {}", open_themes(&themes), themes.len());
+        writeln!(out, "themes     {} open of {}", open_themes(&themes), themes.len())?;
     }
-    println!("tasks      {} open of {}", open, card.tasks.len());
+    writeln!(out, "tasks      {} open of {}", open, card.tasks.len())?;
     for (theme, tasks) in &themes {
         if let Some(theme) = theme {
             let mark = theme.mockup_mark().map(|mark| format!("  ({mark})")).unwrap_or_default();
-            println!("  {} [theme {}]{mark}", theme.title, theme.id);
+            writeln!(out, "  {} [theme {}]{mark}", theme.title, theme.id)?;
         }
         let indent = if theme.is_some() { "  " } else { "" };
         for task in tasks {
@@ -550,7 +561,8 @@ fn print_version(project: &db::Project, card: &VersionCard, owed: &[delivery::Ow
             } else {
                 String::new()
             };
-            println!("  {indent}[{}] {:<7} {}{back}", task.id, task.status, task.title);
+            writeln!(out, "  {indent}[{}] {:<7} {}{back}", task.id, task.status, task.title)?;
         }
     }
+    Ok(out)
 }

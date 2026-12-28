@@ -73,6 +73,9 @@ pub(crate) enum DocCommand {
         /// The document as an earlier edit left it, by the number `history` gives it
         #[arg(long, value_name = "EDIT")]
         at: Option<usize>,
+        /// One part of a text too long to arrive whole, by its number
+        #[arg(long, value_name = "N", conflicts_with = "json")]
+        part: Option<usize>,
     },
     /// Say who edited a document, when and in which sections, or what one edit changed
     History {

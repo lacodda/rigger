@@ -317,6 +317,11 @@ impl Db {
             .optional()?)
     }
 
+    /// The name of a project already in hand by its id.
+    pub(crate) fn project_name(&self, id: i64) -> Result<String> {
+        Ok(self.conn.query_row("SELECT name FROM projects WHERE id = ?1", [id], |r| r.get(0))?)
+    }
+
     /// The project of a name somebody gave. One the record does not have is a
     /// slip and not an empty answer, so it says which it may have been.
     pub fn project_named(&self, name: &str) -> Result<Project> {

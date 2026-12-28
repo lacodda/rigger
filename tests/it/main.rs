@@ -23,6 +23,7 @@ mod connect;
 mod corrections;
 mod days;
 mod export;
+mod fit;
 mod folder;
 mod gate;
 mod go;

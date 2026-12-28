@@ -4,7 +4,7 @@ description: The rituals of the line, and of one project.
 ---
 
 ```
-rigger rules [<project> [words]...] [--json]
+rigger rules [<project> [words]...] [--part N] [--json]
 ```
 
 Prints the rituals: how work is done here. The line's first, then the ones only that project states about itself.
@@ -64,6 +64,37 @@ A passage is whole: a paragraph, a list item with what stands under it, a block 
 
 Rituals that say nothing of it are refused, with exit code 1, rather than answered with silence. [`doc show`](/rigger/reference/doc/) takes words the same way, for any document: `rigger doc show sample vision offline`.
 
+## A text of its own, before its own task
+
+What matters every time stands in the rituals; what matters before one task - an update of the parser, a rehearsal, a release with peculiarities - is better a [document](/rigger/reference/doc/) of its own, which the rituals name by the command that opens it:
+
+```markdown
+| Before | Read |
+| --- | --- |
+| an update of the parser | `rigger doc show sample parser` |
+| the release | `rigger doc show sample release` |
+```
+
+Words ask those texts too, so nothing is harder to find for having moved: `rigger rules sample changelog` prints the passages of the rituals and of every text they send to, each of the latter with the command it is from.
+
+## In parts, for an assistant
+
+An assistant's shell shows it only so much of an answer - thirty thousand bytes of Claude Code's - and of a longer one the beginning and the name of a file with the rest. Measured over 45 days of one line, 46 answers of rigger were cut that way, 27 of them the rituals, and 11 times nobody opened the file: the work went on by rules half read.
+
+So an assistant is given long rituals a part at a time (v0.63.0). Each part is cut between sections and says over itself what the others hold and how each is read:
+
+```console
+$ rigger rules sample
+Part 1 of 3: the whole is 62 KB, and an assistant is shown 28 KB of an answer.
+`rigger rules sample --part 2`: Releases · Commits · The site · The record
+`rigger rules sample --part 3`: Rituals of sample · Releasing · The live run
+...
+```
+
+`--part N` asks for one directly, from anywhere. Without it nobody else is given a part: a terminal scrolls, and down a pipe goes the whole text, for a program behind it would take a part of the rules for the rules. The same holds of every answer that can run long: [`doc show`](/rigger/reference/doc/#a-long-one), [`event`](/rigger/reference/event/), [`version show`](/rigger/reference/version/#version-show), [`find`](/rigger/reference/find/#read-whole) and the lists. None is longer than is shown without saying first how to read the rest.
+
+Rules that take more than one answer are said to whoever makes them so - [`doc add` and `doc edit`](/rigger/reference/doc/) - and [`doctor`](/rigger/reference/doctor/#rules-longer-than-one-answer) lists the projects that have them. They are read at the start of every sitting, and a rule nobody reaches is not a rule.
+
 ## Writing
 
 The line's rituals hang off a project named after the profile, which the record makes the first time something is filed against it:
@@ -98,6 +129,11 @@ $ rigger rules rigger --json
 | `line` | string or null | The rituals of the line; null when it has written none. |
 | `project` | string or null | The name of the project asked about; null when none was. |
 | `project_rules` | string or null | The rituals of that project; null when it has written none. |
+| `sent_to` | array | With words, the texts those rituals send to that say them; otherwise empty. |
+| `sent_to[]` | object | One such text. |
+| `sent_to[].project` | string | The project it is written against. |
+| `sent_to[].slug` | string | The address `doc show` takes. |
+| `sent_to[].body` | string | The passages that say the words. |
 
 `project_rules` is null when that project has written none of its own, and `line` is null when the line has not.
 

@@ -34,6 +34,8 @@ A question or a wish that was [resolved](/rigger/reference/resolve/) is still th
 
 Several ids are read one after another, in the order they are given: `rigger event 4 12 19`. One of them that the record does not have refuses the whole command, naming it.
 
+To an assistant, whose shell cuts a long answer, as many are given as [arrive whole](/rigger/reference/rules/#in-parts-for-an-assistant), and the last line names the rest in a command that reads them: ``4 of 9 not shown, for the answer to arrive whole: `rigger event 31 40 41 52` ``.
+
 ## The id alone
 
 Ids are counted across the whole record, so one number names one event, and the record knows whose it is. Nothing else is asked for. The queue is where this matters most: a project [moved up](/rigger/reference/queue/#moved-up) because a neighbour broke what it uses stands there with the neighbour's change, and that change is the neighbour's event, not the project's:

@@ -1,8 +1,9 @@
 name: Publish
 
-# Started by ci.yml once the release is out, and by hand for a tag whose
-# packages did not make it. A tag alone starts nothing: ci.yml pushes it with
-# GITHUB_TOKEN, and such a push does not start other workflows.
+# Started by ci.yml once the release is out: it pushes the tag with
+# GITHUB_TOKEN, and such a push starts no workflow by itself. A tag pushed by a
+# person does start it, and the first job then says whether there is a release.
+# By hand for a tag whose packages did not make it.
 #
 # historical versions
 # Both registries publish through OIDC trusted publishing, configured by the
@@ -10,6 +11,8 @@ name: Publish
 # `cargo publish` for this crate, which is the point of the setting.
 # /historical versions
 on:
+  push:
+    tags: ['v*', '!v*-*']
   workflow_dispatch:
     inputs:
       tag:
@@ -34,7 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
           if [ "$draft" != false ]; then
@@ -51,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.ref_name }}
       - uses: dtolnay/rust-toolchain@stable
       # Both crates, in dependency order: crates.io resolves a dependency at
       # publish time and refuses a package whose dependency it cannot see yet.
@@ -117,7 +120,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.ref_name }}
       # npm >= 11.5.1 exchanges the OIDC token itself (trusted publishing);
       # provenance is attached automatically.
       - uses: actions/setup-node@v7

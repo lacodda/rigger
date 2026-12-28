@@ -303,6 +303,32 @@ impl Db {
     }
 }
 
+/// The documents a first screen names: the ones a project has one of, and the
+/// newest of its notes, in the order they were given; and how many notes that
+/// leaves out. A project keeps notes for years, and a list of two hundred is
+/// longer than all there is to say of its state.
+pub fn foremost(mut documents: Vec<DocLine>) -> (Vec<DocLine>, usize) {
+    const NOTES: usize = 8;
+    let one_of = |doc: &DocLine| SINGULAR_DOC_KINDS.contains(&doc.kind.as_str());
+    let mut days: Vec<String> = documents.iter().filter(|doc| !one_of(doc)).map(|doc| doc.updated_at.clone()).collect();
+    days.sort_unstable_by(|a, b| b.cmp(a));
+    let Some(oldest) = days.get(NOTES - 1).cloned() else { return (documents, 0) };
+    let (all, mut kept) = (documents.len(), 0);
+    documents.retain(|doc| {
+        let keep = one_of(doc) || (doc.updated_at >= oldest && kept < NOTES);
+        kept += usize::from(keep && !one_of(doc));
+        keep
+    });
+    let left = all - documents.len();
+    (documents, left)
+}
+
+/// What stands under a list of documents that is not all of them.
+pub fn more_documents(omitted: usize, project: &str) -> String {
+    let word = if omitted == 1 { "note" } else { "notes" };
+    format!("({omitted} older {word}: `rigger doc list {project}`)")
+}
+
 /// The kind of document `rules` reads.
 pub const RULES_KIND: &str = "rituals";
 

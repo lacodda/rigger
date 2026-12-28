@@ -14,7 +14,7 @@ use std::path::Path;
 
 use predicates::prelude::*;
 
-use crate::common::{git, git_at, output, rigger};
+use crate::common::{git, git_at, init, output, rigger};
 
 fn project(data: &Path, name: &str, releases: &[(&str, &str)]) {
     let root = data.join(name);
@@ -72,6 +72,55 @@ fn events_written_while_a_session_is_open_belong_to_it() {
 
 /// An event written after a session closed belongs to no session, and must
 /// not be swept into the next one that happens to open.
+/// Whoever opens a sitting reads the packet next, so one command gives both,
+/// and joining a sitting already open does too.
+#[test]
+fn a_sitting_opens_with_the_packet() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    init(data);
+    project(data, "sample", &[]);
+    note(data, "sample", "decision", "Read sheets with one library");
+    let opened = output(data, &["session", "start", "sample"]);
+    let packet = output(data, &["context", "sample"]);
+    assert!(opened.starts_with("Session open on sample.") && opened.ends_with(&packet), "{opened}");
+    assert!(opened.contains("How the work is done here: `rigger rules sample`"), "{opened}");
+    let joined = output(data, &["session", "start", "sample"]);
+    assert!(
+        joined.starts_with("A session on sample is already open") && joined.ends_with(&packet),
+        "{joined}"
+    );
+}
+
+/// A project gathers notes for years; the packet names the newest and counts
+/// the others, and always names the texts there is one of.
+#[test]
+fn the_packet_names_the_newest_notes_and_counts_the_others() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    init(data);
+    project(data, "sample", &[]);
+    output(data, &["doc", "add", "sample", "What it is for", "--kind", "vision", "--body", "Sheets."]);
+    for n in 1..=11 {
+        output(data, &["doc", "add", "sample", &format!("Note {n}"), "--kind", "research", "--body", "Read."]);
+        database(data)
+            .execute(
+                "UPDATE documents SET updated_at = ?1 WHERE slug = ?2",
+                [format!("2026-10-{:02}T09:00:00Z", n + 1), format!("note-{n}")],
+            )
+            .unwrap();
+    }
+    for command in ["context", "show"] {
+        let said = output(data, &[command, "sample"]);
+        assert!(said.contains("What it is for"), "{command}: {said}");
+        let named: Vec<usize> = (1..=11)
+            .filter(|n| said.contains(&format!("sample note-{n}`")) || said.contains(&format!("sample note-{n}\n")))
+            .collect();
+        assert_eq!(named, (4..=11).collect::<Vec<_>>(), "{command}: {said}");
+        assert!(said.contains("(3 older notes: `rigger doc list sample`)"), "{command}: {said}");
+    }
+}
+
 #[test]
 fn an_event_written_between_sessions_belongs_to_neither() {
     let data = tempfile::tempdir().unwrap();

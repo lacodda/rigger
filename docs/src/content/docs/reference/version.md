@@ -347,6 +347,8 @@ tasks      2 open of 3
 
 Tasks that make up a [theme](/rigger/reference/theme/) stand under its title, with the id `theme close` takes.
 
+Several versions are shown one after another. To an assistant, whose shell cuts a long answer, as many are given as [arrive whole](/rigger/reference/rules/#in-parts-for-an-assistant), with the command that shows the rest.
+
 A shipped version says when, and how far past its tag it got - see [delivery](/rigger/reference/sync/#releases-and-publishing):
 
 ```console

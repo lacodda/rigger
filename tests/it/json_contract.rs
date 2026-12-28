@@ -724,7 +724,7 @@ fn fill(r: &mut Record, data: &Path) {
             "--kind",
             "rituals",
             "--body",
-            "# Rituals of alpha\n\nThe reader first.",
+            "# Rituals of alpha\n\nThe reader first, and before it `rigger doc show alpha vision`.",
         ],
     );
     r.json("doc list", &["doc", "list", "alpha"]);
@@ -751,6 +751,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("doc template", &["doc", "template", "research"]);
     r.json("rules", &["rules"]);
     r.json("rules", &["rules", "alpha"]);
+    r.json("rules", &["rules", "alpha", "heading"]);
 
     // ---- tasks of a plan, in themes, asleep and set aside --------------------------------
     let stage = r.json("version show", &["version", "show", "alpha"]);
@@ -1259,6 +1260,9 @@ fn fill(r: &mut Record, data: &Path) {
         .unwrap();
     git(&delta, &["tag", "v0.0.3"]);
     r.json("sync", &["sync", "delta"]);
+    // Rules longer than one answer, for `doctor` to have some to list.
+    let long = "Nothing is released on a red check.\n\n".repeat(780);
+    r.json("doc edit", &["doc", "edit", "alpha", "rituals", "--body", &long]);
     r.json("doctor", &["doctor"]);
     r.json("version fold", &["version", "fold", "delta", "v0.0.2", "--into", "v0.0.3"]);
     r.json("version show", &["version", "show", "delta", "v0.0.2"]);

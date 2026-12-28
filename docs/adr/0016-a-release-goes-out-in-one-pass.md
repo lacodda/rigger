@@ -21,4 +21,4 @@ A release was three runs one after another. CI checked the commit with the numbe
 
 - A release needs one machine with macOS, not two, and no program waiting at a desk: `furca release run` waits for the run and finds the tag standing.
 - The tag it then makes in the local clone is a second object of the same name; `git fetch --tags --force` takes the one that went out.
-- A tag pushed by hand puts nothing out. What is missing from a registry is sent by `gh workflow run publish.yml --ref vX.Y.Z -f tag=vX.Y.Z`.
+- A tag pushed by hand puts nothing out: `publish.yml` starts, finds no release page and stops. What is missing from a registry is sent by `gh workflow run publish.yml --ref vX.Y.Z -f tag=vX.Y.Z`.

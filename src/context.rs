@@ -98,6 +98,8 @@ pub struct Packet {
     /// for it, and the commonest way to contradict one is not to have
     /// heard of it. So the packet names them and says how to open one.
     pub documents: Vec<DocLine>,
+    /// How many older notes are not among them; `doc list` has them all.
+    pub documents_omitted: usize,
     /// What the modules under work are, where nooma has read the code; nothing
     /// where it has not, or is not installed.
     pub code: Option<Code>,
@@ -439,6 +441,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
     let next_step = db.latest_event_body(project.id, "next")?;
     let blockers = crate::queue::blockers(db, project.id)?;
 
+    let (documents, documents_omitted) = crate::db::foremost(db.document_lines(project.id)?);
     let mut packet = Packet {
         project: project.name.clone(),
         state,
@@ -452,7 +455,8 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
         wishes: Vec::new(),
         wishes_omitted: 0,
         events: Vec::new(),
-        documents: db.document_lines(project.id)?,
+        documents,
+        documents_omitted,
         code: None,
         next_step,
         events_omitted: 0,
@@ -1272,6 +1276,9 @@ fn render_documents(packet: &Packet) -> String {
             "- {} · {} · {day} — `rigger doc show {} {}`\n",
             doc.kind, doc.title, packet.project, doc.slug
         ));
+    }
+    if packet.documents_omitted > 0 {
+        out.push_str(&format!("{}\n", crate::db::more_documents(packet.documents_omitted, &packet.project)));
     }
     out
 }

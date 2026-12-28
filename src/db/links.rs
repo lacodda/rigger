@@ -193,18 +193,17 @@ impl Db {
         let Some((kind, consumer, anchored, supplier)) = found else {
             bail!("the record has no link [{id}]; `rigger link list` prints the ids");
         };
-        let name = |project: i64| -> Result<String> { Ok(self.conn.query_row("SELECT name FROM projects WHERE id = ?1", [project], |r| r.get(0))?) };
         if kind != "consumer" {
             bail!(
                 "[{id}] is a pair: {} and {} are two halves of one capability, and neither reads the other; what a project reads is said of a consumer",
-                name(consumer)?,
-                name(supplier)?
+                self.project_name(consumer)?,
+                self.project_name(supplier)?
             );
         }
         if waits && let Some(version) = anchored {
             bail!(
                 "[{id}] is anchored at {} {version}: its reading comes with that version and waits until it is out, so there is nothing more to say",
-                name(consumer)?
+                self.project_name(consumer)?
             );
         }
         let tx = self.conn.unchecked_transaction()?;

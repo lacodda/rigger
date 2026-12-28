@@ -18,11 +18,17 @@ Before this, an event knew its project and its day and nothing else, so "what di
 ```console
 $ rigger session start sample
 Session open on sample. Everything recorded now belongs to it.
+How the work is done here: `rigger rules sample`
+
+# sample
+...
 ```
+
+Under that comes the [context packet](/rigger/reference/context/), the same that `rigger context sample` prints (v0.63.0): whoever opens a sitting reads it next, every time, so one command gives both. The [rituals](/rigger/reference/rules/) stay a command of their own, for they can be as long as an answer may be.
 
 Nothing else has to change. [`note`](/rigger/reference/note/), `wish`, and the [MCP](/rigger/reference/mcp/) recording tools work exactly as before; the record applies the boundary itself.
 
-For a project on GitHub it also asks how the [checks of its branches](/rigger/reference/sync/#the-checks-of-the-branches) stand, when the answer in the record is older than ten minutes, so that the packet read next says a red one.
+For a project on GitHub it also asks how the [checks of its branches](/rigger/reference/sync/#the-checks-of-the-branches) stand, when the answer in the record is older than ten minutes, so that the packet under it says a red one.
 
 The name may be left out, in which case it is the project the working directory sits in - or the nearest one above it.
 
@@ -31,11 +37,12 @@ Starting twice joins the sitting rather than splitting it:
 ```console
 $ rigger session start sample
 A session on sample is already open, since 2026-09-05T09:12:44Z.
+...
 ```
 
 An assistant that lost its place, or a hook that fired again, would otherwise orphan half its events under a session nobody ever ends.
 
-Under `--json` it prints the session and whether it was already open:
+Under `--json` it prints the session and whether it was already open, without the packet - `context --json` gives that:
 
 <!-- json: session start -->
 | Field | Type | Meaning |
