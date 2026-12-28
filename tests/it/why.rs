@@ -93,6 +93,8 @@ fn a_task_is_answered_by_its_words_by_what_is_about_it_and_by_its_days() {
     let quiet = output(data, &["why", &first]);
     assert!(quiet.contains("The record says nothing more of it"), "{quiet}");
     assert!(refusal(data, &["why", "nobody"]).contains("neither a project nor a task"));
+    // Asked for as a card, it is sent to where it is answered.
+    assert!(refusal(data, &["task", "show", &first]).contains(&format!("`rigger why {first}`")));
 }
 
 #[test]

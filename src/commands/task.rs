@@ -26,7 +26,14 @@ const STALE_HOURS: i64 = 8;
 pub(crate) fn find_card(db: &Db, text: &str) -> Result<card::Card> {
     match db.card_by_ref(text)? {
         Some(card) => Ok(card),
-        None => bail!("no card named '{text}'; `rigger task find` looks one up, `rigger task new` makes one"),
+        None => match text.trim().parse().ok().map(|id| db.task_facts(id)).transpose()?.flatten() {
+            Some(line) => bail!(
+                "[{}] is a line of a plan, not a card; `rigger why {}` prints what the record knows of it",
+                line.id,
+                line.id
+            ),
+            None => bail!("no card named '{text}'; `rigger task find` looks one up, `rigger task new` makes one"),
+        },
     }
 }
 
