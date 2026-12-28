@@ -1008,4 +1008,13 @@ pub const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (project_id, position)
     );
     ",
+    // v49: when a commit was authored, beside its hash. A rebase or a filter over
+    // the history gives a commit another hash, and by the hash alone the record
+    // took each for another change: one filter left a project with a hundred of
+    // them twice. The author's moment is what a rewrite leaves alone. Nothing
+    // where it was not kept; `sync` fills it in from git.
+    "
+    ALTER TABLE events ADD COLUMN authored_at TEXT;
+    ALTER TABLE task_commits ADD COLUMN authored_at TEXT;
+    ",
 ];

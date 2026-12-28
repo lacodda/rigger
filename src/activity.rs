@@ -43,6 +43,8 @@ pub struct CommitSeen {
     pub task_id: i64,
     pub hash: String,
     pub at: String,
+    /// When it was authored: a rebase leaves that alone.
+    pub authored_at: String,
     pub subject: String,
 }
 
@@ -175,12 +177,14 @@ pub fn read(repo: &Repository, cards: &[Card]) -> Result<Seen> {
             continue;
         }
         let at = moment(commit.committer.seconds);
+        let authored_at = moment(commit.author.seconds);
         let subject = message.lines().next().unwrap_or_default().trim().to_string();
         for task_id in ids {
             seen.commits.push(CommitSeen {
                 task_id,
                 hash: commit.id.clone(),
                 at: at.clone(),
+                authored_at: authored_at.clone(),
                 subject: subject.clone(),
             });
         }

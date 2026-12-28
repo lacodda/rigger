@@ -17,7 +17,7 @@
 //! format, and inherit whatever the caller's environment did to it.
 
 use anyhow::{Context, Result};
-use furca_core::{Repository, Tips};
+use furca_core::{Commit, Repository, Tips};
 use serde::Serialize;
 
 use crate::git::{day, moment};
@@ -43,6 +43,9 @@ pub struct Report {
     pub last_commit_at: Option<String>,
     /// Changes read from commit messages that the record did not have.
     pub changes_recorded: u32,
+    /// Changes it had under a hash that is no longer in the history, found
+    /// again under the one their commit has now.
+    pub changes_found_again: u32,
     /// Said rather than failed: a project can be recorded before its
     /// repository exists, and a hub can be imported from a directory that
     /// was never a checkout.
@@ -80,6 +83,7 @@ impl Report {
         self.shipped.iter().chain(&self.early).any(|s| s.newly)
             || !self.unplanned.is_empty()
             || self.changes_recorded > 0
+            || self.changes_found_again > 0
             || self.delivery.as_ref().is_some_and(|d| d.newly)
             || self.mended()
             || self.cards.iter().any(|c| c.linked_now || c.new_commits > 0)
@@ -255,16 +259,23 @@ pub fn sync(db: &Db, project: &Project) -> Result<Report> {
 
     // Changes are recorded oldest first, so that the record reads forwards
     // even though history is walked backwards.
+    let before = db.newest_event()?;
+    let mut added = 0;
     for change in history.changes.iter().rev() {
         // The timestamp is the commit's own: an event about a change that
         // landed in August must not date from the sync that read it, and a
         // change made after a tag must not sort before it. The sitting is
         // the one open now, for a commit young enough to be its work.
         let session = sitting.as_ref().filter(|(_, from)| change.moment.as_str() >= from.as_str()).map(|(id, _)| *id);
-        if db.record_commit_event(project.id, &change.hash, &change.body, &change.moment, session)? == Change::Added {
-            report.changes_recorded += 1;
+        if db.record_commit_event(project.id, &change.hash, &change.body, &change.moment, &change.authored, session)? == Change::Added {
+            added += 1;
         }
     }
+    let found = crate::rewritten::find_again(db, project, &repo)?;
+    // One read a moment ago that proved to be an old one is no news.
+    let old = found.iter().flat_map(|one| &one.given_up).filter(|id| **id > before).count();
+    report.changes_found_again = u32::try_from(found.len()).unwrap_or(u32::MAX);
+    report.changes_recorded = u32::try_from(added - old).unwrap_or(u32::MAX);
 
     // A record with no cards - a line of products - pays nothing for this.
     let cards = db.cards(None)?;
@@ -330,6 +341,8 @@ struct CommitChange {
     /// of a day at midnight, before any tag made that day - and `why` bounds
     /// a version's work by the moments its tags were made.
     moment: String,
+    /// When it was authored: what a rewritten history leaves alone.
+    authored: String,
 }
 
 /// How far back changes are read. Deep enough that a first sync brings a
@@ -363,7 +376,7 @@ fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> 
     let walk = repo.history(None).context("cannot walk the history")?;
     for step in walk.take(READ_DEPTH) {
         let Ok(commit) = step else { break };
-        if let Some(change) = read_change(repo, &commit.id, commit.committer.seconds) {
+        if let Some(change) = read_change(repo, &commit) {
             changes.push(change);
         }
     }
@@ -375,16 +388,17 @@ fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> 
 }
 
 /// A commit, if its message says it changed the product.
-fn read_change(repo: &Repository, id: &str, seconds: i64) -> Option<CommitChange> {
-    let message = repo.message(id).ok()?;
+fn read_change(repo: &Repository, commit: &Commit) -> Option<CommitChange> {
+    let message = repo.message(&commit.id).ok()?;
     let parsed = crate::commit::parse(&message)?;
     if !parsed.is_a_change() {
         return None;
     }
     Some(CommitChange {
-        hash: id.to_string(),
+        hash: commit.id.clone(),
         body: parsed.body(),
-        moment: moment(seconds),
+        moment: moment(commit.committer.seconds),
+        authored: moment(commit.author.seconds),
     })
 }
 

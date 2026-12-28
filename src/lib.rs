@@ -53,6 +53,7 @@ mod queue;
 mod refactor;
 mod releasefile;
 mod repo;
+mod rewritten;
 mod search;
 mod session;
 mod settings;

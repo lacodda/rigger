@@ -17,6 +17,7 @@ use crate::owner::Said;
 
 mod asks;
 mod checks;
+mod commits;
 mod later;
 mod leftovers;
 mod milestone;
@@ -2907,42 +2908,6 @@ impl Db {
         Ok(n.unsigned_abs() as u32)
     }
 
-    /// Records a change read from a commit, unless that commit is already
-    /// recorded.
-    ///
-    /// The hash is the key, not the text: `sync` reads the same history on
-    /// every run, and a message amended between runs would otherwise arrive
-    /// as a second event about one change. A unique index enforces it, so
-    /// two syncs racing cannot both insert.
-    ///
-    /// `session` is the sitting the commit belongs to, if any - see
-    /// `commit_sitting`. Given only to the first read: a commit read again
-    /// later, by a sitting that did not make it, keeps what it was given.
-    pub fn record_commit_event(&self, project_id: i64, hash: &str, body: &str, created_at: &str, session: Option<i64>) -> Result<Change> {
-        let changed = self.conn.execute(
-            "INSERT OR IGNORE INTO events (project_id, session_id, kind, body, author, created_at, commit_hash)
-             VALUES (?1, ?2, 'change', ?3, 'git', ?4, ?5)",
-            params![project_id, session, body, created_at, hash],
-        )?;
-        if changed > 0 {
-            return Ok(Change::Added);
-        }
-
-        // Already recorded - but perhaps by a rigger that kept only the day,
-        // which placed every change of a day at midnight, before any tag
-        // made that day. `why` bounds a version's work by tag moments, so a
-        // midnight stamp files a change under the wrong release. Correcting
-        // it is not a rewrite of history: it is the same commit, dated by
-        // itself rather than by what the reader could store at the time.
-        self.conn.execute(
-            "UPDATE events SET created_at = ?1
-             WHERE project_id = ?2 AND commit_hash = ?3 AND created_at <> ?1
-               AND substr(created_at, 1, 10) = substr(?1, 1, 10)",
-            params![created_at, project_id, hash],
-        )?;
-        Ok(Change::Unchanged)
-    }
-
     /// The newest version the record says shipped, with its date.
     ///
     /// Ordered by the version number, not by the row: a hub lists its
@@ -3870,10 +3835,15 @@ impl Db {
         }
         for c in &seen.commits {
             let added = tx.execute(
-                "INSERT OR IGNORE INTO task_commits (task_id, project_id, hash, at, subject) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![c.task_id, project_id, c.hash, c.at, c.subject],
+                "INSERT INTO task_commits (task_id, project_id, hash, at, subject, authored_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT DO UPDATE SET authored_at = excluded.authored_at WHERE authored_at IS NULL",
+                params![c.task_id, project_id, c.hash, c.at, c.subject, c.authored_at],
             )?;
             entry(&mut out, c.task_id).new_commits += added as u32;
+        }
+        for task_id in commits::forget_rewritten(&tx, project_id, &seen.commits)? {
+            let read = entry(&mut out, task_id);
+            read.new_commits = read.new_commits.saturating_sub(1);
         }
         for read in &mut out {
             let branch = seen.branches.iter().find(|b| b.task_id == read.task_id).map(|b| b.name.as_str());
@@ -5864,14 +5834,15 @@ mod tests {
         let (next, _) = db.start_session(project, "2026-11-02T15:00:00Z").unwrap();
         assert_eq!(db.commit_sitting(project).unwrap(), Some((next.id, "2026-11-02T12:00:00Z".to_string())));
         // Made between the two sittings and read in the second: its work.
-        db.record_commit_event(project, "a1", "feat: between", "2026-11-02T13:00:00Z", Some(next.id))
+        db.record_commit_event(project, "a1", "feat: between", "2026-11-02T13:00:00Z", "2026-11-02T13:00:00Z", Some(next.id))
             .unwrap();
         // Read with no sitting open, made in the first second of this one: the
         // window stands in, and its first second is the sitting's.
-        db.record_commit_event(project, "b2", "fix: at the start", "2026-11-02T15:00:00Z", None)
+        db.record_commit_event(project, "b2", "fix: at the start", "2026-11-02T15:00:00Z", "2026-11-02T15:00:00Z", None)
             .unwrap();
         // Read with no sitting open, made before it: not its work.
-        db.record_commit_event(project, "c3", "feat: before", "2026-11-02T14:59:59Z", None).unwrap();
+        db.record_commit_event(project, "c3", "feat: before", "2026-11-02T14:59:59Z", "2026-11-02T14:59:59Z", None)
+            .unwrap();
         assert_eq!(
             db.sitting_commits(&next, "2026-11-02T16:00:00Z").unwrap(),
             vec!["feat: between", "fix: at the start"]
