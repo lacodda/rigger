@@ -2,6 +2,40 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.72.0] - 2026-12-28
+
+### Breaking Changes
+
+- **Serve what a session uses, and leave the rest to commands**
+set_priority, move_first, raise_idea, tail_done,
+refactor_done, record_state, principles, why_principle, link, links,
+snooze_task, theme_mockup, close_theme and meet_condition are commands
+only; correct takes id and text.
+
+- **Answer with the open work of the stage, as the tool does**
+`rigger plan` lists open work, `rigger version list`
+the versions; `rigger search` and `rigger links` are gone, `find` and
+`link` are their names.
+
+### Bug Fixes
+- Start on every Linux, not on the newest alone
+- Say what comes next where a record has nothing in it
+
+### CI
+- Type the first minute as the README has it
+
+### Documentation
+- Bring the registry of the line up to date
+
+### Features
+- Serve what a session uses, and leave the rest to commands
+- Answer with the open work of the stage, as the tool does
+- Write down what 1.0 promises, and hold every change to it
+
+### Testing
+- Walk a record through every schema there has been
+- Ask a retired project with a tool that is served
+
 ## [0.71.0] - 2026-12-28
 
 ### Bug Fixes
