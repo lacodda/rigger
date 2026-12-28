@@ -34,7 +34,7 @@ What you decide and what only you can answer go into the record as you go, not i
 
 ```console
 $ rigger note sample "Read sheets with one library, not two" --kind decision
-Recorded a decision for sample
+Recorded a decision for sample [1]
 
 $ rigger ask sample "Which file formats come first?"
 Asked the owner about sample [2]; it waits in the inbox until answered
@@ -79,7 +79,7 @@ How the work is done here: `rigger rules sample`
 ...
 
 $ rigger note sample "A merged cell is read as its first cell" --kind finding
-Recorded a finding for sample
+Recorded a finding for sample [3]
 ```
 
 Tasks are closed by their id, which `version show` lists:

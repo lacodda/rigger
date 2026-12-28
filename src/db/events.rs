@@ -74,6 +74,15 @@ pub struct EventWritten {
     pub corrected: Vec<Correction>,
 }
 
+/// An event as one text among others.
+pub struct EventText {
+    pub id: i64,
+    pub project: String,
+    pub kind: String,
+    pub body: String,
+    pub created_at: String,
+}
+
 /// A big idea waiting for the owner.
 #[derive(Debug, Clone, Serialize)]
 pub struct Idea {
@@ -654,6 +663,25 @@ impl Db {
                 |r| r.get(0),
             )
             .optional()?)
+    }
+
+    /// Every event of these kinds with its whole text, across the projects, the
+    /// oldest first.
+    pub fn events_said(&self, kinds: &[&str]) -> Result<Vec<EventText>> {
+        let mut found = self.conn.prepare(
+            "SELECT e.id, p.name, e.kind, e.body, e.created_at FROM events e JOIN projects p ON p.id = e.project_id
+             WHERE e.kind IN (SELECT value FROM json_each(?1)) ORDER BY e.created_at, e.id",
+        )?;
+        let rows = found.query_map([serde_json::to_string(kinds)?], |row| {
+            Ok(EventText {
+                id: row.get(0)?,
+                project: row.get(1)?,
+                kind: row.get(2)?,
+                body: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// One event whole, with its project and card named rather than

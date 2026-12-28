@@ -11,6 +11,7 @@
 
 mod activity;
 mod adopt;
+mod alike;
 mod answers;
 mod blocker;
 mod card;
@@ -40,6 +41,7 @@ mod hub;
 mod hubfile;
 mod import;
 mod kasl;
+mod lessons;
 mod line;
 mod link;
 mod mcp;

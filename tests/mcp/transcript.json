@@ -1279,7 +1279,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a decision for sample, on the principle 'one door'.",
+            "text": "Recorded a decision for sample [1], on the principle 'one door'.",
             "type": "text"
           }
         ]
@@ -1300,7 +1300,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a decision for widget.",
+            "text": "Recorded a decision for widget [2].",
             "type": "text"
           }
         ]
@@ -1320,7 +1320,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a finding for sample.",
+            "text": "Recorded a finding for sample [3].",
             "type": "text"
           }
         ]
@@ -1340,7 +1340,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a pitfall for sample.",
+            "text": "Recorded a pitfall for sample [4].",
             "type": "text"
           }
         ]
@@ -1360,7 +1360,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a change for sample.",
+            "text": "Recorded a change for sample [5].",
             "type": "text"
           }
         ]
@@ -1461,7 +1461,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a wish for sample.",
+            "text": "Recorded a wish for sample [9].",
             "type": "text"
           }
         ]
@@ -1481,7 +1481,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a wish for widget from sample.",
+            "text": "Recorded a wish for widget from sample [10].",
             "type": "text"
           }
         ]
@@ -2615,7 +2615,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a step of the plan on ACME-7310.",
+            "text": "Recorded a step of the plan on ACME-7310 [18].",
             "type": "text"
           }
         ]
@@ -2635,7 +2635,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a finding on ACME-7310.",
+            "text": "Recorded a finding on ACME-7310 [19].",
             "type": "text"
           }
         ]
@@ -2655,7 +2655,7 @@
       "result": {
         "content": [
           {
-            "text": "Set the next step for ACME-7310.",
+            "text": "Set the next step for ACME-7310 [20].",
             "type": "text"
           }
         ]

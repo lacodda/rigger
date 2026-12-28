@@ -4,9 +4,10 @@
 use anyhow::{Context, Result, bail};
 
 use super::call::Call;
-use crate::commands::note::write_about;
+use crate::commands::note::{in_brackets, write_about};
 use crate::context;
-use crate::db::Project;
+use crate::db::{Db, Project};
+use crate::lessons::{self, known_already, known_lines};
 use crate::why::REASONS;
 
 pub(super) fn context(call: &Call) -> Result<String> {
@@ -21,7 +22,8 @@ pub(super) fn event(call: &Call) -> Result<String> {
     let Some(id) = call.number("id") else {
         bail!("this tool needs an `id`; the packet lists them in brackets");
     };
-    Ok(context::render_whole(&context::read(db, id)?))
+    let read = lessons::with_the_same(db, vec![context::read(db, id)?])?;
+    Ok(read.iter().map(lessons::Read::whole).collect())
 }
 
 pub(super) fn record_blocker(call: &Call) -> Result<String> {
@@ -168,10 +170,11 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
             bail!("{} is a line of {}'s plan, not of {name}'s", task.name, task.project.name);
         }
         let (_, said) = write_about(db, &task, kind, text)?;
-        if let (Some(principle), Some(id)) = (principle, db.event_id_by_body(task.project.id, Some(task.id), kind, text)?) {
+        let id = db.event_id_by_body(task.project.id, Some(task.id), kind, text)?;
+        if let (Some(principle), Some(id)) = (principle, id) {
             db.name_principle(id, principle)?;
         }
-        return Ok(format!("{said}{on_principle}."));
+        return recorded(db, id, &format!("{said}{}{on_principle}", in_brackets(id)));
     }
     if call.said("project").is_none() && (kind == "next" || kind == "plan" || REASONS.contains(&kind)) {
         bail!("this tool needs a `project`, or a `task` it is about");
@@ -201,7 +204,8 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
         return ask_owner(call, &project, text);
     }
     db.record_event(project.id, kind, text, &crate::db::now(), "assistant")?;
-    if let Some(id) = db.event_id_by_body(project.id, None, kind, text)? {
+    let id = db.event_id_by_body(project.id, None, kind, text)?;
+    if let Some(id) = id {
         if let Some(principle) = principle {
             db.name_principle(id, principle)?;
         }
@@ -214,10 +218,16 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
     }
     Ok(match (kind, &asker) {
         ("next", _) => format!("The next session for {} starts from this line.", project.name),
-        ("wish", Some(asker)) => format!("Recorded a wish for {} from {}.", project.name, asker.name),
-        ("wish", None) => format!("Recorded a wish for {}.", project.name),
-        _ => format!("Recorded a {kind} for {}{on_principle}.", project.name),
+        ("wish", Some(asker)) => format!("Recorded a wish for {} from {}{}.", project.name, asker.name, in_brackets(id)),
+        _ => recorded(db, id, &format!("Recorded a {kind} for {}{}{on_principle}", project.name, in_brackets(id)))?,
     })
+}
+
+/// What a tool answers once something is written down, with what was written
+/// about the same before.
+fn recorded(db: &Db, id: Option<i64>, said: &str) -> Result<String> {
+    let answer = format!("{said}.\n{}", known_lines(&known_already(db, id)?));
+    Ok(answer.trim_end().to_string())
 }
 
 /// Asks the owner a question, with the parts of it a tool was given.

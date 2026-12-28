@@ -60,7 +60,7 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `plan` | The stage being built and the alpha beside it, with the ids of their open tasks, themes and conditions; and what waits for its release |
 | `record_decision` | A decision and the reason behind it |
 | `record_finding` | Something learnt about the code or the domain |
-| `record_pitfall` | A trap worth remembering |
+| `record_pitfall` | A trap worth remembering; the answer names what was [written about the same before](/rigger/reference/note/#what-was-written-about-the-same-before) |
 | `record_blocker` | What stops the tag and is out of reach: the project [leaves the queue](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) with this as its reason until `resolve` clears it or a later release settles it. `waits_for` is `owner` or `service`, and one that waits for a service is looked at again in three days |
 | `record_change` | Something that changed in the product |
 | `record_state` | One line for the top of the hub's state block, when the state shifted |

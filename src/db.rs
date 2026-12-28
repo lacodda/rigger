@@ -47,7 +47,7 @@ pub use blockers::{Blocking, HeldTag};
 pub use cards::{Attachment, CardRead};
 pub use corrections::Correction;
 pub use documents::{DOC_KINDS, DocLine, Document, NewText, RULES_KIND, SINGULAR_DOC_KINDS, Text, Writer, foremost, more_documents, slugify};
-pub use events::{Asked, AskedOf, DigestFacts, EventWritten, RecentEvent, Resolved, Waiting};
+pub use events::{Asked, AskedOf, DigestFacts, EventText, EventWritten, RecentEvent, Resolved, Waiting};
 pub use later::{Later, LaterCount, LaterKind};
 pub use leftovers::Leftovers;
 pub use links::NewLink;
