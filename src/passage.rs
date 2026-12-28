@@ -30,7 +30,7 @@ pub fn about(text: &str, words: &[String]) -> String {
     let title = sections.next_if(|first| first.level == Some(1));
     let mut out: Vec<String> = Vec::new();
     if let Some(title) = &title {
-        let said: Vec<String> = title.blocks.iter().filter_map(|block| said_in(block, &says)).collect();
+        let said: Vec<String> = title.blocks.iter().filter_map(|block| said_in(block, says)).collect();
         if !said.is_empty() {
             out.push(laid_out(&said));
         }
@@ -46,7 +46,7 @@ pub fn about(text: &str, words: &[String]) -> String {
         }
         let said: Vec<String> = match whole {
             Some(_) => section.blocks,
-            None => section.blocks.iter().filter_map(|block| said_in(block, &says)).collect(),
+            None => section.blocks.iter().filter_map(|block| said_in(block, says)).collect(),
         };
         if said.is_empty() && whole.is_none() {
             continue;
