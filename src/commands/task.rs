@@ -9,6 +9,7 @@ use crate::commands::{first_line, plural, print_card_json, print_json, print_tas
 use crate::context;
 use crate::db;
 use crate::db::Db;
+use crate::desk;
 use crate::handoff;
 use crate::kasl;
 use crate::sync;
@@ -135,7 +136,7 @@ pub(crate) fn task_freeze(task: &str, why: Option<&str>, json: bool) -> Result<(
     let (project_id, id) = find_task(&db, task)?;
     let (title, was) = db.set_task_status(project_id, id, "frozen")?;
     if let Some(why) = why.map(str::trim).filter(|w| !w.is_empty()) {
-        db.record_task_event(project_id, id, "decision", &format!("Set aside: {why}"), &db::now(), "assistant")?;
+        db.record_task_event(project_id, id, "decision", &format!("{}{why}", desk::SET_ASIDE), &db::now(), "assistant")?;
     }
     let_go_of(&db, id)?;
     if json {

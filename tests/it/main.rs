@@ -23,6 +23,7 @@ mod connect;
 mod copies;
 mod corrections;
 mod days;
+mod desk;
 mod export;
 mod fit;
 mod folder;

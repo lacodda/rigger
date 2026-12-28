@@ -4,8 +4,10 @@ use anyhow::Result;
 use serde::Serialize;
 
 use crate::checks::{self, Standing};
+use crate::commands::desk::morning;
 use crate::commands::{plural, print_json};
 use crate::db::{self, Db};
+use crate::profile;
 use crate::queue;
 use crate::show::trim_to;
 use crate::today::{self, Out, Release, Row, Step, Stretch, Turn};
@@ -19,9 +21,14 @@ struct Today {
     date: String,
     projects: Vec<Row>,
     next: Vec<Turn>,
+    /// The desk of a profile whose work is told by tickets; `null` elsewhere.
+    desk: Option<()>,
 }
 
 pub(crate) fn today_across_the_line(json: bool) -> Result<()> {
+    if profile::at_a_desk()? {
+        return morning(json);
+    }
     let db = Db::current()?;
     if !json && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
         eprintln!("Asking GitHub and reading git across the line...");
@@ -33,6 +40,7 @@ pub(crate) fn today_across_the_line(json: bool) -> Result<()> {
         date: db::today(),
         projects: today::rows(&db)?,
         next,
+        desk: None,
     };
     if json {
         return print_json(&found);
