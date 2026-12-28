@@ -289,6 +289,39 @@ attic is back in the work
 
 Under `--json`, both print the project as `project show` does.
 
+## `project moved`
+
+```
+rigger project moved <FROM> <TO> [--json]
+```
+
+The record knows a project by where it lies. When a folder of projects lies elsewhere - on a [new computer](/rigger/guides/lost-computer/), or after a disk was rearranged - this says so for every project under it at once, for their hubs, and for the folders the [profile](/rigger/reference/profile/) names:
+
+```console
+$ rigger project moved C:\dev D:\code
+2 projects went from C:\dev to D:\code
+  gadget  not there yet: git clone https://github.com/acme/gadget.git "D:\code\gadget"
+  sample  D:\code\sample
+The profile's own settings went too: roots, hubs
+```
+
+`FROM` is the path as the record has it, one project's or the folder many lie in, and may be of another system than the one this runs on. `TO` has to be there. Nothing is moved on the disk: the folders are where you put them, and a project whose folder is not there yet is named with the command that clones it.
+
+<!-- json: project moved -->
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `from` | string | The path the projects lay under. |
+| `to` | string | The path they lie under now. |
+| `projects` | array | The projects that went, by name. |
+| `projects[]` | object | One project. |
+| `projects[].project` | string | The project's name. |
+| `projects[].path` | string | Where the record says it lies now. |
+| `projects[].hub` | string or null | Where its hub lies now; null when it keeps none. |
+| `projects[].present` | boolean | Whether its folder is there. |
+| `projects[].remote` | string or null | Where its repository can be cloned from. |
+| `settings` | array | The settings of the profile that went too. |
+| `settings[]` | string | `roots`, `hubs`, `trays` or `copies`. |
+
 ## `rigger project service <name>`
 
 Records a place the record keeps for itself: a project with no repository, and none coming.

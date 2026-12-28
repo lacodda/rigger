@@ -20,6 +20,7 @@ mod commands;
 mod commit;
 mod config;
 mod context;
+mod copies;
 mod db;
 mod delivery;
 mod deps;
@@ -68,6 +69,7 @@ mod show;
 mod skill;
 mod sync;
 mod tail;
+mod templates;
 mod today;
 mod tray;
 mod why;
@@ -85,6 +87,7 @@ use crate::cli::{
 };
 use crate::commands::ask::ask;
 use crate::commands::connect::connect;
+use crate::commands::copies::{backup, restore};
 use crate::commands::doc::{answer_text, doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line, forget_hubs};
@@ -94,9 +97,10 @@ use crate::commands::inbox::{digest, inbox};
 use crate::commands::later::{later_add, later_end, later_list, later_move, later_plan, later_put};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
+use crate::commands::moved::project_moved;
 use crate::commands::note::{correct, note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
 use crate::commands::print_json;
-use crate::commands::profile::{backup, init, profile_add, profile_list, profile_set, profile_show, profile_use};
+use crate::commands::profile::{init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
     Settings, gate, project_add, project_list, project_mark, project_retire, project_service, project_set, project_show, project_unretire,
 };
@@ -293,6 +297,7 @@ fn run(cli: Cli) -> Result<()> {
                 clear,
                 json,
             ),
+            ProjectCommand::Moved { from, to } => project_moved(&from, &to, json),
             ProjectCommand::Retire { name, why } => project_retire(&name, &why, json),
             ProjectCommand::Unretire { name, why } => project_unretire(&name, why.as_deref(), json),
         },
@@ -310,9 +315,27 @@ fn run(cli: Cli) -> Result<()> {
                 roots,
                 hubs,
                 trays,
+                copies,
                 r#use,
-            } => profile_add(&name, profile::Profile { kind, roots, hubs, trays }, r#use, json),
-            ProfileCommand::Set { name, roots, hubs, trays } => profile_set(name.as_deref(), roots, hubs, trays, json),
+            } => profile_add(
+                &name,
+                profile::Profile {
+                    kind,
+                    roots,
+                    hubs,
+                    trays,
+                    copies,
+                },
+                r#use,
+                json,
+            ),
+            ProfileCommand::Set {
+                name,
+                roots,
+                hubs,
+                trays,
+                copies,
+            } => profile_set(name.as_deref(), roots, hubs, trays, copies, json),
         },
         Command::Task { command } => match command.unwrap_or(TaskCommand::List {
             status: "open".to_string(),
@@ -694,6 +717,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Gate { project, check } => gate(project.as_deref(), check, json),
         Command::Rules { project, about, part } => rules(project.as_deref(), &about, part, json),
         Command::Backup { keep, list } => backup(keep, list, json),
+        Command::Restore { copy, check } => restore(&copy, check, json),
         Command::Doctor { hubs } => doctor(hubs, json),
     }
 }

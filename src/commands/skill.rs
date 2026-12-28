@@ -132,7 +132,7 @@ fn take_away_single(db: &Db, skills: &Path, line: &str) -> Result<Vec<PathBuf>> 
 /// it lists.
 fn render(db: &Db, template: Option<&Path>) -> Result<(String, skill::Source, usize)> {
     let line = profile::Config::load()?.current_name();
-    let (template, source) = skill::load_template(template)?;
+    let (template, source) = skill::load_template(db, template)?;
     let listed = listed_projects(db)?;
     Ok((skill::render(&template, &line, &listed)?, source, listed.len()))
 }

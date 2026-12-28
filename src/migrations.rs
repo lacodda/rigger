@@ -1110,4 +1110,11 @@ pub const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX corrections_by_event ON corrections(event_id);
     ",
+    // Which record this is: a folder that holds the copies of several tells
+    // them apart by it. A copy has the name of what it is a copy of, and the
+    // settings of the profile, which are in a file beside the database.
+    "
+    CREATE TABLE identity (name TEXT NOT NULL, settings TEXT);
+    INSERT INTO identity (name) VALUES (lower(hex(randomblob(4))));
+    ",
 ];

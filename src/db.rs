@@ -42,7 +42,7 @@ mod versions;
 mod why;
 
 pub use asks::{Ask, AskKind, Asking};
-pub use backups::stamp_of;
+pub use backups::{Tally, carry, copies_in, look_into, stamp_of, thin_out};
 pub use blockers::{Blocking, HeldTag};
 pub use cards::{Attachment, CardRead};
 pub use corrections::Correction;
@@ -193,6 +193,12 @@ impl Db {
                 backup.display()
             );
         }
+        self.bring_up(current)
+    }
+
+    /// Runs every migration a record at schema `current` has not had. Copying
+    /// it first is the caller's: a record read out of a copy needs none.
+    fn bring_up(&self, current: u32) -> Result<()> {
         if current == 0 {
             // A record that does not exist yet comes to be whole or not at all,
             // and in one write to the disk rather than one a migration.

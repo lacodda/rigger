@@ -71,6 +71,10 @@ pub struct Profile {
     /// one: in rigger the inbox is the queue of questions for the owner.
     #[serde(default, alias = "inbox", skip_serializing_if = "Option::is_none")]
     pub trays: Option<PathBuf>,
+    /// The second place a copy of the record goes to, besides the one beside
+    /// it: on another disk, or a folder a cloud takes away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copies: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

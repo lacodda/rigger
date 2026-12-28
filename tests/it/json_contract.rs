@@ -1407,4 +1407,25 @@ fn fill(r: &mut Record, data: &Path) {
     // A ticket profile's inbox reads kasl's for the tickets taken without a card.
     r.json("inbox", &["inbox"]);
     r.json("profile use", &["profile", "use", "line"]);
+
+    // ---- a second place for the copies, and another computer ------------------
+    let second = data.join("second");
+    std::fs::create_dir(&second).unwrap();
+    let mut set = vec!["profile", "set", "--root", repos.to_str().unwrap(), "--copies", second.to_str().unwrap()];
+    let (hubs, trays) = (data.join("hubs"), data.join("desk-trays"));
+    set.extend(["--hubs", hubs.to_str().unwrap(), "--trays", trays.to_str().unwrap()]);
+    r.json("profile set", &set);
+    r.json("session start", &["session", "start", "alpha"]);
+    r.json("session end", &["session", "end", "alpha"]);
+    r.json("doctor", &["doctor"]);
+    let copy = r.json("backup", &["backup"])["elsewhere"]["path"].as_str().unwrap_or_default().to_string();
+    r.json("backup", &["backup", "--list"]);
+    r.json("restore", &["restore", &copy, "--check"]);
+    r.json("restore", &["restore", &copy]);
+    let elsewhere = data.join("elsewhere");
+    std::fs::rename(&repos, &elsewhere).unwrap();
+    r.env.push(("RIGGER_DATA_DIR".to_string(), data.join("away").into_os_string()));
+    r.json("restore", &["restore", &copy]);
+    r.json("doctor", &["doctor"]);
+    r.json("project moved", &["project", "moved", repos.to_str().unwrap(), elsewhere.to_str().unwrap()]);
 }

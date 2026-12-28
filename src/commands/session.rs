@@ -4,11 +4,12 @@ use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 use crate::checks;
+use crate::commands::copies::say_elsewhere;
 use crate::commands::doc::body_argument;
-use crate::commands::profile::{BACKUP_STALE_DAYS, KEEP_BACKUPS};
 use crate::commands::show::show_context;
-use crate::commands::{days_since_utc, first_line, plural, project_here};
+use crate::commands::{first_line, plural, project_here};
 use crate::context;
+use crate::copies;
 use crate::db;
 use crate::db::Db;
 use crate::export;
@@ -243,22 +244,13 @@ fn close_sitting(
     // is one file. If the newest copy predates today, take one now: the
     // ritual's step that is most often skipped is the one that costs most
     // when it is, and a session always ends, hook or not.
-    let insured = match db.newest_backup_at()? {
-        Some(at) if days_since_utc(&at).is_some_and(|d| d < BACKUP_STALE_DAYS) => None,
-        // A copy that will not be written must not fail the close: the
-        // session is already ended and reporting it as an error would
-        // invite a second `end` on a record that has none open.
-        _ => match db.backup() {
-            Ok(target) => {
-                db.prune_backups(KEEP_BACKUPS)?;
-                Some(target)
-            }
-            Err(e) => {
-                eprintln!("The session closed, but the database could not be copied: {e:#}");
-                None
-            }
-        },
-    };
+    // A copy that will not be written must not fail the close: the session is
+    // already ended and reporting it as an error would invite a second `end`
+    // on a record that has none open.
+    let insured = copies::of_the_day(&db).unwrap_or_else(|e| {
+        eprintln!("The session closed, but the database could not be copied: {e:#}");
+        None
+    });
 
     // The entry goes into the record whatever else happens to it: a hub
     // written from the record reads its diary from there, and a sitting
@@ -338,7 +330,8 @@ fn close_sitting(
                 "missing": missing,
                 "diary": written,
                 "hub": hub,
-                "backup": insured,
+                "backup": insured.as_ref().map(|taken| &taken.backup),
+                "elsewhere": insured.as_ref().and_then(|taken| taken.elsewhere.as_ref()),
                 "on_session_end": hook,
                 "kasl": kasl,
             }))?
@@ -388,7 +381,8 @@ fn close_sitting(
     }
 
     if let Some(target) = &insured {
-        println!("copied the database to {}", target.display());
+        println!("copied the database to {}", target.backup.display());
+        say_elsewhere(target);
     }
     if !hub.written.is_empty() {
         println!("brought the hub up to date: {}", hub.written.join(", "));

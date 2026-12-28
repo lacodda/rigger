@@ -148,7 +148,7 @@ fn every_command_the_texts_name_is_one_the_command_line_takes() {
 /// The names of values that are not somebody's words: a name, a number, a
 /// path, a day, a word from a vocabulary. A dash before one is a mistake
 /// worth an error.
-const WORDS: [&str; 45] = [
+const WORDS: [&str; 46] = [
     "ABOUT",
     "ACCENT",
     "ACCENT2",
@@ -160,6 +160,7 @@ const WORDS: [&str; 45] = [
     "CHANNEL",
     "CODE",
     "COMMAND",
+    "COPY",
     "DAY",
     "DIR",
     "EDIT",

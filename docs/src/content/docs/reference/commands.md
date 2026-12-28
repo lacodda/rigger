@@ -32,7 +32,9 @@ Three commands answer to a second name: `rigger plan` is `rigger version`, `rigg
 | [`rigger project`](/rigger/reference/project/) | v0.1.0 | Add, list and show projects |
 | [`rigger doctor`](/rigger/reference/doctor/) | v0.1.0 | Show the database path, schema version and record counts |
 | [`rigger import`](/rigger/reference/import/) | v0.2.0 | Read a notes hub into versions, tasks and events; a questionnaire's answers with `--answers` (v0.20.0) |
-| [`rigger backup`](/rigger/reference/backup/) | v0.2.0 | Copy the database aside, and keep the last few |
+| [`rigger backup`](/rigger/reference/backup/) | v0.2.0 | Copy the record aside, prove the copy, and send it to a second place (v0.64.0) |
+| [`rigger restore`](/rigger/reference/restore/) | v0.64.0 | Put a copy of the record in place of the record, here or on another computer |
+| [`rigger project moved`](/rigger/reference/project/#project-moved) | v0.64.0 | Say that the folder projects lie in is at another path now |
 | [`rigger context`](/rigger/reference/context/) | v0.3.0 | Print the context packet for a project |
 | [`rigger note`](/rigger/reference/note/), `rigger wish` | v0.3.0 | Record an event or a wish |
 | [`rigger ask`](/rigger/reference/ask/) | v0.56.0 | Ask the owner something only they can settle |

@@ -690,7 +690,7 @@ fn backup_copies_the_database_beside_itself() {
     let copies: Vec<_> = std::fs::read_dir(data.path().join("profiles").join("line"))
         .unwrap()
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".bak"))
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".bak.gz"))
         .collect();
     assert_eq!(copies.len(), 1, "expected one backup, found {copies:?}");
     // Stamped with the schema it holds, so a restore says what it restores.
@@ -707,12 +707,12 @@ fn copies(data: &Path) -> Vec<String> {
         .unwrap()
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().to_string())
-        .filter(|n| n.ends_with(".bak"))
+        .filter(|n| n.contains(".bak"))
         .collect();
     // Sorted the way the product sorts: by the moment in the name, then by
     // the suffix as a number, so a text sort here cannot mask one there.
     found.sort_by_key(|name| {
-        let stem = name.strip_suffix(".bak").unwrap_or(name);
+        let stem = name.split(".bak").next().unwrap_or(name);
         let tail = stem.rsplit_once(".v").map(|(_, t)| t).unwrap_or("");
         let mut parts = tail.split('-');
         let moment = format!("{}{}", parts.nth(1).unwrap_or(""), parts.next().unwrap_or(""));
@@ -757,7 +757,7 @@ fn backup_keeps_the_newest_copies_and_deletes_the_rest() {
         .arg("2")
         .assert()
         .success()
-        .stdout(predicate::str::contains("deleted"));
+        .stdout(predicate::str::contains("Deleted 3 older copies"));
 
     // The fifth copy plus the one kept beside it.
     let left = copies(data.path());
@@ -1173,7 +1173,7 @@ fn a_new_document_is_seeded_with_the_skeleton_of_its_kind() {
         .args(["doc", "template", "vision"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("## Why").and(predicate::str::contains("built-in skeleton")));
+        .stdout(predicate::str::contains("## Why").and(predicate::str::contains("the built-in one")));
 
     // What the editor is handed is that skeleton, with the title in it.
     let shown = rigger(data.path())
@@ -1196,35 +1196,42 @@ fn a_new_document_is_seeded_with_the_skeleton_of_its_kind() {
 }
 
 /// What rigger ships is in English, because everything it ships is. The
-/// headings a person writes under are their own, and a file is how they say
-/// so without patching the binary - the owner's hubs are in Russian.
+/// headings a person writes under are their own, and the record keeps them:
+/// a file beside it was in no copy of it.
 #[test]
 fn a_skeleton_of_your_own_replaces_the_one_that_ships() {
     let data = tempfile::tempdir().unwrap();
     with_project(data.path(), "demo");
 
+    // Written with the placeholder in it, and refused twice over so an edited
+    // skeleton is never silently replaced.
     rigger(data.path())
         .args(["doc", "template", "vision", "--write"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("doc.vision.md"));
-
-    // Written where the next run looks for it, and refused twice over so an
-    // edited skeleton is never silently replaced.
-    let written = data.path().join("profiles").join("line").join("doc.vision.md");
-    assert!(written.is_file(), "the skeleton must be written where it is read from");
+        .stdout(predicate::str::contains("rigger doc edit line skeleton-vision"));
     rigger(data.path())
         .args(["doc", "template", "vision", "--write"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("already exists"));
+        .stderr(predicate::str::contains("the record has one already"));
 
-    std::fs::write(&written, "# Видение {{title}}\n\n## 1. Зачем\n\n\n## 2. Главная идея\n").unwrap();
+    rigger(data.path())
+        .args([
+            "doc",
+            "edit",
+            "line",
+            "skeleton-vision",
+            "--body",
+            "# Видение {{title}}\n\n## 1. Зачем\n\n\n## 2. Главная идея\n",
+        ])
+        .assert()
+        .success();
     rigger(data.path())
         .args(["doc", "template", "vision"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("## 1. Зачем").and(predicate::str::contains("doc.vision.md")));
+        .stdout(predicate::str::contains("## 1. Зачем").and(predicate::str::contains("from the record")));
 
     let shown = rigger(data.path())
         .args(["doc", "add", "demo", "gadget", "--kind", "vision"])
@@ -1235,7 +1242,7 @@ fn a_skeleton_of_your_own_replaces_the_one_that_ships() {
     assert!(seed.contains("# Видение gadget"), "the placeholder becomes the title: {seed}");
     assert!(!seed.contains("## Why"), "the built-in skeleton must be gone: {seed}");
 
-    // A kind without a file of its own still gets what ships.
+    // A kind the line wrote none for still gets what ships.
     let research = rigger(data.path())
         .args(["doc", "add", "demo", "A question", "--kind", "research"])
         .env("RIGGER_EDITOR", editor_that_prints(data.path()))

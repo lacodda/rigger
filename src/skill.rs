@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::db::Kind;
-use crate::paths;
+use crate::db::{Db, Kind};
+use crate::{paths, templates};
 
 /// The marker that says a skill file is generated.
 ///
@@ -31,9 +31,6 @@ pub const SKILLS_DIR_ENV: &str = "RIGGER_SKILLS_DIR";
 
 /// The template rigger ships.
 pub const DEFAULT_TEMPLATE: &str = include_str!("skill.template.md");
-
-/// The template a line writes for itself, in the data directory.
-pub const TEMPLATE_FILE: &str = "skill.line.md";
 
 /// The longest a skill's description may be.
 ///
@@ -149,6 +146,8 @@ fn escape_cell(text: &str) -> String {
 /// Where the template is read from.
 pub enum Source {
     File(PathBuf),
+    /// The record, by the command that changes it.
+    Record(String),
     BuiltIn,
 }
 
@@ -156,25 +155,21 @@ impl std::fmt::Display for Source {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Source::File(path) => write!(f, "{}", path.display()),
+            Source::Record(command) => write!(f, "the line's own template (`{command}`)"),
             Source::BuiltIn => write!(f, "the built-in template"),
         }
     }
 }
 
-/// The template named, else the profile's - a line and a ticket desk do not
-/// share rituals - else the data directory's, else the built-in one.
-pub fn load_template(explicit: Option<&Path>) -> Result<(String, Source)> {
+/// The template named, else the one the line has written, else the built-in.
+pub fn load_template(db: &Db, explicit: Option<&Path>) -> Result<(String, Source)> {
     if let Some(path) = explicit {
         let text = std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
         return Ok((text, Source::File(path.to_path_buf())));
     }
-    for dir in [crate::profile::current_dir()?, paths::data_dir()?] {
-        let path = dir.join(TEMPLATE_FILE);
-        match std::fs::read_to_string(&path) {
-            Ok(text) => return Ok((text, Source::File(path))),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
-        }
+    if let Some(doc) = templates::written(db, templates::SKILL)? {
+        let line = db.profile_project()?.name;
+        return Ok((doc.body, Source::Record(format!("rigger doc edit {line} {}", doc.slug))));
     }
     Ok((DEFAULT_TEMPLATE.to_string(), Source::BuiltIn))
 }

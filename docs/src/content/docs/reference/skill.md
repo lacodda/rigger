@@ -36,13 +36,19 @@ Took away 2 skills of single projects, which it speaks for: gadget, sample.
 
 ## The template
 
-rigger ships one in English. `--print-template` prints it, to start your own from:
+rigger ships one in English, and `--print-template` prints it. A line that works its own way writes its own: put the shipped one into the record, and edit it there.
 
 ```console
-$ rigger skill --print-template > skill.line.md
+$ rigger doc template skill --write
+Wrote it into the record; `rigger doc edit line skill` changes it.
+$ rigger doc edit line skill
 ```
 
-A template named `skill.line.md` in the data directory, or in the profile's own, is used from then on; `--template <FILE>` names another for one run. The placeholders:
+It is a [document](/rigger/reference/doc/) of the line's like any other: it has a history, it goes with every [copy](/rigger/reference/backup/) of the record, and an installed skill is written again when it changes. `rigger doc remove line skill` goes back to the one that ships. `--template <FILE>` names a file instead, for one run.
+
+Until v0.64.0 the template was a file, `skill.line.md`, beside the record and in no copy of it. The first command that needs it takes that file in and renames it to `skill.line.md.taken-in`.
+
+The placeholders:
 
 | Placeholder | Filled with |
 | --- | --- |

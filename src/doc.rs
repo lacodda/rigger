@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::db::{DOC_KINDS, SINGULAR_DOC_KINDS};
+use crate::db::{DOC_KINDS, Db, SINGULAR_DOC_KINDS};
+use crate::templates;
 
 /// The variable that names the editor, checked before `EDITOR` so that a
 /// person can point rigger somewhere other than their shell's default.
@@ -147,54 +148,26 @@ pub fn is_singular(kind: &str) -> bool {
     SINGULAR_DOC_KINDS.contains(&kind)
 }
 
-/// Where a kind's skeleton is looked for: the profile's directory first -
-/// a line of products and a ticket desk do not share the shape of a vision
-/// - then the data directory, shared by every profile.
-///
-/// The file is `doc.vision.md`, `doc.research.md`, and so on. What is
-/// shipped is in English, because everything rigger ships is; the headings
-/// a person actually writes under are their own, and a file is how they say
-/// so without patching the binary. The same arrangement as the skill
-/// template, for the same reason.
-pub fn template_paths(kind: &str) -> Result<Vec<PathBuf>> {
-    let file = format!("doc.{kind}.md");
-    Ok(vec![crate::profile::current_dir()?.join(&file), crate::paths::data_dir()?.join(&file)])
-}
-
-/// The skeleton a new document starts from, by kind.
+/// The skeleton a new document starts from, by kind: the line's own when it has
+/// written one, for the headings a person writes under are their own, or the
+/// one that ships.
 ///
 /// A blank file is the surest way to get a document nobody writes. `{{title}}`
-/// in a skeleton file is replaced by the document's title; a file without
-/// one is used as it is, under a heading made from the title.
-pub fn template(kind: &str, title: &str) -> String {
-    match template_file(kind) {
-        Some(text) if text.contains(TITLE_PLACEHOLDER) => text.replace(TITLE_PLACEHOLDER, title),
-        Some(text) => format!("# {title}\n\n{}", text.trim_start_matches('\n')),
+/// in a skeleton is replaced by the document's title; one without it is used
+/// as it is, under a heading made from the title.
+pub fn template(db: &Db, kind: &str, title: &str) -> Result<String> {
+    Ok(match templates::written(db, &templates::skeleton(kind))? {
+        Some(own) if own.body.contains(TITLE_PLACEHOLDER) => own.body.replace(TITLE_PLACEHOLDER, title),
+        Some(own) => format!("# {title}\n\n{}", own.body.trim_start_matches('\n')),
         None => built_in_template(kind, title),
-    }
+    })
 }
 
-/// The placeholder a skeleton file puts the document's title in.
+/// The placeholder a skeleton puts the document's title in.
 pub const TITLE_PLACEHOLDER: &str = "{{title}}";
 
-/// A skeleton the owner has written, if there is one.
-///
-/// A file that cannot be read is no skeleton rather than an error: a new
-/// document is still a document, and failing here would block writing one
-/// over a file nobody asked for.
-fn template_file(kind: &str) -> Option<String> {
-    for path in template_paths(kind).ok()? {
-        if let Ok(text) = std::fs::read_to_string(&path)
-            && !text.trim().is_empty()
-        {
-            return Some(text);
-        }
-    }
-    None
-}
-
 /// What rigger ships: the questions each kind exists to answer.
-fn built_in_template(kind: &str, title: &str) -> String {
+pub fn built_in_template(kind: &str, title: &str) -> String {
     let sections: &[&str] = match kind {
         "vision" => &["## Why", "## The idea", "## What it is made of", "## Boundaries", "## What success looks like"],
         "research" => &["## The question", "## What was found", "## What was decided"],

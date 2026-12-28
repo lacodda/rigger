@@ -21,6 +21,7 @@ sessions:  0
 events:    0
 mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
 backup:    today, 3 copies kept
+elsewhere: today, 9 copies kept in D:\copies\line-7cfe8835
 ```
 
 With `--json`:
@@ -61,6 +62,17 @@ Before `init`, only `profile`, `database` and `initialised` (false) are printed.
 | `backup.age_days` | integer or null | Whole days since then; null when there is no copy. |
 | `backup.copies` | integer | How many copies are kept. |
 | `backup.state` | string | `fresh` (under a day), `stale` (a day or more), `old` (a week or more) or `none`. |
+| `backup.elsewhere` | object or null | The [second place](/rigger/reference/backup/#the-second-place); null when the profile names none. |
+| `backup.elsewhere.folder` | string | This record's folder in it. |
+| `backup.elsewhere.reachable` | boolean | Whether that folder is there. |
+| `backup.elsewhere.newest_at` | string or null | When the newest copy in it was taken, in RFC 3339 UTC; null when it has none. |
+| `backup.elsewhere.age_days` | integer or null | Whole days since then. |
+| `backup.elsewhere.copies` | integer | How many copies are in it. |
+| `absent` | array | The projects in the work whose folders are not where the record says. |
+| `absent[]` | object | One such project. |
+| `absent[].project` | string | The project's name. |
+| `absent[].path` | string | Where the record says it lies. |
+| `absent[].remote` | string or null | Where its repository can be cloned from. |
 | `hubs` | array or null | Hub files the record cannot vouch for; null unless `--hubs` is given. |
 | `hubs[]` | object | One such hub file. |
 | `hubs[].project` | string | The project's name. |
@@ -129,6 +141,24 @@ backup:    none - one file, no copy of it; run `rigger backup`
 ```
 
 The age is read from the moment in the copy's name, not from the file's own timestamp, which says when it was last moved rather than when its contents were true. See [`backup`](/rigger/reference/backup/).
+
+`elsewhere:` says the same of the [second place](/rigger/reference/backup/#the-second-place), and says it when there is none, because then every copy is lost with the disk the record is on:
+
+```console
+elsewhere: nowhere - every copy is on the disk the record is on; `rigger profile set --copies <DIR>` names a second place
+```
+
+## Projects that are not on this computer
+
+A project whose folder is not where the record says is named with the command that brings it back:
+
+```console
+$ rigger doctor
+...
+not on this computer (1 project):
+  gadget  git clone https://github.com/acme/gadget.git "C:\dev\gadget"
+  lying elsewhere, they are named with `rigger project moved <FROM> <TO>`; one no longer worked on, with `rigger project retire`
+```
 
 ## Rules longer than one answer
 

@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.64.0] - 2026-12-28
+
+### Features
+- Keep the templates of a line in its record
+- Prove copies, send them to a second place, put them back
+- Say that projects lie at another path now
+
+### Refactoring
+- Put an old copy back without copying it once more
+
 ## [0.63.0] - 2026-12-28
 
 ### Features

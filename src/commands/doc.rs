@@ -13,6 +13,7 @@ use crate::history::{self, Edit, How};
 use crate::passage;
 use crate::profile;
 use crate::prose;
+use crate::templates;
 
 /// A body given on the command line, or read from standard input when it
 /// is `-`: a document is prose, and prose arrives from a pipe as often as
@@ -430,7 +431,7 @@ pub(crate) fn doc_add(project: &str, title: &str, kind: &str, slug: Option<&str>
         );
     }
 
-    let text = body_for(&project.name, &slug, body, &doc::template(kind, title))?;
+    let text = body_for(&project.name, &slug, body, &doc::template(&db, kind, title)?)?;
     if text.trim().is_empty() {
         if json {
             return print_json(&serde_json::json!({ "document": null, "changed": false }));
@@ -508,6 +509,9 @@ pub(crate) fn doc_edit(project: &str, slug: &str, title: Option<&str>, body: Opt
         return print_json(&serde_json::json!({ "document": written, "changed": true }));
     }
     println!("Wrote {} ({}, {})", written.slug, written.kind, plural(written.body.len(), "byte", "bytes"));
+    if written.kind == templates::KIND && written.slug == templates::SKILL {
+        return crate::commands::skill::refresh_skill(&db, true);
+    }
     say_outgrown(&db, &project, &written.kind)
 }
 
@@ -641,54 +645,56 @@ pub(crate) fn size_of(bytes: u64) -> String {
     }
 }
 
-/// Shows the skeleton a kind starts from, or writes it out to be edited.
+/// Shows a template - the skeleton a kind of document starts from, or `skill`,
+/// what the skill is made from - or puts it into the record to be edited.
 ///
-/// Without this the override is a filename in a doc page: the way to change
-/// what a vision asks you should be to run the command that shows it.
+/// Without this the way to change what a vision asks you would be a name in a
+/// doc page: it should be the command that shows it.
 pub(crate) fn doc_template(kind: &str, write: bool, json: bool) -> Result<()> {
-    doc::check_kind(kind)?;
-    if !write {
-        let paths = doc::template_paths(kind)?;
-        let from = paths.iter().find(|p| p.is_file());
-        if json {
-            return print_json(&serde_json::json!({
-                "kind": kind,
-                "template": doc::template(kind, doc::TITLE_PLACEHOLDER),
-                "from": from,
-                "written": null,
-            }));
+    let slug = match kind {
+        templates::SKILL => templates::SKILL.to_string(),
+        kind => {
+            doc::check_kind(kind)?;
+            templates::skeleton(kind)
         }
-        println!("{}", doc::template(kind, doc::TITLE_PLACEHOLDER).trim_end());
+    };
+    let db = Db::current()?;
+    let own = templates::written(&db, &slug)?;
+    let line = |db: &Db| Ok::<_, anyhow::Error>(db.profile_project()?.name);
+    let text = match &own {
+        Some(own) => own.body.clone(),
+        None if kind == templates::SKILL => crate::skill::DEFAULT_TEMPLATE.to_string(),
+        None => doc::built_in_template(kind, doc::TITLE_PLACEHOLDER),
+    };
+    if !write {
+        if json {
+            return print_json(&serde_json::json!({ "kind": kind, "template": text, "from": own.map(|own| own.slug), "written": null }));
+        }
+        println!("{}", text.trim_end());
         println!();
-        match from {
-            Some(path) => println!("(from {})", path.display()),
-            None => println!("(the built-in skeleton; `rigger doc template {kind} --write` to make it yours)"),
+        match own {
+            Some(own) => println!("(from the record; `rigger doc edit {} {}` changes it)", line(&db)?, own.slug),
+            None => println!("(the built-in one; `rigger doc template {kind} --write` to make it yours)"),
         }
         return Ok(());
     }
-    let path = doc::template_paths(kind)?
-        .into_iter()
-        .next()
-        .context("the profile has no directory to write a skeleton into")?;
-    if path.exists() {
-        bail!("{} already exists; edit it, or delete it to go back to the built-in one", path.display());
-    }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("cannot make {}", dir.display()))?;
+    if let Some(own) = own {
+        let line = line(&db)?;
+        bail!(
+            "the record has one already: `rigger doc edit {line} {0}` changes it, and `rigger doc remove {line} {0}` goes back to the built-in one",
+            own.slug
+        );
     }
     // Written with the placeholder in it, so the first edit does not have to
     // discover that the title is substituted.
-    std::fs::write(&path, doc::template(kind, doc::TITLE_PLACEHOLDER)).with_context(|| format!("cannot write {}", path.display()))?;
+    let written = templates::write(&db, &slug, &text)?;
     if json {
-        return print_json(&serde_json::json!({
-            "kind": kind,
-            "template": doc::template(kind, doc::TITLE_PLACEHOLDER),
-            "from": null,
-            "written": path,
-        }));
+        return print_json(&serde_json::json!({ "kind": kind, "template": text, "from": null, "written": written.slug }));
     }
-    println!("Wrote {}", path.display());
-    println!("Edit it; `{}` in it becomes the document's title.", doc::TITLE_PLACEHOLDER);
+    println!("Wrote it into the record; `rigger doc edit {} {}` changes it.", line(&db)?, written.slug);
+    if kind != templates::SKILL {
+        println!("`{}` in it becomes the document's title.", doc::TITLE_PLACEHOLDER);
+    }
     Ok(())
 }
 
