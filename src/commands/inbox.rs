@@ -1,6 +1,6 @@
 //! `rigger inbox` and `rigger digest`: what waits for the owner, and what moved lately.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::Serialize;
 use std::path::Path;
 
@@ -348,8 +348,7 @@ fn print_asked(asked: &[db::AskedOf], one_project: bool) {
 /// What moved lately, per project.
 pub(crate) fn digest(project: Option<&str>, since: &str, md: Option<&Path>, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let days = parse_days(since)?;
-    let from = db::day_before(days);
+    let from = db::parse_since(since, &db::today())?;
 
     let projects = match project {
         Some(name) => vec![open_project(&db, name)?],
@@ -445,14 +444,4 @@ Quiet: {}",
         );
     }
     Ok(())
-}
-
-/// `7d`, `30d`, or a bare number of days.
-fn parse_days(since: &str) -> Result<i64> {
-    let digits = since.trim().trim_end_matches(['d', 'D']);
-    digits
-        .parse::<i64>()
-        .ok()
-        .filter(|d| *d >= 0)
-        .with_context(|| format!("{since:?} is not a number of days; write it as `7d` or `30`"))
 }

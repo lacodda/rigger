@@ -204,8 +204,8 @@ pub(crate) enum Command {
     Digest {
         /// Project name; every project that moved when omitted
         project: Option<String>,
-        /// How far back to look, as days: 7d, 30d
-        #[arg(long, default_value = "7d")]
+        /// From which day: 2026-11-06, 7d, 4w, today
+        #[arg(long, value_name = "DAY", default_value = "7d")]
         since: String,
         /// Write the digest into this markdown note - a daily note, say - instead of printing it
         #[arg(long, value_name = "FILE")]

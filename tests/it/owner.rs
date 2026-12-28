@@ -292,7 +292,7 @@ fn the_window_can_be_narrowed_and_is_reported() {
         .args(["digest", "--since", "soon"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("not a number of days"));
+        .stderr(predicate::str::contains("not a day to read from"));
 }
 
 #[test]

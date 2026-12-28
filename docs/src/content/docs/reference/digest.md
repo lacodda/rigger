@@ -4,8 +4,8 @@ description: What moved lately, five lines per project.
 ---
 
 ```
-rigger digest [<PROJECT>] [--since <DAYS>] [--json]
-rigger digest [<PROJECT>] [--since <DAYS>] --md <FILE>
+rigger digest [<PROJECT>] [--since <DAY>] [--json]
+rigger digest [<PROJECT>] [--since <DAY>] --md <FILE>
 ```
 
 What has happened lately, at five lines per project. Five is the constraint the command is built around: read across a line of projects, a paragraph each would be the notes all over again - which is what stopped being read in the first place.
@@ -71,7 +71,7 @@ alpha
 
 ## The window
 
-`--since` takes days: `7d` (the default), `30d`, or a bare `30`. The window is printed rather than assumed, so a digest that looks quiet can be read as "quiet in these seven days" rather than "quiet".
+`--since` takes a day, `2026-09-15`, or how long ago it was: `7d` (the default), `4w`, a bare `30`, `today`. The window is printed rather than assumed, so a digest that looks quiet can be read as "quiet in these seven days" rather than "quiet".
 
 Releases are counted by the day they shipped, which [`rigger sync`](/rigger/reference/sync/) reads from their tags. Events are counted by kind - the digest says how much was decided, not what; [`find`](/rigger/reference/find/) and [`why`](/rigger/reference/why/) answer the second question.
 
@@ -104,5 +104,6 @@ Only on an explicit command, and only into the file named: the note is the owner
 ## Related
 
 - [`inbox`](/rigger/reference/inbox/) - the questions this counts, in full.
+- [`session report`](/rigger/reference/session/#session-report) - what one conversation did, or everybody since a day, by name rather than by count.
 - [`why`](/rigger/reference/why/) - what went into one of the releases named here.
 - [`sync`](/rigger/reference/sync/) - what keeps the releases and changes current.
