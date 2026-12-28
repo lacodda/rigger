@@ -10,7 +10,6 @@ use crate::db;
 use crate::db::Db;
 use crate::handoff;
 use crate::kasl;
-use crate::paths;
 use crate::tray;
 
 /// The setting that names the card in hand, and when it was taken up.
@@ -52,7 +51,7 @@ fn find_task(db: &Db, text: &str) -> Result<(i64, i64)> {
 }
 
 pub(crate) fn task_status(task: &str, status: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (project_id, id) = find_task(&db, task)?;
     let (title, was) = db.set_task_status(project_id, id, status)?;
     if !db::is_open_status(status) {
@@ -80,7 +79,7 @@ fn let_go_of(db: &Db, task_id: i64) -> Result<()> {
 
 /// Puts a task to sleep until a day, or wakes it when `until` is `None`.
 pub(crate) fn task_snooze(task: &str, until: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (project_id, id) = find_task(&db, task)?;
     let today = db::today();
     let day = match until {
@@ -114,7 +113,7 @@ pub(crate) fn task_snooze(task: &str, until: Option<&str>, json: bool) -> Result
 /// Sets a task aside on purpose. The reason is the point: a frozen task
 /// that does not say why is a question for whoever finds it.
 pub(crate) fn task_freeze(task: &str, why: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (project_id, id) = find_task(&db, task)?;
     let (title, was) = db.set_task_status(project_id, id, "frozen")?;
     if let Some(why) = why.map(str::trim).filter(|w| !w.is_empty()) {
@@ -136,7 +135,7 @@ pub(crate) fn task_freeze(task: &str, why: Option<&str>, json: bool) -> Result<(
 /// the form into the card's tray; the run after it is filled makes both
 /// texts, marks the card as waiting on that team, and says so on the card.
 pub(crate) fn task_handoff(task: Option<&str>, to: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = card_or_in_hand(&db, task, "task handoff")?;
     let to = handoff::slug(to);
     if to.is_empty() {
@@ -212,7 +211,7 @@ pub(crate) fn task_new(
     summary: Option<&str>,
     json: bool,
 ) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if title.trim().is_empty() {
         bail!("a card needs a title");
     }
@@ -254,7 +253,7 @@ fn print_links(db: &Db, task_id: i64) -> Result<()> {
 }
 
 pub(crate) fn task_find(query: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let parsed = card::parse(query);
     let cards = db.cards(None)?;
     let (hits, verdict) = card::find(&parsed, &cards, 8);
@@ -320,7 +319,7 @@ fn active_card(db: &Db) -> Result<Option<card::Card>> {
 }
 
 pub(crate) fn task_open(task: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = find_card(&db, task)?;
     db.set_setting(ACTIVE_CARD, Some(&card.id.to_string()))?;
     db.set_setting(ACTIVE_SINCE, Some(&db::now()))?;
@@ -332,7 +331,7 @@ pub(crate) fn task_open(task: &str, json: bool) -> Result<()> {
 }
 
 pub(crate) fn task_active(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = active_card(&db)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&card)?);
@@ -358,7 +357,7 @@ pub(crate) fn card_or_in_hand(db: &Db, task: Option<&str>, command: &str) -> Res
 }
 
 pub(crate) fn task_close(task: Option<&str>, status: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     // A number no card answers to is a task of a stage: both are tasks, and the
     // one looking for `close` should not have to know which it has.
     if let Some(id) = task.and_then(|t| t.parse::<i64>().ok())
@@ -378,7 +377,7 @@ pub(crate) fn task_close(task: Option<&str>, status: &str, json: bool) -> Result
 }
 
 pub(crate) fn task_show(task: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = find_card(&db, task)?;
     let links = db.card_links(card.id)?;
     let events = db.task_events(card.id)?;
@@ -461,7 +460,7 @@ pub(crate) fn task_show(task: &str, json: bool) -> Result<()> {
 }
 
 pub(crate) fn task_context(task: &str, budget: usize, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = find_card(&db, task)?;
     let packet = render_card(&db, &card, budget)?;
     if json {
@@ -472,7 +471,7 @@ pub(crate) fn task_context(task: &str, budget: usize, json: bool) -> Result<()> 
 }
 
 pub(crate) fn task_link(task: &str, project: &str, branch: Option<&str>, role: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = find_card(&db, task)?;
     let project = working_project(&db, project)?;
     db.link_card(card.id, project.id, branch, role)?;
@@ -484,7 +483,7 @@ pub(crate) fn task_link(task: &str, project: &str, branch: Option<&str>, role: O
 }
 
 pub(crate) fn task_list(status: &str, snoozed: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (cards, asleep): (Vec<card::Card>, Vec<card::Card>) = db.cards(Some(status))?.into_iter().partition(|c| snoozed || c.snoozed_until.is_none());
     if json {
         println!("{}", serde_json::to_string_pretty(&cards)?);
@@ -517,7 +516,7 @@ pub(crate) fn task_list(status: &str, snoozed: bool, json: bool) -> Result<()> {
 }
 
 pub(crate) fn task_rename(task: &str, key: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = find_card(&db, task)?;
     let renamed = db.rename_card(card.id, key)?;
     if json {
@@ -528,7 +527,7 @@ pub(crate) fn task_rename(task: &str, key: &str, json: bool) -> Result<()> {
 }
 
 pub(crate) fn task_alias(task: &str, alias: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = find_card(&db, task)?;
     let card = db.add_alias(card.id, alias)?;
     if json {
@@ -539,7 +538,7 @@ pub(crate) fn task_alias(task: &str, alias: &str, json: bool) -> Result<()> {
 }
 
 pub(crate) fn task_summary(task: &str, text: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let card = find_card(&db, task)?;
     db.set_card_summary(card.id, text)?;
     if json {
@@ -576,7 +575,7 @@ const INCOMING_NAMED: usize = 10;
 /// The tickets kasl holds that the desk has not taken, and the cards whose
 /// ticket has gone - the two things the inbox says that a card does not.
 pub(crate) fn task_incoming(all: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let issues = read_kasl_inbox(None)?;
     let cards = db.cards(None)?;
     if json {
@@ -649,7 +648,7 @@ pub(crate) fn task_incoming(all: bool, json: bool) -> Result<()> {
 /// the tracker's, so nobody types them twice. A ticket that already has a
 /// card is put in hand instead - taking is what the person meant.
 pub(crate) fn task_take(key: &str, projects: &[String], branch: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if let Some(card) = db.card_by_ref(key)? {
         link_and_hold(&db, &card, projects, branch)?;
         if json {

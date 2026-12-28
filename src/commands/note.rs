@@ -8,7 +8,6 @@ use crate::context;
 use crate::db;
 use crate::db::Db;
 use crate::delivery;
-use crate::paths;
 use crate::show::trim_to;
 use crate::why::REASONS;
 
@@ -67,7 +66,7 @@ pub(crate) fn write_about(db: &Db, about: &About, kind: &str, text: &str) -> Res
 }
 
 pub(crate) fn note_on_task(task: &str, kind: &str, text: &str, principle: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if principle.is_some() && kind != "decision" {
         bail!("a principle belongs to a decision; this is a {kind}");
     }
@@ -95,7 +94,7 @@ pub(crate) fn note_blocker(project: &str, text: &str, waits_for: Option<WaitsFor
             plural(LOOK_AGAIN_AFTER as usize, "day", "days")
         );
     };
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let change = db.record_blocker(project.id, text, whom, "assistant")?;
     if json {
@@ -122,7 +121,7 @@ pub(crate) fn what_follows(whom: WaitsFor) -> String {
 
 /// Records a release as the release engine reports it.
 pub(crate) fn note_shipped(project: &str, word: &delivery::Word, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let recorded = delivery::record(&db, &project, word)?;
     if json {
@@ -136,7 +135,7 @@ pub(crate) fn note_shipped(project: &str, word: &delivery::Word, json: bool) -> 
 }
 
 pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str>, asked_by: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     // A state line is not an event: it is the top of the README's state
     // block, which an export writes from the record.
@@ -196,7 +195,7 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
 /// One event whole, by the id the packet printed. Under `--json` it is the
 /// event in the form a write prints it, so `note` and this are a pair.
 pub(crate) fn show_event(id: i64, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let event = context::read(&db, id)?;
     if json {
         return print_json(&serde_json::json!({ "event": event }));
@@ -209,7 +208,7 @@ pub(crate) fn show_event(id: i64, json: bool) -> Result<()> {
 pub(crate) fn wish(project: &str, text: &str, from: Option<&str>, waits: bool, json: bool) -> Result<()> {
     note(project, "wish", text, None, from, json)?;
     if waits {
-        let db = Db::open(&paths::db_path()?)?;
+        let db = Db::current()?;
         let project = working_project(&db, project)?;
         if let Some(id) = db.event_id_by_body(project.id, None, "wish", text)? {
             db.mark_waiting(id)?;
@@ -219,7 +218,7 @@ pub(crate) fn wish(project: &str, text: &str, from: Option<&str>, waits: bool, j
 }
 
 pub(crate) fn resolve(id: i64, answer: Option<&str>, option: Option<usize>, approve: bool, built: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (db::Resolved { project, kind, body }, answer) = settle(&db, id, answer, option, approve, built)?;
     if json {
         return print_json(&serde_json::json!({
@@ -259,7 +258,7 @@ pub(crate) fn settle(db: &Db, id: i64, words: Option<&str>, option: Option<usize
 
 /// Puts a question out of the inbox until a day, or back into it with today.
 pub(crate) fn put_off(id: i64, day: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let day = db::parse_day(day, &db::today())?;
     let db::Resolved { project, kind, body } = db.put_off(id, &day)?;
     if json {
@@ -282,7 +281,7 @@ pub(crate) fn said_of_a_day(id: i64, day: &str, body: &str) -> String {
 
 /// Says a blocker was looked at and still stands.
 pub(crate) fn still_blocked(id: i64, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (db::Resolved { project, kind, body }, whom) = db.still_blocked(id)?;
     if json {
         return print_json(&serde_json::json!({

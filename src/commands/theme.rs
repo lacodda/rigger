@@ -4,10 +4,9 @@ use anyhow::Result;
 
 use super::{plural, print_json};
 use crate::db::{Db, Theme, theme_names};
-use crate::paths;
 
 pub(crate) fn theme_set(title: &str, tasks: &[i64], json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let theme = db.put_under_theme(title, tasks)?;
     if json {
         return print_json(&serde_json::json!({ "theme": theme, "tasks": tasks }));
@@ -17,7 +16,7 @@ pub(crate) fn theme_set(title: &str, tasks: &[i64], json: bool) -> Result<()> {
 }
 
 pub(crate) fn theme_clear(tasks: &[i64], json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let taken = db.take_out_of_theme(tasks)?;
     if json {
         return print_json(&serde_json::json!({ "tasks": tasks, "taken_out": taken }));
@@ -30,7 +29,7 @@ pub(crate) fn theme_clear(tasks: &[i64], json: bool) -> Result<()> {
 }
 
 pub(crate) fn theme_rename(id: i64, title: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let was = db.rename_theme(id, title)?;
     let theme = db.theme(id)?;
     if json {
@@ -41,7 +40,7 @@ pub(crate) fn theme_rename(id: i64, title: &str, json: bool) -> Result<()> {
 }
 
 pub(crate) fn theme_close(id: i64, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (theme, closed) = db.close_theme(id)?;
     if json {
         return print_json(&serde_json::json!({ "theme": theme, "closed": closed }));
@@ -59,7 +58,7 @@ pub(crate) fn closed_line(theme: &Theme, closed: &[i64]) -> String {
 }
 
 pub(crate) fn theme_mockup_wanted(ids: &[i64], json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let themes = db.want_mockup(ids)?;
     if json {
         return print_mockup(&themes, None);
@@ -71,7 +70,7 @@ pub(crate) fn theme_mockup_wanted(ids: &[i64], json: bool) -> Result<()> {
 }
 
 pub(crate) fn theme_mockup_shown(ids: &[i64], url: &str, text: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (themes, question) = db.show_mockup(ids, url, text)?;
     if json {
         return print_mockup(&themes, Some(question));
@@ -81,7 +80,7 @@ pub(crate) fn theme_mockup_shown(ids: &[i64], url: &str, text: Option<&str>, jso
 }
 
 pub(crate) fn theme_mockup_approved(ids: &[i64], url: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let themes = db.approve_mockup(ids, url)?;
     if json {
         return print_mockup(&themes, None);
@@ -91,7 +90,7 @@ pub(crate) fn theme_mockup_approved(ids: &[i64], url: Option<&str>, json: bool) 
 }
 
 pub(crate) fn theme_mockup_none(ids: &[i64], json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let themes = db.forget_mockup(ids)?;
     if json {
         return print_mockup(&themes, None);

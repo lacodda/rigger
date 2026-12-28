@@ -5,10 +5,9 @@ use anyhow::Result;
 use super::version::version_show;
 use super::{open_project, print_json, working_project};
 use crate::db::Db;
-use crate::paths;
 
 pub(crate) fn milestone_set(project: &str, version: &str, promise: Option<&str>, conditions: &[String], json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     let id = db.version_id_of(project.id, version)?;
     if let Some(promise) = promise {
@@ -24,7 +23,7 @@ pub(crate) fn milestone_set(project: &str, version: &str, promise: Option<&str>,
 }
 
 pub(crate) fn milestone_met(id: i64, not: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (condition, news) = db.meet_condition(id, !not)?;
     if json {
         return print_json(&serde_json::json!({ "condition": condition, "changed": news }));
@@ -53,7 +52,7 @@ pub(crate) fn met_line(condition: &crate::db::Condition, news: bool) -> String {
 }
 
 pub(crate) fn milestone_drop(id: i64, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let text = db.drop_condition(id)?;
     if json {
         return print_json(&serde_json::json!({ "id": id, "text": text }));
@@ -63,7 +62,7 @@ pub(crate) fn milestone_drop(id: i64, json: bool) -> Result<()> {
 }
 
 pub(crate) fn milestone_alpha(project: &str, version: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = match version {
         Some(_) => working_project(&db, project)?,
         None => open_project(&db, project)?,

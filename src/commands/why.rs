@@ -5,7 +5,6 @@ use anyhow::{Result, bail};
 use crate::commands::note::about;
 use crate::commands::{open_project, plural, print_json};
 use crate::db::{Db, Found, Project, TaskFacts, VersionFacts};
-use crate::paths;
 use crate::search;
 use crate::show::trim_to;
 use crate::why::{self, OfTask};
@@ -29,7 +28,7 @@ pub(crate) fn why(asked: &Asked, json: bool) -> Result<()> {
     let Some(of) = asked.of else {
         bail!("`why` wants a project, a project and a version, a task's id, or `--principle <name>`; `rigger why --principles` lists the names")
     };
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if let Some(version) = asked.version {
         return why_version(&db, &open_project(&db, of)?, version, json);
     }
@@ -182,7 +181,7 @@ fn why_project(db: &Db, project: &Project, json: bool) -> Result<()> {
 /// this profile is that a decision was recorded on it. A list kept beside
 /// the decisions would be a second truth, and the one that went stale.
 fn list_principles(json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let principles = db.principles()?;
     if json {
         let rows: Vec<serde_json::Value> = principles
@@ -210,7 +209,7 @@ fn list_principles(json: bool) -> Result<()> {
 /// looks like six opinions; read as one thread it is something the line
 /// learnt, and the thread is what makes it arguable.
 fn why_principle(principle: &str, project: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if let Some(name) = project {
         open_project(&db, name)?;
     }

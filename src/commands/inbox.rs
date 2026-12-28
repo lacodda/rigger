@@ -13,7 +13,6 @@ use crate::db::Db;
 use crate::kasl;
 use crate::owner;
 use crate::paint;
-use crate::paths;
 use crate::profile;
 
 /// What waits for the owner: the document `inbox --json` prints.
@@ -71,7 +70,7 @@ pub fn gather(db: &Db, project: Option<&str>) -> Result<Inbox> {
 
 /// What waits for the owner, gathered from every project.
 pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if let Some(name) = project {
         open_project(&db, name)?;
     }
@@ -350,7 +349,7 @@ fn print_asked(asked: &[db::AskedOf], one_project: bool) {
 
 /// What moved lately, per project.
 pub(crate) fn digest(project: Option<&str>, since: &str, md: Option<&Path>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let days = parse_days(since)?;
     let from = db::day_before(days);
 

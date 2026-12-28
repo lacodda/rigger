@@ -12,7 +12,6 @@ use crate::export;
 use crate::hub;
 use crate::hubfile;
 use crate::line;
-use crate::paths;
 use crate::profile;
 use crate::repo;
 
@@ -21,7 +20,7 @@ const LEFT_SHOWN: usize = 12;
 
 /// Writes the line's public registry.
 pub(crate) fn export_line(to: Option<&Path>, check: bool, json_out: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (registry, left_out) = line::build(&db, repo::about)?;
     // Before the file is written, every time. The one mistake this command
     // can make is publishing something private, and that one cannot be
@@ -85,7 +84,7 @@ pub(crate) fn export_line(to: Option<&Path>, check: bool, json_out: bool) -> Res
 /// becomes a view of what was written down somewhere else. The generated
 /// files are always written; the handwritten texts only with `--docs`.
 pub(crate) fn export_hub(project: &str, hub_dir: Option<&Path>, check: bool, adopt: bool, docs: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     // A directory named on the command line has to be there: a mistyped one
     // would become the project's hub. The one the record knows is made when
@@ -230,7 +229,7 @@ fn write_hub(db: &Db, project: &db::Project, hub_dir: &Path, check: bool, docs: 
 /// one comes back from the record - the retired projects' and the line's
 /// own place among them - and the directory of one that is gone is made.
 pub(crate) fn export_all(check: bool, adopt: bool, docs: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let projects: Vec<db::Project> = db.all_projects()?.into_iter().filter(|p| p.hub_path.is_some()).collect();
     // Refused for every hub before any is written: half a line written and
     // half refused is a state nobody asked for.
@@ -316,7 +315,7 @@ Check what would change with `--check`, then hand them over with `--adopt`.",
 /// The files stay where they are. They are the person's to delete, and with
 /// them goes nothing.
 pub(crate) fn forget_hubs(project: Option<&str>, check: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let projects = match project {
         Some(name) => vec![open_project(&db, name)?],
         None => db.all_projects()?,

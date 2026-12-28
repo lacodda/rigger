@@ -16,7 +16,6 @@ use crate::hub;
 use crate::hubfile;
 use crate::kasl;
 use crate::nooma;
-use crate::paths;
 use crate::session;
 use crate::sync;
 
@@ -115,7 +114,7 @@ pub(crate) fn tell_kasl(db: &Db, project: &db::Project, change: db::Change) -> R
 /// Opens a sitting, or joins the one open. Everything recorded until `end`
 /// belongs to it.
 pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = project_here(&db, project)?;
     project.ensure_working()?;
     let (session, change) = db.start_session(project.id, &db::now())?;
@@ -181,7 +180,7 @@ fn close_sitting(
     paused: bool,
     json: bool,
 ) -> Result<Option<db::Project>> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     // A hook has no name to pass, so a failure to find one is not a failure
     // worth reporting: it fires in every directory, most of which are not
     // projects. Ending silently is the only behaviour that does not turn
@@ -470,7 +469,7 @@ fn read_entry(path: &Path) -> Result<String> {
 /// it, and hands it back to `session end --entry` - editing a list of what
 /// happened rather than remembering it from a blank page.
 pub(crate) fn session_draft(project: Option<&str>, heading: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = project_here(&db, project)?;
     let Some(open) = db.open_session(project.id)? else {
         bail!("no session is open on {}; a draft is of the sitting in progress", project.name);

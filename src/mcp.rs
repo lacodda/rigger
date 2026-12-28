@@ -26,7 +26,6 @@ use crate::commands::note::{about, write_about};
 use crate::context;
 use crate::db::{Db, NewText, Project, Writer};
 use crate::hold;
-use crate::paths;
 use crate::prose;
 use crate::why::REASONS;
 
@@ -39,7 +38,7 @@ use crate::why::REASONS;
 /// directory belongs to (see `Attendant`); when the client goes away, it
 /// closes the sitting it held.
 pub fn serve() -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let watch = Watch::start(&db);
     let served = server().serve(&mut &db);
     if let Some(watch) = watch {

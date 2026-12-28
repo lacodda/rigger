@@ -35,7 +35,7 @@ pub(crate) fn backup_state(age_days: Option<i64>) -> &'static str {
 }
 
 pub(crate) fn backup(keep: usize, list: bool, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if list {
         let copies = db.backups()?;
         if json {
@@ -118,7 +118,7 @@ pub(crate) fn init(json: bool) -> Result<()> {
         config_created,
         created,
     } = make_record()?;
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     if json {
         return print_json(&serde_json::json!({
             "config": config,

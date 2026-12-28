@@ -4,10 +4,9 @@ use anyhow::Result;
 
 use super::{print_event_json, working_project};
 use crate::db::{self, Ask, Asking, Change, Db};
-use crate::paths;
 
 pub(crate) fn ask(project: &str, text: &str, shape: Asking, due: Option<&str>, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = working_project(&db, project)?;
     // Read before anything is written, so that a day that is not a day refuses
     // the question rather than leaving it recorded without one.

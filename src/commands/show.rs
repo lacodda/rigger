@@ -5,12 +5,11 @@ use anyhow::Result;
 use crate::commands::open_project;
 use crate::context;
 use crate::db::Db;
-use crate::paths;
 use crate::repo;
 use crate::show;
 
 pub(crate) fn show_project(project: &str, json: bool) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     let about = repo::about(&project);
     let screen = show::build(&db, &project, about)?;
@@ -23,7 +22,7 @@ pub(crate) fn show_project(project: &str, json: bool) -> Result<()> {
 }
 
 pub(crate) fn show_context(project: &str, json: bool, explain: bool, budget: usize) -> Result<()> {
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let project = open_project(&db, project)?;
     let packet = context::build(&db, &project, budget)?;
 

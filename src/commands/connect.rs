@@ -15,7 +15,7 @@ use super::print_json;
 use super::profile::make_record;
 use super::skill::{install_skill, taken_away};
 use crate::db::Db;
-use crate::{open, paths, settings, skill};
+use crate::{open, settings, skill};
 
 /// What a sitting is closed by when the assistant stops: the form for a hook,
 /// which says nothing unless a sitting was open and lacks something.
@@ -52,7 +52,7 @@ impl Part {
 
 pub(crate) fn connect(json: bool) -> Result<()> {
     let made = make_record()?;
-    let db = Db::open(&paths::db_path()?)?;
+    let db = Db::current()?;
     let (assistant, _) = open::assistant();
     let found = answers(&assistant);
     // Nothing is written into the home of a program that is not there.
