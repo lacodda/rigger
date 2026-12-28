@@ -1413,6 +1413,8 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("project add", &["project", "add", foxtrot.to_str().unwrap()]);
     r.json("session start", &["session", "start", "foxtrot"]);
     r.json("note", &["note", "foxtrot", "Carry on with the ruler", "--kind", "next"]);
+    // Left before the release, and not in its second.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
     r.json("note", &["note", "foxtrot", "--kind", "shipped", "--tag", "v0.1.0", "--release"]);
     let rulers = ["version", "add", "foxtrot", "v0.2.0", "--title", "Rulers", "--task", "a ruler"];
     let ruler = r.json("version add", &rulers)["tasks"][0]["id"].to_string();

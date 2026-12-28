@@ -599,7 +599,7 @@ impl Db {
         let Some((text, at)) = step else { return Ok(None) };
         Ok(Some(NextStep {
             day: super::day_of(&at),
-            shipped_since: self.shipped_between(project_id, &at, &now())?,
+            shipped_since: self.out_after(project_id, &at)?,
             text,
             at,
         }))

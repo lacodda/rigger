@@ -502,6 +502,16 @@ impl Db {
         Ok(n as usize)
     }
 
+    /// Versions that went out after a moment, the earliest first. What went out
+    /// in its very second is not after it: a step is left when a release ends.
+    pub fn out_after(&self, project_id: i64, at: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare("SELECT name FROM versions WHERE project_id = ?1 AND shipped_ts > ?2")?;
+        let rows = stmt.query_map(params![project_id, at], |r| r.get::<_, String>(0))?;
+        let mut names: Vec<String> = rows.collect::<rusqlite::Result<_>>()?;
+        names.sort_by_key(|n| version_order(n));
+        Ok(names)
+    }
+
     /// Versions whose tag landed in a sitting: from the second it began to
     /// the second it ended, both included.
     ///
