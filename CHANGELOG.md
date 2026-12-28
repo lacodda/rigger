@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.0.0-alpha.4] - 2026-12-28
+
+Take it if you have rigger 0.71 or later: that one keeps a newer record, and alpha.3 leaves a newer record alone. It is installed over alpha.3 and keeps what the window remembers.
+
+It should be the last time an early build has to follow the command line for this. A newer rigger that only adds something to the record no longer locks the window out: it goes on with what it knows and leaves the rest as it is.
+
+A profile that works by tickets opens, but shows no ticket yet; `rigger today` and `rigger queue` do.
+
+### Features
+- Go on with a record that a newer rigger has only added to
+
+### Bug Fixes
+- Connect the assistants that were connected before an update, and no other
+
 ## [2.0.0-alpha.3] - 2026-12-28
 
 Take it if you have rigger 0.69 or later: that one keeps a newer record, and alpha.2 leaves a newer record alone. It is installed over alpha.2 and keeps what the window remembers.
@@ -38,6 +52,22 @@ Take `rigger_2.0.0-alpha.1_x64-setup.exe` on Windows, the `.deb`, the `.rpm` or 
 ### Bug Fixes
 - Take the day a week ago from the record's clock
 - Tell checks that did not finish from ones that failed
+
+## [0.71.0] - 2026-12-28
+
+### Bug Fixes
+- Leave out the commit a branch was cut from
+
+### Documentation
+- Show a day with tickets
+- Bring the registry of the line up to date
+
+### Features
+- Work on a ticket wherever a project is named
+- Call a card active once there is work in it
+- Lead tickets at a desk, in the queue, the morning and go
+- Write a desk a skill that answers to a ticket's key
+- Let an older rigger work on where nothing was changed
 
 ## [0.70.0] - 2026-12-28
 
