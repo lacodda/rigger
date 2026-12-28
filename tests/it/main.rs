@@ -25,6 +25,7 @@ mod folder;
 mod gate;
 mod go;
 mod handoff;
+mod history;
 mod hubview;
 mod incoming;
 mod json_contract;

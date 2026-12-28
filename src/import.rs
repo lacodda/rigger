@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use std::collections::HashSet;
 
-use crate::db::{Change, Claims, Db, LineRule, ProseFrom, Upserted};
+use crate::db::{Change, Claims, Db, LineRule, NewText, ProseFrom, Upserted, Writer};
 use crate::hub::{Hub, Stage};
 
 #[derive(Debug, Default, Serialize)]
@@ -445,7 +445,17 @@ pub fn import(db: &Db, project_id: i64, hub: &Hub) -> Result<Report> {
                         free_slug(db, project_id, &document.slug)?
                     }
                 };
-                db.write_document_from(project_id, &document.kind, &slug, &document.title, &document.body, Some(&document.source_file))?;
+                db.write_document(
+                    project_id,
+                    &NewText {
+                        kind: &document.kind,
+                        slug: &slug,
+                        title: &document.title,
+                        body: &document.body,
+                        source: Some(&document.source_file),
+                        by: Writer::Hub,
+                    },
+                )?;
             }
         }
         // The record now holds what the file says, so the file is one it

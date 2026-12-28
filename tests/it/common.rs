@@ -17,6 +17,11 @@ pub fn rigger(data: &Path) -> Command {
     for named in ["RIGGER_PROFILE", "RIGGER_INTAKE_DIRS", "RIGGER_KASL", "RIGGER_NOOMA", "RIGGER_GH"] {
         cmd.env_remove(named);
     }
+    // Whose command it is follows from these, and a test has to say the same
+    // from an assistant's terminal as from any other.
+    for assistant in ["AI_AGENT", "CLAUDECODE", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI"] {
+        cmd.env_remove(assistant);
+    }
     cmd
 }
 
