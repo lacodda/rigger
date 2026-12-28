@@ -19,17 +19,17 @@ fn desk(data: &Path) -> std::path::PathBuf {
     std::fs::create_dir_all(&repo).unwrap();
     git(&repo, &["init", "--quiet", "--initial-branch", "main"]);
     commit(&repo, "a.txt", "chore: start");
+    rigger(data).args(["project", "add"]).arg(&repo).assert().success();
+    rigger(data)
+        .args(["task", "new", "rtf files are not supported", "--id", "ACME-7310"])
+        .assert()
+        .success();
     commit(&repo, "b.txt", "feat(acme-7310): read the rtf header");
     // Another ticket whose id begins with the card's.
     commit(&repo, "c.txt", "fix(ACME-73100): somebody else's ticket");
     git(&repo, &["checkout", "--quiet", "-b", "fix/ACME-7310-rtf"]);
     commit(&repo, "d.txt", "fix: keep the rtf body");
     git(&repo, &["checkout", "--quiet", "main"]);
-    rigger(data).args(["project", "add"]).arg(&repo).assert().success();
-    rigger(data)
-        .args(["task", "new", "rtf files are not supported", "--id", "ACME-7310"])
-        .assert()
-        .success();
     repo
 }
 
@@ -46,6 +46,7 @@ fn a_branch_and_a_commit_that_carry_the_key_tie_the_card_to_the_repository() {
     assert!(out.contains("card       ACME-7310: 1 new commit, 1 branch, linked now"), "{out}");
 
     let json = show(data.path(), "ACME-7310");
+    assert_eq!(json["card"]["status"], "active", "a card with work in it is begun: {json:#}");
     let links = json["links"].as_array().unwrap();
     assert_eq!(links.len(), 1, "{json:#}");
     assert_eq!(links[0]["project"], "webapp");
@@ -114,6 +115,38 @@ fn a_branch_only_on_the_remote_says_which_remote() {
     let cloned = activity.iter().find(|a| a["project"] == "webapp-clone").expect("the clone is read");
     assert_eq!(cloned["branches"][0]["name"], "fix/ACME-7310-rtf", "{json:#}");
     assert_eq!(cloned["branches"][0]["remote"], "origin", "{json:#}");
+}
+
+/// The branch is often there first: cut in the morning, and the card made when
+/// there is something to write on it.
+#[test]
+fn a_card_made_after_its_branch_knows_it_at_once() {
+    let data = tempfile::tempdir().unwrap();
+    let repo = desk(data.path());
+    git(&repo, &["branch", "fix/ACME-88-margins"]);
+    output(data.path(), &["task", "new", "margins are lost", "--id", "ACME-88"]);
+    let json = show(data.path(), "ACME-88");
+    assert_eq!(json["links"][0]["branch"], "fix/ACME-88-margins", "{json:#}");
+
+    // The commit it was cut from is somebody else's, and moves nothing.
+    let activity = &json["activity"][0];
+    assert_eq!(activity["branches"][0]["empty"], true, "{json:#}");
+    assert!(activity["last_commit"].is_null() && json["idle_days"].is_null(), "{json:#}");
+    let text = output(data.path(), &["task", "show", "ACME-88"]);
+    assert!(text.contains("branch fix/ACME-88-margins, nothing of its own yet"), "{text}");
+
+    // The line it was cut from goes on, and the branch is where it was.
+    commit(&repo, "README.md", "docs: say how");
+    rigger(data.path()).args(["sync", "webapp"]).assert().success();
+    assert_eq!(show(data.path(), "ACME-88")["activity"][0]["branches"][0]["empty"], true);
+
+    // A commit that names no ticket is the card's all the same.
+    git(&repo, &["checkout", "--quiet", "fix/ACME-88-margins"]);
+    commit(&repo, "margins.txt", "fix: keep the margins");
+    rigger(data.path()).args(["sync", "webapp"]).assert().success();
+    let json = show(data.path(), "ACME-88");
+    assert_eq!(json["activity"][0]["branches"][0]["empty"], false, "{json:#}");
+    assert_eq!(json["activity"][0]["last_commit"]["subject"], "fix: keep the margins", "{json:#}");
 }
 
 #[test]

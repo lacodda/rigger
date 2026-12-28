@@ -347,7 +347,7 @@ impl Db {
         // first seen.
         let branches: std::collections::BTreeMap<_, _> = seen.branches.iter().rev().map(|b| ((b.task_id, b.name.clone()), b.clone())).collect();
         let known = tx
-            .prepare("SELECT task_id, name, remote, tip, tip_at, subject FROM task_branches WHERE project_id = ?1 ORDER BY task_id, name")?
+            .prepare("SELECT task_id, name, remote, tip, tip_at, subject, empty FROM task_branches WHERE project_id = ?1 ORDER BY task_id, name")?
             .query_map([project_id], |r| {
                 Ok(crate::activity::BranchSeen {
                     task_id: r.get(0)?,
@@ -356,6 +356,7 @@ impl Db {
                     tip: r.get(3)?,
                     tip_at: r.get(4)?,
                     subject: r.get(5)?,
+                    empty: r.get(6)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -363,8 +364,8 @@ impl Db {
             tx.execute("DELETE FROM task_branches WHERE project_id = ?1", [project_id])?;
             for b in branches.values() {
                 tx.execute(
-                    "INSERT INTO task_branches (task_id, project_id, name, remote, tip, tip_at, subject) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![b.task_id, project_id, b.name, b.remote, b.tip, b.tip_at, b.subject],
+                    "INSERT INTO task_branches (task_id, project_id, name, remote, tip, tip_at, subject, empty) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![b.task_id, project_id, b.name, b.remote, b.tip, b.tip_at, b.subject, b.empty],
                 )?;
             }
         }
@@ -422,7 +423,7 @@ impl Db {
             .collect::<rusqlite::Result<_>>()?;
         for (project_id, project) in projects {
             let mut stmt = self.conn.prepare(
-                "SELECT name, remote, tip, tip_at, subject FROM task_branches WHERE task_id = ?1 AND project_id = ?2 \
+                "SELECT name, remote, tip, tip_at, subject, empty FROM task_branches WHERE task_id = ?1 AND project_id = ?2 \
                  ORDER BY remote IS NOT NULL, tip_at DESC, name",
             )?;
             let rows: Vec<(crate::card::Branch, String)> = stmt
@@ -433,6 +434,7 @@ impl Db {
                             remote: r.get(1)?,
                             tip: r.get(2)?,
                             tip_at: r.get(3)?,
+                            empty: r.get(5)?,
                         },
                         r.get(4)?,
                     ))
@@ -458,8 +460,12 @@ impl Db {
                 )
                 .optional()?;
             // A branch tip is movement too: most commits on a ticket's
-            // branch do not repeat its id.
-            let newest_tip = rows.iter().max_by(|a, b| a.0.tip_at.cmp(&b.0.tip_at))
+            // branch do not repeat its id. The commit a branch was made from
+            // is not.
+            let newest_tip = rows
+                .iter()
+                .filter(|(b, _)| !b.empty)
+                .max_by(|a, b| a.0.tip_at.cmp(&b.0.tip_at))
                 .map(|(b, subject)| crate::card::Commit {
                     hash: b.tip.clone(),
                     at: b.tip_at.clone(),

@@ -60,7 +60,11 @@ pub(crate) fn activity_lines(activity: &[card::Activity]) -> Vec<String> {
         out.push(line);
         for b in &a.branches {
             let place = b.remote.as_deref().map(|r| format!(" (only on {r})")).unwrap_or_default();
-            out.push(format!("  branch {}{place}, tip {}", b.name, crate::db::day_of(&b.tip_at)));
+            let tip = match b.empty {
+                true => "nothing of its own yet".to_string(),
+                false => format!("tip {}", crate::db::day_of(&b.tip_at)),
+            };
+            out.push(format!("  branch {}{place}, {tip}", b.name));
         }
     }
     out

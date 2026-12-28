@@ -52,7 +52,8 @@ pub struct Activity {
     pub branches: Vec<Branch>,
     /// How many of the commits read name the card in their message.
     pub commits: u32,
-    /// The newest movement: the newest of those commits and the branch tips.
+    /// The newest movement: the newest of those commits and the tips of the
+    /// branches that have something of their own.
     pub last_commit: Option<Commit>,
 }
 
@@ -64,6 +65,8 @@ pub struct Branch {
     pub remote: Option<String>,
     pub tip: String,
     pub tip_at: String,
+    /// Nothing on it is its own yet: the tip is the commit it was made from.
+    pub empty: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

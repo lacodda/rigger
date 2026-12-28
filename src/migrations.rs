@@ -1165,8 +1165,11 @@ pub const MIGRATIONS: &[&str] = &[
     WHERE answers IS NOT NULL;
     ",
     // 60: the card a sitting is about, where it is about one: a desk has a
-    // sitting on each of its cards, and not one on all of them.
+    // sitting on each of its cards, and not one on all of them. And whether a
+    // card's branch has nothing of its own, its tip being the commit it was
+    // made from.
     "
     ALTER TABLE sessions ADD COLUMN task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL;
+    ALTER TABLE task_branches ADD COLUMN empty INTEGER NOT NULL DEFAULT 0;
     ",
 ];
