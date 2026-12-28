@@ -8,7 +8,7 @@ use std::path::Path;
 
 use predicates::prelude::*;
 
-use crate::common::{output, rigger};
+use crate::common::{json, output, rigger};
 
 fn project(data: &Path) {
     let root = data.join("sample");
@@ -197,4 +197,29 @@ fn the_whole_plan_is_listed() {
     let id = id.unwrap();
     assert!(output(data.path(), &["task", "close", &id]).contains("is now done"));
     assert!(output(data.path(), &["version", "list", "sample"]).contains("1 open of 2"));
+}
+
+#[test]
+fn a_session_is_told_what_is_written_about_the_stage() {
+    let data = tempfile::tempdir().unwrap();
+    let data = data.path();
+    project(data);
+    let add = |notes: &str| output(data, &["version", "add", "sample", "v0.2.0", "--notes", notes, "--task", "a reader"]);
+
+    let short = "Sheets are read by the cell, and a broken one is named.";
+    add(short);
+    let packet = output(data, &["context", "sample"]);
+    // Its task by the id it is closed by, or the plan would be read next.
+    let task = &json(data, &["context", "sample"])["current"]["tasks"][0]["id"];
+    let said = format!("## Current stage: v0.2.0\n\n{short}\n\n- a reader [task {task}]\n");
+    assert!(packet.contains(&said), "{packet}");
+    assert_eq!(json(data, &["context", "sample"])["current"]["notes"], short);
+
+    // Pages of it would take the packet over: it says where they are.
+    let long = "Sheets are read by the cell. ".repeat(30);
+    add(&long);
+    let packet = output(data, &["context", "sample"]);
+    assert!(!packet.contains("read by the cell"), "{packet}");
+    assert!(packet.contains("(More is written about it: `rigger version show sample v0.2.0`)"), "{packet}");
+    assert_eq!(json(data, &["context", "sample"])["current"]["notes"], long.trim());
 }

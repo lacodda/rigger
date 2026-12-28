@@ -69,7 +69,7 @@ pub use ahead::{Ahead, ahead, render_ahead};
 pub use gather::{blockers, gather, read_git, settled_by};
 pub use order::{changed_weight, choose};
 pub use uses::{Use, use_line, uses};
-pub use words::{blocked, moved_up, moves_once_due, render, unfinished_parts, why};
+pub use words::{blocked, moved_up, moves_once_due, place_of, render, unfinished_parts, why};
 
 use crate::blocker::Blocker;
 use crate::commands::plural;

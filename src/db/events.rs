@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
 use super::blockers::waits_for;
-use super::{Ask, Change, Db, Found, Project, day_of, is_past, lf, now, today, version_order};
+use super::{Ask, Change, Correction, Db, Found, Project, day_of, is_past, lf, now, today, version_order};
 use crate::blocker::WaitsFor;
 use crate::owner::Said;
 
@@ -70,6 +70,9 @@ pub struct EventWritten {
     pub waits_for: Option<WaitsFor>,
     /// What a question asks of the owner, open or answered.
     pub ask: Option<Ask>,
+    /// What it said before it was put right, oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub corrected: Vec<Correction>,
 }
 
 /// A big idea waiting for the owner.
@@ -150,6 +153,9 @@ impl Db {
     /// it - `doctor` vouches for a decisions journal only when every entry
     /// in it is in the record.
     pub fn holds_decision(&self, project_id: i64, at: &str, body: &str) -> Result<bool> {
+        if self.said_before(project_id, &["decision"], &lf(body))?.is_some() {
+            return Ok(true);
+        }
         Ok(self
             .conn
             .query_row(
@@ -201,7 +207,7 @@ impl Db {
                 )
                 .optional()?
         };
-        if seen.is_some() {
+        if seen.is_some() || self.said_before(project_id, &[kind], body)?.is_some() {
             return Ok(Change::Unchanged);
         }
         // Written under whatever session is open, which is what makes a
@@ -252,7 +258,20 @@ impl Db {
         }
         if !built_after_sorting && !matches!(kind.as_str(), "question" | "wish" | "blocker" | "moved") {
             if let Some(settled) = settled(&kind) {
-                bail!("[{id}] is {settled} already; there is nothing left to resolve");
+                let when = self
+                    .conn
+                    .query_row("SELECT resolved_at FROM events WHERE id = ?1", [id], |r| r.get::<_, Option<String>>(0))?;
+                let when = when.map(|at| format!(" on {}", super::day_of(&at))).unwrap_or_default();
+                let unsaid = answer.map(|_| {
+                    format!(
+                        "; what you say of it is a record of its own: `rigger note {} <text> --kind decision`",
+                        project.name
+                    )
+                });
+                bail!(
+                    "[{id}] is {settled}{when} already{}",
+                    unsaid.unwrap_or_else(|| "; there is nothing left to resolve".to_string())
+                );
             }
             bail!("[{id}] is {}, not a question, a wish or a blocker; only those are resolved", a(&kind));
         }
@@ -273,9 +292,17 @@ impl Db {
         self.conn
             .execute("UPDATE events SET kind = ?1, resolved_at = ?2 WHERE id = ?3", params![resolved, now(), id])?;
 
-        if let Some(answer) = answer {
-            let text = format!("{body}\n\n{answer}");
-            self.record_event(project.id, "decision", &text, &now(), "owner")?;
+        match answer {
+            // What was built is a change, and nobody's decision.
+            Some(built_what) if built => {
+                let text = format!("{built_what}\n\nBuilt for the wish [{id}]: {}", crate::context::headline(&body));
+                self.record_event(project.id, "change", &text, &now(), "assistant")?;
+            }
+            Some(answer) => {
+                let text = format!("{body}\n\n{answer}");
+                self.record_event(project.id, "decision", &text, &now(), "owner")?;
+            }
+            None => {}
         }
         Ok(Resolved {
             project: project.name,
@@ -657,6 +684,7 @@ impl Db {
                             commit_hash: r.get(9)?,
                             waits_for: waits_for(r, 10)?,
                             ask: None,
+                            corrected: Vec::new(),
                         },
                         r.get::<_, Option<i64>>(2)?,
                     ))
@@ -671,6 +699,7 @@ impl Db {
         if matches!(event.kind.as_str(), "question" | "answered") {
             event.ask = Some(self.ask_of(event.id)?);
         }
+        event.corrected = self.corrections_of(event.id)?;
         Ok(Some(event))
     }
 
@@ -679,6 +708,9 @@ impl Db {
     /// a hub's wishes file, it must not come back to be sorted twice, and the
     /// file holding it is not a file with something left to take.
     pub fn holds_wish(&self, project_id: i64, body: &str) -> Result<bool> {
+        if self.said_before(project_id, &["wish", "sorted"], body)?.is_some() {
+            return Ok(true);
+        }
         Ok(self
             .conn
             .query_row(

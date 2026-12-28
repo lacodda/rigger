@@ -99,7 +99,7 @@ Last shipped: v0.1.0 on 2026-10-07
 1 commit since the last release, the last one today
 
 ## Current stage: v0.2.0 · Charts
-- label the axes
+- label the axes [task 3]
 
 ## Wishes, not yet sorted
 - [2] 05.09.2026 · Read ODS too (+49 chars)

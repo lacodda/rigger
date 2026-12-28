@@ -5,7 +5,7 @@ description: The handwritten texts of a project, kept in the record - and the pr
 
 ```
 rigger doc list [project] [--kind KIND] [--json]
-rigger doc show <project> <slug> [--at EDIT] [--json]
+rigger doc show <project> <slug> [words]... [--at EDIT] [--json]
 rigger doc history <project> <slug> [EDIT] [--json]
 rigger doc add  <project> <title> [--kind KIND] [--slug SLUG] [--body TEXT|-]
 rigger doc edit <project> <slug> [--title TITLE] [--body TEXT|-]
@@ -61,6 +61,8 @@ A document is addressed by its **slug**, which is made from the title and then s
 ```console
 $ rigger doc show rigger vision-of-rigger > vision.md
 ```
+
+Words after the slug print only the passages that say them, each whole and under its heading, the way [`rules`](/rigger/reference/rules/#one-thing-out-of-many) does: `rigger doc show rigger vision-of-rigger offline`. That is a part of the text, so it is for reading and not for `doc edit --body -`.
 
 With `--json` it prints the whole row instead - kind, title, body, and the days it was created and last written.
 

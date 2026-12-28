@@ -38,6 +38,11 @@ pub const DEFAULT_BUDGET: usize = 3000;
 /// used to.
 const HEAD_CHARS: usize = 120;
 
+/// How much written about a version the packet tells in full, in characters.
+/// Nine in ten say what the version is for in under two hundred; the few that
+/// run to pages have a command of their own.
+const NOTES_CHARS: usize = 600;
+
 /// A line says how much more there is only when the rest is worth going
 /// for: a dangling clause of a few words is not.
 const POINTER_AT: usize = 40;
@@ -241,9 +246,8 @@ impl From<crate::db::CurrentStage> for Assembled {
 pub struct Alpha {
     pub version: String,
     pub title: Option<String>,
-    /// Something is written about it: `version show` has it.
-    #[serde(skip)]
-    pub noted: bool,
+    /// What is written about it beyond its tasks.
+    pub notes: Option<String>,
     pub milestone: Milestone,
     pub tasks: Vec<Task>,
     /// Open tasks asleep until a day; counted in the packet, not listed.
@@ -258,7 +262,7 @@ impl From<crate::db::CurrentStage> for Alpha {
             ready: s.is_assembled(),
             version: s.version,
             title: s.title,
-            noted: s.noted,
+            notes: s.notes,
             milestone: s.milestone.unwrap_or_default(),
             tasks: s.tasks,
             asleep: s.asleep,
@@ -270,9 +274,8 @@ impl From<crate::db::CurrentStage> for Alpha {
 pub struct Stage {
     pub version: String,
     pub title: Option<String>,
-    /// Something is written about it: `version show` has it.
-    #[serde(skip)]
-    pub noted: bool,
+    /// What is written about it beyond its tasks.
+    pub notes: Option<String>,
     /// What it promises, when it is a milestone.
     pub milestone: Option<Milestone>,
     pub tasks: Vec<Task>,
@@ -287,7 +290,7 @@ impl From<crate::db::CurrentStage> for Stage {
         Stage {
             version: s.version,
             title: s.title,
-            noted: s.noted,
+            notes: s.notes,
             milestone: s.milestone,
             tasks: s.tasks,
             asleep: s.asleep,
@@ -722,7 +725,7 @@ pub fn headline(text: &str) -> String {
 /// owner's and the inbox lists every one, so it points there.
 fn questions_footer(omitted: usize, project: &str) -> String {
     let word = if omitted == 1 { "question" } else { "questions" };
-    format!("({omitted} more {word} left out by the budget; `rigger inbox --project {project}` lists them all)\n")
+    format!("({omitted} more {word} left out by the budget; `rigger inbox {project}` lists them all)\n")
 }
 
 fn wishes_footer(omitted: usize) -> String {
@@ -738,7 +741,7 @@ fn read_whole() -> String {
 
 /// A commit as a person copies it: the first seven characters, which is
 /// what git prints and what it takes back.
-fn short_hash(hash: &str) -> &str {
+pub(crate) fn short_hash(hash: &str) -> &str {
     hash.get(..7).unwrap_or(hash)
 }
 
@@ -1022,7 +1025,7 @@ fn render_stage(stage: &Stage, project: &str) -> String {
     if let Some(milestone) = &stage.milestone {
         out.push_str(&render_milestone(milestone));
     }
-    out.push_str(&notes_line(stage.noted, project, &stage.version));
+    out.push_str(&render_notes(stage.notes.as_deref(), project, &stage.version));
     out.push_str(&render_tasks(&stage.tasks));
     for line in put_down_lines(&stage.asleep, &stage.set_aside) {
         out.push_str(&format!("({line})\n"));
@@ -1030,12 +1033,13 @@ fn render_stage(stage: &Stage, project: &str) -> String {
     out
 }
 
-/// Where to read what is written about a version: it can be long, and the
-/// packet is held to a budget.
-fn notes_line(noted: bool, project: &str, version: &str) -> String {
-    match noted {
-        true => format!("(More is written about it: `rigger version show {project} {version}`)\n"),
-        false => String::new(),
+/// What is written about a version: the words themselves while they are short,
+/// and where to read them when they would take the packet over.
+fn render_notes(notes: Option<&str>, project: &str, version: &str) -> String {
+    match notes {
+        None => String::new(),
+        Some(notes) if notes.chars().count() <= NOTES_CHARS => format!("\n{notes}\n\n"),
+        Some(_) => format!("(More is written about it: `rigger version show {project} {version}`)\n"),
     }
 }
 
@@ -1045,7 +1049,7 @@ fn render_alpha(alpha: &Alpha, project: &str) -> String {
     if alpha.ready {
         out.push_str(&format!("Everything it promised is there: {} can go out.\n", alpha.version));
     }
-    out.push_str(&notes_line(alpha.noted, project, &alpha.version));
+    out.push_str(&render_notes(alpha.notes.as_deref(), project, &alpha.version));
     out.push_str(&render_tasks(&alpha.tasks));
     for line in put_down_lines(&alpha.asleep, &[]) {
         out.push_str(&format!("({line})\n"));
@@ -1108,12 +1112,14 @@ fn render_milestone(milestone: &Milestone) -> String {
     out
 }
 
+/// The open tasks under their themes, each with the id it is closed and written
+/// about by: a session that has to ask for it reads the plan a second time.
 fn render_tasks(tasks: &[Task]) -> String {
     let mut out = String::new();
     for (theme, tasks) in crate::db::by_theme(tasks) {
         if let Some(theme) = theme {
             let mark = theme.mockup_mark().map(|mark| format!(" ({mark})")).unwrap_or_default();
-            out.push_str(&format!("- **{}**{mark}\n", theme.title));
+            out.push_str(&format!("- **{}**{mark} [theme {}]\n", theme.title, theme.id));
         }
         let indent = if theme.is_some() { "  " } else { "" };
         for task in tasks {
@@ -1129,7 +1135,7 @@ fn render_tasks(tasks: &[Task]) -> String {
                 true => String::new(),
                 false => format!(" ({})", marks.join(", ")),
             };
-            out.push_str(&format!("{indent}- {}{marks}\n", task.title));
+            out.push_str(&format!("{indent}- {}{marks} [task {}]\n", task.title, task.id));
         }
     }
     out
@@ -1362,6 +1368,11 @@ pub fn render_whole(event: &EventWritten) -> String {
     out.push('\n');
     out.push_str(event.body.trim_end());
     out.push('\n');
+    // Newest first: each is what stood until the one above it was written.
+    for before in event.corrected.iter().rev() {
+        let day = crate::db::day_of(&before.at);
+        out.push_str(&format!("\nCorrected on {day}. Until then it said:\n\n{}\n", before.said.trim_end()));
+    }
     out
 }
 

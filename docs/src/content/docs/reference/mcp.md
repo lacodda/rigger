@@ -70,17 +70,18 @@ Started in a directory no project is recorded at, the server holds nothing.
 | `ask_owner` | A question only the owner can settle; it waits in the packet. `kind`, `options`, `advice` and `opens` are the parts it is [answered from](/rigger/reference/ask/), `due` the day the answer is needed by |
 | `record_shipped` | A release as the release engine made it: `tag`, `release`, `registries`, `installed`, `deployed` |
 | `wish` | Something to sort into the plan later; `from` makes it a neighbour's order, and `waits` says that neighbour's stage cannot go on without it |
+| `correct` | Puts an event [right](/rigger/reference/correct/) by its `id`: `text` stands in place of what it said, which is kept |
 | `resolve` | Answers a question, sorts a wish or clears a blocker by its `id` alone, so it leaves the packet; `built` says a neighbour's order is done, and the neighbour moves up once it is released and the neighbour has waited its share; `still` says a blocker was looked at and stands; `option`, `approve` and `later` are the owner's [pick, their yes to a mockup, and their not now](/rigger/reference/resolve/) |
-| `close_task` | Marks a task of the current stage done |
+| `close_task` | Marks a task of the current stage done, or several at once |
 | `meet_condition` | Says a condition of a [milestone](/rigger/reference/milestone/) is met, by the condition's id alone; `not` takes it back |
 | `theme_mockup` | Shows the owner the [mockup](/rigger/reference/theme/#theme-mockup) of one or more themes, by its `url`; without one, says they begin with a mockup |
 | `close_theme` | Marks every open task of a [theme](/rigger/reference/theme/) done, by the theme's id alone |
-| `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug, each with the day it last changed |
+| `doc_show` | Reads a handwritten text - the vision, the rituals, a research note - or a piece of the [prose of the hub's own files](/rigger/reference/doc/#the-prose-of-the-hubs-own-files) (`План.md`, `README.md#<heading>`); lists them without a slug, each with the day it last changed; with `about`, only [the passages that say a thing](/rigger/reference/rules/#one-thing-out-of-many) |
 | `doc_write` | Writes one into the record: a research note made on request, or a correction to the vision, to the plan's preamble, to a README section |
-| `set_task_status` | Gives a task a [status](/rigger/reference/task/): new, active, waiting-handoff, frozen, done or dropped |
+| `set_task_status` | Gives a task, or several at once, a [status](/rigger/reference/task/): new, active, waiting-handoff, frozen, done or dropped |
 | `snooze_task` | Puts a task [to sleep](/rigger/reference/task/#putting-work-down) until a day (`until`: `2026-10-05`, `monday`, `3d`, `2w`), or wakes it when `until` is left out |
 | `task_find` | Finds the [card](/rigger/reference/task/) a line of text means, and says whether to take it, ask, or make a new one |
-| `task_context` | Where a card stands: what it is, where it is worked, everything written against it |
+| `task_context` | Where a card stands: what it is, where it is worked, everything written against it; for a line of a plan, what [`why`](/rigger/reference/why/#a-task) says of it |
 | `record_plan` | A step of the plan of edits, against a card |
 | `principles` | The principles the record stands on, with how often each is invoked |
 | `why_principle` | Every decision across the line that stands on one principle |
@@ -103,7 +104,7 @@ The recording tools - `record_decision`, `record_finding`, `record_pitfall`, `re
 
 A `project` is the name [`rigger project list`](/rigger/reference/project/) shows. The recording tools take a `text`; an empty one is refused, because a record with nothing in it helps nobody.
 
-`plan` prints the ids `close_task` and `close_theme` take, which is why it exists beside `context`:
+`close_task` and `close_theme` take the ids the packet names its open work by. `plan` is that work alone, read again in the middle of a session, with the tasks asleep that the packet only counts:
 
 ```
 sample · v0.3.0 · Search
@@ -130,7 +131,7 @@ An argument sent as `null` counts as not given.
 The list of tools also says what each one does to the record, so a client can let the first kind run without asking:
 
 - **reads only** - `context`, `event`, `plan`, `task_find`, `task_context`, `principles`, `why_principle`, `links`, `doc_show`;
-- **replaces or closes something** - `set_priority`, `set_task_status`, `snooze_task`, `close_task`, `close_theme`, `meet_condition`, `doc_write`, `link`, `resolve`;
+- **replaces or closes something** - `set_priority`, `set_task_status`, `snooze_task`, `close_task`, `close_theme`, `meet_condition`, `doc_write`, `link`, `correct`, `resolve`;
 - **adds** - every other one. `queue` is among them, because it reads git into the record before it answers.
 
 ## The packet as a prompt and a resource
@@ -160,6 +161,7 @@ The protocol itself is spoken by a crate the products of the line share: [giving
 
 - [`context`](/rigger/reference/context/) - the same packet, on the command line.
 - [`note`](/rigger/reference/note/) - the same recording, for the owner and for scripts.
+- [`correct`](/rigger/reference/correct/) - what the `correct` tool does on the command line.
 - [`resolve`](/rigger/reference/resolve/) - what the `resolve` tool does on the command line.
 - [`event`](/rigger/reference/event/) - what the `event` tool does on the command line.
 - [`go`](/rigger/reference/go/) - starting an assistant on what comes next.

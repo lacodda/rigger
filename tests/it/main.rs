@@ -20,6 +20,7 @@ mod checks;
 mod cli;
 mod code;
 mod connect;
+mod corrections;
 mod days;
 mod export;
 mod folder;

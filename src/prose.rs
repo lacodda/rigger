@@ -167,6 +167,7 @@ fn pieces_of(db: &Db, project: &Project, file: &'static str) -> Result<Vec<Piece
 }
 
 /// What a search of the prose turned up.
+#[derive(Default)]
 pub struct Matches {
     /// The pieces, best first, in the shape a document is found in.
     pub found: Vec<FoundDoc>,
@@ -175,46 +176,64 @@ pub struct Matches {
     pub undated: usize,
 }
 
-/// The pieces of prose that match a query, over every project or one.
+/// The prose of every project or of one, made ready to be searched.
 ///
-/// Searched as they are composed now, and not where they are kept. The rows
+/// Searched as it is composed now, and not where it is kept. The rows
 /// of the prose hold a copy of the lists the record writes among it - the
 /// questions, the state lines - as the last import read them, and an index
 /// over the rows would go on finding a question answered a year before. An
 /// index over the composed text would have to be told of every question
 /// asked and every state line written, and be wrong wherever that was
 /// forgotten. The pieces are few: three hundred of them, half a megabyte over
-/// twenty projects, took FTS5 some sixty milliseconds to index for one search.
-pub fn search(db: &Db, query: &str, narrow: &Narrow, limit: u32) -> Result<Matches> {
-    let mut all: Vec<(String, Piece)> = Vec::new();
-    for project in db.all_projects()? {
-        if narrow.project.is_none_or(|name| name == project.name) {
-            all.extend(pieces(db, &project)?.into_iter().map(|piece| (project.name.clone(), piece)));
-        }
-    }
-    if let Some(since) = narrow.since {
-        all.retain(|(_, piece)| piece.updated_at.as_deref().is_none_or(|at| crate::db::day_of(at).as_str() >= since));
-    }
-    let words: Vec<String> = all.iter().map(|(_, piece)| piece.words()).collect();
-    let texts = ComposedTexts::index(all.iter().map(|(_, piece)| piece.heading()).zip(words.iter().map(String::as_str)))?;
+/// twenty projects, took FTS5 some sixty milliseconds to index - once for
+/// however many queries one question turns into.
+pub struct Index {
+    pieces: Vec<(String, Piece)>,
+    texts: ComposedTexts,
+    /// Whether a day was asked for, which some of the pieces do not know.
+    since: bool,
+}
 
-    let mut out = Matches { found: Vec::new(), undated: 0 };
-    for at in texts.matching(query)? {
-        let (project, piece) = &all[at];
-        if narrow.since.is_some() && piece.updated_at.is_none() {
-            out.undated += 1;
-        } else if out.found.len() < limit as usize {
-            out.found.push(FoundDoc {
-                project: project.clone(),
-                kind: KIND.to_string(),
-                slug: piece.address.clone(),
-                title: piece.title.clone(),
-                updated_at: piece.updated_at.clone(),
-                snippet: texts.around(query, at)?,
-            });
+impl Index {
+    pub fn of(db: &Db, narrow: &Narrow) -> Result<Index> {
+        let mut all: Vec<(String, Piece)> = Vec::new();
+        for project in db.all_projects()? {
+            if narrow.project.is_none_or(|name| name == project.name) {
+                all.extend(pieces(db, &project)?.into_iter().map(|piece| (project.name.clone(), piece)));
+            }
         }
+        if let Some(since) = narrow.since {
+            all.retain(|(_, piece)| piece.updated_at.as_deref().is_none_or(|at| crate::db::day_of(at).as_str() >= since));
+        }
+        let words: Vec<String> = all.iter().map(|(_, piece)| piece.words()).collect();
+        let texts = ComposedTexts::index(all.iter().map(|(_, piece)| piece.heading()).zip(words.iter().map(String::as_str)))?;
+        Ok(Index {
+            pieces: all,
+            texts,
+            since: narrow.since.is_some(),
+        })
     }
-    Ok(out)
+
+    /// The pieces that match a query.
+    pub fn search(&self, query: &str, limit: u32) -> Result<Matches> {
+        let mut out = Matches { found: Vec::new(), undated: 0 };
+        for at in self.texts.matching(query)? {
+            let (project, piece) = &self.pieces[at];
+            if self.since && piece.updated_at.is_none() {
+                out.undated += 1;
+            } else if out.found.len() < limit as usize {
+                out.found.push(FoundDoc {
+                    project: project.clone(),
+                    kind: KIND.to_string(),
+                    slug: piece.address.clone(),
+                    title: piece.title.clone(),
+                    updated_at: piece.updated_at.clone(),
+                    snippet: self.texts.around(query, at)?,
+                });
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// The piece at an address.

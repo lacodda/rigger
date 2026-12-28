@@ -18,6 +18,7 @@ mod blockers;
 mod cards;
 mod checks;
 mod commits;
+mod corrections;
 mod diary;
 mod documents;
 mod events;
@@ -44,6 +45,7 @@ pub use asks::{Ask, AskKind, Asking};
 pub use backups::stamp_of;
 pub use blockers::{Blocking, HeldTag};
 pub use cards::{Attachment, CardRead};
+pub use corrections::Correction;
 pub use documents::{DOC_KINDS, DocLine, Document, NewText, RULES_KIND, SINGULAR_DOC_KINDS, Text, Writer, slugify};
 pub use events::{Asked, AskedOf, DigestFacts, EventWritten, RecentEvent, Resolved, Waiting};
 pub use later::{Later, LaterCount, LaterKind};
@@ -62,7 +64,7 @@ pub use tasks::{Claims, LineRule, TASK_STATUSES, Task, is_open_status};
 pub use theme::{Theme, by_theme};
 pub use time::{asleep_until, day_before, day_of, is_past, now, parse_day, parse_since, today, woke_on};
 pub use turns::{Breaking, Queued};
-pub use versions::{SetAside, Upserted, VersionLine, version_order};
+pub use versions::{SetAside, Upserted, VersionCard, VersionLine, version_order};
 pub use why::TaskFacts;
 
 /// Columns that migration 7 gained after a database had already recorded it
@@ -111,6 +113,17 @@ pub fn lf(text: &str) -> std::borrow::Cow<'_, str> {
 }
 
 impl Db {
+    /// Writes several things as one: all of them are kept or none is, and a
+    /// thousand of them cost one write to the disk and not a thousand.
+    ///
+    /// Nothing slow belongs in it, for nobody else writes meanwhile.
+    pub(crate) fn at_once<T>(&self, write: impl FnOnce() -> Result<T>) -> Result<T> {
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let written = write()?;
+        tx.commit()?;
+        Ok(written)
+    }
+
     /// Creates the database (and its directory) if needed and migrates it
     /// to the current schema. Used by `rigger init`.
     pub fn create(path: &Path) -> Result<Db> {

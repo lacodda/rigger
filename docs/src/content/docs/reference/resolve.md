@@ -78,6 +78,8 @@ $ rigger resolve 6 --built
 Built [6]: A date picker.
 ```
 
+Words beside it say what was built, and are recorded as a change of the project that built it: `rigger resolve 6 --built "The reader is a crate of its own"`.
+
 An order sorted into the plan earlier can still be built: that is the usual way, sorted when it finds a stage and built when that stage is done.
 
 A [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) is cleared the same way, and the project is back in the queue:
@@ -110,7 +112,7 @@ One that is settled already says so, and what became of it:
 
 ```console
 $ rigger resolve 11
-error: [11] is a wish sorted into the plan already; there is nothing left to resolve
+error: [11] is a wish sorted into the plan on 2026-09-08 already; there is nothing left to resolve
 ```
 
 ## From an assistant
@@ -127,7 +129,7 @@ The MCP server offers the same as a `resolve` tool. An assistant should use it f
 | `resolved.project` | string | The project it was recorded against. |
 | `resolved.was` | string | What it was before: `question`, `wish`, `blocker`, or `sorted` for an order built after it was sorted. |
 | `resolved.body` | string | Its text. |
-| `resolved.answer` | string or null | The answer recorded as a decision; null for a wish. |
+| `resolved.answer` | string or null | What was said with it: the answer, recorded as a decision, or what was built, recorded as a change; null when nothing was. |
 | `resolved.still` | boolean | Whether this was `--still`: a blocker looked at, and nothing closed. |
 | `resolved.put_off_until` | string or null | With `--later`, the day the question comes back; nothing is closed. |
 

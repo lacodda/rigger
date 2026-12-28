@@ -37,6 +37,7 @@ Three commands answer to a second name: `rigger plan` is `rigger version`, `rigg
 | [`rigger note`](/rigger/reference/note/), `rigger wish` | v0.3.0 | Record an event or a wish |
 | [`rigger ask`](/rigger/reference/ask/) | v0.56.0 | Ask the owner something only they can settle |
 | [`rigger connect`](/rigger/reference/connect/) | v0.56.0 | Connect your coding assistant: the server, the skill, the hook |
+| [`rigger correct`](/rigger/reference/correct/) | v0.62.0 | Put a recorded event right: the new words in place of the old, which are kept |
 | [`rigger resolve`](/rigger/reference/resolve/) | v0.7.0 | Answer a question or sort a wish |
 | [`rigger event`](/rigger/reference/event/) | v0.28.0 | Read one recorded event whole, by the id the packet, the queue or a search printed |
 | [`rigger mcp`](/rigger/reference/mcp/) | v0.5.0 | Serve the packet and the recording tools over MCP |

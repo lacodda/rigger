@@ -4,7 +4,7 @@ description: Big ideas waiting for your answer, asked about together rather than
 ---
 
 ```
-rigger ideas
+rigger ideas [PROJECT]
 rigger ideas add <PROJECT> <TEXT>
 rigger ideas take <ID> [--note <TEXT>]
 rigger ideas drop <ID> [--note <TEXT>]

@@ -299,7 +299,7 @@ $ rigger version leftovers sample v0.2.0 --done
 - `--drop`: nobody will do them.
 - `--to <VERSION>`: they are still to be done, last in the list of a version to come.
 
-A verdict needs a project; one task alone is settled by [`task status`](/rigger/reference/task/#task-status).
+A verdict needs a project; one task alone is settled by [`task status`](/rigger/reference/task/#statuses).
 
 <!-- json: version leftovers -->
 | Field | Type | Meaning |
@@ -330,7 +330,7 @@ A verdict needs a project; one task alone is settled by [`task status`](/rigger/
 ## `version show`
 
 ```
-rigger version show <PROJECT> [<VERSION>] [--json]
+rigger version show <PROJECT> [<VERSION>...] [--json]
 ```
 
 One version: its number and title, how far it got if it shipped, and its tasks with their ids. Without a version, the one that goes out next on the stable line: the first with nothing left but its release, or else the stage being built. A milestone built as the [alpha](/rigger/reference/milestone/#milestone-alpha) is never it.
@@ -377,7 +377,7 @@ tasks      1 open of 4
 
 A major version says what it [promises](/rigger/reference/milestone/), and which of its conditions are met.
 
-A version the record does not have is refused, like everywhere else a version is named; one written `v1.13` finds `v1.13.0`.
+A version the record does not have is refused, like everywhere else a version is named; one written `v1.13` finds `v1.13.0`. Several versions named are printed one after another; under `--json` they come as a `versions` array of the objects one answers with.
 
 ### The JSON is a contract
 

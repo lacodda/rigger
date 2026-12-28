@@ -19,7 +19,7 @@ pub(crate) fn milestone_set(project: &str, version: &str, promise: Option<&str>,
     if json {
         return print_json(&serde_json::json!({ "project": project.name, "version": version, "milestone": db.milestone(id)? }));
     }
-    version_show(&project.name, Some(version), false)
+    version_show(&project.name, &[version.to_string()], false)
 }
 
 pub(crate) fn milestone_met(id: i64, not: bool, json: bool) -> Result<()> {

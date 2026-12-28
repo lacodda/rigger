@@ -1098,4 +1098,16 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE events ADD COLUMN commit_paths TEXT;
     CREATE INDEX tasks_by_project ON tasks(project_id, status, closed_at);
     ",
+    // What a record said before it was put right. The event keeps its id, its
+    // day and what it is about, so whatever names it names the truth.
+    "
+    CREATE TABLE corrections (
+        id           INTEGER PRIMARY KEY,
+        event_id     INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        said         TEXT NOT NULL,
+        author       TEXT NOT NULL,
+        corrected_at TEXT NOT NULL
+    );
+    CREATE INDEX corrections_by_event ON corrections(event_id);
+    ",
 ];

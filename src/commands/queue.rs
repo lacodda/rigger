@@ -176,9 +176,18 @@ fn holder_of(db: &Db, project: &str) -> Result<Option<hold::Holder>> {
 }
 
 /// What comes next, across the line.
-pub(crate) fn show_queue(json: bool) -> Result<()> {
+pub(crate) fn show_queue(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let found = queue::now(&db)?;
+    let project = project.map(|name| open_project(&db, name)).transpose()?;
+    let mut found = queue::now(&db)?;
+    if let Some(project) = project {
+        if !json {
+            print!("{}", queue::place_of(&found, &project.name));
+            return Ok(());
+        }
+        found.order.retain(|one| one.project == project.name);
+        found.left_out.retain(|one| one.project == project.name);
+    }
     if json {
         return print_json(&found);
     }
@@ -225,7 +234,7 @@ pub(crate) fn show_ahead(turns: usize, json: bool) -> Result<()> {
 /// to start one.
 pub(crate) fn bare(json: bool) -> Result<()> {
     if paths::db_path()?.is_file() {
-        return show_queue(json);
+        return show_queue(None, json);
     }
     short_command_line().print_help()?;
     Ok(())
@@ -243,7 +252,7 @@ pub(crate) fn queue_first(project: &str, why: Option<&str>, json: bool) -> Resul
     let why = why.map(str::trim).filter(|w| !w.is_empty()).unwrap_or("the owner put it first");
     db.record_event(project.id, "moved", why, &db::now(), "owner")?;
     if json {
-        return show_queue(true);
+        return show_queue(None, true);
     }
     println!("{} comes first until its next release: {why}", project.name);
     Ok(())
@@ -259,7 +268,7 @@ pub(crate) fn queue_back(project: &str, json: bool) -> Result<()> {
         db.resolve_event(moved.id, None, false)?;
     }
     if json {
-        return show_queue(true);
+        return show_queue(None, true);
     }
     // What its neighbours need of it is not the owner's to take back.
     let found = queue::choose(&queue::gather(&db)?);
@@ -344,6 +353,20 @@ pub(crate) fn refactor_done(project: &str, text: &str, json: bool) -> Result<()>
     Ok(())
 }
 
+/// How a plan is grown, with the name of the one it is read for in its
+/// commands: they are typed from here.
+pub(crate) fn tail_ritual(project: Option<&str>, json: bool) -> Result<()> {
+    let ritual = match project {
+        Some(name) => tail::RITUAL.replace("<project>", &working_project(&Db::current()?, name)?.name),
+        None => tail::RITUAL.to_string(),
+    };
+    if json {
+        return print_json(&serde_json::json!({ "ritual": ritual }));
+    }
+    print!("{ritual}");
+    Ok(())
+}
+
 /// How much of each plan is left.
 pub(crate) fn show_tail(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
@@ -389,15 +412,22 @@ fn ideas_due(db: &Db) -> Result<bool> {
 }
 
 /// The big ideas waiting for an answer, across the line.
-pub(crate) fn show_ideas(json: bool) -> Result<()> {
+pub(crate) fn show_ideas(project: Option<&str>, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let ideas = db.open_ideas()?;
+    let project = project.map(|name| open_project(&db, name)).transpose()?;
+    let mut ideas = db.open_ideas()?;
+    if let Some(project) = &project {
+        ideas.retain(|idea| idea.project == project.name);
+    }
     let due = ideas_due(&db)?;
     if json {
         return print_json(&serde_json::json!({ "ideas": ideas, "due": due, "asked_at": db.setting("ideas.asked_at")? }));
     }
     if ideas.is_empty() {
-        println!("No big ideas wait for an answer.");
+        match &project {
+            Some(project) => println!("No big ideas for {} wait for an answer.", project.name),
+            None => println!("No big ideas wait for an answer."),
+        }
         return Ok(());
     }
     println!(
@@ -421,7 +451,7 @@ pub(crate) fn idea_add(project: &str, text: &str, json: bool) -> Result<()> {
     let project = working_project(&db, project)?;
     db.record_event(project.id, "idea", text, &db::now(), "assistant")?;
     if json {
-        return show_ideas(true);
+        return show_ideas(None, true);
     }
     println!("Raised a big idea for {}: it waits for the next questionnaire.", project.name);
     Ok(())
@@ -433,7 +463,7 @@ pub(crate) fn idea_answer(id: i64, take: bool, note: Option<&str>, json: bool) -
     project.ensure_working()?;
     let body = db.answer_idea(&project, id, take, note)?;
     if json {
-        return show_ideas(true);
+        return show_ideas(None, true);
     }
     let first = body.lines().next().unwrap_or(&body);
     match take {
@@ -447,7 +477,7 @@ pub(crate) fn ideas_asked(json: bool) -> Result<()> {
     let db = Db::current()?;
     db.set_setting("ideas.asked_at", Some(&db::now()))?;
     if json {
-        return show_ideas(true);
+        return show_ideas(None, true);
     }
     let every = config::value(&db, None, config::IDEAS_EVERY_DAYS)?;
     println!(

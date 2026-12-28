@@ -5,7 +5,7 @@ description: How much of each plan is left, and whether a turn should start by g
 
 ```
 rigger tail [PROJECT]
-rigger tail ritual
+rigger tail ritual [PROJECT]
 rigger tail done <PROJECT> <TEXT>
 ```
 
@@ -39,7 +39,7 @@ Says the plan has been gone through, with what changed, so this turn does not as
 
 ## The ritual
 
-`rigger tail ritual` prints how a plan is grown and sorted: sort what is already asked for before inventing anything, where to look for ideas, and what makes an idea small enough to go straight in. Every idea needs a source to name - an order, a finding, a measurement, the owner's words - so that the plan does not fill up with ideas for the sake of the plan.
+`rigger tail ritual` prints how a plan is grown and sorted, and with a project its name stands in the commands of the ritual: sort what is already asked for before inventing anything, where to look for ideas, and what makes an idea small enough to go straight in. Every idea needs a source to name - an order, a finding, a measurement, the owner's words - so that the plan does not fill up with ideas for the sake of the plan.
 
 ## The numbers
 

@@ -68,6 +68,14 @@ impl Server {
         result["content"][0]["text"].as_str().unwrap().to_string()
     }
 
+    /// Calls a tool that has to refuse, and returns what it said.
+    fn refused(&mut self, id: i64, name: &str, arguments: Value) -> String {
+        let response = self.request(id, "tools/call", json!({ "name": name, "arguments": arguments }));
+        let result = &response["result"];
+        assert_eq!(result["isError"], json!(true), "{name} was carried out: {result}");
+        result["content"][0]["text"].as_str().unwrap().to_string()
+    }
+
     /// Closes stdin and waits: the server must end when the client goes away.
     fn finish(mut self) {
         drop(self.stdin);
@@ -238,6 +246,15 @@ fn the_plan_hands_out_the_ids_close_task_takes() {
     let again = server.call(4, "close_task", json!({ "project": "proj", "task": id }));
     assert!(again.contains("already done"), "{again}");
 
+    // Several are closed at once, and none of them when one is refused.
+    let second = id + 1;
+    let refused = server.refused(5, "close_task", json!({ "project": "proj", "tasks": [second, 9999] }));
+    assert!(refused.contains("9999"), "{refused}");
+    assert!(server.call(6, "plan", json!({ "project": "proj" })).contains("second task"));
+    let closed = server.call(7, "close_task", json!({ "project": "proj", "tasks": [id, second] }));
+    assert_eq!(closed.lines().count(), 2, "{closed}");
+    assert!(server.refused(8, "close_task", json!({ "project": "proj" })).contains("needs a `task` id"));
+
     server.finish();
 }
 
@@ -269,7 +286,7 @@ fn a_task_is_put_to_sleep_and_woken_through_the_same_door() {
     let woken = server.call(5, "snooze_task", json!({ "project": "proj", "task": id }));
     assert!(woken.contains("is awake"), "{woken}");
     let packet = server.call(6, "context", json!({ "project": "proj" }));
-    assert!(packet.contains("- first task\n"), "{packet}");
+    assert!(packet.contains("- first task [task "), "{packet}");
 
     server.finish();
 }
@@ -609,6 +626,12 @@ fn asked() -> Vec<(&'static str, Value)> {
         call("why_principle", json!({ "principle": "two doors" })),
         call("event", json!({ "id": 3 })),
         call("event", json!({ "id": 9000 })),
+        call(
+            "correct",
+            json!({ "id": 3, "text": "A merged cell is read as its first cell, and says how far it runs." }),
+        ),
+        call("event", json!({ "id": 3 })),
+        call("correct", json!({ "id": 9000, "text": "x" })),
         call("resolve", json!({ "id": 7, "answer": "CSV; the rest later." })),
         call("resolve", json!({ "id": 9 })),
         call("resolve", json!({ "id": 10, "built": true })),

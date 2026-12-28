@@ -22,8 +22,11 @@ Last shipped: v0.2.0 on 2026-09-03
 Gate: cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 ## Current stage: v0.3.0 · Search
-- full-text index
-- a query language
+
+What was read is found again by a word of it.
+
+- full-text index [task 14]
+- a query language [task 15]
 
 ## Waiting for the owner
 - [2] Pick the release day.
@@ -47,7 +50,7 @@ Ship the importer next.
 
 ## The budget
 
-The packet has a token budget - 3000 by default, `--budget` to change it - and holds it. What a session cannot start without comes first and is never dropped: the state line, what waits for its release, the current stage and the [alpha](/rigger/reference/milestone/#milestone-alpha) beside it with their open tasks by [theme](/rigger/reference/theme/), what the project has written down, and the next step. The owner's queue and the recent events share what is left, and the packet says what it left out of either:
+The packet has a token budget - 3000 by default, `--budget` to change it - and holds it. What a session cannot start without comes first and is never dropped: the state line, what waits for its release, the current stage and the [alpha](/rigger/reference/milestone/#milestone-alpha) beside it with their open tasks by [theme](/rigger/reference/theme/), what the project has written down, and the next step. Every open task carries the id [`task show`](/rigger/reference/task/) and `task status` take, and a theme the one [`theme close`](/rigger/reference/theme/) takes. What is written about the stage is told in full up to 600 characters; longer, and the packet names the command that reads it. The owner's queue and the recent events share what is left, and the packet says what it left out of either:
 
 ```
 (16 more wishes left out by the budget; `--explain` names them)
@@ -86,7 +89,7 @@ A task [asleep](/rigger/reference/task/#putting-work-down) until a day is left o
 
 ```
 ## Current stage: v0.4.0 · Export
-- write the exporter
+- write the exporter [task 21]
 (1 task asleep until 2026-10-14)
 (set aside: v0.3.0 · Search (1 frozen))
 ```
@@ -205,6 +208,7 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `current` | object or null | The current stage: the first planned version with open work that is not all put down; `null` when there is none. |
 | `current.version` | string | The stage's version, like `v0.3.0`. |
 | `current.title` | string or null | The stage's title. |
+| `current.notes` | string or null | What is [written about it](/rigger/reference/version/#version-add) beyond its tasks, in full. |
 | `current.milestone` | object or null | What it [promises](/rigger/reference/milestone/), for a major version; `null` for any other. |
 | `current.milestone.promise` | string or null | What it will be, in one line. |
 | `current.milestone.conditions` | array | What has to be true for it to go out. |
@@ -252,6 +256,7 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `alpha` | object or null | The milestone [built beside the stable line](/rigger/reference/milestone/#milestone-alpha); `null` when there is none. |
 | `alpha.version` | string | Its number. |
 | `alpha.title` | string or null | Its title. |
+| `alpha.notes` | string or null | What is [written about it](/rigger/reference/version/#version-add) beyond its tasks, in full. |
 | `alpha.milestone` | object | What it [promises](/rigger/reference/milestone/). |
 | `alpha.milestone.promise` | string or null | What it will be, in one line. |
 | `alpha.milestone.conditions` | array | What has to be true for it to go out. |

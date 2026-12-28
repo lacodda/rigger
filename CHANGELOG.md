@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.61.0] - 2026-12-28
+
+### Bug Fixes
+- Unpack in a PowerShell started from another
+- Set what is written about a stage apart
+
+### Documentation
+- Say what the line has released
+
+### Features
+- Ask the record about one thing
+- Name the open work by its ids
+
+### Performance
+- Write what a repository said at once
+
+### Refactoring
+- Split the reading of a hub by what is read
+
 ## [0.60.0] - 2026-12-28
 
 ### Bug Fixes

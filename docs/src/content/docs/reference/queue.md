@@ -4,7 +4,7 @@ description: What comes next - every project in the order it gets a turn, the re
 ---
 
 ```
-rigger queue [--json]
+rigger queue [PROJECT] [--json]
 rigger queue --ahead [TURNS]
 rigger queue first <PROJECT> [--why <TEXT>]
 rigger queue back <PROJECT>
@@ -30,6 +30,15 @@ Pairs out of step
 ```
 
 [`rigger go`](/rigger/reference/go/) takes the same answer and starts your assistant on it.
+
+One project alone is shown with its place, and `--json` then holds that one in `order` or `left_out`:
+
+```console
+$ rigger queue gadget
+gadget  v0.4.0 · Colours
+  3 of 5 in the queue
+  its turn: 7 turns since its last, at weight 3
+```
 
 ## A turn
 

@@ -101,7 +101,7 @@ pub fn spoken(moment: f64) -> String {
         0 => format!("{minutes}:{seconds:02}"),
         _ => format!("{hours}:{minutes:02}:{seconds:02}"),
     };
-    if tenths % 10 > 0 {
+    if !tenths.is_multiple_of(10) {
         said.push_str(&format!(".{}", tenths % 10));
     }
     said

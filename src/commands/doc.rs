@@ -7,6 +7,7 @@ use crate::db;
 use crate::db::{Db, NewText, Writer};
 use crate::doc;
 use crate::history::{self, Edit, How};
+use crate::passage;
 use crate::profile;
 use crate::prose;
 
@@ -28,12 +29,29 @@ pub(crate) fn body_argument(body: &str) -> Result<String> {
 /// A dash taken for the text itself was recorded as one: a decision of
 /// several paragraphs sent down a pipe left a decision saying `-`.
 pub(crate) fn event_text(text: &str) -> Result<String> {
+    let text = answer_text(text)?;
+    says_something(&text)?;
+    Ok(text)
+}
+
+/// What a question is answered with: a `+` to it is an answer, while by itself
+/// it would say nothing.
+pub(crate) fn answer_text(text: &str) -> Result<String> {
     let text = body_argument(text)?;
     let text = text.trim();
     if text.is_empty() {
         bail!("there is nothing to record: the text is empty");
     }
     Ok(text.to_string())
+}
+
+/// Whether a text is one: a dash or a full stop alone is what was left when the
+/// words were lost on the way, and the record keeps it for good.
+pub(crate) fn says_something(text: &str) -> Result<()> {
+    if !text.chars().any(char::is_alphanumeric) {
+        bail!("there is nothing to record: '{text}' has no words in it");
+    }
+    Ok(())
 }
 
 /// Opens `seed` in the editor and gives back what was saved.
@@ -162,10 +180,25 @@ fn last_changed(moment: Option<&str>) -> String {
     }
 }
 
-pub(crate) fn doc_show(project: &str, slug: &str, at: Option<usize>, json: bool) -> Result<()> {
+/// What a text says of something, or the whole of it when nothing is named.
+pub(crate) fn narrowed(text: String, about: &[String]) -> String {
+    match about.iter().all(|word| word.trim().is_empty()) {
+        true => text,
+        false => passage::about(&text, about),
+    }
+}
+
+/// A text without a word of what it was asked about, as a refusal: an empty
+/// answer reads like a text that is not there.
+fn says_nothing(whose: &str, about: &[String], whole: &str) -> anyhow::Error {
+    anyhow::anyhow!("{whose} says nothing of '{}'; `{whole}` prints it whole", about.join(" "))
+}
+
+pub(crate) fn doc_show(project: &str, slug: &str, about: &[String], at: Option<usize>, json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = open_project(&db, project)?;
-    if let Some(piece) = open_piece(&db, &project, slug)? {
+    let whole = format!("rigger doc show {} {slug}", project.name);
+    if let Some(mut piece) = open_piece(&db, &project, slug)? {
         if at.is_some() {
             bail!("{NO_HISTORY}");
         }
@@ -177,6 +210,10 @@ pub(crate) fn doc_show(project: &str, slug: &str, at: Option<usize>, json: bool)
                 project.name,
                 piece.file
             );
+        }
+        piece.text = narrowed(piece.text, about);
+        if piece.text.is_empty() {
+            return Err(says_nothing(&piece.address, about, &whole));
         }
         if json {
             return print_json(&piece.as_document(project.id));
@@ -192,6 +229,10 @@ pub(crate) fn doc_show(project: &str, slug: &str, at: Option<usize>, json: bool)
         doc.updated_at = then.edit.at;
         doc.written_by = then.edit.by;
     }
+    doc.body = narrowed(doc.body, about);
+    if doc.body.is_empty() && !about.is_empty() {
+        return Err(says_nothing(&doc.slug, about, &whole));
+    }
     if json {
         return print_json(&doc);
     }
@@ -199,6 +240,15 @@ pub(crate) fn doc_show(project: &str, slug: &str, at: Option<usize>, json: bool)
     // back a file rather than a screen with a header glued to the top.
     println!("{}", doc.body.trim_end());
     Ok(())
+}
+
+/// The words of a document or a piece of prose, by its address.
+pub(crate) fn text_at(db: &Db, project: &str, slug: &str) -> Result<String> {
+    let project = open_project(db, project)?;
+    match open_piece(db, &project, slug)? {
+        Some(piece) => Ok(piece.text),
+        None => Ok(open_document(db, &project, slug)?.body),
+    }
 }
 
 /// Why a piece of prose is asked for its history in vain.
@@ -558,7 +608,7 @@ pub(crate) fn doc_template(kind: &str, write: bool, json: bool) -> Result<()> {
 ///
 /// Read by an assistant at the start of a sitting, which is why it prints
 /// a document and nothing around it: no counts, no timestamps, no advice.
-pub(crate) fn rules(project: Option<&str>, json: bool) -> Result<()> {
+pub(crate) fn rules(project: Option<&str>, about: &[String], json: bool) -> Result<()> {
     let db = Db::current()?;
     let line = db.service_project()?;
     let line_rules = match &line {
@@ -570,6 +620,21 @@ pub(crate) fn rules(project: Option<&str>, json: bool) -> Result<()> {
         Some(p) => db.singular_document(p.id, db::RULES_KIND)?,
         None => None,
     };
+
+    let written = line_rules.is_some() || project_rules.is_some();
+    let of_it = |rules: Option<db::Document>| {
+        let mut doc = rules?;
+        doc.body = narrowed(doc.body, about);
+        (about.is_empty() || !doc.body.is_empty()).then_some(doc)
+    };
+    let (line_rules, project_rules) = (of_it(line_rules), of_it(project_rules));
+    if written && line_rules.is_none() && project_rules.is_none() {
+        let (whose, whole) = match &project {
+            Some(p) => (format!("what is written down for {}", p.name), format!("rigger rules {}", p.name)),
+            None => ("what the line has written down".to_string(), "rigger rules".to_string()),
+        };
+        return Err(says_nothing(&whose, about, &whole));
+    }
 
     if json {
         println!(

@@ -39,8 +39,8 @@ Nothing shipped yet
 2 versions planned, 3 tasks open
 
 ## Current stage: v0.1.0 · First light
-- read a sheet
-- write the report
+- read a sheet [task 1]
+- write the report [task 2]
 
 ## Waiting for the owner
 - [2] Which file formats come first?

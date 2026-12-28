@@ -10,11 +10,14 @@
 //! without anyone having tagged events by version, because a version is
 //! bounded by the release before it.
 
+use std::cell::OnceCell;
+
 use anyhow::Result;
 use serde::Serialize;
 
 use crate::db::{Db, Found, FoundDoc, Narrow};
 use crate::prose;
+use crate::words::Word;
 
 /// Where a search gets its answers.
 ///
@@ -30,33 +33,66 @@ use crate::prose;
 /// learning about it. FTS5 stays whatever else arrives - it is exact where
 /// meaning is fuzzy, and a search for an error message or a version number
 /// wants exactly that.
+///
+/// What narrows the search is the provider's from the start: one question can
+/// turn into several queries, and all of them are asked of the same.
 pub trait Provider {
     /// What the provider is called, for saying which one answered.
     fn name(&self) -> &'static str;
-    fn events(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<Found>>;
-    fn documents(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<FoundDoc>>;
+    fn events(&self, query: &str, limit: u32) -> Result<Vec<Found>>;
+    fn documents(&self, query: &str, limit: u32) -> Result<Vec<FoundDoc>>;
     /// The prose of the files a hub is written from.
-    fn prose(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<prose::Matches>;
+    fn prose(&self, query: &str, limit: u32) -> Result<prose::Matches>;
 }
 
 /// The provider that ships: SQLite's own full-text index.
-pub struct Fts<'a>(pub &'a Db);
+pub struct Fts<'a> {
+    db: &'a Db,
+    narrow: Narrow<'a>,
+    prose: OnceCell<prose::Index>,
+}
 
+impl<'a> Fts<'a> {
+    pub fn new(db: &'a Db, narrow: Narrow<'a>) -> Fts<'a> {
+        Fts {
+            db,
+            narrow,
+            prose: OnceCell::new(),
+        }
+    }
+}
+
+/// Documents and prose are asked for only when no kind was named: `--kind
+/// pitfall` is a question about events, and a vision matching the word would
+/// be an answer to a question nobody asked.
 impl Provider for Fts<'_> {
     fn name(&self) -> &'static str {
         "fts5"
     }
 
-    fn events(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<Found>> {
-        self.0.find_events(&as_fts_query(query), narrow, limit)
+    fn events(&self, query: &str, limit: u32) -> Result<Vec<Found>> {
+        self.db.find_events(&as_fts_query(query), &self.narrow, limit)
     }
 
-    fn documents(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<Vec<FoundDoc>> {
-        self.0.find_documents(&as_fts_query(query), narrow.project, narrow.since, limit)
+    fn documents(&self, query: &str, limit: u32) -> Result<Vec<FoundDoc>> {
+        if !self.narrow.kinds.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.db.find_documents(&as_fts_query(query), self.narrow.project, self.narrow.since, limit)
     }
 
-    fn prose(&self, query: &str, narrow: &Narrow, limit: u32) -> Result<prose::Matches> {
-        prose::search(self.0, &as_fts_query(query), narrow, limit)
+    fn prose(&self, query: &str, limit: u32) -> Result<prose::Matches> {
+        if !self.narrow.kinds.is_empty() {
+            return Ok(prose::Matches::default());
+        }
+        let index = match self.prose.get() {
+            Some(index) => index,
+            None => {
+                let index = prose::Index::of(self.db, &self.narrow)?;
+                self.prose.get_or_init(|| index)
+            }
+        };
+        index.search(&as_fts_query(query), limit)
     }
 }
 
@@ -77,9 +113,90 @@ pub struct Hits {
     /// it was written; absent when it could.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_as: Option<String>,
+    /// How near these are, when nothing says every word that was asked for;
+    /// absent when something does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nearest: Option<Nearest>,
+    /// What has the number that was looked for as its own; absent when the
+    /// query is no number, or nothing has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub numbered: Option<Numbered>,
+}
+
+/// An event and a task of one number: the two are counted apart.
+#[derive(Debug, Serialize)]
+pub struct Numbered {
+    pub event: Option<NumberedEvent>,
+    pub task: Option<NumberedTask>,
+}
+
+/// An event by its number: enough to say whether it is the one meant.
+#[derive(Debug, Serialize)]
+pub struct NumberedEvent {
+    pub id: i64,
+    pub project: String,
+    pub kind: String,
+}
+
+/// A task by its number.
+#[derive(Debug, Serialize)]
+pub struct NumberedTask {
+    pub id: i64,
+    pub project: String,
+    pub status: String,
+    pub title: String,
+}
+
+impl Numbered {
+    /// What has this number. Whichever project was asked about: a number names
+    /// one event of the whole record, and whose it is is half of the answer.
+    pub fn read(db: &Db, query: &str) -> Result<Option<Numbered>> {
+        let number = query.trim().trim_start_matches('[').trim_end_matches(']');
+        let Ok(number) = number.parse::<i64>() else { return Ok(None) };
+        let event = db.event_written(number)?.map(|event| NumberedEvent {
+            id: event.id,
+            project: event.project,
+            kind: event.kind,
+        });
+        let task = db.task_written(number)?.map(|task| NumberedTask {
+            id: task.id,
+            project: task.project,
+            status: task.status,
+            title: task.title,
+        });
+        Ok((event.is_some() || task.is_some()).then_some(Numbered { event, task }))
+    }
+}
+
+/// What an answer that is not the whole of it lacks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Nearest {
+    /// How many of the words each of the answers says; 0 when there is none.
+    pub said: usize,
+    /// How many were asked for.
+    pub of: usize,
+    /// The words that nothing says at all.
+    pub unknown: Vec<String>,
 }
 
 impl Hits {
+    /// The answer that found nothing.
+    fn none() -> Hits {
+        Hits {
+            events: Vec::new(),
+            documents: Vec::new(),
+            undated: 0,
+            read_as: None,
+            nearest: None,
+            numbered: None,
+        }
+    }
+
+    /// Whether it is an answer at all: a number is one, whatever says it.
+    pub fn says_something(&self) -> bool {
+        !self.is_empty() || self.numbered.is_some()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.events.is_empty() && self.documents.is_empty()
     }
@@ -99,36 +216,92 @@ impl Hits {
 pub fn latest(db: &Db, narrow: &Narrow, limit: u32) -> Result<Hits> {
     Ok(Hits {
         events: db.latest_events(narrow, limit)?,
-        documents: Vec::new(),
-        undated: 0,
-        read_as: None,
+        ..Hits::none()
     })
 }
 
-/// Asks a provider for everything that answers.
+/// The most answers of a kind asked for when only whether there are any
+/// matters.
+const ANY: u32 = 1;
+
+/// The most ways to leave words out that one question is asked in.
+const WAYS: usize = 200;
+
+/// Asks again for what says most of the words, when nothing says them all: the
+/// words nothing says are left out first, and then as few of the others as
+/// leaves something. An answer that says less than half of what was asked is
+/// about something else, so then there is none.
 ///
-/// Documents and prose are asked for only when no kind was named: `--kind
-/// pitfall` is a question about events, and a vision matching the word would
-/// be an answer to a question nobody asked.
+/// Nothing for a query of one word, or one written in the syntax of FTS5.
+pub fn nearest(provider: &dyn Provider, query: &str, limit: u32) -> Result<Option<Hits>> {
+    let Some(words) = plain_words(query).filter(|words| words.len() > 1) else {
+        return Ok(None);
+    };
+    let (mut known, mut unknown) = (Vec::new(), Vec::new());
+    for word in &words {
+        match look(provider, &asked(word), ANY)?.is_empty() {
+            true => unknown.push(word.to_string()),
+            false => known.push(asked(word)),
+        }
+    }
+    let near = |said| Nearest {
+        said,
+        of: words.len(),
+        unknown: unknown.clone(),
+    };
+    let fewest = words.len().div_ceil(2);
+    // All of them together were asked for already, unless one is left out.
+    let most = known.len().min(words.len() - 1);
+    for said in (fewest..=most).rev() {
+        let Some(ways) = chosen(&known, said, WAYS) else { continue };
+        let any = ways.iter().map(|way| format!("({})", way.join(" AND "))).collect::<Vec<_>>();
+        let hits = look(provider, &any.join(" OR "), limit)?;
+        if !hits.is_empty() {
+            return Ok(Some(Hits {
+                nearest: Some(near(said)),
+                ..hits
+            }));
+        }
+    }
+    Ok(Some(Hits {
+        nearest: Some(near(0)),
+        ..Hits::none()
+    }))
+}
+
+/// Every choice of so many words out of these, in their order; nothing when
+/// there are more ways than that.
+fn chosen(words: &[String], how_many: usize, at_most: usize) -> Option<Vec<Vec<&str>>> {
+    let mut ways: Vec<(usize, Vec<&str>)> = vec![(0, Vec::new())];
+    // Only as far on as leaves words enough for the rest of a choice.
+    for left in (0..how_many).rev() {
+        ways = ways
+            .into_iter()
+            .flat_map(|(from, way)| (from..words.len() - left).map(move |at| (at + 1, way.iter().copied().chain([words[at].as_str()]).collect::<Vec<_>>())))
+            .collect();
+        if ways.len() > at_most {
+            return None;
+        }
+    }
+    Some(ways.into_iter().map(|(_, way)| way).collect())
+}
+
+/// Asks a provider for everything that answers.
 ///
 /// A query FTS5 cannot parse as written - `budget AND`, a stray quote - is
 /// asked again as one exact phrase, and the answer says so. The person was
 /// looking for something they had seen written; an error about the query
 /// language is an answer to a question they did not ask.
-pub fn look(provider: &dyn Provider, query: &str, narrow: &Narrow, limit: u32) -> Result<Hits> {
+pub fn look(provider: &dyn Provider, query: &str, limit: u32) -> Result<Hits> {
     let ask = |query: &str| -> Result<Hits> {
         let mut hits = Hits {
-            events: provider.events(query, narrow, limit)?,
-            documents: Vec::new(),
-            undated: 0,
-            read_as: None,
+            events: provider.events(query, limit)?,
+            documents: provider.documents(query, limit)?,
+            ..Hits::none()
         };
-        if narrow.kinds.is_empty() {
-            hits.documents = provider.documents(query, narrow, limit)?;
-            let prose = provider.prose(query, narrow, limit)?;
-            hits.documents.extend(prose.found);
-            hits.undated = prose.undated;
-        }
+        let prose = provider.prose(query, limit)?;
+        hits.documents.extend(prose.found);
+        hits.undated = prose.undated;
         Ok(hits)
     };
     match ask(query) {
@@ -196,11 +369,9 @@ pub fn left_out(undated: usize) -> String {
 
 /// The query as FTS5 should read it.
 ///
-/// A bare word becomes a prefix search. Russian inflects, and FTS5 has no
-/// stemmer for it: searching this record for `миграция` found two events
-/// where `миграц*` finds thirty-four, because the word appears as
-/// `миграции`, `миграцию`, `миграцией`. English loses nothing by the same
-/// rule - `budget` and `budget*` match the same events here.
+/// A bare word is looked for in any of its [forms](Word), and as the beginning
+/// of a longer one: FTS5 has no stemmer for Russian, and searching a real
+/// record for `миграция` found two events where thirty-four spoke of one.
 ///
 /// A word with punctuation in it - the `.` of `v0.27.0`, the `-` of
 /// `ACME-7310` or `furca-core`, the `/` of a path - is not a word to FTS5
@@ -212,21 +383,28 @@ pub fn left_out(undated: usize) -> String {
 /// an explicit `*` - is passed through untouched, so the full language stays
 /// available to whoever wants it.
 pub fn as_fts_query(query: &str) -> String {
-    let query = query.trim();
-    let has_syntax = query.contains(['"', '*', '(', ')', ':', '^']) || query.split_whitespace().any(|w| matches!(w, "AND" | "OR" | "NOT" | "NEAR"));
-    if has_syntax || query.is_empty() {
-        return query.to_string();
+    match plain_words(query) {
+        // Several words: what says all of them, which is what a person typing
+        // two means.
+        Some(words) => words.iter().map(|word| asked(word)).collect::<Vec<_>>().join(" AND "),
+        None => query.trim().to_string(),
     }
-    // Several words: FTS5 requires all of them - which is what a person
-    // typing two words means.
-    query
-        .split_whitespace()
-        .map(|word| match is_bareword(word) {
-            true => format!("{word}*"),
-            false => format!("\"{word}\""),
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+}
+
+/// The words of a query that is nothing but words; none of one written in the
+/// syntax of FTS5, which means what it says.
+pub fn plain_words(query: &str) -> Option<Vec<&str>> {
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let has_syntax = query.contains(['"', '*', '(', ')', ':', '^']) || words.iter().any(|w| matches!(*w, "AND" | "OR" | "NOT" | "NEAR"));
+    (!has_syntax && !words.is_empty()).then_some(words)
+}
+
+/// One word of a query, as FTS5 is asked for it.
+fn asked(word: &str) -> String {
+    match is_bareword(word) {
+        true => Word::new(word).query(),
+        false => format!("\"{word}\""),
+    }
 }
 
 /// Whether FTS5 reads a word as it is: ASCII letters and digits, `_`, and
@@ -296,13 +474,27 @@ pub fn nothing_found(query: Option<&str>, narrow: &Narrow) -> String {
         out.push_str(&place.join(", "));
     }
     out.push('.');
-    // A bare word is already searched as a prefix, so "try a prefix" would
-    // be advice the command has taken already; what is left is a shorter
-    // stem, or the syntax. With no word there is no query to change.
-    if query.is_some() {
-        out.push_str("\nA bare word is searched as a prefix: try a shorter one, or FTS5 syntax - \"exact phrase\", `one OR two`.");
-    }
     out
+}
+
+/// What to try when nothing was found: with no word there is no query to change.
+///
+/// A word is already looked for in its other forms and as the beginning of a
+/// longer one, so neither is advice.
+pub fn try_other_words() -> &'static str {
+    "A word is found in any of its forms and as the beginning of a longer one: try another word, or FTS5 syntax - \"exact phrase\", `one OR two`."
+}
+
+/// What an answer that says only some of the words lacks.
+pub fn how_near(nearest: &Nearest) -> String {
+    let mut out = Vec::new();
+    if !nearest.unknown.is_empty() {
+        out.push(format!("Nothing at all says {}.", nearest.unknown.join(", ")));
+    }
+    if nearest.said > 0 {
+        out.push(format!("The nearest say {} of the {} words:", nearest.said, nearest.of));
+    }
+    out.join("\n")
 }
 
 #[cfg(test)]
@@ -356,13 +548,28 @@ mod tests {
     }
 
     #[test]
-    fn a_bare_word_becomes_a_prefix_search() {
+    fn a_bare_word_is_looked_for_in_its_forms_and_as_a_beginning() {
         // Russian inflects and FTS5 has no stemmer for it: `миграция` found
         // two events in the real record where `миграц*` finds thirty-four.
-        assert_eq!(as_fts_query("миграция"), "миграция*");
+        assert_eq!(as_fts_query("миграция"), "(миграция* OR миграци*)");
         assert_eq!(as_fts_query("budget"), "budget*");
-        assert_eq!(as_fts_query("two words"), "two* words*");
-        assert_eq!(as_fts_query("  spaced  "), "spaced*");
+        assert_eq!(as_fts_query("two words"), "two* AND (words* OR word*)");
+        assert_eq!(as_fts_query("  budget  "), "budget*");
+    }
+
+    #[test]
+    fn a_choice_of_words_is_every_way_to_leave_some_out() {
+        let words = ["a", "b", "c", "d"].map(String::from);
+        assert_eq!(
+            chosen(&words, 3, 9).unwrap(),
+            [["a", "b", "c"], ["a", "b", "d"], ["a", "c", "d"], ["b", "c", "d"]]
+        );
+        assert_eq!(chosen(&words, 1, 9).unwrap().len(), 4);
+        assert_eq!(chosen(&words, 2, 5), None);
+        // Many words and one of them left out are few ways, whatever the
+        // choices on the way to them.
+        let many: Vec<String> = (0..30).map(|n| n.to_string()).collect();
+        assert_eq!(chosen(&many, 29, 30).unwrap().len(), 30);
     }
 
     #[test]
@@ -373,7 +580,7 @@ mod tests {
         assert_eq!(as_fts_query("ACME-7310"), "\"ACME-7310\"");
         assert_eq!(as_fts_query("furca-core"), "\"furca-core\"");
         assert_eq!(as_fts_query("inbox/intake/video"), "\"inbox/intake/video\"");
-        assert_eq!(as_fts_query("сверка 11.09"), "сверка* \"11.09\"");
+        assert_eq!(as_fts_query("сверка 11.09"), "(сверка* OR свёрка* OR сверк* OR свёрк*) AND \"11.09\"");
     }
 
     #[test]
@@ -453,10 +660,6 @@ mod tests {
         };
         let msg = nothing_found(Some("budget"), &narrow);
         assert!(msg.contains("sample") && msg.contains("decision"), "{msg}");
-        // And how to search further, since a bare word already searches
-        // as a prefix - repeating that advice would be useless.
-        assert!(msg.contains("prefix"), "{msg}");
-        assert!(msg.contains("syntax"), "{msg}");
     }
 
     #[test]

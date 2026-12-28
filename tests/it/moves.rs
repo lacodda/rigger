@@ -499,7 +499,7 @@ fn an_order_sorted_into_the_plan_is_built_when_its_stage_is_done() {
         .args(["resolve", &id])
         .assert()
         .failure()
-        .stderr(predicates::str::contains("is a wish sorted into the plan already"));
+        .stderr(predicates::str::contains("is a wish sorted into the plan on"));
 
     commit(&library, "b.txt", "feat: a date picker");
     assert!(output(data.path(), &["resolve", &id, "--built"]).contains(&format!("Built [{id}]")));
@@ -514,7 +514,7 @@ fn an_order_sorted_into_the_plan_is_built_when_its_stage_is_done() {
         .args(["resolve", &id, "--built"])
         .assert()
         .failure()
-        .stderr(predicates::str::contains("is a wish built already"));
+        .stderr(predicates::str::contains("is a wish built on"));
 }
 
 /// A stage waiting on a neighbour moves the neighbour up, and says so in its

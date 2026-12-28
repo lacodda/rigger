@@ -21,18 +21,19 @@ When the request names no project - "what is next", "get on with the line" - `ri
 
 1. `rigger session start <project>`
 2. `rigger context <project>` - the packet: the current stage, what waits on the owner, the gate, recent events, the next step. Over MCP it is the `context` tool, and `start session` is the prompt that opens a sitting with it.
-3. `rigger rules <project>` - how the work is done: the rituals of the line, and the ones only that project states about itself.
+3. `rigger rules <project>` - how the work is done: the rituals of the line, and the ones only that project states about itself. One thing out of them: `rigger rules <project> <words>`.
 
 ## While working
 
 - Record as it happens, never afterwards: `record_decision`, `record_finding`, `record_pitfall`, `record_change` over MCP, or `rigger note <project> --kind <kind> "<text>"`.
+- What proves wrong is put right in its place, not by a second record: `correct` over MCP, or `rigger correct <id> "<text>"`.
 - A question only the owner can settle goes to `ask_owner`; something wanted later, to `wish`.
 - Something out of reach that stops the tag - a missing key, a pipeline red for reasons outside the project, someone else's broken service - goes to `record_blocker` with whom it waits for, `owner` or `service`, and the queue goes on without the project. Hard, long or unclear is not a blocker.
 - A task of the stage is closed with `close_task`, not by editing the plan: a hub is written from the record by `rigger export`, and an edit there is overwritten.
 - `rigger gate <project>` before a commit; it exits non-zero when the gate is red.
 - A project the table calls a folder is files with no repository: there are no commits, tags or gate in it, and git is never asked about it.
 - `rigger show <project>` - the project's screen: what it is, where it stands, what it has written down.
-- `rigger find "<query>"` - where something was decided, across every project at once; with no word, the newest events, narrowed by `--project`, `--kind` and `--since`. `rigger event <id>` reads any [id] whole - from the packet, the queue or a search.
+- `rigger find "<query>"` - where something was decided, across every project at once; with no word, the newest events, narrowed by `--project`, `--kind` and `--since`; `--whole` reads what it finds at once. `rigger event <id>` reads any [id] whole - from the packet, the queue or a search.
 
 ## End
 

@@ -4,7 +4,7 @@ description: Every question waiting for your answer, across all projects.
 ---
 
 ```
-rigger inbox [--project <NAME>] [--json]
+rigger inbox [PROJECT] [--json]
 ```
 
 The queue of questions waiting on you, gathered from every project at once. Until this, they were never in one place - they sat in each project's notes, and a question could wait weeks because nobody was looking at that file.
@@ -120,7 +120,7 @@ In a [ticket profile](/rigger/reference/profile/), the last line names the ticke
 
 Taken only: a ticket nobody took is not anybody's work yet, and `task incoming` lists those. The one taken longest ago comes first, and past five the rest are counted. A ticket asleep or gone from the tracker is left out, as is one whose card knows it by its key or an alias.
 
-The questions do not need kasl, so the inbox never fails for want of it. With no kasl here it says nothing about tickets; a kasl that cannot list its inbox is one line in place of this one - `kasl did not list its inbox (...): the tickets taken there are not counted`. A line profile does not ask kasl, and neither does `--project`: a ticket is the desk's, not one project's.
+The questions do not need kasl, so the inbox never fails for want of it. With no kasl here it says nothing about tickets; a kasl that cannot list its inbox is one line in place of this one - `kasl did not list its inbox (...): the tickets taken there are not counted`. A line profile does not ask kasl, and neither does `rigger inbox <project>`: a ticket is the desk's, not one project's.
 ## JSON
 
 Under `--json` it prints the groups of the screen.
@@ -188,7 +188,7 @@ Under `--json` it prints the groups of the screen.
 | `asked_by_neighbours[].asked_by` | string | The project that asked. |
 | `asked_by_neighbours[].project` | string | The project being asked. |
 | `asked_by_neighbours[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
-| `taken_without_card` | array or null | The tickets taken in kasl that have no card, taken longest ago first; `null` when kasl's inbox was not read - a line profile, `--project`, no kasl here, or a kasl that could not answer. |
+| `taken_without_card` | array or null | The tickets taken in kasl that have no card, taken longest ago first; `null` when kasl's inbox was not read - a line profile, one project asked about, no kasl here, or a kasl that could not answer. |
 | `taken_without_card[]` | object | One ticket. |
 | `taken_without_card[].key` | string | The ticket's id in the tracker. |
 | `taken_without_card[].summary` | string | The tracker's title for it. |

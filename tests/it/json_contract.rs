@@ -648,6 +648,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("wish", &["wish", "alpha", "Keep the margins wide", "--from", "beta"]);
     r.json("wish", &["wish", "alpha", "A second wish to sort"]);
     let wish_id = wish["event"]["id"].as_i64().unwrap_or_default().to_string();
+    r.json("correct", &["correct", &wish_id, "Read the sheet by its name or its number"]);
     r.json("event", &["event", &wish_id]);
     r.json("resolve", &["resolve", &wish_id]);
     let question = r.json("ask", &["ask", "beta", "Is the reader public?"]);
@@ -860,7 +861,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("theme mockup", &["theme", "mockup", &screen]);
     r.json("theme mockup", &["theme", "mockup", &screen, "--url", "https://example.com/m"]);
     r.json("inbox", &["inbox"]);
-    r.json("inbox", &["inbox", "--project", "alpha"]);
+    r.json("inbox", &["inbox", "alpha"]);
     r.json("theme mockup", &["theme", "mockup", &screen, "--none"]);
     r.json("version drop", &["version", "drop", "beta", "v0.9.0"]);
     r.json("resolve", &["resolve", &choice, "--option", "2"]);
@@ -872,6 +873,9 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("find", &["find", "footer"]);
     r.json("find", &["find", "spreadsheet"]);
     r.json("find", &["find", "footer AND"]);
+    r.json("find", &["find", "footer", "zeppelin"]);
+    r.json("find", &["find", "1"]);
+    r.json("find", &["find", "footer", "--whole"]);
     // The prose of the hub's own files: edited above, so with a day, and as
     // it was read, without one.
     r.json("find", &["find", "\"one theme per version\""]);

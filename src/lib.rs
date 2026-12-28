@@ -49,6 +49,7 @@ mod nooma;
 mod open;
 mod owner;
 mod paint;
+mod passage;
 mod paths;
 mod profile;
 mod prose;
@@ -70,6 +71,7 @@ mod today;
 mod tray;
 mod why;
 pub mod window;
+mod words;
 
 use std::process::ExitCode;
 
@@ -82,7 +84,7 @@ use crate::cli::{
 };
 use crate::commands::ask::ask;
 use crate::commands::connect::connect;
-use crate::commands::doc::{doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
+use crate::commands::doc::{answer_text, doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line, forget_hubs};
 use crate::commands::find::find;
@@ -91,7 +93,7 @@ use crate::commands::inbox::{digest, inbox};
 use crate::commands::later::{later_add, later_end, later_list, later_move, later_plan, later_put};
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
-use crate::commands::note::{note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
+use crate::commands::note::{correct, note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{backup, init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -99,7 +101,7 @@ use crate::commands::project::{
 };
 use crate::commands::queue::{
     bare, config_command, go_on, idea_add, idea_answer, ideas_asked, priority, queue_back, queue_first, refactor_done, show_ahead, show_ideas, show_queue,
-    show_refactor, show_tail, tail_done,
+    show_refactor, show_tail, tail_done, tail_ritual,
 };
 use crate::commands::session::{session_draft, session_end, session_start};
 use crate::commands::show::{show_context, show_project};
@@ -326,7 +328,7 @@ fn run(cli: Cli) -> Result<()> {
             TaskCommand::Find { query, more } => task_find(&one_text(query, &more), json),
             TaskCommand::Open { task } => task_open(&task, json),
             TaskCommand::Active {} => task_active(json),
-            TaskCommand::Close { task, status } => task_close(task.as_deref(), &status, json),
+            TaskCommand::Close { tasks, status } => task_close(&tasks, &status, json),
             TaskCommand::Show { task } => task_show(&task, json),
             TaskCommand::Context { task, budget } => task_context(&task, budget, json),
             TaskCommand::Link { task, project, branch, role } => task_link(&task, &project, branch.as_deref(), role.as_deref(), json),
@@ -335,7 +337,7 @@ fn run(cli: Cli) -> Result<()> {
             TaskCommand::Alias { task, alias } => task_alias(&task, &alias, json),
             TaskCommand::Summary { task, text } => task_summary(&task, &text, json),
             TaskCommand::Note { task, text, kind, principle } => note_on_task(&task, kind.as_str(), &event_text(&text)?, principle.as_deref(), json),
-            TaskCommand::Status { task, status } => task_status(&task, &status, json),
+            TaskCommand::Status { tasks, status } => task_status(&tasks, &status, json),
             TaskCommand::Snooze { task, until } => task_snooze(&task, Some(&until), json),
             TaskCommand::Unsnooze { task } => task_snooze(&task, None, json),
             TaskCommand::Freeze { task, why } => task_freeze(&task, why.as_deref(), json),
@@ -422,12 +424,14 @@ fn run(cli: Cli) -> Result<()> {
             kind,
             since,
             limit,
+            whole,
         } => find(
             query.map(|first| one_text(first, &more)).as_deref(),
             project.as_deref(),
             &kind,
             since.as_deref(),
             limit,
+            whole,
             json,
         ),
         Command::Why {
@@ -448,7 +452,7 @@ fn run(cli: Cli) -> Result<()> {
         ),
         Command::Version { command } => match command.unwrap_or(VersionCommand::List { project: None, all: false }) {
             VersionCommand::List { project, all } => version_list(project.as_deref(), all, json),
-            VersionCommand::Show { project, version } => version_show(&project, version.as_deref(), json),
+            VersionCommand::Show { project, versions } => version_show(&project, &versions, json),
             VersionCommand::Add {
                 project,
                 version,
@@ -539,10 +543,10 @@ fn run(cli: Cli) -> Result<()> {
             },
             ThemeCommand::Close { id } => theme_close(id, json),
         },
-        Command::Queue { command, ahead } => match command {
+        Command::Queue { command, project, ahead } => match command {
             None => match ahead {
                 Some(turns) => show_ahead(turns, json),
-                None => show_queue(json),
+                None => show_queue(project.as_deref(), json),
             },
             Some(QueueCommand::First { project, why }) => queue_first(&project, why.as_deref(), json),
             Some(QueueCommand::Back { project }) => queue_back(&project, json),
@@ -550,11 +554,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Priority { project, change } => priority(project.as_deref(), change.as_deref(), json),
         Command::Tail { command, project } => match command {
             None => show_tail(project.as_deref(), json),
-            Some(TailCommand::Ritual) if json => print_json(&serde_json::json!({ "ritual": tail::RITUAL })),
-            Some(TailCommand::Ritual) => {
-                print!("{}", tail::RITUAL);
-                Ok(())
-            }
+            Some(TailCommand::Ritual { project }) => tail_ritual(project.as_deref(), json),
             Some(TailCommand::Done { project, text }) => tail_done(&project, &text, json),
         },
         Command::Refactor { command } => match command {
@@ -566,8 +566,8 @@ fn run(cli: Cli) -> Result<()> {
             }
             Some(RefactorCommand::Done { project, text }) => refactor_done(&project, &text, json),
         },
-        Command::Ideas { command } => match command {
-            None => show_ideas(json),
+        Command::Ideas { command, project } => match command {
+            None => show_ideas(project.as_deref(), json),
             Some(IdeasCommand::Add { project, text }) => idea_add(&project, &text, json),
             Some(IdeasCommand::Take { id, note }) => idea_answer(id, true, note.as_deref(), json),
             Some(IdeasCommand::Drop { id, note }) => idea_answer(id, false, note.as_deref(), json),
@@ -615,6 +615,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Connect => connect(json),
         Command::Mcp => mcp::serve(),
         Command::Event { ids } => show_events(&ids, json),
+        Command::Correct { id, text } => correct(id, &event_text(&text)?, json),
         Command::Resolve { id, still: true, .. } => still_blocked(id, json),
         Command::Resolve { id, later: Some(day), .. } => put_off(id, &day, json),
         Command::Resolve {
@@ -625,7 +626,7 @@ fn run(cli: Cli) -> Result<()> {
             approve,
             ..
         } => {
-            let answer = answer.as_deref().map(event_text).transpose()?;
+            let answer = answer.as_deref().map(answer_text).transpose()?;
             resolve(id, answer.as_deref(), option, approve, built, json)
         }
         Command::Ask {
@@ -669,7 +670,7 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Doc { command } => match command.unwrap_or(DocCommand::List { project: None, kind: None }) {
             DocCommand::List { project, kind } => doc_list(project.as_deref(), kind.as_deref(), json),
-            DocCommand::Show { project, slug, at } => doc_show(&project, &slug, at, json),
+            DocCommand::Show { project, slug, about, at } => doc_show(&project, &slug, &about, at, json),
             DocCommand::History { project, slug, edit } => doc_history(&project, &slug, edit, json),
             DocCommand::Add {
                 project,
@@ -684,7 +685,7 @@ fn run(cli: Cli) -> Result<()> {
             DocCommand::Template { kind, write } => doc_template(&kind, write, json),
         },
         Command::Gate { project, check } => gate(project.as_deref(), check, json),
-        Command::Rules { project } => rules(project.as_deref(), json),
+        Command::Rules { project, about } => rules(project.as_deref(), &about, json),
         Command::Backup { keep, list } => backup(keep, list, json),
         Command::Doctor { hubs } => doctor(hubs, json),
     }
