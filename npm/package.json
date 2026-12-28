@@ -1,8 +1,8 @@
 {
   "name": "@lacodda/rigger",
-  "version": "0.66.0",
+  "version": "2.0.0-alpha.1",
   "rigger": {
-    "binary": "v0.66.0"
+    "binary": "v2.0.0-alpha.1"
   },
   "description": "One seat for all your projects and tasks: a local record of what is done, what is next and when it ships - read by you and your coding assistant",
   "license": "MIT",

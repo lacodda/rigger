@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.0.0-alpha.1] - 2026-12-28
+
+The first early build of rigger's window: what waits for you, how the line stands this morning, the plan and the documents of every project, and the calendar of what came out. It works on the record the command line keeps, and the two can be used side by side.
+
+Take `rigger_2.0.0-alpha.1_x64-setup.exe` on Windows, the `.deb`, the `.rpm` or the `.AppImage` on Linux. There is no build for macOS before 2.0.0. An installed rigger 1.x or 0.x stays as it is; where there is none, the window brings one. This build does not update itself: when a newer one is out, it says so and names its page.
+
+### Features
+- Open a window on the record
+- Answer what waits from the inbox
+- Show how the line stands this morning
+- Read and rearrange the plan of a project
+- Read and edit the documents of a project
+- Draw the releases of the line in lanes
+- Bring the command line with the window
+- Come back to what was being read and written
+- Say a neighbour's doing in the window's language
+- Put early builds out before there is a key to sign with
+
+### Bug Fixes
+- Take the day a week ago from the record's clock
+- Tell checks that did not finish from ones that failed
+
 ## [0.66.0] - 2026-12-28
 
 ### Features
