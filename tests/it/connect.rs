@@ -85,7 +85,7 @@ fn settings_that_do_not_read_are_left_as_they_are() {
     std::fs::write(&settings, theirs).unwrap();
     let told = connect(data.path(), Some(&assistant)).assert().success();
     let told = String::from_utf8_lossy(&told.get_output().stdout).into_owned();
-    assert!(told.contains("hook       left alone:"), "{told}");
+    assert!(told.contains("hooks      left alone:"), "{told}");
     assert!(told.contains("server     registered"), "one part that failed stopped the others: {told}");
     assert_eq!(std::fs::read_to_string(&settings).unwrap(), theirs);
 }

@@ -125,7 +125,7 @@ The record is worth keeping only if it is written as the work happens. Connect t
 $ rigger connect
 ```
 
-One step does it: the record when there is none yet, the server, the [skill](/rigger/reference/skill/) that tells the assistant when to use it, and a hook that closes a sitting. The PowerShell and shell installers have done it already; after npm or cargo run it once. Then begin a new session and ask for what you want in words - "add this project to rigger", "what is next". See [`connect`](/rigger/reference/connect/).
+One step does it: the record when there is none yet, the server, the [skill](/rigger/reference/skill/) that tells the assistant when to use it, and the hooks that ask for a sitting to be closed and give a shortened conversation its place back. The PowerShell and shell installers have done it already; after npm or cargo run it once. Then begin a new session and ask for what you want in words - "add this project to rigger", "what is next". See [`connect`](/rigger/reference/connect/).
 
 ## Next steps
 

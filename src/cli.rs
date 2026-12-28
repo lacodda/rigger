@@ -362,7 +362,7 @@ pub(crate) enum Command {
         #[arg(long, conflicts_with_all = ["hub", "line", "adopt", "docs"])]
         forget: bool,
     },
-    /// Connect your coding assistant: the record, the MCP server, the skill, the hook that closes a sitting
+    /// Connect your coding assistant: the record, the MCP server, the skill, the hooks that close a sitting and recall it
     Connect,
     /// Serve the record over MCP, on stdin and stdout
     Mcp,
