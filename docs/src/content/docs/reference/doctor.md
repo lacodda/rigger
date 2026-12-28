@@ -65,7 +65,7 @@ Before `init`, only `profile`, `database` and `initialised` (false) are printed.
 | `hubs[]` | object | One such hub file. |
 | `hubs[].project` | string | The project's name. |
 | `hubs[].file` | string | The file, several joined by `, ` when kept by hand, or `-` when the hub is gone. |
-| `hubs[].state` | string | `edited` (written in since the record wrote it, or a kept file whose bytes differ), `unaccounted` (differs, and the record has no note of writing it), `by-hand` (never handed over), `not-held` (lives only in the hub), `too-large` (larger than the record keeps), `unrecorded-hub` (a hub no project names) or `hub-missing`. |
+| `hubs[].state` | string | `edited` (written in since the record wrote it, or a kept file whose bytes differ), `parted` (a text changed both there and in the record since the two agreed), `unaccounted` (differs, and the record has no note of writing it), `by-hand` (never handed over), `not-held` (lives only in the hub), `too-large` (larger than the record keeps), `unrecorded-hub` (a hub no project names) or `hub-missing`. |
 | `hubs[].why` | string | The reason the file cannot be vouched for, and what to do about it. |
 | `without_a_hub` | array or null | The working projects that keep no hub; null unless `--hubs` is given. |
 | `without_a_hub[]` | string | One of them. |

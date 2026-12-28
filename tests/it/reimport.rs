@@ -13,7 +13,7 @@ use std::path::Path;
 
 use predicates::prelude::*;
 
-use crate::common::{git, rigger};
+use crate::common::{git, json, output, rigger};
 
 const PLAN: &str = "\
 # План
@@ -387,4 +387,111 @@ fn a_checked_import_writes_nothing() {
     // The same import without --check writes what the check described.
     rigger(data.path()).args(["import", "sample", "--hub"]).arg(&hub).assert().success();
     rigger(data.path()).args(["version", "show", "sample", "v0.2.0"]).assert().success();
+}
+
+/// A hub with one text in it, read into the record and written back out, so
+/// that the two agree; and that text's file.
+fn agreed(data: &Path) -> std::path::PathBuf {
+    let hub = project(data);
+    let file = hub.join("Ритуалы.md");
+    std::fs::write(&file, "# Rituals\n\nThe first rule.\n").unwrap();
+    output(data, &["import", "sample", "--hub", hub.to_str().unwrap()]);
+    file
+}
+
+fn rituals(data: &Path) -> String {
+    json(data, &["doc", "show", "sample", "rituals"])["body"].as_str().unwrap().to_string()
+}
+
+/// The hub's file is where the text came from, and the record has been
+/// written in since: reading the file again brought August back over
+/// December, on the advice of `doctor --hubs`.
+#[test]
+fn a_text_the_record_has_moved_on_from_is_not_read_back() {
+    let data = tempfile::tempdir().unwrap();
+    let file = agreed(data.path());
+    output(data.path(), &["doc", "edit", "sample", "rituals", "--body", "# Rituals\n\nThe second rule."]);
+
+    let checked = json(data.path(), &["import", "sample", "--check"]);
+    assert_eq!(
+        (&checked["documents_updated"], &checked["untouched"]),
+        (&0.into(), &serde_json::json!(["Ритуалы.md"]))
+    );
+    let said = output(data.path(), &["import", "sample"]);
+    assert!(
+        said.contains("still what the record wrote: Ритуалы.md") && said.contains("nothing changed"),
+        "{said}"
+    );
+    assert!(rituals(data.path()).contains("The second rule."));
+
+    // The file edited alone is an edit, and is taken in.
+    output(data.path(), &["export", "sample", "--docs"]);
+    std::fs::write(&file, "# Rituals\n\nThe third rule.\n").unwrap();
+    assert!(output(data.path(), &["import", "sample"]).contains("documents  0 added, 1 updated"));
+    assert!(rituals(data.path()).contains("The third rule."));
+}
+
+/// Written in on both sides, neither text goes over the other, and both
+/// commands the import names settle it.
+#[test]
+fn a_text_changed_on_both_sides_is_left_for_a_person() {
+    let data = tempfile::tempdir().unwrap();
+    let file = agreed(data.path());
+    let apart = || {
+        output(data.path(), &["doc", "edit", "sample", "rituals", "--body", "# Rituals\n\nOf the record."]);
+        std::fs::write(&file, "# Rituals\n\nOf the hub.\n").unwrap();
+    };
+    apart();
+    let drift = json(data.path(), &["doctor", "--hubs"]);
+    let state = |doc: &serde_json::Value| {
+        let row = doc["hubs"].as_array().unwrap().iter().find(|row| row["file"] == "Ритуалы.md").cloned();
+        row.map(|row| row["state"].as_str().unwrap().to_string())
+    };
+    assert_eq!(state(&drift).as_deref(), Some("parted"), "{drift}");
+    let said = output(data.path(), &["import", "sample"]);
+    assert!(said.contains("both changed since they agreed") && said.contains("nothing changed"), "{said}");
+    assert!(rituals(data.path()).contains("Of the record."), "the record's text was written over");
+    assert!(std::fs::read_to_string(&file).unwrap().contains("Of the hub."), "the file was written over");
+
+    // The one way out: the file's words.
+    let words = std::fs::read_to_string(&file).unwrap();
+    rigger(data.path())
+        .args(["doc", "edit", "sample", "rituals", "--body", "-"])
+        .write_stdin(words)
+        .assert()
+        .success();
+    assert_eq!(state(&json(data.path(), &["doctor", "--hubs"])), None);
+    // And the other: the record's.
+    output(data.path(), &["import", "sample"]);
+    apart();
+    output(data.path(), &["export", "sample", "--docs"]);
+    assert!(std::fs::read_to_string(&file).unwrap().contains("Of the record."));
+    assert_eq!(state(&json(data.path(), &["doctor", "--hubs"])), None);
+}
+
+/// A text somebody wrote into the record before the hub had a file of that
+/// name is theirs too: there is no note to say which came later.
+#[test]
+fn a_file_the_record_never_saw_does_not_replace_a_text_written_into_it() {
+    let data = tempfile::tempdir().unwrap();
+    let hub = project(data.path());
+    output(
+        data.path(),
+        &[
+            "doc",
+            "add",
+            "sample",
+            "Vision",
+            "--kind",
+            "vision",
+            "--slug",
+            "vision",
+            "--body",
+            "A light that turns.",
+        ],
+    );
+    std::fs::write(hub.join("Видение.md"), "# Vision\n\nA lamp.\n").unwrap();
+    let said = output(data.path(), &["import", "sample", "--hub", hub.to_str().unwrap()]);
+    assert!(said.contains("Видение.md says something else than the text written into the record"), "{said}");
+    assert_eq!(json(data.path(), &["doc", "show", "sample", "vision"])["body"], "A light that turns.");
 }

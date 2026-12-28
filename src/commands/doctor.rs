@@ -150,6 +150,11 @@ pub(crate) fn one_hub_drift(db: &Db, project: &Project, dir: &Path, found: &mut 
             hubfile::State::Missing | hubfile::State::Current => {}
             hubfile::State::Behind => behind.push((project.name.clone(), file.name)),
             hubfile::State::Edited => say(file.name, "edited", "edited since the record wrote it; `rigger import` takes the edit in"),
+            hubfile::State::Parted => say(
+                file.name,
+                "parted",
+                "changed here and in the record since the two agreed; `rigger import` leaves both and says how to settle it",
+            ),
             hubfile::State::Unaccounted => say(
                 file.name,
                 "unaccounted",

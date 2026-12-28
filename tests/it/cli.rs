@@ -1424,9 +1424,8 @@ fn importing_a_hub_takes_in_its_handwritten_texts() {
     );
 }
 
-/// Re-reading an unchanged hub must change nothing: a document edited with
-/// `doc edit` and not yet exported must not be silently replaced by the
-/// older file it came from.
+/// Re-reading an unchanged hub must change nothing. What becomes of a text
+/// the record has moved on from is in `reimport.rs`.
 #[test]
 fn importing_the_same_hub_twice_changes_nothing_the_second_time() {
     let data = tempfile::tempdir().unwrap();

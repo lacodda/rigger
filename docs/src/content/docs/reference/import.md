@@ -54,7 +54,19 @@ A research note is addressed by the date its filename opens with. Two notes from
 
 A text written through [`doc add`](/rigger/reference/doc/) or an assistant's tool has no file until an export gives it one, and the export remembers which; the same words found in the hub are that text, whether the export put them there or somebody did by hand, and not a second one. A text whose words did not change keeps the title it was given, even when its first heading says something else.
 
-Re-reading an unchanged hub changes nothing, so a document edited with `doc edit` and not yet exported is not silently replaced by the older file it came from. A file that really changed is taken in and reported as updated. Either way the record notes the file as one it has accounted for, so an edit to it afterwards is [told apart](/rigger/reference/doctor/#behind-is-not-edited) from a file nobody touched.
+Re-reading an unchanged hub changes nothing, and a document edited with `doc edit` and not yet exported is not replaced by the older file it came from: a file that still says what the record last wrote or read there has nothing new to say, and is named as not read back. A file that really changed is taken in and reported as updated.
+
+When both have changed since they last agreed, neither is written over the other. The record's text stands, and the import says how to settle it:
+
+```console
+$ rigger import sample
+note: Видение.md and the record's text of it both changed since they agreed; the record's stands: `rigger doc edit sample vision --body -` takes the file's, `rigger export sample --docs` writes the record's
+sample: nothing changed
+```
+
+Until v0.62.0 the file won in both cases. Whatever it replaced is still there: [`doc history`](/rigger/reference/doc/) lists every text a document had.
+
+A file the record has read is one it has accounted for, so an edit to it afterwards is [told apart](/rigger/reference/doctor/#behind-is-not-edited) from a file nobody touched.
 
 ### The files that are not texts
 
@@ -298,7 +310,7 @@ Reading a hub prints its report.
 | `files_added` | integer | Files that are not texts, kept for the first time. |
 | `files_updated` | integer | Kept files whose bytes changed. |
 | `texts_only` | boolean | Whether only texts and files were read: a retired project, or the line's own place. |
-| `untouched` | array | Generated files not read back, because they are still what the record last wrote. |
+| `untouched` | array | Files not read back, because they are still what the record last wrote. |
 | `untouched[]` | string | One file's name. |
 | `warnings` | array | Things the reading noticed and went on from. |
 | `warnings[]` | string | One warning. |

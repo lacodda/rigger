@@ -51,6 +51,9 @@ pub enum State {
     /// It differs from what the record last wrote or read: somebody has
     /// written in it, and writing it again would throw that away.
     Edited,
+    /// Both sides of a text have changed since they last agreed: reading it
+    /// throws away what the record says, writing it what the file says.
+    Parted,
     /// It differs, and the record has no note of it - the file predates
     /// the notes, so whether it holds an edit cannot be said.
     Unaccounted,
@@ -214,11 +217,28 @@ pub fn state(db: &Db, project_id: i64, planned: &Planned, on_disk: Option<&str>)
     if db::lf(text) == planned.text.as_str() {
         return Ok(State::Current);
     }
-    Ok(match db.hub_file_digest(project_id, &planned.name)? {
-        Some(digest) if digest == export::digest(text) => State::Behind,
+    let noted = db.hub_file_digest(project_id, &planned.name)?;
+    // A generated file is read back piece by piece, so what the record has
+    // learnt since stays; a text is replaced whole.
+    if !planned.generated {
+        return Ok(differing(noted.as_deref(), &export::digest(text), &planned.text));
+    }
+    Ok(match noted {
+        Some(noted) if noted == export::digest(text) => State::Behind,
         Some(_) => State::Edited,
         None => State::Unaccounted,
     })
+}
+
+/// How a text's file stands when it does not say what the record says:
+/// which of the two has moved from what they last agreed on.
+pub fn differing(noted: Option<&str>, on_disk: &str, record: &str) -> State {
+    match noted {
+        None => State::Unaccounted,
+        Some(noted) if noted == on_disk => State::Behind,
+        Some(noted) if noted == export::digest(record) => State::Edited,
+        Some(_) => State::Parted,
+    }
 }
 
 /// Writes a planned file in the line ending the file on disk already uses,
@@ -510,7 +530,7 @@ pub fn refresh(db: &Db, project: &db::Project) -> Result<Refreshed> {
                 out.written.push(planned.name);
             }
             State::Current => account(db, project.id, &planned, on_disk.as_deref().unwrap_or_default())?,
-            State::Edited => out.edited.push(planned.name),
+            State::Edited | State::Parted => out.edited.push(planned.name),
             State::Missing | State::Unaccounted | State::ByHand => {}
         }
     }
