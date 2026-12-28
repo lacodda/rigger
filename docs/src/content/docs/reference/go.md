@@ -115,7 +115,7 @@ The project leaves the order with that as its reason, so the line goes on withou
 
 ## Which assistant
 
-`claude` by default. `RIGGER_ASSISTANT` names another, and any flags you set travel with it:
+The first of `claude`, `codex` and `gemini` on your `PATH` (the last two since v0.70.0). `RIGGER_ASSISTANT` names one, or a command of your own, and any flags you set travel with it:
 
 ```bash
 RIGGER_ASSISTANT="claude --model opus" rigger go
@@ -151,7 +151,7 @@ Under `--json` it starts nothing and opens no sitting, and prints what it would 
 | `unfinished.sitting` | string or null | When the sitting left open began. |
 | `unfinished.sitting_live` | boolean or null | Whether anyone is at that sitting: `true` while the `go` that holds it runs, `false` once it has gone, `null` when nothing held it or no sitting is open. |
 | `dir` | string or null | The directory the assistant would be started in. |
-| `program` | string | The assistant's command: the first word of `RIGGER_ASSISTANT`, or `claude`. |
+| `program` | string | The assistant's command: the first word of `RIGGER_ASSISTANT`, or the first assistant found. |
 | `message` | string or null | The first message the assistant would receive. |
 | `passed_over` | array | The projects `--force` went past. |
 | `passed_over[]` | string | One project's name. |

@@ -15,9 +15,12 @@ use crate::assistant::Assistant;
 pub const ASSISTANT_ENV: &str = "RIGGER_ASSISTANT";
 
 /// The command a session is opened with, and its arguments: the one the owner
-/// named, else Claude Code.
+/// named, else the first assistant this machine has.
 pub fn assistant() -> (String, Vec<String>) {
-    chosen().unwrap_or_else(|| (Assistant::Claude.command().to_string(), Vec::new()))
+    chosen().unwrap_or_else(|| {
+        let here = Assistant::ALL.into_iter().find(|one| find(one.command()).is_some());
+        (here.unwrap_or(Assistant::Claude).command().to_string(), Vec::new())
+    })
 }
 
 /// The command the owner named, and its arguments.
