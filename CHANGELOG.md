@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.67.0] - 2026-12-28
+
+### Documentation
+- Bring the registry of the line up to date
+
+### Features
+- Report what a conversation has done and where it is
+- Recall a conversation when it is shortened or taken up
+- Take a day to look back from
+
 ## [0.66.0] - 2026-12-28
 
 ### Features
