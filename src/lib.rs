@@ -14,6 +14,7 @@ mod adopt;
 mod alike;
 mod answers;
 mod asked;
+mod assistant;
 mod blocker;
 mod card;
 mod checks;
@@ -653,7 +654,7 @@ fn run(cli: Cli) -> Result<()> {
                 json,
             ),
         },
-        Command::Connect => connect(json),
+        Command::Connect { assistants } => connect(&assistants, json),
         Command::Mcp => mcp::serve(),
         Command::Event { ids } => show_events(&ids, json),
         Command::Correct {

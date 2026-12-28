@@ -96,5 +96,7 @@ if [ -n "${RIGGER_NO_REGISTER:-}" ]; then
     exit 0
 fi
 echo
-"$BIN_DIR/rigger" connect ||
+# Which assistants, when an update says so; every one found otherwise.
+# shellcheck disable=SC2086
+"$BIN_DIR/rigger" connect ${RIGGER_CONNECT:-} ||
     echo "Note: the assistant was not connected; run 'rigger init', then 'rigger connect'."

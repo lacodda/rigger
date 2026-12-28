@@ -17,6 +17,7 @@ pub(crate) use plan::{IdeasCommand, LaterCommand, MilestoneCommand, QueueCommand
 pub(crate) use record::{DocCommand, NoteKind, SessionCommand, TrayCommand};
 pub(crate) use typed::{as_meant, command_line, explained, full_command_line, short_command_line};
 
+use crate::assistant::Assistant;
 use crate::context;
 use crate::copies;
 
@@ -95,7 +96,7 @@ pub(crate) enum Command {
     },
     /// Write the assistant's one skill for every project, from a template and the record
     Skill {
-        /// Write it into the assistant's skills directory instead of printing it
+        /// Write it where the assistants of this machine read their skills, instead of printing it
         #[arg(long)]
         install: bool,
         /// Write it under this directory instead; implies --install
@@ -371,8 +372,12 @@ pub(crate) enum Command {
         #[arg(long, conflicts_with_all = ["hub", "line", "adopt", "docs"])]
         forget: bool,
     },
-    /// Connect your coding assistant: the record, the MCP server, the skill, the hooks that close a sitting and recall it
-    Connect,
+    /// Connect your coding assistants: the record, the MCP server, the skill, the hooks that close a sitting and recall it
+    Connect {
+        /// Which of them; every one found on this machine when omitted
+        #[arg(value_name = "ASSISTANT")]
+        assistants: Vec<Assistant>,
+    },
     /// Serve the record over MCP, on stdin and stdout
     Mcp,
     /// Read one recorded event whole: a wish, a question, a decision the packet shortened

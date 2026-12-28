@@ -19,7 +19,7 @@ It answers clients of both kinds there are: those that open with a handshake, in
 $ rigger connect
 ```
 
-[`connect`](/rigger/reference/connect/) registers the server with Claude Code for every project, along with the line's skill and the `Stop` hook that closes a sitting; the installers run it for you. For another client, the command to start is `rigger mcp`.
+[`connect`](/rigger/reference/connect/) registers the server with Claude Code, Codex and Gemini CLI, whichever of them you have, for every project, along with the line's skill and the hook that closes a sitting; the installers run it for you. For another client, the command to start is `rigger mcp`.
 
 [`doctor`](/rigger/reference/doctor/) says whether the server answers:
 

@@ -152,7 +152,9 @@ if ($env:RIGGER_NO_REGISTER) {
     return
 }
 Write-Host ""
-try { & (Join-Path $dir "rigger.exe") connect } catch { $LASTEXITCODE = 1 }
+# Which assistants, when an update says so; every one found otherwise.
+$assistants = @("$env:RIGGER_CONNECT" -split ' ' | Where-Object { $_ })
+try { & (Join-Path $dir "rigger.exe") connect @assistants } catch { $LASTEXITCODE = 1 }
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Note: the assistant was not connected; run 'rigger init', then 'rigger connect'."
 }

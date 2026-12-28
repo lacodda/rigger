@@ -134,7 +134,7 @@ fn the_skills_of_single_projects_make_room_for_the_one() {
     write("brand", "SKILL.md", "by hand");
 
     let said = json(data.path(), &["skill", "--install"]);
-    let removed: Vec<_> = said["removed"]
+    let removed: Vec<_> = said["places"][0]["removed"]
         .as_array()
         .unwrap()
         .iter()
@@ -148,7 +148,8 @@ fn the_skills_of_single_projects_make_room_for_the_one() {
     // One a person wrote about a project stays, and is not spoken of.
     write("sample", "SKILL.md", "by hand");
     let said = json(data.path(), &["skill", "--install"]);
-    assert_eq!((&said["action"], &said["removed"]), (&"unchanged".into(), &serde_json::json!([])));
+    let place = &said["places"][0];
+    assert_eq!((&place["action"], &place["removed"]), (&"unchanged".into(), &serde_json::json!([])));
     assert!(skills.join("sample/SKILL.md").exists());
 }
 

@@ -10,8 +10,8 @@ use crate::repo;
 use crate::skill;
 
 /// What a skill command did, as `--json` prints it.
-fn print_skill_json(path: Option<&Path>, action: &str, text: &str, removed: &[PathBuf]) -> Result<()> {
-    print_json(&serde_json::json!({ "path": path, "action": action, "text": text, "removed": removed }))
+fn print_skill_json(action: &str, text: &str, places: &[Installed]) -> Result<()> {
+    print_json(&serde_json::json!({ "action": action, "text": text, "places": places }))
 }
 
 /// Writes the skill of the line from the template and the record.
@@ -23,7 +23,7 @@ fn print_skill_json(path: Option<&Path>, action: &str, text: &str, removed: &[Pa
 pub(crate) fn write_skill(install: bool, dir: Option<&Path>, replace: bool, template: Option<&Path>, print_template: bool, json: bool) -> Result<()> {
     if print_template {
         if json {
-            return print_skill_json(None, "template", skill::DEFAULT_TEMPLATE, &[]);
+            return print_skill_json("template", skill::DEFAULT_TEMPLATE, &[]);
         }
         print!("{}", skill::DEFAULT_TEMPLATE);
         return Ok(());
@@ -32,31 +32,48 @@ pub(crate) fn write_skill(install: bool, dir: Option<&Path>, replace: bool, temp
     if !install {
         let (text, ..) = render(&db, template)?;
         if json {
-            return print_skill_json(None, "printed", &text, &[]);
+            return print_skill_json("printed", &text, &[]);
         }
         print!("{text}");
         return Ok(());
     }
-    let written = install_skill(&db, template, dir, replace)?;
-    if json {
-        return print_skill_json(Some(&written.path), written.action, &written.text, &written.removed);
+    let folders = match dir {
+        Some(dir) => vec![dir.to_path_buf()],
+        None => skill::places()?,
+    };
+    let rendered = render(&db, template)?;
+    // Refused before anything is written: half of it done is harder to tell
+    // from all of it than none.
+    let line = profile::Config::load()?.current_name();
+    for folder in folders.iter().filter(|_| !replace) {
+        refuse_handwritten(&folder.join(&line).join("SKILL.md"))?;
     }
-    println!("{}", written.line);
-    if let Some(gone) = taken_away(&written.removed) {
-        println!("{gone}");
+    let mut places = Vec::new();
+    for folder in &folders {
+        places.push(put(&db, &rendered, folder, replace)?);
+    }
+    if json {
+        return print_skill_json("installed", &rendered.0, &places);
+    }
+    for place in &places {
+        println!("{}", place.line);
+        if let Some(gone) = taken_away(&place.removed) {
+            println!("{gone}");
+        }
     }
     Ok(())
 }
 
-/// The skill, as it was put in its place.
+/// The skill, as it was put in one place.
+#[derive(serde::Serialize)]
 pub(crate) struct Installed {
     pub(crate) path: PathBuf,
     /// `wrote`, `rewrote` or `unchanged`.
     pub(crate) action: &'static str,
     /// The skills of single projects it took the place of.
     pub(crate) removed: Vec<PathBuf>,
-    text: String,
     /// The same for a person.
+    #[serde(skip)]
     line: String,
 }
 
@@ -69,39 +86,48 @@ pub(crate) fn taken_away(removed: &[PathBuf]) -> Option<String> {
     })
 }
 
-/// Puts the skill where the assistant reads it, unless a person wrote the one
-/// that is there, and takes away the ones rigger wrote for single projects.
-pub(crate) fn install_skill(db: &Db, template: Option<&Path>, dir: Option<&Path>, replace: bool) -> Result<Installed> {
-    let (text, source, listed) = render(db, template)?;
-    let line = profile::Config::load()?.current_name();
-    let skills = match dir {
-        Some(dir) => dir.to_path_buf(),
-        None => skill::skills_dir()?,
-    };
-    let dir = skills.join(&line);
-    let path = dir.join("SKILL.md");
-    let before = std::fs::read_to_string(&path).unwrap_or_default();
-    if !before.is_empty() && !skill::is_generated(&before) && !replace {
+/// Whether a person wrote the skill that is there.
+fn refuse_handwritten(path: &Path) -> Result<()> {
+    let before = std::fs::read_to_string(path).unwrap_or_default();
+    if !before.is_empty() && !skill::is_generated(&before) {
         bail!(
             "{} was written by hand and rigger has not written it before.
 Move what it says into the record, then run again with `--replace`.",
             path.display()
         );
     }
-    let (action, said) = if before == text {
+    Ok(())
+}
+
+/// Puts the skill into a folder an assistant reads, unless a person wrote the
+/// one that is there.
+pub(crate) fn install_skill(db: &Db, skills: &Path) -> Result<Installed> {
+    put(db, &render(db, None)?, skills, false)
+}
+
+/// Puts the skill into a folder, and takes away the ones rigger wrote there for
+/// single projects.
+fn put(db: &Db, (text, source, listed): &(String, skill::Source, usize), skills: &Path, replace: bool) -> Result<Installed> {
+    let line = profile::Config::load()?.current_name();
+    let dir = skills.join(&line);
+    let path = dir.join("SKILL.md");
+    if !replace {
+        refuse_handwritten(&path)?;
+    }
+    let before = std::fs::read_to_string(&path).unwrap_or_default();
+    let (action, said) = if before == *text {
         ("unchanged", format!("{} is already what the template says.", path.display()))
     } else {
         std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
-        std::fs::write(&path, &text).with_context(|| format!("cannot write {}", path.display()))?;
+        std::fs::write(&path, text).with_context(|| format!("cannot write {}", path.display()))?;
         let (action, what) = if before.is_empty() { ("wrote", "Wrote") } else { ("rewrote", "Rewrote") };
-        let listed = plural(listed, "project", "projects");
+        let listed = plural(*listed, "project", "projects");
         (action, format!("{what} {} from {source}: {listed}.", path.display()))
     };
     Ok(Installed {
         path,
         action,
-        removed: take_away_single(db, &skills, &line)?,
-        text,
+        removed: take_away_single(db, skills, &line)?,
         line: said,
     })
 }
@@ -176,18 +202,20 @@ pub(crate) fn refresh_skill(db: &Db, say: bool) -> Result<()> {
         return Ok(());
     }
     let line = profile::Config::load()?.current_name();
-    let path = skill::skills_dir()?.join(&line).join("SKILL.md");
-    let before = match std::fs::read_to_string(&path) {
-        Ok(text) if skill::is_generated(&text) => text,
-        _ => return Ok(()),
-    };
-    let (text, _, listed) = render(db, None)?;
-    if text == before {
-        return Ok(());
-    }
-    std::fs::write(&path, &text).with_context(|| format!("cannot write {}", path.display()))?;
-    if say {
-        println!("  {} now lists {}", path.display(), plural(listed, "project", "projects"));
+    for folder in skill::known_places()? {
+        let path = folder.join(&line).join("SKILL.md");
+        let before = match std::fs::read_to_string(&path) {
+            Ok(text) if skill::is_generated(&text) => text,
+            _ => continue,
+        };
+        let (text, _, listed) = render(db, None)?;
+        if text == before {
+            continue;
+        }
+        std::fs::write(&path, &text).with_context(|| format!("cannot write {}", path.display()))?;
+        if say {
+            println!("  {} now lists {}", path.display(), plural(listed, "project", "projects"));
+        }
     }
     Ok(())
 }

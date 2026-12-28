@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
-use crate::commands::connect::connected;
+use crate::assistant::Assistant;
 use crate::commands::print_json;
 use crate::paths;
 use crate::releases::{self, Channel};
@@ -165,9 +165,17 @@ fn install(version: &str, program: &Path, quiet: bool) -> Result<()> {
     if !on_path {
         command.env("RIGGER_NO_PATH", "1");
     }
-    if !connected() {
-        command.env("RIGGER_NO_REGISTER", "1");
-    }
+    // What was connected before follows the new one; what a person kept apart
+    // stays apart.
+    let connected: Vec<&str> = Assistant::ALL
+        .into_iter()
+        .filter(|one| one.is_connected() && one.is_here())
+        .map(Assistant::command)
+        .collect();
+    match connected.is_empty() {
+        true => command.env("RIGGER_NO_REGISTER", "1"),
+        false => command.env("RIGGER_CONNECT", connected.join(" ")),
+    };
     // What it says is news to a person, and in the way of a program.
     if quiet {
         command.stdout(std::io::stderr());

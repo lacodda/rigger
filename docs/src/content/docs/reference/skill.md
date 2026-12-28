@@ -67,18 +67,21 @@ So a skill whose description is too long, or carries `<` or `>`, which break the
 
 ## `--install`
 
-Writes the skill to `<skills directory>/<profile>/SKILL.md`: the directory `--dir` names, else `RIGGER_SKILLS_DIR`, else `~/.claude/skills`. `--dir` implies it. A skill file carries a mark on the line after its front matter, and a file without the mark was written by hand: it is left alone and named, unless `--replace` is given.
+Writes the skill to `<skills directory>/<profile>/SKILL.md`: the directory `--dir` names, else `RIGGER_SKILLS_DIR`, else the `skills` folder of each assistant you have - `~/.claude`, `~/.codex`, `~/.gemini` (v0.70.0). It is one text in each of them, and every one is kept in step with the record. `--dir` implies it. A skill file carries a mark on the line after its front matter, and a file without the mark was written by hand: it is left alone and named, unless `--replace` is given.
 
 Under `--json` it prints what was done and the skill's text:
 
 <!-- json: skill -->
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `action` | string | `wrote` or `rewrote` (the file was installed), `unchanged` (it already said this), `printed` (nothing installed; the text only), or `template` (`--print-template`). |
-| `path` | string or null | The file written or checked; `null` when nothing was installed. |
+| `action` | string | `installed`, `printed` (nothing installed; the text only), or `template` (`--print-template`). |
 | `text` | string | The skill's text, or the template's with `--print-template`. |
-| `removed` | array | The skills of single projects that were taken away. |
-| `removed[]` | string | The folder one was in. |
+| `places` | array | Where it was installed; empty when it was only printed. |
+| `places[]` | object | One place. |
+| `places[].path` | string | The file written or checked. |
+| `places[].action` | string | `wrote`, `rewrote`, or `unchanged` when it already said this. |
+| `places[].removed` | array | The skills of single projects that were taken away there. |
+| `places[].removed[]` | string | The folder one was in. |
 
 ## Related
 

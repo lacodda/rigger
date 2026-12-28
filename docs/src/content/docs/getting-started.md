@@ -119,7 +119,7 @@ A project's facts come from git, and `doctor` says which projects it has not rea
 
 ## Connect your assistant
 
-The record is worth keeping only if it is written as the work happens. Connect the [MCP server](/rigger/reference/mcp/), and an assistant reads the packet and records what it decides through tools, instead of leaving it in a transcript:
+The record is worth keeping only if it is written as the work happens. Connect Claude Code, Codex or Gemini CLI to the [MCP server](/rigger/reference/mcp/), and an assistant reads the packet and records what it decides through tools, instead of leaving it in a transcript:
 
 ```console
 $ rigger connect

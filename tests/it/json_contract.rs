@@ -486,13 +486,17 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("init", &["init"]);
     // An assistant that takes every part, one that finds them, and one that
     // refuses what it is told.
-    r.json("connect", &["connect"]);
-    r.json("connect", &["connect"]);
+    r.json("connect", &["connect", "claude"]);
+    r.json("connect", &["connect", "claude"]);
+    let codex = program(&bin, "codex-at-work", "exit /b 0", "exit 0");
+    r.with("RIGGER_ASSISTANT", &codex);
+    r.json("connect", &["connect", "codex"]);
+    r.with("RIGGER_ASSISTANT", &assistant);
     std::fs::write(data.join("assistant").join("settings.json"), "[]").unwrap();
     std::fs::write(data.join("skills").join("line").join("SKILL.md"), "by hand").unwrap();
     let refusing = program(&bin, "refusing", "if \"%1\"==\"--version\" exit /b 0\nexit /b 1", "[ \"$1\" = --version ]");
     r.with("RIGGER_ASSISTANT", &refusing);
-    r.json("connect", &["connect"]);
+    r.json("connect", &["connect", "claude"]);
     r.with("RIGGER_ASSISTANT", &assistant);
     std::fs::remove_dir_all(data.join("skills")).unwrap();
     // Every theme has a mockup, so that each document that names one shows it.
@@ -1043,7 +1047,10 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("skill", &["skill"]);
     // Both take away the skill an older rigger wrote for one project.
     let single = skills.join("alpha");
-    for (leaf, args) in [("connect", vec!["connect"]), ("skill", vec!["skill", "--dir", skills.to_str().unwrap()])] {
+    for (leaf, args) in [
+        ("connect", vec!["connect", "claude"]),
+        ("skill", vec!["skill", "--dir", skills.to_str().unwrap()]),
+    ] {
         std::fs::create_dir_all(&single).unwrap();
         std::fs::write(
             single.join("SKILL.md"),

@@ -117,7 +117,7 @@ The whole first week, command by command: [Your first week](https://lacodda.gith
 
 - **Projects, versions, tasks, sessions.** A version is a stage that ends in a tag; a task is work inside it - or, at work, a ticket across several repositories and branches. A project needs no repository: a folder of texts is worked on like any product, and git is never asked about it. A project taken out of the work is retired: it leaves every screen that looks ahead, and its history stays readable.
 - **Facts from git.** A tag means the version shipped, on that date; the plan cannot claim more than git confirms, and `doctor` names where they part.
-- **An MCP server as the assistant's only pen**, and a context packet held to a token budget.
+- **An MCP server as the assistant's only pen**, and a context packet held to a token budget. `rigger connect` sets up Claude Code, Codex and Gemini CLI, whichever you have, in one step.
 - **`rigger go`** - which project to work on now, the one reason it comes first, and your assistant started on it for one theme; nothing new starts while the last one is not over, or a finished version has no tag.
 - **Your inbox and a queue with weights** - `rigger queue` puts every project in the order it gets a turn, `rigger priority` sets how often one comes round - derived from the same record rather than kept by hand.
 - **`--json` on every command**, each field held by a test to its reference page.

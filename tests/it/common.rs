@@ -1,7 +1,9 @@
 //! What the tests of the program share: rigger on a record of its own, and git
 //! in the hands of nobody in particular.
 
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use assert_cmd::Command;
 use serde_json::Value;
@@ -26,6 +28,9 @@ pub fn rigger(data: &Path) -> Command {
     cmd.env("RIGGER_DATA_DIR", data);
     cmd.env("RIGGER_SKILLS_DIR", data.join("skills"));
     cmd.env("CLAUDE_CONFIG_DIR", data.join("assistant"));
+    cmd.env("CODEX_HOME", data.join("codex"));
+    cmd.env("GEMINI_CLI_HOME", data.join("gemini"));
+    cmd.env("PATH", without_assistants());
     for named in ["RIGGER_PROFILE", "RIGGER_INTAKE_DIRS", "RIGGER_KASL", "RIGGER_NOOMA", "RIGGER_GH"] {
         cmd.env_remove(named);
     }
@@ -35,6 +40,19 @@ pub fn rigger(data: &Path) -> Command {
         cmd.env_remove(assistant);
     }
     cmd
+}
+
+/// The PATH of this machine with no assistant on it: what is said of those that
+/// are there must not differ from one machine to the next.
+pub fn without_assistants() -> &'static OsStr {
+    static PATH: OnceLock<OsString> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let has = |dir: &Path, name: &str| ["", ".cmd", ".exe"].iter().any(|ending| dir.join(format!("{name}{ending}")).is_file());
+        let dirs = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .filter(|dir| has(dir, "git") || !["claude", "codex", "gemini"].iter().any(|name| has(dir, name)))
+            .collect::<Vec<_>>();
+        std::env::join_paths(dirs).unwrap()
+    })
 }
 
 /// The program as a process a test talks to while it runs.
