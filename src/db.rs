@@ -16,6 +16,7 @@ use crate::migrations::MIGRATIONS;
 use crate::owner::Said;
 
 mod asks;
+mod checks;
 mod later;
 mod leftovers;
 mod milestone;
@@ -2872,7 +2873,7 @@ impl Db {
         let shipped: Vec<String> = {
             let mut stmt = self.conn.prepare(
                 "SELECT name FROM versions
-                 WHERE project_id = ?1 AND status = 'shipped' AND shipped_at >= ?2",
+                 WHERE project_id = ?1 AND status = 'shipped' AND shipped_in IS NULL AND shipped_at >= ?2",
             )?;
             let rows = stmt.query_map(params![project_id, since], |r| r.get::<_, String>(0))?;
             let mut names: Vec<String> = rows.collect::<rusqlite::Result<_>>()?;

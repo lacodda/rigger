@@ -9,6 +9,7 @@ use crate::db;
 use crate::db::Db;
 use crate::delivery;
 use crate::paths;
+use crate::show::trim_to;
 
 /// Numbers skipped between one version and the next planned one: after 1.0 comes
 /// 1.1, not 1.2. Only the minor is counted: patches come and go, and a new major
@@ -230,6 +231,32 @@ pub(crate) fn version_fold(project: &str, versions: &[String], into: &str, title
         }
     }
     say_renumbered(&moved);
+    Ok(())
+}
+
+/// Brings themes into a version, and to their place in it.
+pub(crate) fn version_take(project: &str, version: &str, tasks: &[i64], at: Option<u32>, json: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path()?)?;
+    let project = working_project(&db, project)?;
+    let (version, taken) = db.take_into(project.id, version, tasks, at.map(|at| at as usize))?;
+    let card = db.version_card(project.id, Some(&version))?;
+    let themes = db::by_theme(card.iter().flat_map(|card| &card.tasks));
+    if json {
+        return print_json(&serde_json::json!({
+            "project": project.name,
+            "version": version,
+            "taken": taken,
+            "tasks": card.iter().flat_map(|card| &card.tasks).map(|task| task.id).collect::<Vec<_>>(),
+        }));
+    }
+    for (at, (theme, lines)) in themes
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, lines))| lines.iter().any(|line| taken.contains(&line.id)))
+    {
+        let title = theme.map_or(lines[0].title.as_str(), |theme| &theme.title);
+        println!("{version} {} of {}: {}", at + 1, themes.len(), trim_to(title, 96));
+    }
     Ok(())
 }
 

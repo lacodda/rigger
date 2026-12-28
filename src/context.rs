@@ -154,6 +154,10 @@ pub struct State {
     /// and nobody has said was done. Only the debt is carried, as above.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub owed: Vec<crate::delivery::Owed>,
+    /// How the checks of its main branch stand, when they say it is red: that
+    /// comes before anything new is built on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub red: Option<crate::checks::Checks>,
     /// The newest early build of a version not out yet, when there is one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub early: Option<crate::db::EarlyBuild>,
@@ -397,6 +401,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
             .filter(|d| d.is_short())
             .map(|d| d.describe().to_string()),
         owed: crate::delivery::owed_by_newest(db, project)?,
+        red: db.checks(project.id)?.filter(|checks| checks.is_red()),
         early: db.early_ahead(project.id)?,
         versions_planned: db.count_versions(project.id, "planned")?,
         later: db.later_count(project.id)?,
@@ -961,6 +966,9 @@ fn render_state(p: &Packet) -> String {
             }
         }
         _ => out.push_str("Nothing shipped yet\n"),
+    }
+    if let Some(red) = &p.state.red {
+        out.push_str(&format!("Checks: {}\n", red.line()));
     }
     if let Some(early) = &p.state.early {
         out.push_str(&format!("Early build: {} on {}\n", early.version, early.shipped_at));

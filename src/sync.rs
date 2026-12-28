@@ -23,7 +23,8 @@ use serde::Serialize;
 use crate::git::{day, moment};
 
 use crate::db::{Change, Db, Project, is_early, version_order};
-use crate::delivery::{Delivery, Unread};
+use crate::delivery::Delivery;
+use crate::github::Unread;
 
 /// What one project's repository says, and what changed in the record.
 #[derive(Debug, Default, Serialize)]
@@ -49,6 +50,9 @@ pub struct Report {
     /// What GitHub says about the newest shipped version, when it was asked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delivery: Option<DeliveryNote>,
+    /// How the checks of its main branch stand, when GitHub was asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checks: Option<crate::checks::Read>,
     /// Cards whose names this repository's branches or commits carry.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cards: Vec<crate::db::CardRead>,
@@ -77,7 +81,20 @@ impl Report {
             || !self.unplanned.is_empty()
             || self.changes_recorded > 0
             || self.delivery.as_ref().is_some_and(|d| d.newly)
+            || self.mended()
             || self.cards.iter().any(|c| c.linked_now || c.new_commits > 0)
+    }
+
+    /// Whether its main branch was red until this read.
+    pub fn mended(&self) -> bool {
+        self.checks
+            .as_ref()
+            .is_some_and(|read| read.was_red && read.checks.standing == crate::checks::Standing::Green)
+    }
+
+    /// Whether its main branch is red.
+    pub fn is_red(&self) -> bool {
+        self.checks.as_ref().is_some_and(|read| read.checks.is_red())
     }
 
     /// Whether GitHub said something the owner has to hear: a version the
@@ -105,7 +122,7 @@ impl Report {
 /// the plan's spelling, it answered "no release" for a version released the
 /// day before. Found on the first run over the real line.
 pub fn read_delivery(db: &Db, project: &Project, tags: &[&str]) -> Result<Result<Option<DeliveryNote>, Unread>> {
-    let Some(repo) = project.remote.as_deref().and_then(crate::delivery::github_repo) else {
+    let Some(repo) = project.remote.as_deref().and_then(crate::github::repo_of) else {
         return Ok(Ok(None));
     };
     let Some(latest) = db.latest_delivery(project.id)? else {

@@ -45,6 +45,8 @@ pub struct Screen {
     /// What the newest version's release promised for after the publish and
     /// nobody has said was done.
     pub owed: Vec<crate::delivery::Owed>,
+    /// How the checks of its main branch stood when GitHub was last asked.
+    pub checks: Option<crate::checks::Checks>,
     /// The newest early build of a version not out yet.
     pub early: Option<crate::db::EarlyBuild>,
     pub versions_planned: u64,
@@ -111,6 +113,7 @@ pub fn build(db: &Db, project: &Project, about: Option<String>) -> Result<Screen
         last_shipped: db.last_shipped_version(project.id)?,
         delivery: db.latest_delivery(project.id)?.and_then(|d| d.delivery),
         owed: crate::delivery::owed_by_newest(db, project)?,
+        checks: db.checks(project.id)?,
         early: db.early_ahead(project.id)?,
         versions_planned: db.count_versions(project.id, "planned")?,
         later: db.later_count(project.id)?,
@@ -226,6 +229,14 @@ pub fn render(screen: &Screen) -> String {
             }
         }
         None => out.push_str("Nothing shipped yet\n"),
+    }
+    if let Some(checks) = &screen.checks {
+        let _ = writeln!(
+            out,
+            "Checks: {}, asked on {}",
+            checks.line(),
+            checks.read_at.split('T').next().unwrap_or(&checks.read_at)
+        );
     }
     if let Some(early) = &screen.early {
         let _ = writeln!(out, "Early build {} on {}", early.version, early.shipped_at);
@@ -378,7 +389,7 @@ fn day(stamp: &str) -> &str {
     stamp.split('T').next().unwrap_or(stamp)
 }
 
-fn trim_to(text: &str, limit: usize) -> String {
+pub(crate) fn trim_to(text: &str, limit: usize) -> String {
     if text.chars().count() <= limit {
         return text.to_string();
     }
@@ -404,6 +415,7 @@ mod tests {
             hub_path: None,
             last_shipped: Some(("v0.2.0".into(), "2026-09-10".into())),
             delivery: None,
+            checks: None,
             owed: Vec::new(),
             early: None,
             versions_planned: 3,

@@ -189,6 +189,8 @@ pub(crate) enum Command {
         #[arg(long)]
         project: Option<String>,
     },
+    /// The morning of the line: what goes out, what is red, what comes next, and where every project stands
+    Today,
     /// What moved lately, five lines per project
     Digest {
         /// Project name; every project that moved when omitted
@@ -1072,6 +1074,19 @@ pub(crate) enum VersionCommand {
         /// What the version that carries them is called from now on
         #[arg(long)]
         title: Option<String>,
+    },
+    /// Bring themes into a version still to come: from another one, from what waits outside the plan, or from another place in it
+    Take {
+        /// Project name
+        project: String,
+        /// The version they are to be in
+        version: String,
+        /// The themes, each by the id of any task in it, as `version show` prints them
+        #[arg(value_name = "ID", required = true)]
+        tasks: Vec<i64>,
+        /// Which place among its themes the first of them takes, from 1; last when omitted
+        #[arg(long, value_name = "PLACE", value_parser = clap::value_parser!(u32).range(1..))]
+        at: Option<u32>,
     },
     /// Strike a version nobody will build, with its tasks
     Drop {

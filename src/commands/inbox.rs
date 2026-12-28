@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::blocker::age_marked;
 use crate::commands::ask::ask_lines;
 use crate::commands::task::card_of;
-use crate::commands::{days_since_utc, open_project, plural, print_json};
+use crate::commands::{day_before, days_since_utc, open_project, plural, print_json};
 use crate::db;
 use crate::db::Db;
 use crate::kasl;
@@ -458,12 +458,4 @@ fn parse_days(since: &str) -> Result<i64> {
         .ok()
         .filter(|d| *d >= 0)
         .with_context(|| format!("{since:?} is not a number of days; write it as `7d` or `30`"))
-}
-
-/// The day `days` before today, in UTC.
-fn day_before(days: i64) -> String {
-    let seconds = jiff::Timestamp::now().as_second() - days * 86_400;
-    jiff::Timestamp::from_second(seconds)
-        .map(|t| t.to_string().split('T').next().unwrap_or_default().to_string())
-        .unwrap_or_default()
 }

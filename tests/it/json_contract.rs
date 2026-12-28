@@ -410,11 +410,27 @@ fn fill(r: &mut Record, data: &Path) {
     )
     .unwrap();
     let kasl = program(&bin, "kasl", &format!("type \"{}\"", inbox.display()), &format!("cat '{}'", inbox.display()));
+    // GitHub's answer about the main branch of alpha, the only project there.
+    let checks = bin.join("checks.json");
+    std::fs::write(
+        &checks,
+        r#"{"data":{"r0":{"defaultBranchRef":{"name":"main","target":{"oid":"0000000000000000000000000000000000000001","messageHeadline":"feat: read the first file","statusCheckRollup":{"contexts":{"nodes":[
+  {"name":"linux","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-09-20T09:00:00Z","completedAt":"2026-09-20T09:05:00Z","detailsUrl":"https://example.com/linux","checkSuite":{"workflowRun":{"workflow":{"name":"CI"}}}},
+  {"context":"preview","state":"ERROR","createdAt":"2026-09-20T09:00:00Z","targetUrl":null}
+]}}}}}}}"#,
+    )
+    .unwrap();
     let gh = program(
         &bin,
         "gh",
-        "if \"%1 %2\"==\"release view\" goto view\nif \"%1 %2\"==\"release list\" goto list\nif \"%1 %2\"==\"run list\" goto runs\nexit /b 1\n:view\necho release not found 1>&2\nexit /b 1\n:list\necho [{\"tagName\":\"v0.0.9\"}]\nexit /b 0\n:runs\necho []\nexit /b 0",
-        "case \"$1 $2\" in\n\"release view\") echo 'release not found' >&2; exit 1 ;;\n\"release list\") echo '[{\"tagName\":\"v0.0.9\"}]'; exit 0 ;;\n\"run list\") echo '[]'; exit 0 ;;\nesac\nexit 1",
+        &format!(
+            "if \"%1 %2\"==\"api graphql\" goto checks\nif \"%1 %2\"==\"release view\" goto view\nif \"%1 %2\"==\"release list\" goto list\nif \"%1 %2\"==\"run list\" goto runs\nexit /b 1\n:checks\ntype \"{}\"\nexit /b 0\n:view\necho release not found 1>&2\nexit /b 1\n:list\necho [{{\"tagName\":\"v0.0.9\"}}]\nexit /b 0\n:runs\necho []\nexit /b 0",
+            checks.display()
+        ),
+        &format!(
+            "case \"$1 $2\" in\n\"api graphql\") cat '{}'; exit 0 ;;\n\"release view\") echo 'release not found' >&2; exit 1 ;;\n\"release list\") echo '[{{\"tagName\":\"v0.0.9\"}}]'; exit 0 ;;\n\"run list\") echo '[]'; exit 0 ;;\nesac\nexit 1",
+            checks.display()
+        ),
     );
     // What nooma says of alpha's code, whatever it is asked.
     let summary = bin.join("summary.json");
@@ -1041,6 +1057,7 @@ fn fill(r: &mut Record, data: &Path) {
     // ---- the pick ----------------------------------------------------------------
     // gamma has a change no release has taken.
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
     // With its neighbours blocked, gamma itself is first, with all it carries,
     // and a sitting open on it stops `go`.
     let blocked = [
@@ -1054,6 +1071,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("inbox", &["inbox"]);
     r.json("context", &["context", "beta"]);
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
     r.json("go", &["go"]);
     r.json("session start", &["session", "start", "gamma"]);
     r.json("go", &["go"]);
@@ -1086,6 +1104,7 @@ fn fill(r: &mut Record, data: &Path) {
             r.json("context", &["context", "delta"]);
             r.json("show", &["show", "delta"]);
             r.json("queue", &["queue"]);
+            r.json("today", &["today"]);
         }
         let set = [
             "milestone",
@@ -1120,6 +1139,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("context", &["context", "delta"]);
     r.json("show", &["show", "delta"]);
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
     r.json("go", &["go", "delta"]);
     let struck = r.json("milestone set", &["milestone", "set", "delta", "v3.0.0", "--condition", "It hums"]);
     r.json("milestone drop", &["milestone", "drop", &id(&struck, "/milestone/conditions/2/id")]);
@@ -1129,6 +1149,8 @@ fn fill(r: &mut Record, data: &Path) {
     // Two versions wait and go out as one; a third went out in the next one's
     // release, with a task of a theme left open in it.
     r.json("version add", &["version", "add", "delta", "--title", "Wiring", "--task", "the cable"]);
+    let cable = r.json("version show", &["version", "show", "delta", "v0.3.0"])["tasks"][0]["id"].to_string();
+    r.json("version take", &["version", "take", "delta", "v0.3.0", &cable, "--at", "1"]);
     r.json("version drop", &["version", "drop", "delta", "v0.3.0"]);
     r.json("version add", &["version", "add", "delta", "v0.9.0", "--task", "the fuse"]);
     r.json("version renumber", &["version", "renumber", "delta"]);
@@ -1210,6 +1232,7 @@ fn fill(r: &mut Record, data: &Path) {
         .execute("UPDATE events SET looked_at = '2026-01-01T09:00:00Z' WHERE id = ?1", [runner])
         .unwrap();
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
     r.json("resolve", &["resolve", &runner.to_string(), "--still"]);
     for note in &blocked {
         let id = note["event"]["id"].as_i64().unwrap().to_string();
@@ -1219,6 +1242,16 @@ fn fill(r: &mut Record, data: &Path) {
     let waited = r.json("wish", &["wish", "beta", "A reader block", "--from", "alpha", "--waits"]);
     r.json("context", &["context", "beta"]);
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
+    // Its release commit is being checked.
+    let release = std::fs::read_to_string(&checks).unwrap();
+    let release = release
+        .replace("feat: read the first file", "chore(release): v0.3.0")
+        .replace(r#""COMPLETED","conclusion":"FAILURE""#, r#""IN_PROGRESS","conclusion":null"#)
+        .replace(r#""state":"ERROR""#, r#""state":"SUCCESS""#);
+    std::fs::write(&checks, release).unwrap();
+    r.json("sync", &["sync", "alpha"]);
+    r.json("today", &["today"]);
     let id = waited["event"]["id"].as_i64().unwrap().to_string();
     r.json("resolve", &["resolve", &id, "--built"]);
     r.json("link uses", &["link", "uses"]);

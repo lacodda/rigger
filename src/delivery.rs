@@ -22,16 +22,11 @@
 //! version still owes.
 
 use std::path::Path;
-use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
-/// The environment variable naming the `gh` to run.
-///
-/// For tests and for a machine where `gh` is not on the PATH. It is also the
-/// only way a scratch record reaches GitHub at all - see `gh`.
-pub const GH_ENV: &str = "RIGGER_GH";
+use crate::github::{self, Unread, run};
 
 /// How far a shipped version got past its tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -158,58 +153,6 @@ pub fn owed_by_newest(db: &crate::db::Db, project: &crate::db::Project) -> Resul
         .map_or_else(Vec::new, |newest| owed(project, newest.installed_at.as_deref(), newest.deployed_at.as_deref())))
 }
 
-/// `owner/name` of a GitHub remote, or `None` for any other host.
-///
-/// Both spellings a clone leaves behind: `https://github.com/o/n.git` and
-/// `git@github.com:o/n.git`.
-pub fn github_repo(remote: &str) -> Option<String> {
-    let rest = remote
-        .strip_prefix("https://github.com/")
-        .or_else(|| remote.strip_prefix("http://github.com/"))
-        .or_else(|| remote.strip_prefix("git@github.com:"))
-        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))?;
-    let rest = rest.trim_end_matches('/').trim_end_matches(".git");
-    let mut parts = rest.split('/');
-    let (owner, name) = (parts.next()?, parts.next()?);
-    (parts.next().is_none() && !owner.is_empty() && !name.is_empty()).then(|| format!("{owner}/{name}"))
-}
-
-/// The `gh` to run, or `None` when this record must not reach GitHub.
-///
-/// A scratch record's remotes are made up or borrowed, so it reaches GitHub
-/// only through a `gh` it names itself (`paths::scratch`).
-fn gh() -> Option<std::ffi::OsString> {
-    match std::env::var_os(GH_ENV) {
-        Some(named) => Some(named),
-        None if crate::paths::scratch() => None,
-        None => Some("gh".into()),
-    }
-}
-
-/// Why GitHub could not be asked, when it could not.
-#[derive(Debug)]
-pub enum Unread {
-    /// No `gh` for this record: scratch, or not installed.
-    NoGh,
-    /// `gh` ran and could not answer - offline, signed out, rate limited.
-    Failed(String),
-}
-
-/// Runs `gh` and gives back what it printed, or why it could not.
-fn run(args: &[&str]) -> Result<Result<String, String>, Unread> {
-    let Some(program) = gh() else {
-        return Err(Unread::NoGh);
-    };
-    let out = match Command::new(&program).args(args).output() {
-        Ok(out) => out,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(Unread::NoGh),
-        Err(e) => return Err(Unread::Failed(e.to_string())),
-    };
-    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-    Ok(if out.status.success() { Ok(stdout) } else { Err(stderr) })
-}
-
 /// What GitHub says about one tag of one repository.
 ///
 /// `Ok(None)` when the repository makes no releases at all: tagging without
@@ -219,7 +162,7 @@ pub fn read(repo: &str, tag: &str) -> Result<Option<Delivery>, Unread> {
     let release = run(&["release", "view", tag, "--repo", repo, "--json", "assets,isDraft"])?;
     let assets = match release {
         Ok(json) => {
-            let value: serde_json::Value = serde_json::from_str(&json).map_err(|e| Unread::Failed(format!("gh said something that is not JSON: {e}")))?;
+            let value: serde_json::Value = github::json(&json)?;
             // A draft is a release nobody can see, which is no release.
             if value["isDraft"].as_bool().unwrap_or(false) {
                 None
@@ -254,8 +197,8 @@ pub fn read(repo: &str, tag: &str) -> Result<Option<Delivery>, Unread> {
         Ok(json) => json,
         Err(said) => return Err(Unread::Failed(said)),
     };
-    let runs: Vec<serde_json::Value> = serde_json::from_str(&runs).map_err(|e| Unread::Failed(format!("gh said something that is not JSON: {e}")))?;
-    Ok(Some(publish_state(&runs, assets)))
+    let runs = github::json(&runs)?;
+    Ok(Some(publish_state(runs.as_array().map_or(&[], Vec::as_slice), assets)))
 }
 
 /// The state the publish runs of a tag add up to.
@@ -461,15 +404,6 @@ pub fn tag_version(tag: &str) -> Result<String> {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn a_remote_names_its_repository_in_either_spelling() {
-        assert_eq!(github_repo("https://github.com/acme/widget.git").as_deref(), Some("acme/widget"));
-        assert_eq!(github_repo("https://github.com/acme/widget").as_deref(), Some("acme/widget"));
-        assert_eq!(github_repo("git@github.com:acme/widget.git").as_deref(), Some("acme/widget"));
-        assert_eq!(github_repo("https://gitlab.com/acme/widget.git"), None);
-        assert_eq!(github_repo("https://github.com/acme"), None);
-    }
 
     /// The archive build and the publish are two workflows, and only the
     /// second says whether the version can be installed.

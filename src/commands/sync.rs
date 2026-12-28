@@ -2,10 +2,11 @@
 
 use anyhow::Result;
 
+use crate::checks;
 use crate::commands::{first_line, working_project};
 use crate::db;
 use crate::db::Db;
-use crate::delivery;
+use crate::github::Unread;
 use crate::paths;
 use crate::sync;
 
@@ -21,6 +22,20 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
     // would fail the same way, and eighteen lines saying so hide the one
     // project that changed; the first failure ends the asking for the run.
     let mut unreachable: Option<String> = None;
+    // One question for all of them, and the first of the run.
+    let mut stand = match checks::read(&db, &projects, jiff::SignedDuration::ZERO)? {
+        Ok(read) => read,
+        // No `gh` is a way of working, not a failure: the tag stays the fact it
+        // always was, and nothing is said.
+        Err(Unread::NoGh) => {
+            unreachable = Some(String::new());
+            Vec::new()
+        }
+        Err(Unread::Failed(why)) => {
+            unreachable = Some(why);
+            Vec::new()
+        }
+    };
     for project in &projects {
         // A place the record keeps for itself has no repository, and asking
         // git about it would warn on every run about a project working
@@ -40,12 +55,11 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
             let tags: Vec<&str> = report.shipped.iter().map(|s| s.version.as_str()).collect();
             match sync::read_delivery(&db, project, &tags)? {
                 Ok(note) => report.delivery = note,
-                // No `gh` is a way of working, not a failure: the tag stays
-                // the fact it always was, and nothing is said.
-                Err(delivery::Unread::NoGh) => unreachable = Some(String::new()),
-                Err(delivery::Unread::Failed(why)) => unreachable = Some(why),
+                Err(Unread::NoGh) => unreachable = Some(String::new()),
+                Err(Unread::Failed(why)) => unreachable = Some(why),
             }
         }
+        report.checks = stand.iter().position(|read| read.project == project.id).map(|at| stand.swap_remove(at));
         reports.push(report);
     }
 
@@ -57,7 +71,10 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
         print_sync(report, projects.len() > 1);
     }
     if let Some(why) = unreachable.filter(|w| !w.is_empty()) {
-        println!("GitHub was not read, so releases and publish runs were not checked: {}", first_line(&why));
+        println!(
+            "GitHub was not read, so checks, releases and publish runs were not looked at: {}",
+            first_line(&why)
+        );
     }
     Ok(())
 }
@@ -68,7 +85,7 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
 /// across the whole line is read for what changed, and seventeen "nothing
 /// changed" lines hide the two that did.
 fn print_sync(report: &sync::Report, many: bool) {
-    let quiet = !report.changed() && report.untagged.is_empty() && report.warnings.is_empty() && report.short_delivery().is_none();
+    let quiet = !report.changed() && report.untagged.is_empty() && report.warnings.is_empty() && report.short_delivery().is_none() && !report.is_red();
     if many && quiet {
         return;
     }
@@ -100,6 +117,12 @@ fn print_sync(report: &sync::Report, many: bool) {
         && (note.state.is_short() || note.newly)
     {
         println!("  delivery   {}: {}", note.version, note.state.describe());
+    }
+    // So is a red branch; that it is green again is said once.
+    if let Some(read) = &report.checks
+        && (report.is_red() || report.mended())
+    {
+        println!("  checks     {}", read.checks.line());
     }
     // Activity is state, not news: it says the same thing on every run until
     // someone commits. Printed when there is something else to say, so a run

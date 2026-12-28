@@ -3,6 +3,7 @@
 use anyhow::{Result, bail};
 use std::path::Path;
 
+use crate::checks;
 use crate::cli::short_command_line;
 use crate::commands::session::{session_end, tell_kasl};
 use crate::commands::{days_since_utc, open_project, plural, print_json, working_project};
@@ -43,6 +44,8 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     if !json && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
         eprintln!("Reading git across the line...");
     }
+    // A branch that went red since the last turn is the next turn.
+    checks::look(&db, &db.projects()?, jiff::SignedDuration::from_hours(1))?;
     let chosen = queue::now(&db)?;
     let choice = go::choose(&chosen, named, force);
 

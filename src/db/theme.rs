@@ -115,6 +115,116 @@ impl Db {
         self.theme(id)
     }
 
+    /// Brings themes into a version still to come, from another one, from what
+    /// waits outside the plan or from another place in the same version. Each is
+    /// named by any line of it, and a line in no theme is one. They stand
+    /// together from `place`, counted from one, or last. Returns the lines
+    /// brought, in the order they stand.
+    ///
+    /// What is done of a theme stays where it was done, and goes out from there.
+    /// Within one version the whole of it moves.
+    pub fn take_into(&self, project: i64, version: &str, lines: &[i64], place: Option<usize>) -> Result<(String, Vec<i64>)> {
+        let id = self.version_id(project, Some(version))?.context("no version was named")?;
+        let (name, status): (String, String) = self
+            .conn
+            .query_row("SELECT name, status FROM versions WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        if status != "planned" {
+            bail!("{name} has shipped, and nothing more goes into it");
+        }
+        let write = self.conn.unchecked_transaction()?;
+        let mut from: Vec<Home> = Vec::new();
+        let mut brought: Vec<i64> = Vec::new();
+        for &line in lines {
+            let (home, status) = self.plan_line(line)?;
+            if home.project != project {
+                bail!("[{line}] is in the plan of another project");
+            }
+            let stays = home.version == Some(id);
+            if status == "dropped" || (status == "done" && !stays) {
+                bail!(
+                    "[{line}] is {}, and stays where it is",
+                    if status == "done" { "done" } else { "struck from the plan" }
+                );
+            }
+            let theme = self.lines_with(home, line, stays)?;
+            brought.extend(theme.into_iter().filter(|one| !brought.contains(one)).collect::<Vec<_>>());
+            if !from.contains(&home) {
+                from.push(home);
+            }
+        }
+        self.join_same_titles(id, &brought)?;
+        for line in &brought {
+            self.conn
+                .execute("UPDATE tasks SET version_id = ?2, later_id = NULL WHERE id = ?1", params![line, id])?;
+        }
+        for home in from.into_iter().filter(|home| home.version != Some(id)) {
+            self.settle_order(home)?;
+        }
+
+        let here = Home {
+            project,
+            version: Some(id),
+            later: None,
+        };
+        // The lines in the order they stand without the ones brought, a theme
+        // at a time; a theme that was here already takes in its new lines.
+        let mut standing: Vec<(Option<i64>, Vec<i64>)> = Vec::new();
+        let mut coming: Vec<(Option<i64>, Vec<i64>)> = Vec::new();
+        for (line, theme) in self.lines_of(here)? {
+            let into = if brought.contains(&line) { &mut coming } else { &mut standing };
+            match into.iter_mut().find(|(of, _)| of.is_some() && *of == theme) {
+                Some((_, lines)) => lines.push(line),
+                None => into.push((theme, vec![line])),
+            }
+        }
+        coming.sort_by_key(|(_, lines)| brought.iter().position(|line| lines.contains(line)));
+        for (theme, lines) in std::mem::take(&mut coming) {
+            match standing.iter_mut().find(|(of, _)| of.is_some() && *of == theme) {
+                Some((_, held)) => held.extend(lines),
+                None => coming.push((theme, lines)),
+            }
+        }
+        let at = place.map_or(standing.len(), |place| place.saturating_sub(1).min(standing.len()));
+        standing.splice(at..at, coming);
+        let order: Vec<i64> = standing.into_iter().flat_map(|(_, lines)| lines).collect();
+        self.number(&order)?;
+        self.forget_empty_themes()?;
+        write.commit()?;
+        brought.sort_by_key(|line| order.iter().position(|one| one == line));
+        Ok((name, brought))
+    }
+
+    /// The lines of the theme a line is in, where it stands: every one of them,
+    /// or those still open.
+    fn lines_with(&self, home: Home, line: i64, done_too: bool) -> Result<Vec<i64>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT t.id FROM tasks t JOIN tasks named ON named.id = ?1
+              WHERE t.id = named.id
+                 OR (t.theme_id = named.theme_id AND t.version_id IS ?2 AND t.later_id IS ?3
+                     AND t.status <> 'dropped' AND (?4 OR t.status <> 'done'))
+              ORDER BY COALESCE(t.position, t.id), t.id",
+        )?;
+        let lines = stmt.query_map(params![line, home.version, home.later, done_too], |r| r.get(0))?;
+        Ok(lines.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Puts lines on their way to a version under the theme it has of the same
+    /// title: two of one title side by side are one.
+    fn join_same_titles(&self, version: i64, lines: &[i64]) -> Result<()> {
+        for line in lines {
+            self.conn.execute(
+                "UPDATE tasks SET theme_id = COALESCE(
+                     (SELECT MIN(held.id) FROM themes held JOIN tasks t ON t.theme_id = held.id
+                       WHERE t.version_id = ?2 AND t.status <> 'dropped'
+                         AND held.title = (SELECT title FROM themes WHERE id = tasks.theme_id)),
+                     theme_id)
+                  WHERE id = ?1 AND theme_id IS NOT NULL",
+                params![line, version],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Takes lines out of their themes. Says how many were in one.
     pub fn take_out_of_theme(&self, tasks: &[i64]) -> Result<usize> {
         let write = self.conn.unchecked_transaction()?;
@@ -217,12 +327,23 @@ impl Db {
     /// Numbers the lines that stand together as they are shown, so that a hub written
     /// from the record and read back finds each where it left it.
     fn settle_order(&self, home: Home) -> Result<()> {
+        let order: Vec<i64> = self.lines_of(home)?.into_iter().map(|(line, _)| line).collect();
+        self.number(&order)
+    }
+
+    /// The lines that stand together, in the order they are shown, each with
+    /// its theme.
+    fn lines_of(&self, home: Home) -> Result<Vec<(i64, Option<i64>)>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT t.id FROM tasks t WHERE t.version_id IS ?1 AND t.later_id IS ?2 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
+            "SELECT t.id, t.theme_id FROM tasks t WHERE t.version_id IS ?1 AND t.later_id IS ?2 AND t.status <> 'dropped' ORDER BY {PLAN_ORDER}"
         ))?;
-        let ids: Vec<i64> = stmt.query_map([home.version, home.later], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        for (at, id) in ids.iter().enumerate() {
-            self.conn.execute("UPDATE tasks SET position = ?1 WHERE id = ?2", params![at as i64, id])?;
+        let lines = stmt.query_map([home.version, home.later], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(lines.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn number(&self, lines: &[i64]) -> Result<()> {
+        for (at, line) in lines.iter().enumerate() {
+            self.conn.execute("UPDATE tasks SET position = ?1 WHERE id = ?2", params![at as i64, line])?;
         }
         Ok(())
     }
