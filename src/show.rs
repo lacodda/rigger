@@ -200,7 +200,7 @@ pub fn render(screen: &Screen) -> String {
         let _ = writeln!(out, "{:<10} {hub}", "hub");
     }
     if let Some(at) = &screen.retired_at {
-        let day = at.split('T').next().unwrap_or(at);
+        let day = crate::db::day_of(at);
         let _ = writeln!(out, "{:<10} since {day} - its history reads, nothing new is recorded", "retired");
     } else {
         let _ = writeln!(out, "{:<10} {}", "weight", screen.weight);
@@ -232,12 +232,7 @@ pub fn render(screen: &Screen) -> String {
         None => out.push_str("Nothing shipped yet\n"),
     }
     for checks in &screen.checks {
-        let _ = writeln!(
-            out,
-            "Checks: {}, asked on {}",
-            checks.line(),
-            checks.read_at.split('T').next().unwrap_or(&checks.read_at)
-        );
+        let _ = writeln!(out, "Checks: {}, asked on {}", checks.line(), crate::db::day_of(&checks.read_at));
     }
     if let Some(early) = &screen.early {
         let _ = writeln!(out, "Early build {} on {}", early.version, early.shipped_at);
@@ -287,7 +282,7 @@ pub fn render(screen: &Screen) -> String {
                 "  {:<9} {:<34} {}  rigger doc show {} {}",
                 doc.kind,
                 trim_to(&doc.title, 34),
-                day(&doc.updated_at),
+                crate::db::day_of(&doc.updated_at),
                 screen.name,
                 doc.slug
             );
@@ -383,11 +378,6 @@ fn mark(status: &str) -> char {
         "frozen" | "waiting-handoff" => '~',
         _ => ' ',
     }
-}
-
-/// The day of a timestamp, whichever of the two forms it is in.
-fn day(stamp: &str) -> &str {
-    stamp.split('T').next().unwrap_or(stamp)
 }
 
 pub(crate) fn trim_to(text: &str, limit: usize) -> String {

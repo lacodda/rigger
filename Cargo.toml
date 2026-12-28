@@ -58,7 +58,7 @@ lacodda-mcp = { version = "0.1.0", path = "crates/lacodda-mcp" }
 # bundled: no system SQLite to find or version-match on any platform.
 # backup: the database is copied through SQLite's own API before a migration,
 # which is consistent even while another process holds it open.
-rusqlite = { version = "0.44", features = ["bundled", "backup"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup", "functions"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 # What an edit of a document changed is worked out line by line.

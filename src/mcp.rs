@@ -878,7 +878,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
                 // The day beside each: a text that states a rule is read
                 // differently when nobody has touched it for a year.
                 let changed = |at: Option<&str>| match at {
-                    Some(at) => format!("changed {}", at.split('T').next().unwrap_or(at)),
+                    Some(at) => format!("changed {}", crate::db::day_of(at)),
                     None => "day of the last change unknown".to_string(),
                 };
                 for d in &docs {
@@ -1071,7 +1071,7 @@ fn run_tool(db: &Db, name: &str, args: &Map<String, Value>) -> Result<String> {
             }
             let mut out = format!("{principle}\n\n");
             for event in &events {
-                let day = event.at.split('T').next().unwrap_or(&event.at);
+                let day = crate::db::day_of(&event.at);
                 out.push_str(&format!("{day} · {} · {}\n{}\n\n", event.project, event.kind, event.body));
             }
             Ok(out)

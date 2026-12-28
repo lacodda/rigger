@@ -192,10 +192,8 @@ pub fn search(db: &Db, query: &str, narrow: &Narrow, limit: u32) -> Result<Match
             all.extend(pieces(db, &project)?.into_iter().map(|piece| (project.name.clone(), piece)));
         }
     }
-    // Compared as text, as the day of a document is: a bare day sorts before
-    // every moment of itself.
     if let Some(since) = narrow.since {
-        all.retain(|(_, piece)| piece.updated_at.as_deref().is_none_or(|at| at >= since));
+        all.retain(|(_, piece)| piece.updated_at.as_deref().is_none_or(|at| crate::db::day_of(at).as_str() >= since));
     }
     let words: Vec<String> = all.iter().map(|(_, piece)| piece.words()).collect();
     let texts = ComposedTexts::index(all.iter().map(|(_, piece)| piece.heading()).zip(words.iter().map(String::as_str)))?;

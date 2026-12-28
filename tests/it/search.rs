@@ -682,7 +682,7 @@ fn a_day_narrows_the_prose_by_when_it_changed() {
     let recent = json(data.path(), &["find", "season", "--since", "2d"]);
     assert_eq!(recent["documents"][0]["slug"], "План.md", "{recent}");
     assert_eq!(recent["undated"], 0, "{recent}");
-    let day = recent["documents"][0]["updated_at"].as_str().unwrap().split('T').next().unwrap().to_string();
+    let day = jiff::ZonedDateTime::now().date();
     let out = output(data.path(), &["find", "season", "--since", "2d"]);
     assert!(out.contains(&format!("sample       {day}  prose     ")), "{out}");
 

@@ -55,19 +55,15 @@ pub(crate) fn activity_lines(activity: &[card::Activity]) -> Vec<String> {
         }
         if let Some(last) = &a.last_commit {
             let short: String = last.hash.chars().take(8).collect();
-            line.push_str(&format!("; last {} {short} {}", day_of(&last.at), last.subject));
+            line.push_str(&format!("; last {} {short} {}", crate::db::day_of(&last.at), last.subject));
         }
         out.push(line);
         for b in &a.branches {
             let place = b.remote.as_deref().map(|r| format!(" (only on {r})")).unwrap_or_default();
-            out.push(format!("  branch {}{place}, tip {}", b.name, day_of(&b.tip_at)));
+            out.push(format!("  branch {}{place}, tip {}", b.name, crate::db::day_of(&b.tip_at)));
         }
     }
     out
-}
-
-pub(crate) fn day_of(moment: &str) -> &str {
-    moment.split('T').next().unwrap_or(moment)
 }
 
 /// The packet a task starts from: what it is, where it is worked, and

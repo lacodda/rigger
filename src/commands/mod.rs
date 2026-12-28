@@ -89,14 +89,6 @@ pub(crate) fn days_since_utc(timestamp: &str) -> Option<i64> {
     Some(((jiff::Timestamp::now().as_second() - then.as_second()) / 86_400).max(0))
 }
 
-/// The day `days` before today, in UTC.
-pub(crate) fn day_before(days: i64) -> String {
-    let seconds = jiff::Timestamp::now().as_second() - days * 86_400;
-    jiff::Timestamp::from_second(seconds)
-        .map(|t| t.to_string().split('T').next().unwrap_or_default().to_string())
-        .unwrap_or_default()
-}
-
 /// A count and its noun, agreed: `1 task`, `2 tasks`. One for the whole
 /// binary - three copies of it had drifted, and the project's screen said
 /// "1 versions planned" while the packet said "1 version planned".

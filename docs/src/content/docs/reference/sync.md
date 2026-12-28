@@ -81,7 +81,7 @@ sample:
 
 [`version show`](/rigger/reference/version/) names the newest early build of a version, and [`context`](/rigger/reference/context/) and [`show`](/rigger/reference/show/) the newest one of a version not out yet. GitHub is not asked about early builds.
 
-Annotated and lightweight tags both work. The date is always the commit's, because a lightweight tag - what `git tag v0.5.0` makes - has no date of its own.
+Annotated and lightweight tags both work. The date is always the commit's, because a lightweight tag - what `git tag v0.5.0` makes - has no date of its own. The day is the one on the clock of whoever made that commit - git keeps the offset beside the moment - so a release made late in the evening is of that evening, on every machine that reads it.
 
 ## Cards in git
 
@@ -207,7 +207,7 @@ Under `--json` it prints an array with one report per project read.
 | `[].untagged` | array | Versions the plan closed with no tag to show for it. |
 | `[].untagged[]` | string | A version. |
 | `[].commits_since_tag` | integer | Commits the newest tag cannot reach. |
-| `[].last_commit_at` | string or null | The moment of the newest commit, RFC 3339 UTC; null when there is none. |
+| `[].last_commit_at` | string or null | The day of the newest commit, as `YYYY-MM-DD`; null when there is none. |
 | `[].changes_recorded` | integer | Changes read from commit messages that the record did not have yet. |
 | `[].changes_found_again` | integer | Changes whose commits a rewritten history gave new hashes, recognised and not recorded anew. |
 | `[].warnings` | array | Problems said rather than failed, such as a missing repository. |

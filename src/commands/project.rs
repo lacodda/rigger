@@ -103,7 +103,7 @@ pub(crate) fn project_list(json: bool) -> Result<()> {
     }
     let width = projects.iter().map(|p| p.name.len()).max().unwrap_or(0);
     for p in &projects {
-        match p.retired_at.as_deref().and_then(|at| at.split('T').next()) {
+        match p.retired_at.as_deref().map(crate::db::day_of) {
             Some(day) => println!("{:width$}  {}  (retired {day})", p.name, where_it_lives(p)),
             None => println!("{:width$}  {}", p.name, where_it_lives(p)),
         }
@@ -537,7 +537,7 @@ pub(crate) fn project_retire(name: &str, why: &str, json: bool) -> Result<()> {
         return print_project_json(&db, &project.name);
     }
     let project = db.project_by_name(&project.name)?.context("the project just retired is not in the record")?;
-    let day = project.retired_at.as_deref().and_then(|at| at.split('T').next()).unwrap_or_default();
+    let day = project.retired_at.as_deref().map(crate::db::day_of).unwrap_or_default();
     if change == db::Change::Unchanged {
         println!("{} was retired already, on {day}", project.name);
         println!("  `rigger project unretire {}` brings it back", project.name);

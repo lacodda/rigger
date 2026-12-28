@@ -104,7 +104,7 @@ $ rigger project show sample --json
 }
 ```
 
-Timestamps are UTC in RFC 3339. A new project has weight 2.
+Timestamps are UTC in RFC 3339; a day printed for a person is the day it was by this machine's clock. A new project has weight 2.
 
 The commands that record or change a project - `add`, `service`, `set`, `mark`, `retire` and `unretire` - print the same object under `--json`.
 

@@ -826,14 +826,15 @@ fn days_ago(days: i64) -> String {
 
 /// Whole days between a recorded day (`YYYY-MM-DD`) and today.
 fn days_since_day(day: &str) -> Option<i64> {
-    days_since(&format!("{day}T00:00:00Z"))
+    let then: jiff::civil::Date = day.parse().ok()?;
+    let days = then.until(jiff::ZonedDateTime::now().date()).ok()?.get_days();
+    Some(i64::from(days).max(0))
 }
 
-/// Whole days between a recorded timestamp and now.
-fn days_since(timestamp: &str) -> Option<i64> {
-    let then: jiff::Timestamp = timestamp.parse().ok()?;
-    let seconds = jiff::Timestamp::now().as_second() - then.as_second();
-    Some((seconds / 86_400).max(0))
+/// Days from a recorded moment to today, by the calendar: a sitting that ended
+/// late last night was yesterday, however few hours ago that is.
+fn days_since(moment: &str) -> Option<i64> {
+    days_since_day(&crate::db::day_of(moment))
 }
 
 /// Trims at a word boundary, saying how much was left out.
@@ -942,7 +943,7 @@ fn render_state(p: &Packet) -> String {
         out.push('\n');
     }
     if let Some(retired) = &p.state.retired {
-        let day = retired.since.split('T').next().unwrap_or(&retired.since);
+        let day = crate::db::day_of(&retired.since);
         match (retired.decision, &retired.head) {
             (Some(id), Some(head)) => out.push_str(&format!("Retired since {day} - [{id}] {head}\n")),
             _ => out.push_str(&format!("Retired since {day}\n")),
@@ -1260,7 +1261,7 @@ fn render_documents(packet: &Packet) -> String {
     }
     let mut out = String::from("\n## Written down\n");
     for doc in &packet.documents {
-        let day = doc.updated_at.split('T').next().unwrap_or(&doc.updated_at);
+        let day = crate::db::day_of(&doc.updated_at);
         out.push_str(&format!(
             "- {} · {} · {day} — `rigger doc show {} {}`\n",
             doc.kind, doc.title, packet.project, doc.slug
@@ -1322,7 +1323,7 @@ pub fn read(db: &Db, id: i64) -> Result<EventWritten> {
 /// first line, what else the record knows about it under that, then the
 /// text as it was written.
 pub fn render_whole(event: &EventWritten) -> String {
-    let day = event.created_at.split('T').next().unwrap_or(&event.created_at);
+    let day = crate::db::day_of(&event.created_at);
     let mut out = format!("[{}] {} · {} · {day}\n", event.id, event.kind, event.project);
     // A change read out of git says the commit, so that the diff is one
     // command away in the project's repository.

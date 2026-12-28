@@ -479,7 +479,7 @@ pub(crate) fn version_show(project: &str, version: Option<&str>, json: bool) -> 
             ("installed", &card.installed_at, delivery::Owed::Install),
             ("deployed", &card.deployed_at, delivery::Owed::Deploy),
         ] {
-            match at.as_deref().and_then(|at| at.split('T').next()) {
+            match at.as_deref().map(crate::db::day_of) {
                 Some(day) => println!("{what:<10} on {day}"),
                 None if owed.contains(&debt) => println!("{what:<10} not yet"),
                 None => {}

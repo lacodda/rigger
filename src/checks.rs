@@ -171,7 +171,7 @@ impl Checks {
     /// Where it stands, in a line.
     pub fn line(&self) -> String {
         let branch = &self.branch;
-        let since = |red: &str| format!("since {}", red.split('T').next().unwrap_or(red));
+        let since = |red: &str| format!("since {}", crate::db::day_of(red));
         let before = || {
             let red = self.red_since.as_deref();
             red.map(|red| format!("; red {} before that", since(red))).unwrap_or_default()

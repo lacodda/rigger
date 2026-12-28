@@ -110,7 +110,7 @@ fn page(answer: &Value) -> Result<Page, Why> {
     }
     let text = |value: &Value| value.as_str().map(str::to_string);
     let release = &answer["latestRelease"];
-    let day = text(&release["publishedAt"]).map(|at| at.split('T').next().unwrap_or(&at).to_string());
+    let day = text(&release["publishedAt"]).map(|at| crate::db::day_of(&at));
     Ok(Page {
         url: text(&answer["url"]).ok_or(Why::NotFound)?,
         release: text(&release["tagName"]).zip(day),

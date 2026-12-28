@@ -78,7 +78,7 @@ impl Blocker {
             id: row.id,
             more: row.body.trim().chars().count().saturating_sub(head.chars().count()),
             head,
-            since: row.created_at.split('T').next().unwrap_or(&row.created_at).to_string(),
+            since: crate::db::day_of(&row.created_at),
             days: days_since_utc(&row.created_at).unwrap_or(0),
             waits_for: row.waits_for,
             look_again: row.waits_for == WaitsFor::Service && looked >= LOOK_AGAIN_AFTER,

@@ -413,7 +413,7 @@ impl Db {
             bail!("'{}' is no event; `rigger later plan` gives it a version to go out in", later.title);
         }
         if let Some(at) = &later.done_at {
-            bail!("'{}' happened on {}", later.title, at.split('T').next().unwrap_or(at));
+            bail!("'{}' happened on {}", later.title, crate::db::day_of(at));
         }
         let tx = self.conn.unchecked_transaction()?;
         let closed = tx.execute(

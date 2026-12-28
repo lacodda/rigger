@@ -259,7 +259,7 @@ fn close_sitting(
     // written from the record reads its diary from there, and a sitting
     // that only wrote to a file was lost the moment the file was generated.
     // `--diary` still appends it to a file, for a hub kept by hand.
-    let day = at.split('T').next().unwrap_or_default().to_string();
+    let day = crate::db::day_of(&at);
     let edited = entry.is_some();
     let text = match entry {
         // The owner's words keep their own heading; words without one get
