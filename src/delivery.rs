@@ -27,6 +27,7 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use crate::github::{self, Unread, run};
+use crate::tags::Own;
 
 /// How far a shipped version got past its tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -294,7 +295,7 @@ impl Recorded {
 /// reading its silence as "no release" would turn a published version back into
 /// a tag.
 pub fn record(db: &crate::db::Db, project: &crate::db::Project, word: &Word) -> Result<Recorded> {
-    let version = tag_version(word.tag)?;
+    let version = tag_version(&Own::of(project), word.tag)?;
     let registries = word.registries.iter().map(|r| registry(r)).collect::<Result<Vec<_>>>()?;
     let moment = crate::db::now();
     let day = crate::db::day_of(&moment);
@@ -314,6 +315,7 @@ pub fn record(db: &crate::db::Db, project: &crate::db::Project, word: &Word) -> 
     // Exactly the words whose event below begins "<version> went out".
     let went_out = !only_past_publish || closed;
     if !early && let Some(id) = db.version_id(project.id, Some(&name))? {
+        db.name_the_tag(id, word.tag.trim())?;
         if !only_past_publish {
             db.set_delivery(id, Delivery::from_engine(word.release, &registries), &registries, "engine")?;
         }
@@ -388,16 +390,10 @@ pub fn registry(name: &str) -> Result<String> {
 
 /// A tag as the version it names. Refused when it names none, because a
 /// release recorded against a word would close nothing.
-pub fn tag_version(tag: &str) -> Result<String> {
-    let tag = tag.trim();
-    let digits = tag.strip_prefix('v').unwrap_or(tag);
-    let first = digits.split('.').next().unwrap_or_default();
-    first
-        .parse::<u32>()
-        .ok()
-        .and_then(|_| digits.contains('.').then_some(()))
-        .with_context(|| format!("{tag:?} is not a version tag; write it as v0.23.0"))?;
-    Ok(tag.to_string())
+pub fn tag_version(own: &Own, tag: &str) -> Result<String> {
+    own.version(tag.trim())
+        .filter(|version| version.contains('.'))
+        .with_context(|| format!("{:?} is not a version tag; write it as v0.23.0", tag.trim()))
 }
 
 #[cfg(test)]
@@ -460,9 +456,11 @@ mod tests {
 
     #[test]
     fn a_tag_must_name_a_version() {
-        assert_eq!(tag_version("v0.23.0").unwrap(), "v0.23.0");
-        assert_eq!(tag_version("1.2").unwrap(), "1.2");
-        assert!(tag_version("latest").is_err());
-        assert!(tag_version("v3").is_err());
+        let own = Own::called(["sample".to_string()]);
+        assert_eq!(tag_version(&own, "v0.23.0").unwrap(), "v0.23.0");
+        assert_eq!(tag_version(&own, "1.2").unwrap(), "v1.2");
+        assert_eq!(tag_version(&own, "sample-1.2.0").unwrap(), "v1.2.0");
+        assert!(tag_version(&own, "latest").is_err());
+        assert!(tag_version(&own, "v3").is_err());
     }
 }

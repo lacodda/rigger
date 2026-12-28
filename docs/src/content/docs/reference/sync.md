@@ -65,13 +65,24 @@ A project that has never been synced is named there too: before the first run, `
 
 ## What counts as a release
 
-A tag is a release when it is `v` followed by a digit - `v0.5.0`, `v1.9`. Everything else in a repository's tags is left alone: `latest` and `nightly` move, and recording one as a version would put a phantom release in the record and on the calendar.
+The record names every version the same way, `v1.2.0`. Repositories name them in several, and `sync` reads them all (v0.69.0):
+
+| Tag | Version |
+| --- | --- |
+| `v1.2.0`, `v1.9`, `v4` | the same |
+| `1.2.0` | `v1.2.0` |
+| `sample-1.2.0`, `sample@1.2.0`, `sample1.2.0`, `sample-1_2_0`, `@acme/sample@1.2.0` | `v1.2.0`, in the project `sample` |
+| `release-1.2`, `REL_1_2` | `v1.2` |
+
+The name before the numbers has to be the project's own: what it is called in the record, its directory, or its repository. In a repository of several packages `sample-core-0.7.0` is a release of another one, and says nothing about `sample`. The tag's own name is kept, because GitHub knows the release by it.
+
+Everything else in a repository's tags is left alone: `latest` and `nightly` move, a date is not a version, and recording one as a version would put a phantom release in the record and on the calendar. A tag moved along with its releases, as `v4` is with `v4.2.0`, is not one of them either.
 
 A release the plan never mentioned is reported as `(not in the plan)` - but only when it is above the oldest version the plan knows. Every hub starts somewhere, and a repository usually reaches further back than the notes about it; naming twenty releases from two years ago buries the patch that shipped yesterday without a stage.
 
 ### Early builds
 
-A tag with a word after its numbers - `v2.0.0-alpha.1`, `v1.0.0-rc1` - is an early build of the version it leads to, and closes nothing (v0.55.0): the version stays in the plan with its tasks, and the commits since the last release are still counted from the release ([ADR 0012](https://github.com/lacodda/rigger/blob/main/docs/adr/0012-an-early-build-closes-no-version.md)). It is recorded and said once:
+A tag with a word after its numbers - `v2.0.0-alpha.1`, `v1.0.0-rc1`, and since v0.69.0 Python's `6.1rc1` and `3.2.0.dev0` - is an early build of the version it leads to, and closes nothing (v0.55.0): the version stays in the plan with its tasks, and the commits since the last release are still counted from the release ([ADR 0012](https://github.com/lacodda/rigger/blob/main/docs/adr/0012-an-early-build-closes-no-version.md)). It is recorded and said once:
 
 ```console
 $ rigger sync sample
@@ -194,12 +205,14 @@ Under `--json` it prints an array with one report per project read.
 | `[].remote` | string | The address of its repository, when the record had another or none; absent otherwise. |
 | `[].shipped` | array | Versions this run recorded as shipped, because a tag proves it. |
 | `[].shipped[]` | object | One version a tag closed. |
-| `[].shipped[].version` | string | The version, as the tag spells it. |
+| `[].shipped[].version` | string | The version, as the record names one: `v1.2.0`. |
+| `[].shipped[].tag` | string | What the release is called in the repository: `v1.2.0`, `1.2.0`, `sample-1.2.0`. |
 | `[].shipped[].date` | string | The day the tag's commit was made, `YYYY-MM-DD`. |
 | `[].shipped[].newly` | boolean | Whether this run is what closed the version. |
 | `[].early` | array | Early builds the tags name, as `v2.0.0-alpha.1`. |
 | `[].early[]` | object | One early build. |
-| `[].early[].version` | string | Its tag. |
+| `[].early[].version` | string | Its name, as the record names a version. |
+| `[].early[].tag` | string | What it is called in the repository. |
 | `[].early[].date` | string | The day the tag's commit was made, `YYYY-MM-DD`. |
 | `[].early[].newly` | boolean | Whether this run is what recorded it. |
 | `[].unplanned` | array | Tags whose version the plan never mentioned. |

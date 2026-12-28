@@ -33,6 +33,9 @@ pub struct Delivered {
     #[serde(skip)]
     pub id: i64,
     pub version: String,
+    /// What it is called in its repository, and on GitHub.
+    #[serde(skip)]
+    pub tag: String,
     /// `None` when nobody has looked: no engine reported it and `sync` has
     /// not read GitHub for it.
     pub delivery: Option<crate::delivery::Delivery>,
@@ -67,21 +70,44 @@ struct VersionRow {
     source: Option<String>,
 }
 
+/// Words that lead to a version, as they stand after its numbers without a
+/// hyphen: Python's `6.1rc1`, `3.2.0.dev0`, `3.9.0b2`.
+const LEADS: [&str; 9] = ["alpha", "beta", "preview", "pre", "rc", "dev", "a", "b", "c"];
+
 /// Whether a name is that of an early build: a version's numbers with a
-/// hyphen and a word after them, as `v2.0.0-alpha.1` and `v1.0.0-rc1`.
+/// hyphen and a word after them, as `v2.0.0-alpha.1` and `v1.0.0-rc1`, or with
+/// one of the words that say so by themselves. A letter alone is a release of
+/// its own: `v3.8a` came after `v3.8`.
 ///
 /// `version_order` reads the numbers alone, and by them an early build is the
 /// version it leads to. So whatever takes a tag for a version asks this first.
 pub fn is_early(name: &str) -> bool {
     let after = name.trim_start_matches(['v', 'V']).trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
-    after.len() < name.len() && after.strip_prefix('-').is_some_and(|word| !word.is_empty())
+    if after.len() == name.len() {
+        return false;
+    }
+    if let Some(word) = after.strip_prefix('-') {
+        return !word.is_empty();
+    }
+    let after = after.trim_start_matches('_').to_ascii_lowercase();
+    LEADS.iter().any(|word| {
+        let counted = after.strip_prefix(word).map(|rest| rest.trim_start_matches(['-', '.', '_']));
+        counted.is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()) || (rest.is_empty() && word.len() > 1))
+    })
+}
+
+/// The version an early build leads to.
+pub fn leads_to(early: &str) -> &str {
+    let word = early
+        .trim_start_matches(['v', 'V'])
+        .trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+    early[..early.len() - word.len()].trim_end_matches('.')
 }
 
 /// An early build ships no version, whoever says it went out.
 fn refuse_early(version: &str) -> Result<()> {
     if is_early(version) {
-        let leads_to = version.split('-').next().unwrap_or_default();
-        bail!("{version} is an early build, not a version: {leads_to} is what it leads to");
+        bail!("{version} is an early build, not a version: {} is what it leads to", leads_to(version));
     }
     Ok(())
 }
@@ -138,7 +164,27 @@ impl Db {
     /// A version the plan never mentioned is added - the release happened
     /// whether or not anyone wrote it down - and reported as `Added` so the
     /// caller can say so.
-    pub fn mark_shipped(&self, project_id: i64, version: &str, date: &str, moment: &str) -> Result<Change> {
+    ///
+    /// `tag` is what the release is called in the repository, kept where the
+    /// version is called something else here.
+    pub fn mark_shipped(&self, project_id: i64, version: &str, tag: &str, date: &str, moment: &str) -> Result<Change> {
+        let change = self.close_by_tag(project_id, version, date, moment)?;
+        if let Some(row) = self.version_id(project_id, Some(version))? {
+            self.name_the_tag(row, tag)?;
+        }
+        Ok(change)
+    }
+
+    /// Keeps what a release is called in its repository.
+    pub fn name_the_tag(&self, version_id: i64, tag: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE versions SET tag = NULLIF(?2, name) WHERE id = ?1 AND tag IS NOT NULLIF(?2, name)",
+            params![version_id, tag],
+        )?;
+        Ok(())
+    }
+
+    fn close_by_tag(&self, project_id: i64, version: &str, date: &str, moment: &str) -> Result<Change> {
         refuse_early(version)?;
         // Matched by number, not by text: hubs spell one version several
         // ways (`v1.9` for the stage, `v1.9.0` for the release), and a tag
@@ -364,13 +410,14 @@ impl Db {
     /// The newest shipped version, with what is known of its delivery.
     pub fn latest_delivery(&self, project_id: i64) -> Result<Option<Delivered>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, delivery, registries, delivered_by, shipped_at, installed_at, deployed_at FROM versions
+            "SELECT id, name, delivery, registries, delivered_by, shipped_at, installed_at, deployed_at, COALESCE(tag, name) FROM versions
              WHERE project_id = ?1 AND status = 'shipped'",
         )?;
         let rows = stmt.query_map([project_id], |r| {
             Ok(Delivered {
                 id: r.get(0)?,
                 version: r.get(1)?,
+                tag: r.get(8)?,
                 delivery: r.get::<_, Option<String>>(2)?.as_deref().and_then(crate::delivery::Delivery::parse),
                 registries: r.get(3)?,
                 by: r.get(4)?,
@@ -637,19 +684,40 @@ impl Db {
 
 #[cfg(test)]
 mod tests {
-    use super::is_early;
+    use super::{is_early, leads_to};
     use crate::db::tests::scratch;
     use crate::db::version_order;
 
     #[test]
     fn an_early_build_is_told_from_the_version_it_leads_to() {
         assert_eq!(version_order("v2.0.0-alpha.1"), version_order("v2.0.0"));
-        for early in ["v2.0.0-alpha.1", "v1.0.0-rc1", "2.0-beta"] {
+        for (early, version) in [
+            ("v2.0.0-alpha.1", "v2.0.0"),
+            ("v1.0.0-rc1", "v1.0.0"),
+            ("2.0-beta", "2.0"),
+            ("v6.1rc1", "v6.1"),
+            ("v3.2.0.dev0", "v3.2.0"),
+            ("v3.9.0b2", "v3.9.0"),
+            ("v1.0beta", "v1.0"),
+            ("v1.0.0_rc.2", "v1.0.0"),
+        ] {
             assert!(is_early(early), "{early}");
+            assert_eq!(leads_to(early), version);
         }
         // `+` is how a hub writes a stage that shipped as two releases, and how
         // the record puts a struck stage aside.
-        for version in ["v2.0.0", "v1.9", "v0.19.0+", "v0.5.0+struck-12", "v1.0.0-", "alpha-1", "-1"] {
+        for version in [
+            "v2.0.0",
+            "v1.9",
+            "v3.8a",
+            "v1.0.2k",
+            "v1.0.0post1",
+            "v0.19.0+",
+            "v0.5.0+struck-12",
+            "v1.0.0-",
+            "alpha-1",
+            "-1",
+        ] {
             assert!(!is_early(version), "{version}");
         }
     }
@@ -659,7 +727,8 @@ mod tests {
         let (_dir, db, project) = scratch();
         db.add_version(project, "v2.0.0", Some("The window")).unwrap();
         for refused in [
-            db.mark_shipped(project, "v2.0.0-alpha.1", "2026-12-27", "2026-12-27T10:00:00Z").err(),
+            db.mark_shipped(project, "v2.0.0-alpha.1", "v2.0.0-alpha.1", "2026-12-27", "2026-12-27T10:00:00Z")
+                .err(),
             db.mark_released(project, "v2.0.0-alpha.1", "2026-12-27", "2026-12-27T10:00:00Z").err(),
         ] {
             assert!(refused.unwrap().to_string().contains("is an early build"));

@@ -99,21 +99,15 @@ pub fn held(repo: &Repository) -> Result<Held, String> {
     })
 }
 
-/// Whether a version's tag is on the remote; `None` when that cannot be said:
-/// no such tag here, no remote, no answer. Not being able to ask is not a
+/// Whether a tag is on the remote; `None` when that cannot be said: no such
+/// tag here, no remote, no answer. Not being able to ask is not a
 /// reason to stop the line.
 ///
 /// Asked over the network, so only for a version nothing else speaks for. A
 /// scratch record reaches no remote that is not a path on this machine: its
 /// projects' remotes are made up or borrowed.
-pub fn tag_on_remote(repo: &Repository, version: &str) -> Option<bool> {
-    let wanted = crate::db::version_order(version);
-    let tag = repo
-        .refs()
-        .ok()?
-        .tags
-        .into_iter()
-        .find(|t| crate::db::version_order(&t.name) == wanted && !crate::db::is_early(&t.name))?;
+pub fn tag_on_remote(repo: &Repository, tag: &str) -> Option<bool> {
+    let tag = repo.refs().ok()?.tags.into_iter().find(|here| here.name == tag)?;
     let upstream = repo.upstream().ok().flatten().map(|u| u.remote);
     let remote = match upstream {
         Some(name) => name,

@@ -20,6 +20,7 @@ use crate::commands::inbox;
 use crate::db::{CurrentStage, Db, Kind, Project, by_theme, is_milestone, is_open_status};
 use crate::delivery::Delivery;
 use crate::queue::{self, Candidate};
+use crate::tags::Own;
 
 /// How many days back a release is news.
 const LATELY: i64 = 7;
@@ -205,6 +206,7 @@ fn row(db: &Db, project: &Project, since: &str, waiting: Vec<i64>) -> Result<Row
     };
     Ok(Row {
         release: release(
+            &Own::of(project),
             checks.iter().find(|checks| checks.main),
             shipped.as_ref(),
             db.latest_delivery(project.id)?.and_then(|latest| latest.delivery),
@@ -225,22 +227,19 @@ fn row(db: &Db, project: &Project, since: &str, waiting: Vec<i64>) -> Result<Row
 }
 
 /// The version a release commit names, as the engine writes it.
-fn released_by(subject: &str) -> Option<&str> {
-    subject
-        .strip_prefix("chore(release): ")
-        .map(str::trim)
-        .filter(|tag| crate::delivery::tag_version(tag).is_ok())
+fn released_by(own: &Own, subject: &str) -> Option<String> {
+    crate::delivery::tag_version(own, subject.strip_prefix("chore(release): ")?).ok()
 }
 
 /// The release on its way: the newest commit is one and its checks still run,
 /// or the tag is out and the shops are being filled.
-fn release(checks: Option<&Checks>, shipped: Option<&Out>, delivery: Option<Delivery>) -> Option<Release> {
+fn release(own: &Own, checks: Option<&Checks>, shipped: Option<&Out>, delivery: Option<Delivery>) -> Option<Release> {
     let out = |version: &str| shipped.is_some_and(|shipped| shipped.version == version);
     let running = checks.filter(|checks| checks.standing == Standing::Running);
-    if let Some((checks, version)) = running.and_then(|checks| Some((checks, released_by(&checks.subject)?))) {
+    if let Some((checks, version)) = running.and_then(|checks| Some((checks, released_by(own, &checks.subject)?))) {
         return Some(Release {
-            version: version.to_string(),
-            step: if out(version) { Step::Publishing } else { Step::Checking },
+            step: if out(&version) { Step::Publishing } else { Step::Checking },
+            version,
             done: Some(checks.done),
             total: Some(checks.total),
         });
@@ -317,6 +316,7 @@ mod tests {
             red_since: None,
             read_at: "2026-12-22T03:00:00Z".into(),
         };
+        let own = Own::called(["sample".to_string()]);
         let out = |version: &str| Out {
             version: version.into(),
             title: None,
@@ -331,17 +331,17 @@ mod tests {
             })
         };
         let commit = checks("chore(release): v0.3.0", 2);
-        assert_eq!(release(Some(&commit), Some(&out("v0.2.0")), None), at(Step::Checking, Some(2)));
-        assert_eq!(release(Some(&commit), Some(&out("v0.3.0")), None), at(Step::Publishing, Some(2)));
+        assert_eq!(release(&own, Some(&commit), Some(&out("v0.2.0")), None), at(Step::Checking, Some(2)));
+        assert_eq!(release(&own, Some(&commit), Some(&out("v0.3.0")), None), at(Step::Publishing, Some(2)));
         // Its builds are over and the shops are not: only the delivery says so.
         let built = checks("chore(release): v0.3.0", 5);
         assert_eq!(
-            release(Some(&built), Some(&out("v0.3.0")), Some(Delivery::PublishRunning)),
+            release(&own, Some(&built), Some(&out("v0.3.0")), Some(Delivery::PublishRunning)),
             at(Step::Publishing, None)
         );
-        assert_eq!(release(Some(&built), Some(&out("v0.3.0")), Some(Delivery::Published)), None);
+        assert_eq!(release(&own, Some(&built), Some(&out("v0.3.0")), Some(Delivery::Published)), None);
         // Work being checked is no release, and neither is a word after the colon.
-        assert_eq!(release(Some(&checks("feat: draw the header", 2)), Some(&out("v0.2.0")), None), None);
-        assert_eq!(release(Some(&checks("chore(release): notes", 2)), Some(&out("v0.2.0")), None), None);
+        assert_eq!(release(&own, Some(&checks("feat: draw the header", 2)), Some(&out("v0.2.0")), None), None);
+        assert_eq!(release(&own, Some(&checks("chore(release): notes", 2)), Some(&out("v0.2.0")), None), None);
     }
 }

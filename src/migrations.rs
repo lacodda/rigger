@@ -1131,4 +1131,9 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE asks ADD COLUMN within INTEGER REFERENCES events(id) ON DELETE SET NULL;
     CREATE INDEX asks_within ON asks(within) WHERE within IS NOT NULL;
     ",
+    // 58: what a release is called in its repository, where that is not what
+    // the version is called here: `1.60.0`, `jq-1.8.2`.
+    "
+    ALTER TABLE versions ADD COLUMN tag TEXT;
+    ",
 ];

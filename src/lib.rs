@@ -71,6 +71,7 @@ mod settings;
 mod show;
 mod skill;
 mod sync;
+mod tags;
 mod tail;
 mod templates;
 mod today;

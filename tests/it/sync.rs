@@ -295,6 +295,92 @@ fn a_tag_that_is_not_a_version_is_not_a_release() {
     assert!(!stdout.contains("latest"), "{stdout}");
 }
 
+/// Half of the repositories tag a release without the `v`, or with the name of
+/// what is released before the numbers, and to every one of those rigger used
+/// to say that nothing had ever come out of it.
+#[test]
+fn a_release_is_known_by_the_way_its_repository_tags_it() {
+    let data = tempfile::tempdir().unwrap();
+    let (bare, named, packages) = (data.path().join("bare"), data.path().join("named"), data.path().join("packages"));
+    repo_with_history(&bare, &[("first", "1.0.0"), ("second", "1.1rc1"), ("third", "1.1.0"), ("fourth", "")]);
+    repo_with_history(&named, &[("first", "named-1.7"), ("second", "named-1.8.2")]);
+    repo_with_history(
+        &packages,
+        &[
+            ("first", "packages@2.0.0"),
+            ("second", "packages-core@3.0.0"),
+            ("third", "vscode-packages/v4.0.0"),
+        ],
+    );
+    rigger(data.path()).arg("init").assert().success();
+    for root in [&bare, &named, &packages] {
+        rigger(data.path()).args(["project", "add"]).arg(root).assert().success();
+    }
+
+    let said = json(data.path(), &["sync"]);
+    let of = |name: &str| said.as_array().unwrap().iter().find(|one| one["project"] == name).unwrap().clone();
+    let shipped = |name: &str| -> Vec<(String, String)> {
+        let shipped = of(name)["shipped"].as_array().unwrap().clone();
+        let text = |one: &serde_json::Value, key: &str| one[key].as_str().unwrap().to_string();
+        shipped.iter().map(|one| (text(one, "version"), text(one, "tag"))).collect()
+    };
+    let pair = |version: &str, tag: &str| (version.to_string(), tag.to_string());
+    let mut found = shipped("bare");
+    found.sort();
+    assert_eq!(found, [pair("v1.0.0", "1.0.0"), pair("v1.1.0", "1.1.0")]);
+    assert_eq!(of("bare")["early"][0]["version"], "v1.1rc1");
+    // Counted from the tag by the tag's own name.
+    assert_eq!(of("bare")["commits_since_tag"], 1);
+    let mut found = shipped("named");
+    found.sort();
+    assert_eq!(found, [pair("v1.7", "named-1.7"), pair("v1.8.2", "named-1.8.2")]);
+    assert_eq!(shipped("packages"), [pair("v2.0.0", "packages@2.0.0")]);
+
+    let page = output(data.path(), &["show", "named"]);
+    assert!(page.contains("v1.8.2"), "{page}");
+}
+
+/// The plan names a version as a person types it, with a `v` or without.
+#[test]
+fn a_version_typed_without_a_v_is_the_same_version() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("sample");
+    repo_with_history(&root, &[("first", "")]);
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    output(data.path(), &["version", "add", "sample", "1.2.0", "--title", "The sorter", "--task", "sort"]);
+    let card = json(data.path(), &["version", "show", "sample", "1.2.0"]);
+    assert_eq!(card["version"], "v1.2.0");
+    output(data.path(), &["version", "move", "sample", "1.2.0", "1.3.0"]);
+    git(&root, &["tag", "1.3.0"]);
+    output(data.path(), &["sync", "sample"]);
+    let card = json(data.path(), &["version", "show", "sample", "v1.3.0"]);
+    assert_eq!((card["status"].as_str(), card["title"].as_str()), (Some("shipped"), Some("The sorter")));
+    rigger(data.path()).args(["version", "add", "sample", "sorter"]).assert().failure();
+}
+
+/// Whether a release has left this machine is asked by the tag's own name:
+/// under the record's no remote has it.
+#[test]
+fn a_tag_is_looked_for_on_the_remote_by_its_own_name() {
+    let data = tempfile::tempdir().unwrap();
+    let (root, remote) = (data.path().join("sample"), data.path().join("remote.git"));
+    repo_with_history(&root, &[("first", "sample-1.0.0")]);
+    git(data.path(), &["init", "--quiet", "--bare", remote.to_str().unwrap()]);
+    git(&root, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    git(&root, &["push", "--quiet", "-u", "origin", "main"]);
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    output(data.path(), &["sync", "sample"]);
+    output(data.path(), &["version", "add", "sample", "v1.1.0", "--task", "sort"]);
+    let held = "the tag is not on the remote";
+    let queue = output(data.path(), &["queue", "--json"]);
+    assert!(queue.contains(held), "{queue}");
+    git(&root, &["push", "--quiet", "origin", "sample-1.0.0"]);
+    let queue = output(data.path(), &["queue", "--json"]);
+    assert!(!queue.contains(held), "{queue}");
+}
+
 #[test]
 fn an_annotated_tag_is_read_through_to_its_commit() {
     let data = tempfile::tempdir().unwrap();

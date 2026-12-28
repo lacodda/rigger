@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
 use crate::commands::milestone::condition_state;
 use crate::commands::{open_project, plural, print_json, project_here, working_project};
@@ -140,9 +140,7 @@ pub(crate) fn version_add(project: &str, new: &NewVersion, json: bool) -> Result
         },
         (None, None) => bail!("name the version by its number, such as v0.3.0, or by a `--title`: the number is then the next free one"),
     };
-    if !names_a_version(&version) {
-        bail!("'{version}' is not a version; write it as a tag would be, such as v0.3.0");
-    }
+    let version = named(&version)?;
     refuse_early(&version)?;
     let (version_id, name, change) = db.add_version(project.id, &version, title)?;
     if let Some(notes) = new.notes {
@@ -181,9 +179,7 @@ pub(crate) fn version_add(project: &str, new: &NewVersion, json: bool) -> Result
 pub(crate) fn version_move(project: &str, from: &str, to: &str, shift: bool, json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = working_project(&db, project)?;
-    if !names_a_version(to) {
-        bail!("'{to}' is not a version; write it as a tag would be, such as v0.3.0");
-    }
+    let to = &named(to)?;
     refuse_early(to)?;
     let moved = db.move_version(project.id, from, to, shift)?;
     if json {
@@ -399,15 +395,17 @@ fn renumbered_json(db: &Db, project: &db::Project, moved: &[db::Renumbered], mut
 /// build is that version, and a stage asked for under its name was that stage.
 fn refuse_early(version: &str) -> Result<()> {
     if db::is_early(version) {
-        let (numbers, _) = version.split_once('-').unwrap_or((version, ""));
-        bail!("{version} is an early build, not a stage: plan {numbers}, and its early builds are read from their tags");
+        bail!(
+            "{version} is an early build, not a stage: plan {}, and its early builds are read from their tags",
+            db::leads_to(version)
+        );
     }
     Ok(())
 }
 
-/// Whether text names a version the way a tag does: `v` and then a digit.
-pub(crate) fn names_a_version(text: &str) -> bool {
-    text.strip_prefix('v').is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+/// The version a person typed, as the record names it.
+pub(crate) fn named(typed: &str) -> Result<String> {
+    crate::tags::named(typed).with_context(|| format!("'{typed}' is not a version; write it as a tag would be, such as v0.3.0"))
 }
 
 /// One version, whole.

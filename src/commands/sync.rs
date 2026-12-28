@@ -60,8 +60,7 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
         }
         let mut report = git_says.next().context("a repository nobody read")?;
         if unreachable.is_none() {
-            let tags: Vec<&str> = report.shipped.iter().map(|s| s.version.as_str()).collect();
-            match sync::read_delivery(&db, project, &tags)? {
+            match sync::read_delivery(&db, project)? {
                 Ok(note) => report.delivery = note,
                 Err(Unread::NoGh) => unreachable = Some(String::new()),
                 Err(Unread::Failed(why)) => unreachable = Some(why),
