@@ -18,6 +18,7 @@ use crate::hold;
 use crate::hub;
 use crate::hubfile;
 use crate::kasl;
+use crate::lessons;
 use crate::nooma;
 use crate::session;
 use crate::sync;
@@ -146,6 +147,14 @@ pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
     // sittings in a month, all did, by two more commands. The rules are as
     // long as an answer may be, so they stay one.
     println!("How the work is done here: `rigger rules {}`\n", project.name);
+    let met = lessons::of_the_line(&db)?;
+    if !met.is_empty() {
+        println!("Met in more than one project, so look before stepping (`rigger find --again` has the rest):");
+        for lesson in &met {
+            println!("  [{}] {} · {}", lesson.last.id, lesson.last.says, lesson.projects.join(", "));
+        }
+        println!();
+    }
     show_context(Some(&project.name), false, false, context::DEFAULT_BUDGET)
 }
 

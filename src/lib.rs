@@ -91,7 +91,7 @@ use crate::commands::copies::{backup, restore};
 use crate::commands::doc::{answer_text, doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, rules};
 use crate::commands::doctor::doctor;
 use crate::commands::export::{export_all, export_hub, export_line, forget_hubs};
-use crate::commands::find::find;
+use crate::commands::find::{find, met_again};
 use crate::commands::import::{adopt_root, import_answers, import_hub};
 use crate::commands::inbox::{digest, inbox};
 use crate::commands::later::{later_add, later_end, later_list, later_move, later_plan, later_put};
@@ -449,15 +449,19 @@ fn run(cli: Cli) -> Result<()> {
             since,
             limit,
             whole,
-        } => find(
-            query.map(|first| one_text(first, &more)).as_deref(),
-            project.as_deref(),
-            &kind,
-            since.as_deref(),
-            limit,
-            whole,
-            json,
-        ),
+            again,
+        } => match again {
+            true => met_again(project.as_deref(), &kind, since.as_deref(), limit, json),
+            false => find(
+                query.map(|first| one_text(first, &more)).as_deref(),
+                project.as_deref(),
+                &kind,
+                since.as_deref(),
+                limit,
+                whole,
+                json,
+            ),
+        },
         Command::Why {
             project,
             version,

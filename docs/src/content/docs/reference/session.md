@@ -26,6 +26,13 @@ How the work is done here: `rigger rules sample`
 
 Under that comes the [context packet](/rigger/reference/context/), the same that `rigger context sample` prints (v0.63.0): whoever opens a sitting reads it next, every time, so one command gives both. The [rituals](/rigger/reference/rules/) stay a command of their own, for they can be as long as an answer may be.
 
+Between the two stand the lessons more than one project has been taught, five at most, the most often met first (v0.65.0). A sitting that opens on one project is about to work with the same tools as the rest:
+
+```
+Met in more than one project, so look before stepping (`rigger find --again` has the rest):
+  [214] gh run list -c accepts only the full hash; a short one gives an empty list · sample, widget
+```
+
 Nothing else has to change. [`note`](/rigger/reference/note/), `wish`, and the [MCP](/rigger/reference/mcp/) recording tools work exactly as before; the record applies the boundary itself.
 
 For a project on GitHub it also asks how the [checks of its branches](/rigger/reference/sync/#the-checks-of-the-branches) stand, when the answer in the record is older than ten minutes, so that the packet under it says a red one.
