@@ -389,7 +389,7 @@ fn day(stamp: &str) -> &str {
     stamp.split('T').next().unwrap_or(stamp)
 }
 
-fn trim_to(text: &str, limit: usize) -> String {
+pub(crate) fn trim_to(text: &str, limit: usize) -> String {
     if text.chars().count() <= limit {
         return text.to_string();
     }

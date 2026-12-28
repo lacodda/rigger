@@ -189,6 +189,8 @@ pub(crate) enum Command {
         #[arg(long)]
         project: Option<String>,
     },
+    /// The morning of the line: what goes out, what is red, what comes next, and where every project stands
+    Today,
     /// What moved lately, five lines per project
     Digest {
         /// Project name; every project that moved when omitted

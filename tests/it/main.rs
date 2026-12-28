@@ -55,6 +55,7 @@ mod status;
 mod sync;
 mod tail;
 mod theme;
+mod today;
 mod tray;
 mod whole_hub;
 mod wishes;

@@ -22,6 +22,7 @@ pub(crate) mod skill;
 pub(crate) mod sync;
 pub(crate) mod task;
 pub(crate) mod theme;
+pub(crate) mod today;
 pub(crate) mod tray;
 pub(crate) mod version;
 
@@ -84,6 +85,14 @@ pub(crate) fn project_here(db: &Db, name: Option<&str>) -> Result<crate::db::Pro
 pub(crate) fn days_since_utc(timestamp: &str) -> Option<i64> {
     let then: jiff::Timestamp = timestamp.parse().ok()?;
     Some(((jiff::Timestamp::now().as_second() - then.as_second()) / 86_400).max(0))
+}
+
+/// The day `days` before today, in UTC.
+pub(crate) fn day_before(days: i64) -> String {
+    let seconds = jiff::Timestamp::now().as_second() - days * 86_400;
+    jiff::Timestamp::from_second(seconds)
+        .map(|t| t.to_string().split('T').next().unwrap_or_default().to_string())
+        .unwrap_or_default()
 }
 
 /// A count and its noun, agreed: `1 task`, `2 tasks`. One for the whole

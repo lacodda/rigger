@@ -1057,6 +1057,7 @@ fn fill(r: &mut Record, data: &Path) {
     // ---- the pick ----------------------------------------------------------------
     // gamma has a change no release has taken.
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
     // With its neighbours blocked, gamma itself is first, with all it carries,
     // and a sitting open on it stops `go`.
     let blocked = [
@@ -1070,6 +1071,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("inbox", &["inbox"]);
     r.json("context", &["context", "beta"]);
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
     r.json("go", &["go"]);
     r.json("session start", &["session", "start", "gamma"]);
     r.json("go", &["go"]);
@@ -1102,6 +1104,7 @@ fn fill(r: &mut Record, data: &Path) {
             r.json("context", &["context", "delta"]);
             r.json("show", &["show", "delta"]);
             r.json("queue", &["queue"]);
+            r.json("today", &["today"]);
         }
         let set = [
             "milestone",
@@ -1136,6 +1139,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("context", &["context", "delta"]);
     r.json("show", &["show", "delta"]);
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
     r.json("go", &["go", "delta"]);
     let struck = r.json("milestone set", &["milestone", "set", "delta", "v3.0.0", "--condition", "It hums"]);
     r.json("milestone drop", &["milestone", "drop", &id(&struck, "/milestone/conditions/2/id")]);
@@ -1226,6 +1230,7 @@ fn fill(r: &mut Record, data: &Path) {
         .execute("UPDATE events SET looked_at = '2026-01-01T09:00:00Z' WHERE id = ?1", [runner])
         .unwrap();
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
     r.json("resolve", &["resolve", &runner.to_string(), "--still"]);
     for note in &blocked {
         let id = note["event"]["id"].as_i64().unwrap().to_string();
@@ -1235,6 +1240,16 @@ fn fill(r: &mut Record, data: &Path) {
     let waited = r.json("wish", &["wish", "beta", "A reader block", "--from", "alpha", "--waits"]);
     r.json("context", &["context", "beta"]);
     r.json("queue", &["queue"]);
+    r.json("today", &["today"]);
+    // Its release commit is being checked.
+    let release = std::fs::read_to_string(&checks).unwrap();
+    let release = release
+        .replace("feat: read the first file", "chore(release): v0.3.0")
+        .replace(r#""COMPLETED","conclusion":"FAILURE""#, r#""IN_PROGRESS","conclusion":null"#)
+        .replace(r#""state":"ERROR""#, r#""state":"SUCCESS""#);
+    std::fs::write(&checks, release).unwrap();
+    r.json("sync", &["sync", "alpha"]);
+    r.json("today", &["today"]);
     let id = waited["event"]["id"].as_i64().unwrap().to_string();
     r.json("resolve", &["resolve", &id, "--built"]);
     r.json("link uses", &["link", "uses"]);
