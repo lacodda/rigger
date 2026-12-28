@@ -36,8 +36,9 @@ pub struct Row {
     pub lately: Vec<Out>,
     /// The release on its way to the shops.
     pub release: Option<Release>,
-    /// How the checks of its main branch stood when GitHub was last asked.
-    pub checks: Option<Checks>,
+    /// How the checks of its branches stood when GitHub was last asked, the main
+    /// one first.
+    pub checks: Vec<Checks>,
     /// Versions with nothing left but their release, the first to go out first.
     pub assembled: Vec<String>,
     /// With this many of them it begins no other; 0 sets no limit.
@@ -204,7 +205,7 @@ fn row(db: &Db, project: &Project, since: &str, waiting: Vec<i64>) -> Result<Row
     };
     Ok(Row {
         release: release(
-            checks.as_ref(),
+            checks.iter().find(|checks| checks.main),
             shipped.as_ref(),
             db.latest_delivery(project.id)?.and_then(|latest| latest.delivery),
         ),
@@ -305,13 +306,14 @@ mod tests {
     #[test]
     fn a_release_is_on_its_way_from_its_commit_to_its_shops() {
         let checks = |subject: &str, done: usize| Checks {
-            standing: Checks::standing_of(0, done, 5),
+            standing: Checks::standing_of(&[], done, 5),
             branch: "main".into(),
             commit: "c0ffee".into(),
             subject: subject.into(),
             done,
             total: 5,
-            failed: Vec::new(),
+            main: true,
+            unpassed: Vec::new(),
             red_since: None,
             read_at: "2026-12-22T03:00:00Z".into(),
         };

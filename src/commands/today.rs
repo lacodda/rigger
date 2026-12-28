@@ -3,7 +3,7 @@
 use anyhow::Result;
 use serde::Serialize;
 
-use crate::checks;
+use crate::checks::{self, Standing};
 use crate::commands::{plural, print_json};
 use crate::db::{self, Db};
 use crate::paths;
@@ -56,12 +56,12 @@ fn render(found: &Today) -> String {
         );
     }
     for row in &found.projects {
-        now.extend(
-            row.checks
-                .iter()
-                .filter(|c| c.is_red())
-                .map(|checks| ("red", format!("{}: {}", row.project, checks.line()))),
-        );
+        now.extend(row.checks.iter().filter(|checks| checks.call_for_work()).map(|checks| {
+            (
+                if checks.standing == Standing::Red { "red" } else { "cut short" },
+                format!("{}: {}", row.project, checks.line()),
+            )
+        }));
     }
     for row in found.projects.iter().filter(|row| !row.assembled.is_empty()) {
         let limit = match row.gap_limit {

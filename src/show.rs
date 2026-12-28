@@ -45,8 +45,9 @@ pub struct Screen {
     /// What the newest version's release promised for after the publish and
     /// nobody has said was done.
     pub owed: Vec<crate::delivery::Owed>,
-    /// How the checks of its main branch stood when GitHub was last asked.
-    pub checks: Option<crate::checks::Checks>,
+    /// How the checks of its branches stood when GitHub was last asked, the main
+    /// one first.
+    pub checks: Vec<crate::checks::Checks>,
     /// The newest early build of a version not out yet.
     pub early: Option<crate::db::EarlyBuild>,
     pub versions_planned: u64,
@@ -230,7 +231,7 @@ pub fn render(screen: &Screen) -> String {
         }
         None => out.push_str("Nothing shipped yet\n"),
     }
-    if let Some(checks) = &screen.checks {
+    for checks in &screen.checks {
         let _ = writeln!(
             out,
             "Checks: {}, asked on {}",
@@ -415,7 +416,7 @@ mod tests {
             hub_path: None,
             last_shipped: Some(("v0.2.0".into(), "2026-09-10".into())),
             delivery: None,
-            checks: None,
+            checks: Vec::new(),
             owed: Vec::new(),
             early: None,
             versions_planned: 3,

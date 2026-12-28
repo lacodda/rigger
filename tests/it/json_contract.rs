@@ -410,7 +410,7 @@ fn fill(r: &mut Record, data: &Path) {
     )
     .unwrap();
     let kasl = program(&bin, "kasl", &format!("type \"{}\"", inbox.display()), &format!("cat '{}'", inbox.display()));
-    // GitHub's answer about the main branch of alpha, the only project there.
+    // GitHub's answer about the branches of alpha, the only project there.
     let checks = bin.join("checks.json");
     std::fs::write(
         &checks,

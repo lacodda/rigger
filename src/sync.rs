@@ -53,9 +53,10 @@ pub struct Report {
     /// What GitHub says about the newest shipped version, when it was asked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delivery: Option<DeliveryNote>,
-    /// How the checks of its main branch stand, when GitHub was asked.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub checks: Option<crate::checks::Read>,
+    /// How the checks of its branches stand, the main one first; none when
+    /// GitHub was not asked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<crate::checks::Read>,
     /// Cards whose names this repository's branches or commits carry.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cards: Vec<crate::db::CardRead>,
@@ -85,20 +86,13 @@ impl Report {
             || self.changes_recorded > 0
             || self.changes_found_again > 0
             || self.delivery.as_ref().is_some_and(|d| d.newly)
-            || self.mended()
+            || self.checks.iter().any(crate::checks::Read::mended)
             || self.cards.iter().any(|c| c.linked_now || c.new_commits > 0)
     }
 
-    /// Whether its main branch was red until this read.
-    pub fn mended(&self) -> bool {
-        self.checks
-            .as_ref()
-            .is_some_and(|read| read.was_red && read.checks.standing == crate::checks::Standing::Green)
-    }
-
-    /// Whether its main branch is red.
-    pub fn is_red(&self) -> bool {
-        self.checks.as_ref().is_some_and(|read| read.checks.is_red())
+    /// Whether the checks of a branch call for work.
+    pub fn checks_call_for_work(&self) -> bool {
+        self.checks.iter().any(|read| read.checks.call_for_work())
     }
 
     /// Whether GitHub said something the owner has to hear: a version the

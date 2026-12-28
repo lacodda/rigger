@@ -37,13 +37,14 @@ The line
 | Part | What is in it |
 | --- | --- |
 | on its way | A release between its commit and its shops: the newest commit is a release commit whose checks still run, or the tag is out and its publish has not finished. |
-| red | A main branch that is [red](/rigger/reference/sync/#the-checks-of-the-main-branch), since when, and what failed. |
+| red | A branch that is [red](/rigger/reference/sync/#the-checks-of-the-branches), since when, and what failed. |
+| cut short | A branch with a check GitHub [cancelled](/rigger/reference/sync/#the-checks-of-the-branches) before it said anything, and the command that runs it again. |
 | waits | Versions with nothing left but their release, against [the most that may wait](/rigger/reference/queue/#the-gap). |
 | Went out | Releases of the last seven days. A version that went out [in another's release](/rigger/reference/version/#version-fold) is not one of its own. |
 | Next | The first five turns of the [queue](/rigger/reference/queue/), each with the [theme](/rigger/reference/theme/) it goes on with and why it is there. |
 | The line | Every project in the work, the ones with more [weight](/rigger/reference/priority/) first: what is out, the version being built with its themes done and planned, the [alpha](/rigger/reference/milestone/#milestone-alpha) beside it, and how many questions wait for you in the [inbox](/rigger/reference/inbox/). A milestone with every theme done shows how many of its conditions are met instead. |
 
-The first three are printed only when there is something in them. Without GitHub the rest is the same, and the checks are as they stood when it was last asked.
+The first four are printed only when there is something in them. Without GitHub the rest is the same, and the checks are as they stood when it was last asked.
 
 ## JSON
 
@@ -72,21 +73,23 @@ A project is one row with everything about it; what is on its way or red is pick
 | `projects[].release.step` | string | `checking` - its commit is being checked, the tag comes after - or `publishing`. |
 | `projects[].release.done` | integer or null | How many of the checks and builds of its commit have ended; `null` when GitHub said only that it is being published. |
 | `projects[].release.total` | integer or null | How many there are. |
-| `projects[].checks` | object or null | How the [checks of its main branch](/rigger/reference/sync/#the-checks-of-the-main-branch) stood when GitHub was last asked. |
-| `projects[].checks.standing` | string | `unchecked`, `running`, `green` or `red`. |
-| `projects[].checks.branch` | string | The main branch, as GitHub names it. |
-| `projects[].checks.commit` | string | The hash of its newest commit. |
-| `projects[].checks.subject` | string | That commit's subject. |
-| `projects[].checks.done` | integer | How many of its checks have ended. |
-| `projects[].checks.total` | integer | How many there are. |
-| `projects[].checks.failed` | array | The checks that did not pass. |
-| `projects[].checks.failed[]` | object | One of them. |
-| `projects[].checks.failed[].workflow` | string or null | The workflow it is a job of; `null` for a status another service set. |
-| `projects[].checks.failed[].job` | string | Its name. |
-| `projects[].checks.failed[].how` | string | `failed`, `cancelled` or `timed-out`. |
-| `projects[].checks.failed[].url` | string or null | Where to read about it. |
-| `projects[].checks.red_since` | string or null | Since when the branch has been red, in RFC 3339 UTC. It stays while the checks of a newer commit run. |
-| `projects[].checks.read_at` | string | When GitHub was asked, in RFC 3339 UTC. |
+| `projects[].checks` | array | How the [checks of its branches](/rigger/reference/sync/#the-checks-of-the-branches) stood when GitHub was last asked, the main one first. |
+| `projects[].checks[]` | object | One of them. |
+| `projects[].checks[].standing` | string | `unchecked`, `running`, `green`, `cut-short` - none failed, and one was cancelled before it said anything - or `red`. |
+| `projects[].checks[].branch` | string | The branch, as GitHub names it. |
+| `projects[].checks[].main` | boolean | Whether it is the main one, and not `next`, where a milestone is built. |
+| `projects[].checks[].commit` | string | The hash of its newest commit. |
+| `projects[].checks[].subject` | string | That commit's subject. |
+| `projects[].checks[].done` | integer | How many of its checks have ended. |
+| `projects[].checks[].total` | integer | How many there are. |
+| `projects[].checks[].unpassed` | array | Those that ended and did not pass. |
+| `projects[].checks[].unpassed[]` | object | One of them. |
+| `projects[].checks[].unpassed[].workflow` | string or null | The workflow it is a job of; `null` for a status another service set. |
+| `projects[].checks[].unpassed[].job` | string | Its name. |
+| `projects[].checks[].unpassed[].how` | string | `failed`, `cancelled` or `timed-out`. |
+| `projects[].checks[].unpassed[].url` | string or null | Where to read about it. |
+| `projects[].checks[].red_since` | string or null | Since when the branch has been red, in RFC 3339 UTC. It stays until its checks have all passed. |
+| `projects[].checks[].read_at` | string | When GitHub was asked, in RFC 3339 UTC. |
 | `projects[].assembled` | array | Versions with nothing left but their release, the first to go out first. |
 | `projects[].assembled[]` | string | A version. |
 | `projects[].gap_limit` | integer | With this many of them it [begins no other](/rigger/reference/queue/#the-gap); 0 sets no limit. |
@@ -142,7 +145,8 @@ A project is one row with everything about it; what is on its way or red is pick
 | `next[].unfinished.untagged[]` | string | One change's subject line. |
 | `next[].unfinished.assembled` | string or null | The version whose every task is closed and that has no tag; `null` when none is that far. |
 | `next[].unfinished.undelivered` | string or null | How the last release fell short of getting out, in a few words. |
-| `next[].unfinished.red` | string or null | How the [checks of its main branch](/rigger/reference/sync/#the-checks-of-the-main-branch) are red, in a few words. |
+| `next[].unfinished.checks` | array | The branches whose [checks](/rigger/reference/sync/#the-checks-of-the-branches) call for work: red, or cut short. |
+| `next[].unfinished.checks[]` | string | One of them, in a few words. |
 | `next[].unfinished.sitting` | string or null | When the sitting left open began. |
 | `next[].unfinished.sitting_live` | boolean or null | Whether anyone is at that sitting: `true` while the [`go`](/rigger/reference/go/#who-is-at-a-sitting) or the assistant's `rigger mcp` that holds it runs, `false` once it has gone, `null` when nothing held it or no sitting is open. |
 | `next[].moved` | array | Everything that asks for it to come first, while it stands, whatever `reason` says: the owner's word first, then its neighbours', each oldest first. Empty when nothing does. What a neighbour did moves it only once it has [waited its share](/rigger/reference/queue/#its-share), so a project whose `reason` is `turn` can have something here: what that turn takes up. |

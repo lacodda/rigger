@@ -50,7 +50,7 @@ Work on widget  v0.2.0 · Plugins
 Starting claude in C:\dev\widget
 ```
 
-What counts is the [`unfinished`](/rigger/reference/queue/#the-rule) reason of the queue: work not committed or not pushed, an operation git left halfway, a feature or a fix that no closed task and no release covers, a version with every task closed and no tag, a release that did not get out, a [red main branch](/rigger/reference/sync/#the-checks-of-the-main-branch), a sitting left open. A version in the middle of its tasks holds nothing up, and neither does a docs or chore commit after a tag.
+What counts is the [`unfinished`](/rigger/reference/queue/#the-rule) reason of the queue: work not committed or not pushed, an operation git left halfway, a feature or a fix that no closed task and no release covers, a version with every task closed and no tag, a release that did not get out, a [branch that is red or cut short](/rigger/reference/sync/#the-checks-of-the-branches), a sitting left open. A version in the middle of its tasks holds nothing up, and neither does a docs or chore commit after a tag.
 
 ## `--force`
 
@@ -146,7 +146,8 @@ Under `--json` it starts nothing and opens no sitting, and prints what it would 
 | `unfinished.untagged[]` | string | One change's subject line. |
 | `unfinished.assembled` | string or null | The version whose every task is closed and that has no tag; `null` when none is that far. |
 | `unfinished.undelivered` | string or null | How the last release fell short of getting out, in a few words. |
-| `unfinished.red` | string or null | How the [checks of its main branch](/rigger/reference/sync/#the-checks-of-the-main-branch) are red, in a few words. |
+| `unfinished.checks` | array | The branches whose [checks](/rigger/reference/sync/#the-checks-of-the-branches) call for work: red, or cut short. |
+| `unfinished.checks[]` | string | One of them, in a few words. |
 | `unfinished.sitting` | string or null | When the sitting left open began. |
 | `unfinished.sitting_live` | boolean or null | Whether anyone is at that sitting: `true` while the `go` that holds it runs, `false` once it has gone, `null` when nothing held it or no sitting is open. |
 | `dir` | string or null | The directory the assistant would be started in. |

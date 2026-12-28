@@ -1042,4 +1042,47 @@ pub const MIGRATIONS: &[&str] = &[
         VALUES (old.id, old.title, old.body, old.updated_at, old.written_by);
     END;
     ",
+    // v51: the checks of the branch a milestone is built in, beside those of the
+    // main one. A red alpha was found out when its build was due, as a red main
+    // branch had been before v48. And a check that was stopped is no longer one
+    // that failed: it is kept as it ended, with those that did not pass, and a
+    // branch with nothing worse has never been red.
+    "
+    CREATE TABLE branch_checks (
+        project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        branch      TEXT NOT NULL,
+        main        INTEGER NOT NULL CHECK (main IN (0, 1)),
+        commit_hash TEXT NOT NULL,
+        subject     TEXT NOT NULL,
+        done        INTEGER NOT NULL,
+        total       INTEGER NOT NULL,
+        red_since   TEXT,
+        read_at     TEXT NOT NULL,
+        PRIMARY KEY (project_id, branch),
+        CHECK (done BETWEEN 0 AND total)
+    );
+    CREATE TABLE unpassed_checks (
+        project_id INTEGER NOT NULL,
+        branch     TEXT NOT NULL,
+        position   INTEGER NOT NULL,
+        workflow   TEXT,
+        job        TEXT NOT NULL,
+        how        TEXT NOT NULL CHECK (how IN ('failed', 'cancelled', 'timed-out')),
+        url        TEXT,
+        PRIMARY KEY (project_id, branch, position),
+        FOREIGN KEY (project_id, branch) REFERENCES branch_checks(project_id, branch) ON DELETE CASCADE
+    );
+    INSERT INTO branch_checks (project_id, branch, main, commit_hash, subject, done, total, red_since, read_at)
+    SELECT c.project_id, c.branch, 1, c.commit_hash, c.subject, c.done, c.total,
+           CASE WHEN EXISTS (SELECT 1 FROM failed_checks f WHERE f.project_id = c.project_id)
+                 AND NOT EXISTS (SELECT 1 FROM failed_checks f WHERE f.project_id = c.project_id AND f.how <> 'cancelled')
+                THEN NULL ELSE c.red_since END,
+           c.read_at
+      FROM checks c;
+    INSERT INTO unpassed_checks (project_id, branch, position, workflow, job, how, url)
+    SELECT f.project_id, c.branch, f.position, f.workflow, f.job, f.how, f.url
+      FROM failed_checks f JOIN checks c ON c.project_id = f.project_id;
+    DROP TABLE failed_checks;
+    DROP TABLE checks;
+    ",
 ];

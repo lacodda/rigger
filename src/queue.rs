@@ -96,8 +96,8 @@ pub struct Unfinished {
     pub assembled: Option<String>,
     /// How the last release fell short of getting out, in a few words.
     pub undelivered: Option<String>,
-    /// How its main branch is red, in a few words.
-    pub red: Option<String>,
+    /// The branches whose checks call for work, each in a few words.
+    pub checks: Vec<String>,
     /// When the sitting left open began.
     pub sitting: Option<String>,
     /// Whether anyone is at that sitting: `true` while the `go` that opened
@@ -143,7 +143,7 @@ impl Unfinished {
             let since = if self.since_task { "closed task" } else { "release" };
             out.push(format!("{} since the last {since}", plural(self.untagged.len(), "change", "changes")));
         }
-        out.extend(self.undelivered.iter().chain(&self.red).cloned());
+        out.extend(self.undelivered.iter().chain(&self.checks).cloned());
         if let Some(sitting) = &self.sitting {
             let day = day_of(sitting);
             out.push(match self.sitting_live {
@@ -181,8 +181,8 @@ pub struct Standing {
     pub held: crate::git::Held,
     /// How its last release fell short of getting out.
     pub undelivered: Option<String>,
-    /// How the checks of its main branch stand, when they say it is red.
-    pub red: Option<crate::checks::Checks>,
+    /// The branches whose checks call for work.
+    pub checks: Vec<crate::checks::Checks>,
     /// When the sitting left open began.
     pub sitting: Option<String>,
     /// Whether anyone is at it; see `Unfinished::sitting_live`.
@@ -403,12 +403,12 @@ struct Outside {
     held: crate::git::Held,
     /// How its last release fell short of getting out.
     undelivered: Option<String>,
-    red: Option<crate::checks::Checks>,
+    checks: Vec<crate::checks::Checks>,
 }
 
 /// Reads one repository. Nothing, for one that does not read: `read_git` has
 /// said so already, and what cannot be read cannot hold the line up.
-fn outside(project: &crate::db::Project, latest: Option<&crate::db::Delivered>, red: Option<&crate::checks::Checks>) -> Outside {
+fn outside(project: &crate::db::Project, latest: Option<&crate::db::Delivered>, checks: Vec<crate::checks::Checks>) -> Outside {
     if !project.kind.reads_git() {
         return Default::default();
     }
@@ -423,14 +423,13 @@ fn outside(project: &crate::db::Project, latest: Option<&crate::db::Delivered>, 
         // cheaply is: did the tag leave this machine at all?
         None => (crate::git::tag_on_remote(&repo, &latest.version) == Some(false)).then(|| format!("{}: the tag is not on the remote", latest.version)),
     });
-    // Red is said of a commit: of one that something was pushed after, nobody
+    // Checks speak of a commit: of one that something was pushed after, nobody
     // knows yet.
-    let red = red.filter(|checks| crate::git::pushed(&repo, &checks.branch).is_none_or(|commit| commit == checks.commit));
-    Outside {
-        held,
-        undelivered,
-        red: red.cloned(),
-    }
+    let checks = checks
+        .into_iter()
+        .filter(|checks| crate::git::pushed(&repo, &checks.branch).is_none_or(|commit| commit == checks.commit))
+        .collect();
+    Outside { held, undelivered, checks }
 }
 
 /// When what a project's neighbours did was last taken up: at its last release,
@@ -789,14 +788,14 @@ fn read_outside(db: &Db, projects: &[crate::db::Project]) -> Result<HashMap<i64,
             Ok((
                 project,
                 db.latest_delivery(project.id)?,
-                db.checks(project.id)?.filter(|checks| checks.is_red()),
+                db.checks(project.id)?.into_iter().filter(|checks| checks.call_for_work()).collect(),
             ))
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(std::thread::scope(|scope| {
         let readers: Vec<_> = asked
-            .iter()
-            .map(|(project, latest, red)| scope.spawn(move || (project.id, outside(project, latest.as_ref(), red.as_ref()))))
+            .into_iter()
+            .map(|(project, latest, checks)| scope.spawn(move || (project.id, outside(project, latest.as_ref(), checks))))
             .collect();
         readers
             .into_iter()
@@ -857,7 +856,7 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
         let waited = last_turn
             .as_deref()
             .map_or(turns.len(), |at| turns.iter().filter(|(_, moment)| moment.as_str() > at).count());
-        let Outside { held, undelivered, red } = outside.remove(&project.id).unwrap_or_default();
+        let Outside { held, undelivered, checks } = outside.remove(&project.id).unwrap_or_default();
 
         out.push(Standing {
             kind: project.kind,
@@ -867,7 +866,7 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
             since_task,
             held,
             undelivered,
-            red,
+            checks,
             sitting_live: open.as_ref().and_then(|s| crate::hold::presence(db.path(), s.id).live()),
             sitting: open.map(|s| s.started_at),
             blockers: blockers(db, project.id)?,
@@ -960,7 +959,7 @@ fn candidate(s: &Standing, total: usize) -> Result<Candidate, Aside> {
         since_task: s.since_task && !s.untagged.is_empty(),
         assembled: s.stage.as_ref().filter(|stage| stage.assembled).map(|stage| stage.version.clone()),
         undelivered: s.undelivered.clone(),
-        red: s.red.as_ref().map(|checks| checks.line()),
+        checks: s.checks.iter().map(|checks| checks.line()).collect(),
         sitting: s.sitting.clone(),
         sitting_live: s.sitting_live,
     };
@@ -976,7 +975,7 @@ fn candidate(s: &Standing, total: usize) -> Result<Candidate, Aside> {
     let early = !s.moves.is_empty() || (!aside && (!s.awaited.is_empty() || (!s.pulled.is_empty() && s.waited >= share)));
 
     let (reason, since) = if is_unfinished {
-        let red_since = s.red.as_ref().and_then(|checks| checks.red_since.clone());
+        let red_since = s.checks.iter().filter_map(|checks| checks.red_since.clone()).min();
         let since = s.untagged.first().map(|(at, _)| at.clone()).or(red_since).or_else(|| s.last_turn.clone());
         (Reason::Unfinished, since)
     } else if early {
@@ -1463,7 +1462,7 @@ mod tests {
             since_task: false,
             held: Default::default(),
             undelivered: None,
-            red: None,
+            checks: Vec::new(),
             sitting: None,
             sitting_live: None,
             last_turn: Some("2026-10-26T10:00:00Z".to_string()),

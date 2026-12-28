@@ -59,7 +59,7 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
                 Err(Unread::Failed(why)) => unreachable = Some(why),
             }
         }
-        report.checks = stand.iter().position(|read| read.project == project.id).map(|at| stand.swap_remove(at));
+        report.checks = stand.extract_if(.., |read| read.project == project.id).collect();
         reports.push(report);
     }
 
@@ -85,7 +85,8 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
 /// across the whole line is read for what changed, and seventeen "nothing
 /// changed" lines hide the two that did.
 fn print_sync(report: &sync::Report, many: bool) {
-    let quiet = !report.changed() && report.untagged.is_empty() && report.warnings.is_empty() && report.short_delivery().is_none() && !report.is_red();
+    let quiet =
+        !report.changed() && report.untagged.is_empty() && report.warnings.is_empty() && report.short_delivery().is_none() && !report.checks_call_for_work();
     if many && quiet {
         return;
     }
@@ -123,10 +124,9 @@ fn print_sync(report: &sync::Report, many: bool) {
     {
         println!("  delivery   {}: {}", note.version, note.state.describe());
     }
-    // So is a red branch; that it is green again is said once.
-    if let Some(read) = &report.checks
-        && (report.is_red() || report.mended())
-    {
+    // So is a branch that is red or was not checked to the end; that it is
+    // green again is said once.
+    for read in report.checks.iter().filter(|read| read.checks.call_for_work() || read.mended()) {
         println!("  checks     {}", read.checks.line());
     }
     // Activity is state, not news: it says the same thing on every run until

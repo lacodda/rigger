@@ -126,22 +126,25 @@ What the release engine reported with [`note --kind shipped`](/rigger/reference/
 
 Only the newest version is asked about, so a sync of the whole line costs a few calls per project, not one per tag in its history. Without `gh`, nothing is asked and nothing is said; if `gh` cannot answer - offline, signed out - the first failure ends the asking for the run and is said in one line at the end. `RIGGER_GH` names another `gh` to run. A record kept under `RIGGER_DATA_DIR` asks GitHub only through a `gh` named that way: its projects are made up, and a test should not reach the real network.
 
-## The checks of the main branch
+## The checks of the branches
 
-A red main branch is found out late: the next release cannot be tagged, and whoever opens a session builds on top of it. So since v0.57.0 `sync` asks GitHub how the checks of every main branch stand - the newest commit of the branch GitHub calls the default one, and every check of it - and keeps the answer in the record. The whole line is one question, whatever the number of projects.
+A red main branch is found out late: the next release cannot be tagged, and whoever opens a session builds on top of it. So since v0.57.0 `sync` asks GitHub how the checks of every main branch stand - the newest commit of the branch GitHub calls the default one, and every check of it - and keeps the answer in the record. Since v0.58.0 it asks about `next` as well, the branch a [milestone](/rigger/reference/milestone/#milestone-alpha) is built in, for as long as it holds something the main branch does not. The whole line is one question, whatever the number of projects.
 
 ```console
 $ rigger sync
 widget:
-  checks     main is red since 2026-12-22: Audit · crates, CI · macos-latest (cancelled)
+  checks     main is red since 2026-12-22: Audit · crates, CI · linux (timed out)
+  checks     next was not checked to the end, GitHub cancelled CI · macos-latest; `gh run rerun 71 --failed` runs it again
 ```
 
-Red is said on every run until it is mended, and that it is green again once. It counts from the commit that broke it: another commit on top, red as well, is the same red. A check that was cancelled or ran out of time checked nothing, so it is not a pass. One run again, or run by the clock every night on the same commit, counts by its newest run.
+**Red** is said on every run until it is mended, and that it is green again once. It counts from the commit that broke it: another commit on top, red as well, is the same red. A check that ran out of time is a failed one; one run again, or run by the clock every night on the same commit, counts by its newest run.
+
+**Cut short** (v0.58.0) is a branch where nothing failed and a check was cancelled before it said anything: GitHub had no machine for it, or somebody stopped it. The code may be all right and nobody knows, so it is not a pass; there is nothing to mend either, so it is not red, and the line names the command that runs it again.
 
 What the record holds is said where work begins:
 
-- the [context packet](/rigger/reference/context/) carries a red branch in its first lines, and [`show`](/rigger/reference/show/) says how the checks stood and when GitHub was asked;
-- the [queue](/rigger/reference/queue/#the-rule) counts it as work not over, so the project comes before every new stage - unless something was pushed since, for then nobody knows yet.
+- the [context packet](/rigger/reference/context/) carries a branch that is red or cut short in its first lines, and [`show`](/rigger/reference/show/) says how the checks stood and when GitHub was asked;
+- the [queue](/rigger/reference/queue/#the-rule) counts either as work not over, so the project comes before every new stage - unless something was pushed since, for then nobody knows yet.
 
 [`session start`](/rigger/reference/session/#session-start) asks again when the answer is older than ten minutes, and [`go`](/rigger/reference/go/) when it is older than an hour. Neither says anything when GitHub cannot be reached.
 
@@ -212,22 +215,24 @@ Under `--json` it prints an array with one report per project read.
 | `[].delivery.version` | string | The version asked about. |
 | `[].delivery.state` | string | One of `tag-only`, `no-assets`, `released`, `publish-running`, `publish-failed`, `published`. |
 | `[].delivery.newly` | boolean | Whether this run is what learnt the state. |
-| `[].checks` | object | How the checks of its main branch stand; present only when GitHub was asked. |
-| `[].checks.standing` | string | `unchecked`, `running`, `green` or `red`. |
-| `[].checks.branch` | string | The main branch, as GitHub names it. |
-| `[].checks.commit` | string | The hash of its newest commit. |
-| `[].checks.subject` | string | That commit's subject. |
-| `[].checks.done` | integer | How many of its checks have ended. |
-| `[].checks.total` | integer | How many there are. |
-| `[].checks.failed` | array | The checks that did not pass. |
-| `[].checks.failed[]` | object | One of them. |
-| `[].checks.failed[].workflow` | string or null | The workflow it is a job of; `null` for a status another service set. |
-| `[].checks.failed[].job` | string | Its name. |
-| `[].checks.failed[].how` | string | `failed`, `cancelled` or `timed-out`. |
-| `[].checks.failed[].url` | string or null | Where to read about it. |
-| `[].checks.red_since` | string or null | Since when the branch has been red, in RFC 3339 UTC. It stays while the checks of a newer commit run. |
-| `[].checks.read_at` | string | When GitHub was asked, in RFC 3339 UTC. |
-| `[].checks.newly` | boolean | Whether it stands otherwise than the record had it. |
+| `[].checks` | array | How the checks of its branches stand, the main one first; present only when GitHub was asked. |
+| `[].checks[]` | object | One of them. |
+| `[].checks[].standing` | string | `unchecked`, `running`, `green`, `cut-short` - none failed, and one was cancelled before it said anything - or `red`. |
+| `[].checks[].branch` | string | The branch, as GitHub names it. |
+| `[].checks[].main` | boolean | Whether it is the main one, and not `next`, where a milestone is built. |
+| `[].checks[].commit` | string | The hash of its newest commit. |
+| `[].checks[].subject` | string | That commit's subject. |
+| `[].checks[].done` | integer | How many of its checks have ended. |
+| `[].checks[].total` | integer | How many there are. |
+| `[].checks[].unpassed` | array | Those that ended and did not pass. |
+| `[].checks[].unpassed[]` | object | One of them. |
+| `[].checks[].unpassed[].workflow` | string or null | The workflow it is a job of; `null` for a status another service set. |
+| `[].checks[].unpassed[].job` | string | Its name. |
+| `[].checks[].unpassed[].how` | string | `failed`, `cancelled` or `timed-out`. |
+| `[].checks[].unpassed[].url` | string or null | Where to read about it. |
+| `[].checks[].red_since` | string or null | Since when the branch has been red, in RFC 3339 UTC. It stays until its checks have all passed. |
+| `[].checks[].read_at` | string | When GitHub was asked, in RFC 3339 UTC. |
+| `[].checks[].newly` | boolean | Whether it stands otherwise than the record had it. |
 | `[].cards` | array | Cards whose keys the repository's branches or commits carry; present only when some were found. |
 | `[].cards[]` | object | One card git named. |
 | `[].cards[].key` | string | The card's key. |
@@ -236,6 +241,8 @@ Under `--json` it prints an array with one report per project read.
 | `[].cards[].linked_now` | boolean | Whether this run tied the card to the repository. |
 
 ## Schema
+
+Schema version 51 (v0.58.0) keeps the checks of `next` beside those of the main branch, and tells a check that was cancelled from one that failed.
 
 Schema version 48 (v0.57.0) adds how the checks of each project's main branch stand, and version 49 when each commit was authored.
 
