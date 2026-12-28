@@ -8,7 +8,9 @@ use anyhow::{Result, bail};
 use rusqlite::params;
 use serde::Serialize;
 
-use super::{Db, PLAN_ORDER, Task, row_to_task, task_columns, today, version_order};
+use super::tasks::{row_to_task, task_columns};
+use super::theme::PLAN_ORDER;
+use super::{Db, Task, today, version_order};
 
 /// A version that went out, and its lines still open.
 #[derive(Debug, Serialize)]

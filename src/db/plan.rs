@@ -3,7 +3,9 @@
 
 use anyhow::Result;
 
-use super::{Db, Kind, Milestone, PLAN_ORDER, SetAside, Task, row_to_task, task_columns, today, version_order};
+use super::tasks::{row_to_task, task_columns};
+use super::theme::PLAN_ORDER;
+use super::{Db, Kind, Milestone, SetAside, Task, today, version_order};
 
 /// A version being built and the tasks still open under it.
 #[derive(Debug)]

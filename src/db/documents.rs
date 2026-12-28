@@ -302,3 +302,42 @@ impl Db {
         Ok(rows)
     }
 }
+
+/// The kind of document `rules` reads.
+pub const RULES_KIND: &str = "rituals";
+
+/// What addresses a document on a command line, from its title.
+///
+/// ASCII letters and digits survive, everything else becomes a hyphen, and
+/// runs of hyphens collapse. A title with no ASCII in it at all - the
+/// owner's hub is in Russian - would slug to nothing, and an empty address
+/// is no address: those keep the kind and a number instead, chosen by the
+/// caller, so this returns empty rather than inventing one.
+pub fn slugify(title: &str) -> String {
+    let mut out = String::with_capacity(title.len());
+    for ch in title.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.extend(ch.to_lowercase());
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_matches('-').to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::slugify;
+
+    #[test]
+    fn a_title_becomes_an_address_that_can_be_typed() {
+        assert_eq!(slugify("Vision"), "vision");
+        assert_eq!(slugify("2026-09-04 - The tool for projects"), "2026-09-04-the-tool-for-projects");
+        // Runs of punctuation collapse rather than leaving a row of hyphens.
+        assert_eq!(slugify("What   now?!"), "what-now");
+        // A title with no ASCII gives nothing rather than a row of hyphens
+        // pretending to be an address.
+        assert_eq!(slugify("Видение"), "");
+        assert_eq!(slugify("2026-09-04 — Инструмент"), "2026-09-04");
+    }
+}

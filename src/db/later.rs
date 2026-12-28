@@ -11,7 +11,9 @@ use anyhow::{Result, bail};
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
 
-use super::{Change, Condition, Db, PLAN_ORDER, Renumbered, Task, now, row_to_task, task_columns, today};
+use super::tasks::{row_to_task, task_columns};
+use super::theme::PLAN_ORDER;
+use super::{Change, Condition, Db, Renumbered, Task, now, today};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, clap::ValueEnum)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
