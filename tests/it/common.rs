@@ -35,6 +35,15 @@ pub fn rigger(data: &Path) -> Command {
     cmd
 }
 
+/// The program as a process a test talks to while it runs.
+pub fn process() -> std::process::Command {
+    let mut cmd = std::process::Command::new(assert_cmd::cargo::cargo_bin("rigger"));
+    for assistant in ASSISTANTS {
+        cmd.env_remove(assistant);
+    }
+    cmd
+}
+
 /// A new record in `data`.
 pub fn init(data: &Path) {
     rigger(data).arg("init").assert().success();

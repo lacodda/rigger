@@ -16,7 +16,7 @@ use assert_cmd::Command as TestCommand;
 use assert_cmd::cargo::cargo_bin;
 use serde_json::Value;
 
-use crate::common::{commit, git, init, program, rigger};
+use crate::common::{commit, git, init, process, program, rigger};
 
 /// A project with a stage planned and one release behind it, its last sitting
 /// over: nothing presses, and nothing is left over.
@@ -301,7 +301,7 @@ fn a_conversation_left_open_does_not_take_the_sitting_go_opens() {
     let data = tempfile::tempdir().unwrap();
     init(data.path());
     let root = project(data.path(), "first");
-    let mut left_open = std::process::Command::new(assert_cmd::cargo::cargo_bin("rigger"))
+    let mut left_open = process()
         .arg("mcp")
         .current_dir(&root)
         .env("RIGGER_DATA_DIR", data.path())
@@ -329,7 +329,7 @@ fn what_stops_go_is_named_when_it_is_an_open_conversation() {
     let data = tempfile::tempdir().unwrap();
     init(data.path());
     let root = project(data.path(), "first");
-    let mut at_work = std::process::Command::new(assert_cmd::cargo::cargo_bin("rigger"))
+    let mut at_work = process()
         .arg("mcp")
         .current_dir(&root)
         .env("RIGGER_DATA_DIR", data.path())

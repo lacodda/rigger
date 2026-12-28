@@ -1300,7 +1300,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a decision for widget [2].",
+            "text": "Recorded a decision for widget [2].\n  no session was open: one on widget began with this, and `rigger session end widget` closes it",
             "type": "text"
           }
         ]
