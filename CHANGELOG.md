@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.62.0] - 2026-12-28
+
+### Bug Fixes
+- Install from PowerShell 7
+- Keep a text the record has moved on from
+
+### CI
+- Put a release out in one pass
+- Tell an early build from a release in the same pass
+- Run on the branch early builds go out from
+- Let a tag pushed by a person start the publish too
+
+### Documentation
+- Refresh the registry of the line
+
+### Features
+- Take several tasks and versions in one call
+- Put a record right with rigger correct
+- Match word forms, offer the nearest, read whole
+
 ## [0.61.0] - 2026-12-28
 
 ### Bug Fixes
