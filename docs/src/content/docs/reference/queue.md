@@ -190,6 +190,10 @@ Every field is named here, and the test suite fails when the JSON prints one thi
 | `order[].moved[].id` | integer | The event's id: [`resolve`](/rigger/reference/resolve/) closes the owner's word or a neighbour's order by it. |
 | `order[].moved[].head` | string | The line it is known by: the reason given, or what the neighbour did. |
 | `order[].moved[].since` | string | The day it was recorded, as `YYYY-MM-DD`; empty for a neighbour's order its stage waits on. |
+| `order[].moved[].by` | object or null | The neighbour whose doing it is, in parts: what `head` says in one line. `null` for the owner's word. |
+| `order[].moved[].by.project` | string | Who it is. |
+| `order[].moved[].by.did` | string | `waits`: its stage waits on an order this project holds; `broke`: it released a change that breaks what this one uses; `built`: it built and released what this one ordered. |
+| `order[].moved[].by.what` | string | The order, or the subject of the change. |
 | `order[].waited` | integer | [Turns](#a-turn) the line has had since this project's last one. |
 | `order[].last_turn` | string or null | The day of its last [turn](#a-turn), as `YYYY-MM-DD`; `null` if it never had one. |
 | `order[].waiting` | integer | Its questions waiting on the owner. |

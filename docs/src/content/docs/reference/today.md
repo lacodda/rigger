@@ -154,6 +154,10 @@ A project is one row with everything about it; what is on its way or red is pick
 | `next[].moved[].id` | integer | The event's id: [`resolve`](/rigger/reference/resolve/) closes the owner's word or a neighbour's order by it. |
 | `next[].moved[].head` | string | The line it is known by: the reason given, or what the neighbour did. |
 | `next[].moved[].since` | string | The day it was recorded, as `YYYY-MM-DD`; empty for a neighbour's order its stage waits on. |
+| `next[].moved[].by` | object or null | The neighbour whose doing it is; `null` for the owner's word. |
+| `next[].moved[].by.project` | string | Who it is. |
+| `next[].moved[].by.did` | string | `waits`, `broke` or `built`. |
+| `next[].moved[].by.what` | string | The order, or the subject of the change. |
 | `next[].waited` | integer | [Turns](/rigger/reference/queue/#a-turn) the line has had since this project's last one. |
 | `next[].last_turn` | string or null | The day of its last [turn](/rigger/reference/queue/#a-turn), as `YYYY-MM-DD`; `null` if it never had one. |
 | `next[].waiting` | integer | Its questions waiting on the owner. |

@@ -163,6 +163,45 @@ pub struct Note {
     pub id: i64,
     pub head: String,
     pub since: String,
+    /// The neighbour whose doing it is; nothing for the owner's word.
+    pub by: Option<Neighbour>,
+}
+
+/// What a neighbour did that asks a project to come first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Neighbour {
+    pub project: String,
+    pub did: Did,
+    /// The order, or the subject of the change.
+    pub what: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Did {
+    /// Its stage waits on an order this project holds.
+    Waits,
+    /// It released a change that breaks what this project uses.
+    Broke,
+    /// It built and released what this project ordered.
+    Built,
+}
+
+impl Note {
+    fn of(neighbour: Neighbour, id: i64, since: String) -> Self {
+        let Neighbour { project, did, what } = &neighbour;
+        let head = match did {
+            Did::Waits => format!("{project} waits on it: {what}"),
+            Did::Broke => format!("{project} broke what it uses: {what}"),
+            Did::Built => format!("{project} built what it asked for: {what}"),
+        };
+        Note {
+            id,
+            head,
+            since,
+            by: Some(neighbour),
+        }
+    }
 }
 
 /// What one project brings to the queue.
@@ -703,10 +742,13 @@ fn awaited(db: &Db, project: &crate::db::Project) -> Result<Vec<Note>> {
     Ok(db
         .waited_on(project.id)?
         .into_iter()
-        .map(|order| Note {
-            id: order.id,
-            head: format!("{} waits on it: {}", order.asked_by, crate::context::headline(&order.body)),
-            since: String::new(),
+        .map(|order| {
+            let waits = Neighbour {
+                what: crate::context::headline(&order.body),
+                project: order.asked_by,
+                did: Did::Waits,
+            };
+            Note::of(waits, order.id, String::new())
         })
         .collect())
 }
@@ -754,20 +796,22 @@ fn pulls(db: &Db, project: &crate::db::Project, last_turn: Option<&str>, all: &[
                 continue;
             }
             let subject = change.body.lines().next().unwrap_or_default().trim_start_matches("breaking: ");
-            out.push(Note {
-                id: change.id,
-                head: format!("{} broke what it uses: {subject}", supplier.name),
-                since: change.date,
-            });
+            let broke = Neighbour {
+                project: supplier.name.clone(),
+                did: Did::Broke,
+                what: subject.to_string(),
+            };
+            out.push(Note::of(broke, change.id, change.date));
         }
         let released = db.last_release_moment(supplier.id)?;
         if db.changes_after(supplier.id, released.as_deref())?.is_empty() {
             for built in db.built_orders(supplier.id, project.id, last_turn)? {
-                out.push(Note {
-                    id: built.id,
-                    head: format!("{} built what it asked for: {}", supplier.name, crate::context::headline(&built.body)),
-                    since: built.date,
-                });
+                let done = Neighbour {
+                    project: supplier.name.clone(),
+                    did: Did::Built,
+                    what: crate::context::headline(&built.body),
+                };
+                out.push(Note::of(done, built.id, built.date));
             }
         }
     }
@@ -809,6 +853,7 @@ fn notes(events: Vec<crate::db::Queued>) -> Vec<Note> {
             id: event.id,
             head: crate::context::headline(&event.body),
             since: event.date,
+            by: None,
         })
         .collect()
 }
@@ -1480,6 +1525,7 @@ mod tests {
             id,
             head: head.to_string(),
             since: since.to_string(),
+            by: None,
         }
     }
 

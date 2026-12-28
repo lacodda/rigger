@@ -496,6 +496,7 @@ mod tests {
             id: 1,
             head: "needed for Monday".to_string(),
             since: "2026-11-05".to_string(),
+            by: None,
         };
         let mut moved = candidate("urgent", None);
         moved.reason = Reason::Moved;
