@@ -1403,7 +1403,13 @@ pub fn render_whole(event: &EventWritten) -> String {
     if let Some(principle) = &event.principle {
         out.push_str(&format!("on the principle {principle:?}\n"));
     }
+    if let Some(other) = event.asked_in {
+        out.push_str(&format!("asked in [{other}] now: the answer to that one is its answer\n"));
+    }
     if let Some(ask) = &event.ask {
+        if let Some(place) = &ask.place {
+            out.push_str(&format!("at {place}\n"));
+        }
         if ask.kind != crate::db::AskKind::Decide {
             out.push_str(&format!("{}\n", ask.kind.heading().to_lowercase()));
         }

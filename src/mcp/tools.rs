@@ -187,6 +187,7 @@ pub(super) fn tools() -> Vec<Tool> {
                 "options": { "type": "array", "items": { "type": "string" }, "description": "The answers to choose from, a few words each" },
                 "advice": text_arg("Which answer you would take, and why, in one sentence"),
                 "opens": { "type": "array", "items": { "type": "string" }, "description": "What an answer lets through: a version, a theme, a step of the work" },
+                "at": text_arg("Where the owner has to be to answer it: the work machine, a phone, a second display. Omit when it can be answered anywhere"),
                 "due": { "type": "string", "description": "The day the answer is needed by: 2026-09-25, tomorrow, +3d, friday" },
             }),
             &["project", "text"],

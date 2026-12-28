@@ -4,7 +4,7 @@ description: Every question waiting for your answer, across all projects.
 ---
 
 ```
-rigger inbox [PROJECT] [--json]
+rigger inbox [PROJECT] [--at <PLACE>] [--md <FILE>] [--json]
 ```
 
 The queue of questions waiting on you, gathered from every project at once. Until this, they were never in one place - they sat in each project's notes, and a question could wait weeks because nobody was looking at that file.
@@ -55,6 +55,27 @@ Answer one with: rigger resolve <id> "<answer>", or --option <n>
 
 A question the owner [put off](/rigger/reference/resolve/#not-now) is not in the list until its day; the last line counts those.
 
+## In one place
+
+A question asked [with a place](/rigger/reference/ask/#where-it-is-answered) waits for the owner to be there, and stands apart from what can be answered from the list (v0.68.0):
+
+```console
+At work machine
+sample       [ 14] 2026-09-22  Does the installer run on the locked-down machine?
+widget       [ 16] 2026-09-23  Which rules does the inbox need there?
+```
+
+`--at` gives the questions of one place, every one of them whole, and nothing beside them: what to do now, for whoever sat down there.
+
+A place where a check is needed is often one the record is not at. `--md` writes the questions whole into a markdown file, to read on a phone or to send along:
+
+```console
+$ rigger inbox --at "work machine" --md work.md
+Added 2 questions to work.md
+```
+
+They stand in the file between two marks, as [`digest --md`](/rigger/reference/digest/) puts its own, so writing them again replaces them and leaves the rest of the note alone. Without `--at` it writes every question that waits.
+
 ## What waits for you and holds a tag
 
 Above the questions stand the [blockers](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) that wait for the owner (v0.55.0). By the line's rules a question holds nothing up; one of these does, so each says how long it has stood and which version's tag it holds:
@@ -99,7 +120,7 @@ A hub's "waiting for the owner" section becomes questions when it is [imported](
 
 ## What the neighbours are asking for
 
-Below the questions, the orders one product has placed with another - a [wish recorded with `--from`](/rigger/reference/note/):
+Below the questions, the orders one product has placed with another - a [wish recorded with `--from`](/rigger/reference/note/). They are not questions, and nothing is being asked of you to decide: they are work one product is waiting on another to do. So across every project they are counted (listed one by one until v0.68.0), and the inbox of a project names them:
 
 ```console
 $ rigger inbox
@@ -107,10 +128,8 @@ $ rigger inbox
 
 $ rigger inbox widget
 Neighbours are asking for:
-widget       [88] 2026-09-18  A status colour that is not the accent — gadget
+             [88] 2026-09-18  A status colour that is not the accent — gadget
 ```
-
-These are not questions and nothing is being asked of you to decide: they are work one product is waiting on another to do. They are on this screen because it is where you look for what is waiting, and in a group of their own because answering a question and doing a piece of work are not the same job.
 
 One is taken off the list by [`rigger resolve`](/rigger/reference/resolve/), like any wish.
 
@@ -142,7 +161,7 @@ Under `--json` it prints the groups of the screen.
 | `blocked[].subject` | string | It in one line: its bold heading, or its first sentence. |
 | `blocked[].detail` | string | The rest of its text; empty when one line says it all. |
 | `blocked[].holds` | string or null | The version whose tag it holds: the stage the project is on; null when none is planned. |
-| `waiting` | array | The open questions, by kind and then oldest first. |
+| `waiting` | array | The open questions, by kind and then oldest first; after them, by the place, those that are answered in one. |
 | `waiting[]` | object | One question. |
 | `waiting[].project` | string | The project asked. |
 | `waiting[].id` | integer | The question's id, for `rigger resolve`. |
@@ -158,6 +177,9 @@ Under `--json` it prints the groups of the screen.
 | `waiting[].advice` | string or null | Which answer the assistant would take, and why. |
 | `waiting[].opens` | array | What an answer lets through. |
 | `waiting[].opens[]` | string | One thing. |
+| `waiting[].place` | string or null | Where the owner has to be to answer it; null for one that can be answered anywhere. |
+| `waiting[].also_asks` | array | The questions [put into](/rigger/reference/resolve/#put-into-another) this one. |
+| `waiting[].also_asks[]` | integer | The id of one. |
 | `waiting[].put_off_until` | string or null | The day it comes back, as `YYYY-MM-DD`, while the owner has put it off. |
 | `waiting[].url` | string or null | Where the mockup is that it asks about; null when it asks about none. |
 | `put_off` | array | The questions the owner put off, not counted among the waiting. |
@@ -176,6 +198,9 @@ Under `--json` it prints the groups of the screen.
 | `put_off[].advice` | string or null | Which answer the assistant would take, and why. |
 | `put_off[].opens` | array | What an answer lets through. |
 | `put_off[].opens[]` | string | One thing. |
+| `put_off[].place` | string or null | Where the owner has to be to answer it; null for one that can be answered anywhere. |
+| `put_off[].also_asks` | array | The questions [put into](/rigger/reference/resolve/#put-into-another) this one. |
+| `put_off[].also_asks[]` | integer | The id of one. |
 | `put_off[].put_off_until` | string or null | The day it comes back, as `YYYY-MM-DD`, while the owner has put it off. |
 | `put_off[].url` | string or null | Where the mockup is that it asks about; null when it asks about none. |
 | `shared` | array | Questions spelt alike in several projects. |
@@ -199,6 +224,9 @@ Under `--json` it prints the groups of the screen.
 | `taken_without_card[].status` | string or null | The tracker's status, by name; `null` until kasl knows it. |
 | `taken_without_card[].taken_at` | string | When it was taken in kasl, in kasl's local `YYYY-MM-DDTHH:MM:SS`. |
 | `kasl_said` | string or null | Why kasl could not list its inbox, when it ran and did not; `null` otherwise. |
+| `note` | object | The file written; only with `--md`. |
+| `note.path` | string | Its path. |
+| `note.changed` | boolean | False when it held these questions already. |
 ## Answering
 
 [`rigger resolve`](/rigger/reference/resolve/) takes a question off the queue, and the answer becomes a decision in the record:

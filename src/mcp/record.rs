@@ -4,10 +4,12 @@
 use anyhow::{Context, Result, bail};
 
 use super::call::Call;
+use crate::asked::place_line;
+use crate::commands::ask::due_day;
 use crate::commands::note::{in_brackets, what_follows, write_about};
 use crate::commands::session::{at_work, opened_line};
 use crate::context;
-use crate::db::{Db, Project, Writer};
+use crate::db::{AskKind, Asking, Change, Db, Project, Writer};
 use crate::lessons::{self, known_already, known_lines};
 use crate::why::REASONS;
 
@@ -241,21 +243,30 @@ fn recorded(db: &Db, id: Option<i64>, said: &str, opened: &str) -> Result<String
 
 /// Asks the owner a question, with the parts of it a tool was given.
 fn ask_owner(call: &Call, project: &Project, text: &str) -> Result<String> {
-    // Read before the question is written: a word that is no kind, or a day
-    // that is not a day, refuses the whole call.
+    let (options, opens) = (call.words("options"), call.words("opens"));
+    let shape = asking(call, &options, &opens)?;
+    let due = due_day(shape.due)?;
+    let shape = Asking { due: due.as_deref(), ..shape };
+    let (id, change) = call.db.ask(project.id, text, &shape, "assistant")?;
+    let due = due.map(|day| format!(", due {day}")).unwrap_or_default();
+    let mut said = format!("Asked the owner [{id}]; it waits in {}'s packet until they answer{due}.\n", project.name);
+    said += &place_line(call.db, &project.name, id)?;
+    Ok(said.trim_end().to_string())
+}
+
+/// What a call says of a question beside its text. A word that is no kind
+/// refuses the whole call, before anything is written.
+fn asking<'a>(call: &Call<'a>, options: &'a [String], opens: &'a [String]) -> Result<Asking<'a>> {
     let kind = match call.word("kind") {
-        Some(word) => Some(crate::db::AskKind::parse(word).with_context(|| format!("'{word}' is no kind of question: decide, look, give or check"))?),
+        Some(word) => Some(AskKind::parse(word).with_context(|| format!("'{word}' is no kind of question: decide, look, give or check"))?),
         None => None,
     };
-    let due = call.word("due").map(|day| crate::db::parse_day(day, &crate::db::today())).transpose()?;
-    let shape = crate::db::Asking {
+    Ok(Asking {
         kind,
-        options: &call.words("options"),
+        options,
         advice: call.word("advice"),
-        opens: &call.words("opens"),
-        due: due.as_deref(),
-    };
-    let (id, _) = call.db.ask(project.id, text, &shape, "assistant")?;
-    let due = due.map(|day| format!(", due {day}")).unwrap_or_default();
-    Ok(format!("Asked the owner [{id}]; it waits in {}'s packet until they answer{due}.", project.name))
+        opens,
+        place: call.word("at"),
+        due: call.word("due"),
+    })
 }

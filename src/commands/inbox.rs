@@ -1,6 +1,6 @@
 //! `rigger inbox` and `rigger digest`: what waits for the owner, and what moved lately.
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use serde::Serialize;
 use std::path::Path;
 
@@ -11,18 +11,21 @@ use crate::commands::{days_since_utc, open_project, plural, print_json};
 use crate::db;
 use crate::db::Db;
 use crate::kasl;
+use crate::nearest::did_you_mean;
 use crate::owner;
 use crate::paint;
 use crate::profile;
+use crate::words::folded;
 
 /// What waits for the owner: the document `inbox --json` prints.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct Inbox {
     /// What only the owner can put right, and holds a tag until they do: ahead
     /// of the questions, which by the line's rules hold nothing up.
     pub blocked: Vec<db::HeldTag>,
     /// The questions, by what they ask of the owner - a choice is made in a
     /// minute and a week of use is not - and oldest first within a project.
+    /// The ones that need the owner to be somewhere come last, by the place.
     pub waiting: Vec<db::Waiting>,
     /// The ones the owner put off: still open, and out of sight until their day.
     pub put_off: Vec<db::Waiting>,
@@ -47,7 +50,8 @@ pub fn gather(db: &Db, project: Option<&str>) -> Result<Inbox> {
         .into_iter()
         .filter(|q| of(&q.project))
         .partition(|q| q.ask.put_off_until.is_some());
-    waiting.sort_by_key(|q| q.ask.kind);
+    // Those of one place together, after what can be answered anywhere.
+    waiting.sort_by_key(|q| (q.ask.place.clone(), q.ask.kind));
     let (taken_without_card, kasl_said) = match project {
         Some(_) => (None, None),
         None => match taken_without_card(db)? {
@@ -68,14 +72,37 @@ pub fn gather(db: &Db, project: Option<&str>) -> Result<Inbox> {
 }
 
 /// What waits for the owner, gathered from every project.
-pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
+pub(crate) fn inbox(project: Option<&str>, place: Option<&str>, md: Option<&Path>, json: bool) -> Result<()> {
     let db = Db::current()?;
     if let Some(name) = project {
         open_project(&db, name)?;
     }
-    let found = gather(&db, project)?;
+    let mut found = gather(&db, project)?;
+    let place = place.map(|typed| place_named(&db, typed)).transpose()?;
+    if let Some(place) = &place {
+        found = only_at(found, place);
+    }
+    let note = md.map(|path| write_questions(path, &found.waiting, place.as_deref())).transpose()?;
     if json {
-        return print_json(&found);
+        let mut answer = serde_json::to_value(&found)?;
+        // The note written, when the questions went into one.
+        if let (Some(path), Some(change)) = (md, note) {
+            answer["note"] = serde_json::json!({ "path": path, "changed": change != db::Change::Unchanged });
+        }
+        return print_json(&answer);
+    }
+    if let (Some(path), Some(change)) = (md, note) {
+        let questions = plural(found.waiting.len(), "question", "questions");
+        match change {
+            db::Change::Added => println!("Added {questions} to {}", path.display()),
+            db::Change::Updated => println!("Replaced the questions in {}: {questions} now", path.display()),
+            db::Change::Unchanged => println!("{} already holds these questions", path.display()),
+        }
+        return Ok(());
+    }
+    if let Some(place) = &place {
+        print_at(place, &found.waiting);
+        return Ok(());
     }
     let ticket_line = taken_line(&found);
     let Inbox {
@@ -126,21 +153,23 @@ pub(crate) fn inbox(project: Option<&str>, json: bool) -> Result<()> {
     }
 
     // One kind alone needs no heading to be told from the others.
-    let headed = waiting.iter().any(|q| q.ask.kind != waiting[0].ask.kind) || waiting[0].ask.kind != db::AskKind::Decide;
-    let mut last: Option<(db::AskKind, &str)> = None;
+    let group = |question: &db::Waiting| match &question.ask.place {
+        Some(place) => format!("At {place}"),
+        None => question.ask.kind.heading().to_string(),
+    };
+    let headed = waiting.iter().any(|q| group(q) != group(&waiting[0])) || group(&waiting[0]) != db::AskKind::Decide.heading();
+    let mut last: Option<(String, &str)> = None;
     for question in &waiting {
-        let kind = question.ask.kind;
-        if headed && last.is_none_or(|(of, _)| of != kind) {
+        let of = group(question);
+        if headed && last.as_ref().is_none_or(|(group, _)| *group != of) {
             if last.is_some() {
                 println!();
             }
-            println!("{}", kind.heading());
+            println!("{of}");
         }
-        let name = match last == Some((kind, question.project.as_str())) {
-            true => "",
-            false => question.project.as_str(),
-        };
-        last = Some((kind, &question.project));
+        let here = Some((of, question.project.as_str()));
+        let name = if last == here { "" } else { question.project.as_str() };
+        last = here;
         println!(
             "{name:<12} [{:>3}] {}  {}{}",
             question.id,
@@ -184,6 +213,62 @@ Answer one with: rigger resolve <id> \"<answer>\"{}{}",
         }
     );
     Ok(())
+}
+
+/// The place questions wait in that was typed, whatever the case of its letters.
+fn place_named(db: &Db, typed: &str) -> Result<String> {
+    let known = db.places()?;
+    let same = |name: &str| folded(name) == folded(typed);
+    if let Some(place) = known.iter().find(|place| same(&place.name)) {
+        return Ok(place.name.clone());
+    }
+    let names: Vec<&str> = known.iter().map(|place| place.name.as_str()).collect();
+    if names.is_empty() {
+        bail!("no question waits in a place; `rigger ask <project> <text> --at <place>` asks one there");
+    }
+    let listed: Vec<String> = known.iter().map(|place| format!("{} ({})", place.name, place.waiting.len())).collect();
+    bail!(
+        "nothing waits at '{typed}'{}",
+        match did_you_mean(typed, &names) {
+            meant if meant.is_empty() => format!("; questions wait at {}", listed.join(", ")),
+            meant => meant,
+        }
+    );
+}
+
+/// What can be answered in one place: its questions, and nothing beside them.
+fn only_at(found: Inbox, place: &str) -> Inbox {
+    let here = |questions: Vec<db::Waiting>| -> Vec<db::Waiting> { questions.into_iter().filter(|q| q.ask.place.as_deref() == Some(place)).collect() };
+    Inbox {
+        waiting: here(found.waiting),
+        put_off: here(found.put_off),
+        ..Inbox::default()
+    }
+}
+
+fn write_questions(path: &Path, waiting: &[db::Waiting], place: Option<&str>) -> Result<db::Change> {
+    let questions = plural(waiting.len(), "question", "questions");
+    let title = match place {
+        Some(place) => format!("At {place}: {questions}"),
+        None => format!("Waiting for an answer: {questions}"),
+    };
+    owner::write_block(path, owner::Block::Inbox, &owner::questions_markdown(&title, waiting))
+}
+
+/// The questions of one place, whole: whoever is there answers them now, and
+/// has no use for a list of what to open.
+fn print_at(place: &str, waiting: &[db::Waiting]) {
+    println!("{} at {place}", plural(waiting.len(), "question", "questions"));
+    for question in waiting {
+        println!("\n[{}] {} · {}{}\n", question.id, question.project, question.date, due_mark(question));
+        println!("{}", question.body);
+        for line in ask_lines(&question.ask) {
+            println!("  {line}");
+        }
+    }
+    if !waiting.is_empty() {
+        println!("\nAnswer one with: rigger resolve <id> \"<answer>\"");
+    }
 }
 
 /// How many questions the owner put off, and when the first of them is back.
@@ -391,7 +476,7 @@ pub(crate) fn digest(project: Option<&str>, since: &str, md: Option<&Path>, json
                 .collect(),
         };
         let block = owner::digest_markdown(&from, &listed, &quiet);
-        let change = owner::write_block(path, &block)?;
+        let change = owner::write_block(path, owner::Block::Digest, &block)?;
         if !json {
             match change {
                 db::Change::Added => println!("Added the digest since {from} to {}", path.display()),

@@ -13,6 +13,7 @@ mod activity;
 mod adopt;
 mod alike;
 mod answers;
+mod asked;
 mod blocker;
 mod card;
 mod checks;
@@ -439,7 +440,7 @@ fn run(cli: Cli) -> Result<()> {
             }
         }
         Command::Sync { project } => sync_projects(project.as_deref(), json),
-        Command::Inbox { project } => inbox(project.as_deref(), json),
+        Command::Inbox { project, place, md } => inbox(project.as_deref(), place.as_deref(), md.as_deref(), json),
         Command::Today => today_across_the_line(json),
         Command::Update { check, channel } => update(check, channel, json),
         Command::Digest { project, since, md } => digest(project.as_deref(), &since, md.as_deref(), json),
@@ -669,6 +670,7 @@ fn run(cli: Cli) -> Result<()> {
             options,
             advice,
             opens,
+            place,
             due,
         } => {
             let shape = db::Asking {
@@ -676,9 +678,10 @@ fn run(cli: Cli) -> Result<()> {
                 options: &options,
                 advice: advice.as_deref(),
                 opens: &opens,
-                due: None,
+                place: place.as_deref(),
+                due: due.as_deref(),
             };
-            ask(&project, &event_text(&text)?, shape, due.as_deref(), json)
+            ask(&project, &event_text(&text)?, shape, json)
         }
         Command::Wish {
             project,

@@ -176,6 +176,9 @@ pub(crate) enum Command {
         /// What an answer lets through; repeat for each
         #[arg(long, value_name = "TEXT")]
         opens: Vec<String>,
+        /// Where the owner has to be to answer it: a computer, a device, a room
+        #[arg(long = "at", value_name = "PLACE")]
+        place: Option<String>,
         /// The day the answer is needed by: 2026-09-25, tomorrow, +3d, friday
         #[arg(long, value_name = "DAY")]
         due: Option<String>,
@@ -197,6 +200,12 @@ pub(crate) enum Command {
     Inbox {
         /// Project name; every project when omitted
         project: Option<String>,
+        /// What can be answered in this place alone, with every question whole
+        #[arg(long = "at", value_name = "PLACE")]
+        place: Option<String>,
+        /// Write the questions whole into a markdown file, to take where the record is not
+        #[arg(long, value_name = "FILE")]
+        md: Option<PathBuf>,
     },
     /// The morning of the line: what goes out, what is red, what comes next, and where every project stands
     Today,
