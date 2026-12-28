@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.68.0] - 2026-12-28
+
+### Bug Fixes
+- Leave a plan alone until something has gone out of it
+- Keep a next step left as a release ends
+
+### Documentation
+- Bring the registry of the line up to date
+
+### Features
+- Count the orders between projects
+- Keep the questions of one place together
+- Put right what a question asks beside its text
+- Close a question as asked in another one
+- Name the question about the same thing that waits already
+
+### Testing
+- Type the pages a first day is read from
+
 ## [0.67.0] - 2026-12-28
 
 ### Documentation
