@@ -3,10 +3,11 @@
 use anyhow::{Result, bail};
 
 use crate::blocker::{LOOK_AGAIN_AFTER, WaitsFor};
+use crate::commands::session::{at_work, opened_line};
 use crate::commands::{plural, print_event_json, print_json, working_project};
 use crate::context;
 use crate::db;
-use crate::db::Db;
+use crate::db::{Db, Writer};
 use crate::delivery;
 use crate::fit;
 use crate::lessons::{self, Known, Read, known_already, known_lines};
@@ -73,6 +74,7 @@ pub(crate) fn note_on_task(task: &str, kind: &str, text: &str, principle: Option
         bail!("a principle belongs to a decision; this is a {kind}");
     }
     let about = about(&db, task)?;
+    let opened = at_work(&db, &about.project, kind, Writer::of_command())?;
     let (change, said) = write_about(&db, &about, kind, text)?;
     let id = db.event_id_by_body(about.project.id, Some(about.id), kind, text)?;
     if let (Some(id), Some(principle)) = (id, principle) {
@@ -86,6 +88,7 @@ pub(crate) fn note_on_task(task: &str, kind: &str, text: &str, principle: Option
     if let Some(principle) = principle {
         println!("  on the principle {principle:?}");
     }
+    print!("{}", opened_line(opened, &about.project.name));
     print!("{}", known_lines(&known));
     Ok(())
 }
@@ -100,12 +103,14 @@ pub(crate) fn note_blocker(project: &str, text: &str, waits_for: Option<WaitsFor
     };
     let db = Db::current()?;
     let project = working_project(&db, project)?;
+    let opened = at_work(&db, &project, "blocker", Writer::of_command())?;
     let change = db.record_blocker(project.id, text, whom, "assistant")?;
     if json {
         let id = db.event_id_by_body(project.id, None, "blocker", text)?;
         return print_event_json(&db, id, change != db::Change::Unchanged);
     }
     println!("Recorded a blocker for {}: {}", project.name, what_follows(whom));
+    print!("{}", opened_line(opened, &project.name));
     if change == db::Change::Unchanged {
         println!("  the record already held it");
     }
@@ -127,11 +132,13 @@ pub(crate) fn what_follows(whom: WaitsFor) -> String {
 pub(crate) fn note_shipped(project: &str, word: &delivery::Word, json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = working_project(&db, project)?;
+    let opened = at_work(&db, &project, "shipped", Writer::of_command())?;
     let recorded = delivery::record(&db, &project, word)?;
     if json {
         return print_json(&serde_json::json!({ "project": project.name, "shipped": recorded }));
     }
     println!("{}", recorded.sentence(&project.name));
+    print!("{}", opened_line(opened, &project.name));
     if !recorded.registries.is_empty() {
         println!("  reached {}", recorded.registries.join(", "));
     }
@@ -169,6 +176,7 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
     {
         bail!("{} cannot be the neighbour asking {} for something", asker.name, project.name);
     }
+    let opened = at_work(&db, &project, kind, Writer::of_command())?;
     let change = db.record_event(project.id, kind, text, &db::now(), "assistant")?;
     if let Some(id) = db.event_id_by_body(project.id, None, kind, text)? {
         if let Some(principle) = principle {
@@ -194,6 +202,7 @@ pub(crate) fn note(project: &str, kind: &str, text: &str, principle: Option<&str
     if change == db::Change::Unchanged {
         println!("  the record already held it");
     }
+    print!("{}", opened_line(opened, &project.name));
     print!("{}", known_lines(&known));
     Ok(())
 }

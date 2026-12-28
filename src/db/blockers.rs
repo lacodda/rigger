@@ -90,7 +90,7 @@ impl Db {
             )?;
             return Ok(Change::Unchanged);
         }
-        let session = self.open_session(project_id)?.map(|s| s.id);
+        let session = self.sitting(project_id)?;
         self.conn.execute(
             "INSERT INTO events (project_id, session_id, kind, body, author, created_at, waits_for) VALUES (?1, ?2, 'blocker', ?3, ?4, ?5, ?6)",
             params![project_id, session, body, author, now, waits_for.as_str()],

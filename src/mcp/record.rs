@@ -4,9 +4,10 @@
 use anyhow::{Context, Result, bail};
 
 use super::call::Call;
-use crate::commands::note::{in_brackets, write_about};
+use crate::commands::note::{in_brackets, what_follows, write_about};
+use crate::commands::session::{at_work, opened_line};
 use crate::context;
-use crate::db::{Db, Project};
+use crate::db::{Db, Project, Writer};
 use crate::lessons::{self, known_already, known_lines};
 use crate::why::REASONS;
 
@@ -32,12 +33,11 @@ pub(super) fn record_blocker(call: &Call) -> Result<String> {
     let Some(whom) = call.said("waits_for").and_then(crate::blocker::WaitsFor::parse) else {
         bail!("say whom it waits for: `waits_for` is `owner` when only the owner can put it right, `service` for a pipeline or a service outside");
     };
-    db.record_blocker(project.id, call.text()?, whom, "assistant")?;
-    Ok(format!(
-        "Recorded a blocker for {}: {}.",
-        project.name,
-        crate::commands::note::what_follows(whom)
-    ))
+    let text = call.text()?;
+    let opened = at_work(db, &project, "blocker", Writer::Assistant)?;
+    db.record_blocker(project.id, text, whom, "assistant")?;
+    let said = format!("Recorded a blocker for {}: {}.\n", project.name, what_follows(whom));
+    Ok((said + &opened_line(opened, &project.name)).trim_end().to_string())
 }
 
 pub(super) fn record_shipped(call: &Call) -> Result<String> {
@@ -48,6 +48,7 @@ pub(super) fn record_shipped(call: &Call) -> Result<String> {
     };
     let release = call.flag("release");
     let registries: Vec<String> = call.words("registries");
+    let opened = at_work(db, &project, "shipped", Writer::Assistant)?;
     let recorded = crate::delivery::record(
         db,
         &project,
@@ -60,7 +61,8 @@ pub(super) fn record_shipped(call: &Call) -> Result<String> {
             text: call.said("text"),
         },
     )?;
-    Ok(format!("{}.", recorded.sentence(&project.name)))
+    let said = format!("{}.\n{}", recorded.sentence(&project.name), opened_line(opened, &project.name));
+    Ok(said.trim_end().to_string())
 }
 
 pub(super) fn correct(call: &Call) -> Result<String> {
@@ -169,12 +171,13 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
         {
             bail!("{} is a line of {}'s plan, not of {name}'s", task.name, task.project.name);
         }
+        let opened = opened_line(at_work(db, &task.project, kind, Writer::Assistant)?, &task.project.name);
         let (_, said) = write_about(db, &task, kind, text)?;
         let id = db.event_id_by_body(task.project.id, Some(task.id), kind, text)?;
         if let (Some(principle), Some(id)) = (principle, id) {
             db.name_principle(id, principle)?;
         }
-        return recorded(db, id, &format!("{said}{}{on_principle}", in_brackets(id)));
+        return recorded(db, id, &format!("{said}{}{on_principle}", in_brackets(id)), &opened);
     }
     if call.said("project").is_none() && (kind == "next" || kind == "plan" || REASONS.contains(&kind)) {
         bail!("this tool needs a `project`, or a `task` it is about");
@@ -203,6 +206,7 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
     if kind == "question" {
         return ask_owner(call, &project, text);
     }
+    let opened = opened_line(at_work(db, &project, kind, Writer::Assistant)?, &project.name);
     db.record_event(project.id, kind, text, &crate::db::now(), "assistant")?;
     let id = db.event_id_by_body(project.id, None, kind, text)?;
     if let Some(id) = id {
@@ -219,14 +223,19 @@ pub(super) fn record(name: &str, call: &Call) -> Result<String> {
     Ok(match (kind, &asker) {
         ("next", _) => format!("The next session for {} starts from this line.", project.name),
         ("wish", Some(asker)) => format!("Recorded a wish for {} from {}{}.", project.name, asker.name, in_brackets(id)),
-        _ => recorded(db, id, &format!("Recorded a {kind} for {}{}{on_principle}", project.name, in_brackets(id)))?,
+        _ => recorded(
+            db,
+            id,
+            &format!("Recorded a {kind} for {}{}{on_principle}", project.name, in_brackets(id)),
+            &opened,
+        )?,
     })
 }
 
 /// What a tool answers once something is written down, with what was written
 /// about the same before.
-fn recorded(db: &Db, id: Option<i64>, said: &str) -> Result<String> {
-    let answer = format!("{said}.\n{}", known_lines(&known_already(db, id)?));
+fn recorded(db: &Db, id: Option<i64>, said: &str, opened: &str) -> Result<String> {
+    let answer = format!("{said}.\n{opened}{}", known_lines(&known_already(db, id)?));
     Ok(answer.trim_end().to_string())
 }
 

@@ -14,7 +14,7 @@ use std::path::Path;
 
 use predicates::prelude::*;
 
-use crate::common::{git, git_at, init, output, rigger};
+use crate::common::{git, git_at, init, json, output, rigger};
 
 fn project(data: &Path, name: &str, releases: &[(&str, &str)]) {
     let root = data.join(name);
@@ -641,4 +641,151 @@ fn a_project_nobody_recorded_is_refused_by_both_halves() {
     for args in [vec!["session", "start", "ghost"], vec!["session", "end", "ghost"]] {
         rigger(data.path()).args(&args).assert().failure().stderr(predicate::str::contains("ghost"));
     }
+}
+
+/// A command of an assistant, in one of its conversations.
+fn in_conversation(data: &Path, conversation: &str, args: &[&str]) -> String {
+    let mut cmd = rigger(data);
+    cmd.env("CLAUDECODE", "1").env("CLAUDE_CODE_SESSION_ID", conversation);
+    let out = cmd.args(args).assert().success();
+    String::from_utf8(out.get_output().stdout.clone()).unwrap()
+}
+
+/// Whose sitting an event belongs to, by what it says.
+fn sitting_of(data: &Path, text: &str) -> Option<String> {
+    database(data)
+        .query_row(
+            "SELECT p.name FROM events e LEFT JOIN sessions s ON s.id = e.session_id LEFT JOIN projects p ON p.id = s.project_id WHERE e.body = ?1",
+            [text],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+fn two_projects() -> tempfile::TempDir {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    project(data.path(), "sample", &[]);
+    project(data.path(), "widget", &[]);
+    data
+}
+
+/// Puts everything a sitting holds a day and a half into the past.
+fn long_ago(data: &Path) {
+    let ago = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-36 hours')";
+    database(data)
+        .execute_batch(&format!("UPDATE sessions SET started_at = {ago}; UPDATE events SET created_at = {ago};"))
+        .unwrap();
+}
+
+#[test]
+fn work_written_down_with_no_sitting_open_begins_one() {
+    let data = two_projects();
+    let data = data.path();
+    let said = in_conversation(data, "one", &["note", "sample", "The reader drops a row", "--kind", "finding"]);
+    assert!(said.contains("no session was open: one on sample began with this"), "{said}");
+    let said = in_conversation(data, "one", &["note", "sample", "Rows are counted from one", "--kind", "decision"]);
+    assert!(!said.contains("no session was open"), "{said}");
+    assert_eq!(sitting_of(data, "The reader drops a row").as_deref(), Some("sample"));
+
+    let ended = json(data, &["session", "end", "sample"]);
+    assert_eq!(ended["session"]["findings"].as_array().unwrap().len(), 1, "{ended}");
+    assert_eq!(ended["session"]["decisions"].as_array().unwrap().len(), 1, "{ended}");
+}
+
+/// A line for the next sitting is written at the end of one, a wish is an
+/// order, and a person at a terminal is not a sitting of an assistant's.
+#[test]
+fn not_everything_written_down_begins_a_sitting() {
+    let data = two_projects();
+    let data = data.path();
+    in_conversation(data, "one", &["note", "sample", "Read the sheet next", "--kind", "next"]);
+    in_conversation(data, "one", &["wish", "widget", "A wider margin", "--from", "sample"]);
+    output(data, &["note", "sample", "A person's own thought", "--kind", "finding"]);
+    let sittings: i64 = database(data).query_row("SELECT count(*) FROM sessions", [], |r| r.get(0)).unwrap();
+    assert_eq!(sittings, 0);
+}
+
+#[test]
+fn what_is_written_about_a_neighbour_is_the_work_of_the_sitting_that_wrote_it() {
+    let data = two_projects();
+    let data = data.path();
+    in_conversation(data, "one", &["session", "start", "sample"]);
+    in_conversation(data, "one", &["note", "widget", "The margin is counted twice", "--kind", "finding"]);
+    in_conversation(data, "one", &["wish", "widget", "A wider margin", "--from", "sample"]);
+    assert_eq!(sitting_of(data, "The margin is counted twice").as_deref(), Some("sample"));
+
+    // Another conversation is at the neighbour itself, and has its own.
+    in_conversation(data, "two", &["session", "start", "widget"]);
+    in_conversation(data, "two", &["note", "widget", "Margins are in points", "--kind", "decision"]);
+    in_conversation(data, "one", &["note", "widget", "The ruler is in twips", "--kind", "pitfall"]);
+    assert_eq!(sitting_of(data, "Margins are in points").as_deref(), Some("widget"));
+    assert_eq!(sitting_of(data, "The ruler is in twips").as_deref(), Some("sample"));
+
+    let ended = json(data, &["session", "end", "sample"]);
+    assert!(ended["session"]["findings"].as_array().unwrap().is_empty(), "not one of its own: {ended}");
+    let left: Vec<&str> = ended["session"]["to_neighbours"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(left, ["finding", "wish", "pitfall"]);
+    let diary: String = database(data).query_row("SELECT notes FROM sessions WHERE id = 1", [], |r| r.get(0)).unwrap();
+    assert!(diary.contains("**Соседям.**") && diary.contains("widget · находка ["), "{diary}");
+
+    // To the neighbour it is news.
+    in_conversation(data, "two", &["session", "end", "widget"]);
+    database(data).execute("UPDATE events SET created_at = '2026-03-11T12:00:00Z'", []).unwrap();
+    in_conversation(data, "one", &["session", "start", "sample"]);
+    in_conversation(data, "one", &["note", "widget", "Twips are gone", "--kind", "change"]);
+    let packet = json(data, &["context", "widget"]);
+    assert_eq!(packet["state"]["since_last_session"]["events"], 1, "{}", packet["state"]);
+}
+
+#[test]
+fn a_forgotten_sitting_ends_when_it_was_last_written_in() {
+    let data = two_projects();
+    let data = data.path();
+    output(data, &["session", "start", "sample"]);
+    note(data, "sample", "decision", "Rows are counted from one");
+    long_ago(data);
+    let last: String = database(data).query_row("SELECT max(created_at) FROM events", [], |r| r.get(0)).unwrap();
+
+    let started = json(data, &["session", "start", "sample"]);
+    assert_eq!(started["forgotten_until"], last.as_str());
+    assert_eq!(started["already_open"], false);
+    let (ended, notes): (String, String) = database(data)
+        .query_row("SELECT ended_at, notes FROM sessions ORDER BY id LIMIT 1", [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap();
+    assert_eq!(ended, last);
+    assert!(notes.contains("Rows are counted from one"), "its entry is in the diary: {notes}");
+
+    // And one closed by hand after a night ends the evening before.
+    note(data, "sample", "decision", "Rows are named");
+    long_ago(data);
+    let ended = json(data, &["session", "end", "sample"]);
+    assert!(
+        ended["session"]["ended_at"].as_str().unwrap() <= last.as_str().max(ended["session"]["started_at"].as_str().unwrap()),
+        "{ended}"
+    );
+}
+
+/// A conversation that waits for a run of its own is at work, however long the
+/// run is, and nobody else closes its sitting.
+#[test]
+fn a_sitting_somebody_is_at_is_not_forgotten() {
+    let data = two_projects();
+    let data = data.path();
+    in_conversation(data, "one", &["session", "start", "sample"]);
+    long_ago(data);
+    let lock = data.join("profiles/line/sittings/1.lock");
+    std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    let held = std::fs::File::create(&lock).unwrap();
+    held.lock().unwrap();
+    let other = in_conversation(data, "two", &["session", "start", "sample"]);
+    assert!(other.contains("is already open"), "{other}");
+    drop(held);
+    let other = in_conversation(data, "two", &["session", "start", "sample"]);
+    assert!(other.contains("The session before was left open"), "{other}");
 }

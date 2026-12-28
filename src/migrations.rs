@@ -1117,4 +1117,10 @@ pub const MIGRATIONS: &[&str] = &[
     CREATE TABLE identity (name TEXT NOT NULL, settings TEXT);
     INSERT INTO identity (name) VALUES (lower(hex(randomblob(4))));
     ",
+    // 56: whose sitting it is. An assistant names the conversation it is in to
+    // every program it starts, and what it writes about a neighbour belongs to
+    // the sitting of that conversation.
+    "
+    ALTER TABLE sessions ADD COLUMN conversation TEXT;
+    ",
 ];

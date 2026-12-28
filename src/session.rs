@@ -18,7 +18,8 @@
 
 use serde::Serialize;
 
-use crate::db::{RecentEvent, Session};
+use crate::context::headline;
+use crate::db::{NextStep, RecentEvent, Session, ToNeighbour};
 
 /// What one session turned out to hold.
 #[derive(Debug, Clone, Serialize)]
@@ -34,7 +35,9 @@ pub struct Summary {
     /// Questions raised for the owner during the session.
     pub questions: Vec<String>,
     /// The line the next session starts from, if one was set.
-    pub next_step: Option<String>,
+    pub next_step: Option<NextStep>,
+    /// What it wrote about other projects.
+    pub to_neighbours: Vec<ToNeighbour>,
     /// Versions whose tags landed inside the session.
     pub shipped: Vec<String>,
     /// What it said about where the work stands: the state lines it wrote,
@@ -66,6 +69,7 @@ impl Summary {
             && self.state.is_empty()
             && self.tasks_closed.is_empty()
             && self.commits.is_empty()
+            && self.to_neighbours.is_empty()
     }
 
     /// What the session did, for the diary's "done": the tasks it closed,
@@ -96,8 +100,13 @@ impl Summary {
     /// and a session ends when attention has run out.
     pub fn missing(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if self.next_step.is_none() {
-            out.push("no next step - the next session will open without a first line".to_string());
+        match &self.next_step {
+            None => out.push("no next step - the next session will open without a first line".to_string()),
+            // One of an earlier sitting says nothing of this one's work.
+            Some(next) if next.at < self.started_at && !self.empty() => {
+                out.push(format!("a next step of its own - the one there is was {}", next.standing()));
+            }
+            Some(_) => {}
         }
         // Work with nothing written down about why is work the record cannot
         // explain later. A session that shipped or changed something and
@@ -117,7 +126,7 @@ pub fn summarise(
     shipped: Vec<String>,
     tasks_closed: Vec<String>,
     commits: Vec<String>,
-    next_step: Option<String>,
+    next_step: Option<NextStep>,
 ) -> Summary {
     let mut summary = Summary {
         project: project.to_string(),
@@ -130,6 +139,7 @@ pub fn summarise(
         changes: Vec::new(),
         questions: Vec::new(),
         next_step,
+        to_neighbours: Vec::new(),
         shipped,
         state: Vec::new(),
         tasks_closed,
@@ -193,11 +203,30 @@ pub fn diary_entry(summary: &Summary, day: &str, heading: Option<&str>) -> Strin
     section(&mut out, "Находки.", &summary.findings);
     section(&mut out, "Грабли.", &summary.pitfalls);
     section(&mut out, "Ждёт владельца.", &summary.questions);
+    section(&mut out, "Соседям.", &summary.to_neighbours.iter().filter_map(to_neighbour).collect::<Vec<_>>());
 
-    if let Some(next) = &summary.next_step {
-        out.push_str(&format!("\n**Следующий шаг.** {}\n", next.trim()));
+    // One left by an earlier sitting is in the entry of that one.
+    if let Some(next) = summary.next_step.as_ref().filter(|next| next.at >= summary.started_at) {
+        out.push_str(&format!("\n**Следующий шаг.** {}\n", next.text.trim()));
     }
     out
+}
+
+/// One line of what a sitting left its neighbours: their own diaries and
+/// packets have it whole. Nothing for what is bookkeeping.
+fn to_neighbour(left: &ToNeighbour) -> Option<String> {
+    let kind = match left.kind.as_str() {
+        "decision" => "решение",
+        "finding" => "находка",
+        "pitfall" => "грабля",
+        "blocker" => "блокер",
+        "change" => "изменение",
+        "question" | "answered" => "вопрос владельцу",
+        "wish" | "sorted" | "built" => "заказ",
+        "shipped" => "выпуск",
+        _ => return None,
+    };
+    Some(format!("{} · {kind} [{}]: {}", left.project, left.id, headline(&left.body)))
 }
 
 /// The heading line a diary entry of a day opens with: the date, and the
@@ -243,12 +272,23 @@ mod tests {
         assert_eq!(entry_heading("2026-10-20", Some(" ")), "## 2026-10-20");
     }
 
+    /// A next step left while the session was open.
+    fn next(text: &str) -> NextStep {
+        NextStep {
+            text: text.to_string(),
+            day: "2026-09-05".to_string(),
+            shipped_since: Vec::new(),
+            at: session().started_at,
+        }
+    }
+
     fn session() -> Session {
         Session {
             id: 7,
             project_id: 1,
             started_at: "2026-09-05T09:00:00Z".to_string(),
             ended_at: Some("2026-09-05T17:00:00Z".to_string()),
+            conversation: None,
         }
     }
 
@@ -321,7 +361,7 @@ mod tests {
             vec![],
             vec![],
             vec![],
-            Some("carry on".to_string()),
+            Some(next("carry on")),
         );
         assert!(whole.missing().is_empty(), "{:?}", whole.missing());
     }
@@ -338,7 +378,7 @@ mod tests {
             vec![],
             vec![],
             vec![],
-            Some("start on it".to_string()),
+            Some(next("start on it")),
         );
         assert!(summary.missing().is_empty(), "{:?}", summary.missing());
     }
@@ -356,7 +396,7 @@ mod tests {
             vec!["v0.10.0".to_string()],
             vec!["a task".to_string()],
             vec!["feat(calendar): the grid".to_string()],
-            Some("ship the retro".to_string()),
+            Some(next("ship the retro")),
         );
         let entry = diary_entry(&summary, "2026-09-05", Some("v0.10.0 «Календарь»"));
 

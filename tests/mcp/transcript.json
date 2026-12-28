@@ -1279,7 +1279,7 @@
       "result": {
         "content": [
           {
-            "text": "Recorded a decision for sample [1], on the principle 'one door'.",
+            "text": "Recorded a decision for sample [1], on the principle 'one door'.\n  no session was open: one on sample began with this, and `rigger session end sample` closes it",
             "type": "text"
           }
         ]
@@ -2414,7 +2414,7 @@
       "result": {
         "content": [
           {
-            "text": "Next: sample  v0.2.0 · Charts\n  moved up: it is needed by Monday [17]\n  1 question waits on the owner\n\nLeft out\n  widget  blocked since today, waits for the owner: The signing key has expired. [16]\n",
+            "text": "Next: sample  v0.2.0 · Charts\n  not finished: a sitting open since <day>; moved up: it is needed by Monday [17]\n  1 question waits on the owner\n\nLeft out\n  widget  blocked since today, waits for the owner: The signing key has expired. [16]\n",
             "type": "text"
           }
         ]

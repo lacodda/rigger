@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command as TestCommand;
 use serde_json::Value;
 
-use crate::common::{commit, ffmpeg, git, program, releases};
+use crate::common::{ASSISTANTS, commit, ffmpeg, git, program, releases};
 
 /// Commands with no `--json` document of their own, and why.
 const EXEMPT: &[(&str, &str)] = &[("mcp", "it speaks JSON-RPC on stdin and stdout; there is no one document to print")];
@@ -114,6 +114,9 @@ impl Record {
         cmd.env("RIGGER_DATA_DIR", &self.data);
         cmd.env("RIGGER_SKILLS_DIR", self.data.join("skills"));
         cmd.env("CLAUDE_CONFIG_DIR", self.data.join("assistant"));
+        for assistant in ASSISTANTS {
+            cmd.env_remove(assistant);
+        }
         for (key, value) in &self.env {
             cmd.env(key, value);
         }
@@ -1359,6 +1362,24 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("find", &["find", "--again"]);
     r.json("version add", &["version", "add", "echo", "v0.1.0", "--task", "the ruler between two margins"]);
     r.json("context", &["context", "echo"]);
+    // A sitting that wrote about a neighbour, and one nobody closed.
+    r.with("CLAUDE_CODE_SESSION_ID", "a conversation");
+    r.json("session start", &["session", "start", "echo"]);
+    r.json("note", &["note", "beta", "The margin is counted twice", "--kind", "finding"]);
+    r.json("session start", &["session", "start", "echo"]);
+    r.json("session draft", &["session", "draft", "echo"]);
+    r.json("session end", &["session", "end", "echo"]);
+    r.json("session start", &["session", "start", "echo"]);
+    rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute(
+            "UPDATE sessions SET started_at = '2026-03-11T12:00:00Z' WHERE ended_at IS NULL AND conversation IS NOT NULL",
+            [],
+        )
+        .unwrap();
+    r.json("session start", &["session", "start", "echo"]);
+    r.json("session end", &["session", "end", "echo"]);
+    r.with("CLAUDE_CODE_SESSION_ID", "");
     // A neighbour's stage waiting, and what it was waiting for built.
     let waited = r.json("wish", &["wish", "beta", "A reader block", "--from", "alpha", "--waits"]);
     r.json("context", &["context", "beta"]);

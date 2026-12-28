@@ -490,7 +490,7 @@ impl Db {
         if seen.is_some() {
             return Ok(Change::Unchanged);
         }
-        let session = self.open_session(project_id)?.map(|s| s.id);
+        let session = self.sitting(project_id)?;
         self.conn.execute(
             "INSERT INTO events (project_id, session_id, task_id, kind, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![project_id, session, task_id, kind, body, author, at],

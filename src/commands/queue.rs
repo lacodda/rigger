@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crate::checks;
 use crate::cli::short_command_line;
-use crate::commands::session::{session_end, tell_kasl};
+use crate::commands::session::{close_forgotten, session_end, tell_kasl};
 use crate::commands::{days_since_utc, open_project, plural, print_json, working_project};
 use crate::config;
 use crate::context;
@@ -119,6 +119,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     // Asked again here, whatever the queue said a moment ago: another
     // terminal may have started on it since, and a project named outright was
     // never asked at all.
+    close_forgotten(&db, &project)?;
     let open = db.open_session(project.id)?;
     let presence = open.as_ref().map(|s| hold::presence(db.path(), s.id));
     if let (Some(open), Some(hold::Presence::Live)) = (&open, presence) {
