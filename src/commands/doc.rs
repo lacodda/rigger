@@ -198,6 +198,26 @@ pub(crate) fn narrowed(text: String, about: &[String]) -> String {
     }
 }
 
+/// The documents a text sends its reader to, by the command that opens each:
+/// `rigger doc show <project> <slug>`. In the order they are named, once each,
+/// with the project of each; a command of something the record does not have
+/// names nothing.
+fn texts_named_in<'a>(db: &Db, texts: impl Iterator<Item = &'a db::Document>) -> Result<Vec<(String, db::Document)>> {
+    let mut found: Vec<(String, db::Document)> = Vec::new();
+    for text in texts {
+        for named in text.body.split("rigger doc show ").skip(1) {
+            let mut words = named.split(|c: char| c.is_whitespace() || c == '`');
+            let (Some(whose), Some(slug)) = (words.next(), words.next()) else { continue };
+            let Some(project) = db.project_by_name(whose)? else { continue };
+            let Some(doc) = db.document(project.id, slug)? else { continue };
+            if doc.kind != db::RULES_KIND && found.iter().all(|(_, had)| had.id != doc.id) {
+                found.push((project.name, doc));
+            }
+        }
+    }
+    Ok(found)
+}
+
 /// A text without a word of what it was asked about, as a refusal: an empty
 /// answer reads like a text that is not there.
 fn says_nothing(whose: &str, about: &[String], whole: &str) -> anyhow::Error {
@@ -701,13 +721,24 @@ pub(crate) fn rules(project: Option<&str>, about: &[String], part: Option<usize>
     };
 
     let written = line_rules.is_some() || project_rules.is_some();
+    // Asked for one thing, the rules answer with the texts they send to as
+    // well: a rule moved out to be read before its own task is still a rule.
+    let mut sent_to = Vec::new();
+    if !about.is_empty() {
+        for (whose, mut doc) in texts_named_in(&db, [&line_rules, &project_rules].into_iter().flatten())? {
+            doc.body = narrowed(doc.body, about);
+            if !doc.body.is_empty() {
+                sent_to.push((whose, doc));
+            }
+        }
+    }
     let of_it = |rules: Option<db::Document>| {
         let mut doc = rules?;
         doc.body = narrowed(doc.body, about);
         (about.is_empty() || !doc.body.is_empty()).then_some(doc)
     };
     let (line_rules, project_rules) = (of_it(line_rules), of_it(project_rules));
-    if written && line_rules.is_none() && project_rules.is_none() {
+    if written && line_rules.is_none() && project_rules.is_none() && sent_to.is_empty() {
         let (whose, whole) = match &project {
             Some(p) => (format!("what is written down for {}", p.name), format!("rigger rules {}", p.name)),
             None => ("what the line has written down".to_string(), "rigger rules".to_string()),
@@ -722,12 +753,25 @@ pub(crate) fn rules(project: Option<&str>, about: &[String], part: Option<usize>
                 "line": line_rules.as_ref().map(|d| &d.body),
                 "project": project.as_ref().map(|p| &p.name),
                 "project_rules": project_rules.as_ref().map(|d| &d.body),
+                "sent_to": sent_to
+                    .iter()
+                    .map(|(whose, doc)| serde_json::json!({ "project": whose, "slug": doc.slug, "body": doc.body }))
+                    .collect::<Vec<_>>(),
             }))?
         );
         return Ok(());
     }
 
-    let texts: Vec<&str> = [&line_rules, &project_rules].into_iter().flatten().map(|doc| doc.body.trim_end()).collect();
+    let mut texts: Vec<String> = [&line_rules, &project_rules]
+        .into_iter()
+        .flatten()
+        .map(|doc| doc.body.trim_end().to_string())
+        .collect();
+    texts.extend(
+        sent_to
+            .iter()
+            .map(|(whose, doc)| format!("{}\n\n(from `rigger doc show {whose} {}`)", doc.body.trim_end(), doc.slug)),
+    );
     if !texts.is_empty() {
         let command = match &project {
             Some(p) => format!("rigger rules {}", p.name),

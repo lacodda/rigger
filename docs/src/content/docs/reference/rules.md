@@ -64,6 +64,19 @@ A passage is whole: a paragraph, a list item with what stands under it, a block 
 
 Rituals that say nothing of it are refused, with exit code 1, rather than answered with silence. [`doc show`](/rigger/reference/doc/) takes words the same way, for any document: `rigger doc show sample vision offline`.
 
+## A text of its own, before its own task
+
+What matters every time stands in the rituals; what matters before one task - an update of the parser, a rehearsal, a release with peculiarities - is better a [document](/rigger/reference/doc/) of its own, which the rituals name by the command that opens it:
+
+```markdown
+| Before | Read |
+| --- | --- |
+| an update of the parser | `rigger doc show sample parser` |
+| the release | `rigger doc show sample release` |
+```
+
+Words ask those texts too, so nothing is harder to find for having moved: `rigger rules sample changelog` prints the passages of the rituals and of every text they send to, each of the latter with the command it is from.
+
 ## In parts, for an assistant
 
 An assistant's shell shows it only so much of an answer - thirty thousand bytes of Claude Code's - and of a longer one the beginning and the name of a file with the rest. Measured over 45 days of one line, 46 answers of rigger were cut that way, 27 of them the rituals, and 11 times nobody opened the file: the work went on by rules half read.
@@ -116,6 +129,11 @@ $ rigger rules rigger --json
 | `line` | string or null | The rituals of the line; null when it has written none. |
 | `project` | string or null | The name of the project asked about; null when none was. |
 | `project_rules` | string or null | The rituals of that project; null when it has written none. |
+| `sent_to` | array | With words, the texts those rituals send to that say them; otherwise empty. |
+| `sent_to[]` | object | One such text. |
+| `sent_to[].project` | string | The project it is written against. |
+| `sent_to[].slug` | string | The address `doc show` takes. |
+| `sent_to[].body` | string | The passages that say the words. |
 
 `project_rules` is null when that project has written none of its own, and `line` is null when the line has not.
 

@@ -724,7 +724,7 @@ fn fill(r: &mut Record, data: &Path) {
             "--kind",
             "rituals",
             "--body",
-            "# Rituals of alpha\n\nThe reader first.",
+            "# Rituals of alpha\n\nThe reader first, and before it `rigger doc show alpha vision`.",
         ],
     );
     r.json("doc list", &["doc", "list", "alpha"]);
@@ -751,6 +751,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("doc template", &["doc", "template", "research"]);
     r.json("rules", &["rules"]);
     r.json("rules", &["rules", "alpha"]);
+    r.json("rules", &["rules", "alpha", "heading"]);
 
     // ---- tasks of a plan, in themes, asleep and set aside --------------------------------
     let stage = r.json("version show", &["version", "show", "alpha"]);
