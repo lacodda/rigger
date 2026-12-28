@@ -36,7 +36,7 @@ pub(crate) enum Command {
     /// Add, list and show projects
     Project {
         #[command(subcommand)]
-        command: ProjectCommand,
+        command: Option<ProjectCommand>,
     },
     /// Read a notes hub into versions, tasks and events
     Import {
@@ -55,17 +55,17 @@ pub(crate) enum Command {
     /// Switch, list and add profiles: one record per way of working
     Profile {
         #[command(subcommand)]
-        command: ProfileCommand,
+        command: Option<ProfileCommand>,
     },
     /// Task cards: make, find and show them, take them from kasl's inbox, give a task a status
     Task {
         #[command(subcommand)]
-        command: TaskCommand,
+        command: Option<TaskCommand>,
     },
     /// A card's tray: the material that arrives for a task, and where it goes once sorted
     Tray {
         #[command(subcommand)]
-        command: TrayCommand,
+        command: Option<TrayCommand>,
     },
     /// Record every repository under a directory, with its hub and its tags
     Adopt {
@@ -234,7 +234,7 @@ pub(crate) enum Command {
     /// One version whole, and adding stages to the plan
     Version {
         #[command(subcommand)]
-        command: VersionCommand,
+        command: Option<VersionCommand>,
     },
     /// What a major version promises, when it is ready, and which one is the alpha
     Milestone {
@@ -244,7 +244,7 @@ pub(crate) enum Command {
     /// What waits outside the plan: milestones, events and a reserve of small things
     Later {
         #[command(subcommand)]
-        command: LaterCommand,
+        command: Option<LaterCommand>,
     },
     /// Which tasks of a plan make up one theme: one coherent thing, done in one turn
     Theme {
@@ -381,12 +381,12 @@ pub(crate) enum Command {
     /// Tie two projects together: a pair, what one draws on, what draws on it
     Link {
         #[command(subcommand)]
-        command: LinkCommand,
+        command: Option<LinkCommand>,
     },
     /// The handwritten texts of a project: vision, rituals, research
     Doc {
         #[command(subcommand)]
-        command: DocCommand,
+        command: Option<DocCommand>,
     },
     /// Run the command that says a project is fit to commit, and record how it went
     Gate {
@@ -570,8 +570,8 @@ pub(crate) enum LinkCommand {
 pub(crate) enum DocCommand {
     /// List the documents of a project, and the prose of its hub's own files
     List {
-        /// Project name
-        project: String,
+        /// Project name; the project of the current directory when omitted
+        project: Option<String>,
         /// Only this kind: vision, decisions, research, rituals, other, prose
         #[arg(long)]
         kind: Option<String>,
@@ -1053,8 +1053,8 @@ pub(crate) enum SessionCommand {
 pub(crate) enum VersionCommand {
     /// The whole plan of a project: every version to come, in order
     List {
-        /// Project name
-        project: String,
+        /// Project name; the project of the current directory when omitted
+        project: Option<String>,
         /// With the versions already shipped
         #[arg(long)]
         all: bool,

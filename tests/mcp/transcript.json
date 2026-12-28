@@ -837,7 +837,7 @@
               "additionalProperties": false,
               "properties": {
                 "answer": {
-                  "description": "What the owner decided; recorded as a decision. Omit for a wish.",
+                  "description": "What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish.",
                   "type": "string"
                 },
                 "approve": {

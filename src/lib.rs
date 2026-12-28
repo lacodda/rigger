@@ -240,7 +240,7 @@ fn run(cli: Cli) -> Result<()> {
     };
     match command {
         Command::Init => init(json),
-        Command::Project { command } => match command {
+        Command::Project { command } => match command.unwrap_or(ProjectCommand::List {}) {
             ProjectCommand::Add { path, name } => project_add(path, name, json),
             ProjectCommand::Service { name } => project_service(&name, json),
             ProjectCommand::List {} => project_list(json),
@@ -292,7 +292,7 @@ fn run(cli: Cli) -> Result<()> {
             Some(answers) => import_answers(&project, &answers, check, json),
             None => import_hub(&project, hub.as_deref(), check, json),
         },
-        Command::Profile { command } => match command {
+        Command::Profile { command } => match command.unwrap_or(ProfileCommand::List {}) {
             ProfileCommand::List {} => profile_list(json),
             ProfileCommand::Show { name } => profile_show(name.as_deref(), json),
             ProfileCommand::Use { name } => profile_use(&name, json),
@@ -306,7 +306,10 @@ fn run(cli: Cli) -> Result<()> {
             } => profile_add(&name, profile::Profile { kind, roots, hubs, trays }, r#use, json),
             ProfileCommand::Set { name, roots, hubs, trays } => profile_set(name.as_deref(), roots, hubs, trays, json),
         },
-        Command::Task { command } => match command {
+        Command::Task { command } => match command.unwrap_or(TaskCommand::List {
+            status: "open".to_string(),
+            snoozed: false,
+        }) {
             TaskCommand::New {
                 title,
                 key,
@@ -335,7 +338,7 @@ fn run(cli: Cli) -> Result<()> {
             TaskCommand::Incoming { all } => task_incoming(all, json),
             TaskCommand::Take { key, projects, branch } => task_take(&key, &projects, branch.as_deref(), json),
         },
-        Command::Tray { command } => match command {
+        Command::Tray { command } => match command.unwrap_or(TrayCommand::List {}) {
             TrayCommand::Show { task } => tray_show(task.as_deref(), json),
             TrayCommand::Edit { task } => tray_edit(task.as_deref(), json),
             TrayCommand::Fetch { task, from, max_mb, video } => tray_fetch(task.as_deref(), &from, tray_rules(max_mb, video), json),
@@ -436,8 +439,8 @@ fn run(cli: Cli) -> Result<()> {
             },
             json,
         ),
-        Command::Version { command } => match command {
-            VersionCommand::List { project, all } => version_list(&project, all, json),
+        Command::Version { command } => match command.unwrap_or(VersionCommand::List { project: None, all: false }) {
+            VersionCommand::List { project, all } => version_list(project.as_deref(), all, json),
             VersionCommand::Show { project, version } => version_show(&project, version.as_deref(), json),
             VersionCommand::Add {
                 project,
@@ -496,7 +499,7 @@ fn run(cli: Cli) -> Result<()> {
             MilestoneCommand::Drop { id } => milestone_drop(id, json),
             MilestoneCommand::Alpha { project, version, off: _ } => milestone_alpha(&project, version.as_deref(), json),
         },
-        Command::Later { command } => match command {
+        Command::Later { command } => match command.unwrap_or(LaterCommand::List { project: None, kind: None }) {
             LaterCommand::List { project, kind } => later_list(project.as_deref(), kind, json),
             LaterCommand::Add {
                 project,
@@ -642,7 +645,7 @@ fn run(cli: Cli) -> Result<()> {
             from_project,
             waits,
         } => wish(&project, &event_text(&text)?, from_project.as_deref(), waits, json),
-        Command::Link { command } => match command {
+        Command::Link { command } => match command.unwrap_or(LinkCommand::List { project: None }) {
             LinkCommand::Add {
                 from,
                 to,
@@ -657,8 +660,8 @@ fn run(cli: Cli) -> Result<()> {
             LinkCommand::Drift {} => link_drift(json),
             LinkCommand::Uses { project } => link_uses(project.as_deref(), json),
         },
-        Command::Doc { command } => match command {
-            DocCommand::List { project, kind } => doc_list(&project, kind.as_deref(), json),
+        Command::Doc { command } => match command.unwrap_or(DocCommand::List { project: None, kind: None }) {
+            DocCommand::List { project, kind } => doc_list(project.as_deref(), kind.as_deref(), json),
             DocCommand::Show { project, slug, at } => doc_show(&project, &slug, at, json),
             DocCommand::History { project, slug, edit } => doc_history(&project, &slug, edit, json),
             DocCommand::Add {

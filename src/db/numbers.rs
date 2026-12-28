@@ -5,12 +5,12 @@
 //! The number is the next free one, and stays provisional until the release: a
 //! version struck, or gone out as part of another, leaves no hole behind it.
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use rusqlite::{Transaction, params};
 use serde::Serialize;
 
 use super::releases::OWN_RELEASE;
-use super::{Change, Db, is_milestone, version_order};
+use super::{Change, Db, is_milestone, named_order, version_order};
 
 /// A number a stage gave up for another, as `version move` left it.
 #[derive(Debug, Clone, Serialize)]
@@ -152,7 +152,7 @@ impl Db {
         let rows = self.numbered(project_id)?;
         let planned = || rows.iter().filter(|row| row.is_planned());
 
-        let wanted = version_order(from);
+        let wanted = named_order(from)?;
         let Some(moving) = planned().find(|row| version_order(&row.name) == wanted) else {
             match rows.iter().find(|row| row.is_shipped() && version_order(&row.name) == wanted) {
                 Some(row) => bail!("{} has shipped, and its number belongs to its tag", row.name),
@@ -287,9 +287,10 @@ impl Db {
     /// goes out next.
     pub fn fold_version(&self, project_id: i64, version: &str, into: &str) -> Result<Folded> {
         let rows = self.numbered(project_id)?;
-        let find = |name: &str| match rows.iter().find(|row| row.order() == version_order(name)) {
-            Some(row) => Ok(row),
-            None => bail!("{name} is not in the record; `rigger version list --all` shows what is"),
+        let find = |name: &str| {
+            let wanted = named_order(name)?;
+            let row = rows.iter().find(|row| row.order() == wanted);
+            row.with_context(|| format!("{name} is not in the record; `rigger version list --all` shows what is"))
         };
         let (from, to) = (find(version)?, find(into)?);
         if from.id == to.id {
@@ -376,7 +377,8 @@ impl Db {
     /// says how many those were.
     pub fn drop_version(&self, project_id: i64, version: &str) -> Result<(String, usize)> {
         let rows = self.numbered(project_id)?;
-        let Some(row) = rows.iter().find(|row| row.order() == version_order(version)) else {
+        let wanted = named_order(version)?;
+        let Some(row) = rows.iter().find(|row| row.order() == wanted) else {
             bail!("{version} is not in the record; `rigger version list` shows what is");
         };
         if row.is_shipped() {

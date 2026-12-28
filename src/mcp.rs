@@ -546,7 +546,7 @@ fn tools() -> Vec<Tool> {
             "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it.",
             json!({
                 "id": { "type": "integer", "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of" },
-                "answer": text_arg("What the owner decided; recorded as a decision. Omit for a wish."),
+                "answer": text_arg("What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish."),
                 "built": { "type": "boolean", "description": "A neighbour's order is built, not only sorted into the plan: the neighbour moves up once this is released and it has waited its share" },
                 "option": { "type": "integer", "description": "The number of the option the owner picked; `answer` then holds what they said beside it" },
                 "approve": { "type": "boolean", "description": "The owner said the mockup this question asks about will do: its themes may go into code" },

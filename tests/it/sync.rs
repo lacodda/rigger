@@ -753,3 +753,30 @@ fn a_card_made_after_its_commits_is_found_by_the_next_look() {
     output(data.path(), &["queue"]);
     assert_eq!(json(data.path(), &["task", "show", "ACME-1"])["links"][0]["project"], "sample");
 }
+
+/// By its numbers `v2.0.0-alpha.1` is `v2.0.0`: striking the one struck the
+/// other, a milestone with everything still to do in it.
+#[test]
+fn an_early_build_is_not_taken_for_the_version_it_leads_to() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("sample");
+    std::fs::create_dir_all(&root).unwrap();
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    output(
+        data.path(),
+        &["version", "add", "sample", "v2.0.0", "--title", "The window", "--task", "a screen"],
+    );
+    for command in [
+        vec!["version", "drop", "sample", "v2.0.0-alpha.1"],
+        vec!["version", "move", "sample", "v2.0.0-alpha.1", "v3.0.0"],
+        vec!["version", "show", "sample", "v2.0.0-alpha.1"],
+        vec!["version", "fold", "sample", "v2.0.0-alpha.1", "--into", "v2.0.0"],
+        vec!["why", "sample", "v2.0.0-alpha.1"],
+    ] {
+        rigger(data.path()).args(&command).assert().failure().stderr(predicate::str::contains(
+            "v2.0.0-alpha.1 is an early build, not a version: v2.0.0 is what it leads to",
+        ));
+    }
+    assert!(output(data.path(), &["version", "show", "sample", "v2.0.0"]).contains("a screen"));
+}

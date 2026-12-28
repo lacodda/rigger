@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result, bail};
 
-use crate::commands::{days_since_utc, first_line, open_project, plural, print_json, working_project};
+use crate::commands::{days_since_utc, first_line, open_project, plural, print_json, project_here, working_project};
 use crate::db;
 use crate::db::{Db, NewText, Writer};
 use crate::doc;
@@ -63,7 +63,7 @@ fn body_for(project: &str, slug: &str, body: Option<&str>, seed: &str) -> Result
     }
 }
 
-pub(crate) fn doc_list(project: &str, kind: Option<&str>, json: bool) -> Result<()> {
+pub(crate) fn doc_list(project: Option<&str>, kind: Option<&str>, json: bool) -> Result<()> {
     // A piece of prose is not a kind of document - none can be added with
     // it - but it is a kind of text, and a listing is of texts.
     let prose_alone = kind == Some(prose::KIND);
@@ -73,7 +73,7 @@ pub(crate) fn doc_list(project: &str, kind: Option<&str>, json: bool) -> Result<
         bail!("{e}, and {} in a list", prose::KIND);
     }
     let db = Db::current()?;
-    let project = open_project(&db, project)?;
+    let project = project_here(&db, project)?;
     let docs = match prose_alone {
         true => Vec::new(),
         false => db.documents(project.id, kind)?,

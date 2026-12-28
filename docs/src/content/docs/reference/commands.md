@@ -16,6 +16,10 @@ $ rigger show smaple
 error: no project named 'smaple'; did you mean sample?
 ```
 
+## A command without its second word
+
+A command made of several - `project`, `profile`, `task`, `tray`, `version`, `later`, `link`, `doc` - lists what it has when no second word is given: `rigger later` is `rigger later list`. `rigger version` and `rigger doc` list what the project here has.
+
 ## Every command
 
 | Command | Since | Purpose |

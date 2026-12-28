@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 
 use crate::commands::milestone::condition_state;
-use crate::commands::{open_project, plural, print_json, working_project};
+use crate::commands::{open_project, plural, print_json, project_here, working_project};
 use crate::context;
 use crate::db;
 use crate::db::Db;
@@ -48,9 +48,9 @@ fn plan_lines(db: &Db, project_id: i64, all: bool) -> Result<(Vec<db::VersionLin
 }
 
 /// The whole plan of a project.
-pub(crate) fn version_list(project: &str, all: bool, json: bool) -> Result<()> {
+pub(crate) fn version_list(project: Option<&str>, all: bool, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let project = open_project(&db, project)?;
+    let project = project_here(&db, project)?;
     let (lines, skipped) = plan_lines(&db, project.id, all)?;
     let later = db.later(project.id)?;
     if json {
@@ -294,6 +294,7 @@ pub(crate) fn version_leftovers(project: Option<&str>, versions: &[String], verd
     for project in projects {
         let mut left = db.leftovers(project.id)?;
         for version in versions {
+            db::named_order(version)?;
             if !left.iter().any(|one| db::version_order(&one.version) == db::version_order(version)) {
                 bail!(
                     "{} left nothing open in {version}; `rigger version leftovers {}` lists what it did",

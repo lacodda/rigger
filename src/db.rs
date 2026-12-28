@@ -55,7 +55,7 @@ pub use numbers::Renumbered;
 pub use plan::CurrentStage;
 pub use projects::{Kind, Mark, Project};
 pub use prose::{ProseFrom, written_heading};
-pub use releases::{Delivered, EarlyBuild, VersionFacts, is_early};
+pub use releases::{Delivered, EarlyBuild, VersionFacts, is_early, named_order};
 pub use search::{ComposedTexts, Found, FoundDoc, Narrow};
 pub use sessions::Session;
 pub use tasks::{Claims, LineRule, TASK_STATUSES, Task, is_open_status};

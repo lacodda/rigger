@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::tasks::{row_to_task, task_columns};
 use super::theme::{PLAN_ORDER, THEME_OF};
-use super::{Change, Db, EarlyBuild, Milestone, Task, today};
+use super::{Change, Db, EarlyBuild, Milestone, Task, named_order, today};
 
 /// A version whose open work was all put down on purpose: it is not the
 /// stage being built, and it is not shipped either.
@@ -522,7 +522,7 @@ impl Db {
         // and one writes `v1.13` where the other writes `v0.23.0`. A door
         // that insisted on the text would make anchoring a pair a matter of
         // remembering which of two products spells it which way.
-        let wanted = version_order(name);
+        let wanted = named_order(name)?;
         // A struck stage only when nothing else has the number: `+struck` and
         // the `+` of a hub read as the same value as the stage standing there.
         let mut stmt = self

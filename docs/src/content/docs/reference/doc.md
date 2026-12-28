@@ -4,7 +4,7 @@ description: The handwritten texts of a project, kept in the record - and the pr
 ---
 
 ```
-rigger doc list <project> [--kind KIND] [--json]
+rigger doc list [project] [--kind KIND] [--json]
 rigger doc show <project> <slug> [--at EDIT] [--json]
 rigger doc history <project> <slug> [EDIT] [--json]
 rigger doc add  <project> <title> [--kind KIND] [--slug SLUG] [--body TEXT|-]

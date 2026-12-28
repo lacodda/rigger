@@ -30,13 +30,15 @@ $ rigger resolve 4
 Sorted [4]: Show how many days the project has gone without a commit.
 ```
 
-A question takes one - `-` reads it from standard input (v0.54.0) - and the answer becomes a decision - which is what an answer to a question about a project is:
+A question is closed by its answer - `-` reads it from standard input (v0.54.0) - and the answer becomes a decision, which is what an answer to a question about a project is:
 
 ```console
 $ rigger resolve 1 "CSV first, ODS later."
 Answered [1]: Pick the release day.
   the answer is recorded as a decision
 ```
+
+Without one it stays open: closed in silence, it would read as answered with nobody knowing what was said. A question nobody needs any more is answered with that; one to be asked again later is [put off](#not-now).
 
 The decision keeps the question above it, so the reasoning reads as a whole later.
 

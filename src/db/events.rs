@@ -241,6 +241,13 @@ impl Db {
         // it, or an order that waited its turn in a plan could never move up who
         // asked for it.
         let built_after_sorting = built && kind == "sorted";
+        // Closed without a word it is gone from the inbox, and what the owner
+        // thinks is nowhere: whoever asked reads that it was answered.
+        if kind == "question" && answer.is_none() && !built {
+            bail!(
+                "[{id}] is a question, and it is closed by its answer: `rigger resolve {id} \"<answer>\"`, or `--later <day>` to put it off; one nobody needs any more is answered with that"
+            );
+        }
         if !built_after_sorting && !matches!(kind.as_str(), "question" | "wish" | "blocker" | "moved") {
             if let Some(settled) = settled(&kind) {
                 bail!("[{id}] is {settled} already; there is nothing left to resolve");
