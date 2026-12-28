@@ -30,7 +30,7 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger session`](/rigger/reference/session/) | v0.13.0 | Start and end a sitting; the end writes the journal |
 | [`rigger export`](/rigger/reference/export/) | v0.14.0 | Write a hub back out of the record |
 | [`rigger adopt`](/rigger/reference/adopt/) | v0.15.0 | Record every repository under a directory, with its hub and its tags |
-| [`rigger skill`](/rigger/reference/skill/) | v0.15.0 | Write a thin project skill from a template and the record |
+| [`rigger skill`](/rigger/reference/skill/) | v0.15.0 | Write the assistant's one skill for every project, from a template and the record |
 | [`rigger profile`](/rigger/reference/profile/) | v0.17.0 | Switch, list and add profiles, each with a record of its own |
 | [`rigger task`](/rigger/reference/task/) | v0.17.0 | Task cards: find, make, open, link, write against, close; a status for any task (v0.18.0); tickets from kasl's inbox, `incoming` and `take` (v0.25.0); `snooze`, `unsnooze`, `freeze` and `handoff` (v0.26.0) |
 | [`rigger doc`](/rigger/reference/doc/) | v0.19.0 | The handwritten texts of a project: vision, rituals, research; skeletons by kind; the prose of the plan, the changelog, the diary and the README (v0.54.0) |
@@ -44,7 +44,7 @@ The command surface arrives one release at a time. Each release adds its command
 | [`rigger tray`](/rigger/reference/tray/) | v0.25.0 | A card's tray: the material that arrives for a task - fetched, taken in, sorted into the card's archive |
 | [`rigger tray video`](/rigger/reference/tray/#tray-video) | v0.58.0 | A screen recording as one picture in the tray, or a frame of it whole |
 | [`rigger project retire`](/rigger/reference/project/#project-retire) | v0.29.0 | Take a project out of the work for good, keeping its history readable; `unretire` brings it back |
-| [`rigger project add`](/rigger/reference/project/#project-add) on a folder | v0.30.0 | Record work that lives in a folder with no repository; git is never asked, and its skill has a template of its own |
+| [`rigger project add`](/rigger/reference/project/#project-add) on a folder | v0.30.0 | Record work that lives in a folder with no repository; git is never asked |
 | [`rigger project set --about`](/rigger/reference/project/#--about) | v0.30.0 | One line about a project whose manifest says nothing |
 | [`rigger doctor --hubs`](/rigger/reference/doctor/#behind-is-not-edited), behind or edited | v0.31.0 | Tell a hub file the record only moved past from one somebody wrote in; `session end` writes the first kind again, and `import` takes every `.md` of a hub in |
 | [`rigger go`](/rigger/reference/go/) | v0.34.0 | Work on what comes next: the project, its stage, your assistant started on it; a turn left unfinished comes back |

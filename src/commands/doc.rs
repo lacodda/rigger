@@ -219,7 +219,13 @@ pub(crate) fn doc_history(project: &str, slug: &str, number: Option<usize>, json
         }
         println!("{}, {}:", doc.title, plural(edits.len(), "edit", "edits"));
         for edit in &edits {
-            println!("  {:>3}  {}  {:<9}  {}", edit.number, day(&edit.at), writer(edit), what_changed(edit));
+            println!(
+                "  {:>3}  {}  {:<9}  {}",
+                edit.number,
+                crate::db::day_of(&edit.at),
+                writer(edit),
+                what_changed(edit)
+            );
         }
         return Ok(());
     };
@@ -228,7 +234,13 @@ pub(crate) fn doc_history(project: &str, slug: &str, number: Option<usize>, json
         return print_json(&whole);
     }
     let edit = &whole.edit;
-    println!("Edit {number} of {}, {} by {}: {}", doc.title, day(&edit.at), writer(edit), what_changed(edit));
+    println!(
+        "Edit {number} of {}, {} by {}: {}",
+        doc.title,
+        crate::db::day_of(&edit.at),
+        writer(edit),
+        what_changed(edit)
+    );
     for section in &whole.changes {
         println!("\n{}", section.heading.as_deref().unwrap_or("(above the first heading)"));
         for line in &section.lines {
@@ -249,10 +261,6 @@ fn open_edit(db: &Db, project: &db::Project, doc: &db::Document, number: usize) 
             doc.slug, project.name, doc.slug
         )
     })
-}
-
-fn day(moment: &str) -> &str {
-    moment.split('T').next().unwrap_or(moment)
 }
 
 fn writer(edit: &Edit) -> &'static str {
@@ -472,12 +480,7 @@ pub(crate) fn doc_files(project: &str, json: bool) -> Result<()> {
     println!("{}, {}:", plural(files.len(), "file", "files"), size_of(total));
     let width = files.iter().map(|f| f.path.chars().count()).max().unwrap_or(0);
     for f in &files {
-        println!(
-            "  {:<width$}  {:>9}  {}",
-            f.path,
-            size_of(f.bytes),
-            f.updated_at.split('T').next().unwrap_or(&f.updated_at)
-        );
+        println!("  {:<width$}  {:>9}  {}", f.path, size_of(f.bytes), crate::db::day_of(&f.updated_at));
     }
     println!("`rigger export {} --docs` writes them back into the hub", project.name);
     Ok(())

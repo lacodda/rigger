@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::Serialize;
 
@@ -164,7 +165,7 @@ impl Project {
     /// the schema does, because a trigger cannot name the project.
     pub fn ensure_working(&self) -> Result<()> {
         if let Some(at) = &self.retired_at {
-            let day = at.split('T').next().unwrap_or(at);
+            let day = day_of(at);
             bail!(
                 "{} is retired since {day}: its history reads, but nothing new is recorded against it; `rigger project unretire {}` brings it back",
                 self.name,
@@ -435,10 +436,8 @@ impl Narrow<'_> {
                 params.push(Box::new(kind.clone()));
             }
         }
-        // Compared as text: a bare day sorts before every moment of itself
-        // in RFC 3339, so `>=` takes the whole day in.
         if let Some(since) = self.since {
-            sql.push_str(" AND e.created_at >= ?");
+            sql.push_str(" AND day(e.created_at) >= ?");
             params.push(Box::new(since.to_string()));
         }
     }
@@ -997,6 +996,11 @@ impl Db {
     fn connect(path: &Path) -> Result<Db> {
         let conn = Connection::open(path).with_context(|| format!("cannot open {}", path.display()))?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
+        // `day(moment)`, so that a query and the code beside it have one idea
+        // of which day a moment fell on.
+        conn.create_scalar_function("day", 1, FunctionFlags::SQLITE_UTF8, |given| {
+            Ok(given.get::<Option<String>>(0)?.as_deref().map(day_of))
+        })?;
         Ok(Db {
             conn,
             path: path.to_path_buf(),
@@ -1331,7 +1335,7 @@ impl Db {
             return Ok(Change::Unchanged);
         };
         tx.execute("UPDATE projects SET retired_at = NULL, retired_by = NULL WHERE id = ?1", [project_id])?;
-        let day = since.split('T').next().unwrap_or(&since);
+        let day = day_of(&since);
         let body = match why {
             Some(why) => format!("Back in the work, retired since {day}: {why}"),
             None => format!("Back in the work, retired since {day}."),
@@ -2595,7 +2599,7 @@ impl Db {
                 id: r.get(0)?,
                 project: r.get(1)?,
                 kind: r.get(2)?,
-                date: date.split('T').next().unwrap_or(&date).to_string(),
+                date: day_of(&date),
                 body: r.get(4)?,
                 from_git: author == "git",
                 commit_hash: r.get(6)?,
@@ -2686,7 +2690,7 @@ impl Db {
             Ok(Waiting {
                 project: r.get(0)?,
                 id: r.get(1)?,
-                date: date.split('T').next().unwrap_or(&date).to_string(),
+                date: day_of(&date),
                 said: Said::of(&body),
                 body,
                 overdue: due.as_deref().is_some_and(|d| is_past(d, &today)),
@@ -2723,7 +2727,7 @@ impl Db {
         let mut changes = 0u32;
         let mut stmt = self.conn.prepare(
             "SELECT kind, COUNT(*) FROM events
-             WHERE project_id = ?1 AND created_at >= ?2 AND kind NOT IN ('next', 'withdrawn')
+             WHERE project_id = ?1 AND day(created_at) >= ?2 AND kind NOT IN ('next', 'withdrawn')
              GROUP BY kind",
         )?;
         let rows = stmt.query_map(params![project_id, since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))?;
@@ -2895,7 +2899,12 @@ impl Db {
                 // The moment is part of "unchanged": a version recorded
                 // before rigger kept the moment has the right day and no
                 // way to be told apart from its same-day neighbours.
-                if status == "shipped" && shipped_at.as_deref() == Some(date) && shipped_ts.as_deref() == Some(moment) && source.as_deref() == Some("tag") {
+                if status == "shipped" && shipped_ts.as_deref() == Some(moment) && source.as_deref() == Some("tag") {
+                    // The same release under another day is a day that was
+                    // worked out otherwise once: put right, and not news.
+                    if shipped_at.as_deref() != Some(date) {
+                        self.conn.execute("UPDATE versions SET shipped_at = ?1 WHERE id = ?2", params![date, id])?;
+                    }
                     return Ok(Change::Unchanged);
                 }
                 self.conn.execute(
@@ -3001,7 +3010,13 @@ impl Db {
                 )?;
                 Ok(Change::Added)
             }
-            Some((had_moment, had_source)) if had_moment == moment && had_source == source => Ok(Change::Unchanged),
+            Some((had_moment, had_source)) if had_moment == moment && had_source == source => {
+                self.conn.execute(
+                    "UPDATE early_builds SET shipped_at = ?3 WHERE project_id = ?1 AND name = ?2 AND shipped_at <> ?3",
+                    params![project_id, name, date],
+                )?;
+                Ok(Change::Unchanged)
+            }
             Some((_, had_source)) if had_source == "tag" && source != "tag" => Ok(Change::Unchanged),
             Some(_) => {
                 self.conn.execute(
@@ -3205,7 +3220,7 @@ impl Db {
             params.push(Box::new(project.to_string()));
         }
         if let Some(since) = since {
-            sql.push_str(" AND d.updated_at >= ?");
+            sql.push_str(" AND day(d.updated_at) >= ?");
             params.push(Box::new(since.to_string()));
         }
         sql.push_str(" ORDER BY bm25(documents_fts, 2.0, 1.0) LIMIT ?");
@@ -3779,7 +3794,7 @@ impl Db {
     /// The events written against a card, oldest first.
     pub fn task_events(&self, task_id: i64) -> Result<Vec<RecentEvent>> {
         let mut stmt = self.conn.prepare(
-            "SELECT kind, substr(created_at, 1, 10), body, commit_hash IS NOT NULL, id FROM events \
+            "SELECT kind, day(created_at), body, commit_hash IS NOT NULL, id FROM events \
              WHERE task_id = ?1 AND kind NOT IN ('withdrawn') ORDER BY created_at, id",
         )?;
         let rows = stmt.query_map([task_id], |r| {
@@ -3930,7 +3945,7 @@ impl Db {
     /// due and the neighbour who placed a wish.
     pub fn queue(&self, project_id: i64) -> Result<Vec<Queued>> {
         let mut stmt = self.conn.prepare(
-            "SELECT e.id, e.kind, e.body, substr(e.created_at, 1, 10), e.due, a.name, e.waits
+            "SELECT e.id, e.kind, e.body, day(e.created_at), e.due, a.name, e.waits
                FROM events e LEFT JOIN projects a ON a.id = e.asked_by
               WHERE e.project_id = ?1 AND e.kind IN ('question', 'wish')
               ORDER BY e.created_at, e.id",
@@ -3985,7 +4000,7 @@ impl Db {
     /// settles it, so being moved up needs nobody to remember to undo it.
     pub fn moves(&self, project_id: i64, last_turn: Option<&str>) -> Result<Vec<Queued>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, kind, body, substr(created_at, 1, 10), due FROM events
+            "SELECT id, kind, body, day(created_at), due FROM events
               WHERE project_id = ?1 AND kind = 'moved' AND created_at >= ?2
               ORDER BY created_at, id",
         )?;
@@ -4010,7 +4025,7 @@ impl Db {
             return Ok(Vec::new());
         };
         let mut stmt = self.conn.prepare(
-            "SELECT id, body, substr(created_at, 1, 10), commit_hash FROM events
+            "SELECT id, body, day(created_at), commit_hash FROM events
               WHERE project_id = ?1 AND commit_hash IS NOT NULL AND body LIKE 'breaking:%'
                 AND created_at > ?2 AND created_at <= ?3
               ORDER BY created_at, id",
@@ -4180,7 +4195,7 @@ impl Db {
     /// Big ideas waiting for the owner, across every project in the work, oldest first.
     pub fn open_ideas(&self) -> Result<Vec<Idea>> {
         let mut stmt = self.conn.prepare(
-            "SELECT e.id, p.name, e.body, substr(e.created_at, 1, 10) FROM events e JOIN projects p ON p.id = e.project_id
+            "SELECT e.id, p.name, e.body, day(e.created_at) FROM events e JOIN projects p ON p.id = e.project_id
               WHERE e.kind = 'idea' AND p.retired_at IS NULL
               ORDER BY e.created_at, e.id",
         )?;
@@ -4293,7 +4308,7 @@ impl Db {
                 if blocker.waits_for != WaitsFor::Owner {
                     continue;
                 }
-                let day = blocker.created_at.split('T').next().unwrap_or_default().to_string();
+                let day = day_of(&blocker.created_at);
                 out.push((
                     blocker.created_at.clone(),
                     HeldTag {
@@ -4347,7 +4362,7 @@ impl Db {
                 id: r.get(4)?,
                 kind: r.get(0)?,
                 // Timestamps are stored whole; a packet only needs the day.
-                date: date.split('T').next().unwrap_or(&date).to_string(),
+                date: day_of(&date),
                 body: r.get(2)?,
                 // A change read from a commit can be read again in git; one
                 // written by hand exists nowhere else. The packet needs to
@@ -4473,7 +4488,7 @@ impl Db {
     pub fn session_events(&self, session_id: i64) -> Result<Vec<RecentEvent>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT kind, substr(created_at, 1, 10), body, commit_hash IS NOT NULL, id              FROM events WHERE session_id = ?1 ORDER BY id")?;
+            .prepare("SELECT kind, day(created_at), body, commit_hash IS NOT NULL, id              FROM events WHERE session_id = ?1 ORDER BY id")?;
         let rows = stmt.query_map([session_id], |r| {
             Ok(RecentEvent {
                 id: r.get(4)?,
@@ -4613,7 +4628,7 @@ impl Db {
     /// including the boundary cannot pull them back in.
     pub fn events_since(&self, project_id: i64, after: &str) -> Result<Vec<RecentEvent>> {
         let mut stmt = self.conn.prepare(
-            "SELECT kind, substr(created_at, 1, 10), body, commit_hash IS NOT NULL, id              FROM events WHERE project_id = ?1 AND created_at >= ?2 AND session_id IS NULL              AND kind NOT IN ('wish', 'next', 'withdrawn') ORDER BY created_at DESC, id DESC",
+            "SELECT kind, day(created_at), body, commit_hash IS NOT NULL, id              FROM events WHERE project_id = ?1 AND created_at >= ?2 AND session_id IS NULL              AND kind NOT IN ('wish', 'next', 'withdrawn') ORDER BY created_at DESC, id DESC",
         )?;
         let rows = stmt.query_map(params![project_id, after], |r| {
             Ok(RecentEvent {
@@ -5157,7 +5172,7 @@ impl Db {
     /// screen becomes slow enough that it stops being opened.
     pub fn all_asked_wishes(&self) -> Result<Vec<AskedOf>> {
         let mut stmt = self.conn.prepare(
-            "SELECT e.id, e.body, asker.name, target.name, substr(e.created_at, 1, 10) FROM events e \
+            "SELECT e.id, e.body, asker.name, target.name, day(e.created_at) FROM events e \
                JOIN projects asker ON asker.id = e.asked_by \
                JOIN projects target ON target.id = e.project_id \
               WHERE e.kind = 'wish' AND target.retired_at IS NULL \
@@ -5430,6 +5445,30 @@ fn stamp(at: jiff::Timestamp) -> String {
 /// counted from UTC, three hours west of it, that was the day after.
 pub fn today() -> String {
     jiff::ZonedDateTime::now().date().to_string()
+}
+
+/// The day a moment of the record fell on for the person who reads it, by the
+/// machine's clock.
+///
+/// The record keeps its moments in UTC, and a day cut out of one is another
+/// day: three hours west of it, an evening's work was dated tomorrow. A day
+/// that was written down without an hour is kept as its midnight, and is that
+/// day wherever it is read.
+pub fn day_of(moment: &str) -> String {
+    let bare = || moment.split(['T', ' ']).next().unwrap_or(moment).to_string();
+    if moment.ends_with("T00:00:00Z") {
+        return bare();
+    }
+    match moment.parse::<jiff::Timestamp>() {
+        Ok(at) => at.to_zoned_datetime(jiff::tz::TimeZone::system()).date().to_string(),
+        Err(_) => bare(),
+    }
+}
+
+/// The day `days` before today.
+pub fn day_before(days: i64) -> String {
+    let today = jiff::ZonedDateTime::now().date();
+    today.saturating_sub(jiff::Span::new().days(days)).to_string()
 }
 
 /// Whether a day has gone by. The day itself is not past: a question due

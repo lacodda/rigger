@@ -160,11 +160,10 @@ pub fn moment(seconds: i64) -> String {
     jiff::Timestamp::from_second(seconds).map(|t| t.to_string()).unwrap_or_default()
 }
 
-/// A UNIX timestamp as the day it fell on, in UTC.
-pub fn day(seconds: i64) -> String {
-    jiff::Timestamp::from_second(seconds)
-        .map(|t| t.to_string().split('T').next().unwrap_or_default().to_string())
-        .unwrap_or_default()
+/// The day someone made a commit, by their own clock: git writes the offset
+/// beside the moment, so the answer is the same on every machine that reads it.
+pub fn day(person: &furca_core::Person) -> String {
+    person.time.split('T').next().unwrap_or_default().to_string()
 }
 
 #[cfg(test)]
@@ -172,16 +171,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_timestamp_becomes_the_day_it_fell_on_in_utc() {
-        // UTC, not the machine's zone: the same tag must date the same way
-        // on every machine that reads it, and a release read here and abroad
-        // cannot land on two different days of the calendar.
-        assert_eq!(day(1788508019), "2026-09-04"); // 07:46 UTC
-        assert_eq!(day(0), "1970-01-01");
-        // Either side of midnight UTC, which is where a local zone would
-        // silently shift the answer by a day.
-        assert_eq!(day(1788479999), "2026-09-03"); // 23:59:59 UTC
-        assert_eq!(day(1788480000), "2026-09-04"); // 00:00:00 UTC
+    fn a_commit_is_of_the_day_its_author_had() {
+        let by = |time: &str| furca_core::Person {
+            name: "Fixture".to_string(),
+            email: "fixture@example.com".to_string(),
+            time: time.to_string(),
+            seconds: 0,
+        };
+        // One moment, late in an evening and early on the next morning.
+        assert_eq!(day(&by("2026-12-27T21:51:44-03:00")), "2026-12-27");
+        assert_eq!(day(&by("2026-12-28T00:51:44+00:00")), "2026-12-28");
     }
 
     #[test]

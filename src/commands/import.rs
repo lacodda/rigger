@@ -146,7 +146,7 @@ pub(crate) fn import_hub(project: &str, hub_dir: Option<&Path>, check: bool, jso
             Some(at) => println!(
                 "note: {} is retired since {}: only its texts and files were read",
                 project.name,
-                at.split('T').next().unwrap_or(at)
+                crate::db::day_of(at)
             ),
             None => println!("note: {} is the line's own place: only its texts and files were read", project.name),
         }

@@ -76,7 +76,7 @@ $ rigger find budget --project sample --kind decision
 
 The project column disappears when the search is for one project. `--kind` takes any kind an event can have - `decision`, `finding`, `pitfall`, `change`, `question`, `wish` - and may be given more than once: `--kind finding --kind pitfall` is either.
 
-`--since` keeps what was recorded on that day or after it. It takes a day, `2026-11-06`, or a span back from today - `30d`, `4w`, a bare `30` - or `today`. A span is what a ritual can write once and mean every month; a day is what you copy out of a release note. A document or a piece of prose is kept when it last changed on or after the day.
+`--since` keeps what was recorded on that day or after it. It takes a day, `2026-11-06`, or a span back from today - `30d`, `4w`, a bare `30` - or `today`. A span is what a ritual can write once and mean every month; a day is what you copy out of a release note. A document or a piece of prose is kept when it last changed on or after the day. Days, asked for and shown, are those of this machine's clock.
 
 A piece of prose whose day the record [does not know](/rigger/reference/doc/#the-day-of-a-piece) cannot be placed, so it is left out - and counted, because an answer that kept quiet about it would read as "nothing there changed":
 

@@ -155,7 +155,7 @@ pub fn render_document(doc: &FoundDoc, show_project: bool) -> String {
     if show_project {
         out.push_str(&format!("{:<12} ", truncate(&doc.project, 12)));
     }
-    let day = doc.updated_at.as_deref().map_or("unknown", |at| at.split('T').next().unwrap_or(at));
+    let day = doc.updated_at.as_deref().map_or_else(|| "unknown".to_string(), crate::db::day_of);
     out.push_str(&format!("{day:<10}  {:<9} ", truncate(&doc.kind, 9)));
     out.push_str(&truncate(&doc.snippet.split_whitespace().collect::<Vec<_>>().join(" "), 90));
     out.push('\n');

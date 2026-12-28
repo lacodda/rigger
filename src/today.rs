@@ -16,7 +16,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use crate::checks::{Checks, Standing};
-use crate::commands::{day_before, inbox};
+use crate::commands::inbox;
 use crate::db::{CurrentStage, Db, Kind, Project, by_theme, is_milestone, is_open_status};
 use crate::delivery::Delivery;
 use crate::queue::{self, Candidate};
@@ -147,7 +147,7 @@ pub struct Place {
 
 /// Every project in the work: the ones that come round more often first.
 pub fn rows(db: &Db) -> Result<Vec<Row>> {
-    let since = day_before(LATELY);
+    let since = crate::db::day_before(LATELY);
     let waiting = inbox::gather(db, None)?;
     let mut ids: HashMap<&str, Vec<i64>> = HashMap::new();
     for (project, id) in waiting

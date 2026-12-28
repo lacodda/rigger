@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use super::print_json;
 use super::profile::make_record;
-use super::skill::install_line;
+use super::skill::{install_skill, taken_away};
 use crate::db::Db;
 use crate::{open, paths, settings, skill};
 
@@ -56,11 +56,12 @@ pub(crate) fn connect(json: bool) -> Result<()> {
     let (assistant, _) = open::assistant();
     let found = answers(&assistant);
     // Nothing is written into the home of a program that is not there.
+    let mut removed = Vec::new();
     let parts = found.then(|| {
         let settings = skill::assistant_dir().map(|dir| dir.join("settings.json"));
         (
             Part::or_refused(register(&assistant), None),
-            Part::or_refused(write_skill(&db), None),
+            Part::or_refused(write_skill(&db, &mut removed), None),
             match settings {
                 Ok(path) => Part::or_refused(add_hook(&path), Some(path)),
                 Err(why) => Part::or_refused(Err(why), None),
@@ -74,7 +75,7 @@ pub(crate) fn connect(json: bool) -> Result<()> {
         };
         return print_json(&serde_json::json!({
             "database": db.path(), "created": made.created,
-            "assistant": assistant, "found": found, "server": server, "skill": skill, "hook": hook,
+            "assistant": assistant, "found": found, "server": server, "skill": skill, "removed": removed, "hook": hook,
         }));
     }
 
@@ -86,6 +87,9 @@ pub(crate) fn connect(json: bool) -> Result<()> {
     };
     say("server", &server, "registered with the assistant, for every project");
     say("skill", &skill, "");
+    if let Some(gone) = taken_away(&removed) {
+        println!("{:<10} {gone}", "");
+    }
     say("hook", &hook, "");
     println!("\nThe assistant reads these when a session starts, so begin a new one.");
     if db.projects()?.is_empty() {
@@ -161,8 +165,9 @@ fn ourselves() -> Result<PathBuf> {
     Ok(path)
 }
 
-fn write_skill(db: &Db) -> Result<Part> {
-    let written = install_line(db, None, None, false)?;
+fn write_skill(db: &Db, removed: &mut Vec<PathBuf>) -> Result<Part> {
+    let written = install_skill(db, None, None, false)?;
+    *removed = written.removed;
     let state = match written.action {
         "wrote" => "added",
         "rewrote" => "updated",

@@ -147,7 +147,7 @@ impl Unfinished {
         }
         out.extend(self.undelivered.iter().chain(&self.checks).cloned());
         if let Some(sitting) = &self.sitting {
-            let day = day_of(sitting);
+            let day = crate::db::day_of(sitting);
             out.push(match self.sitting_live {
                 Some(true) => format!("a sitting at work since {day}"),
                 Some(false) => format!("a sitting left open since {day} by an assistant that has gone"),
@@ -1005,7 +1005,7 @@ fn candidate(s: &Standing, total: usize) -> Result<Candidate, Aside> {
         unfinished: (reason == Reason::Unfinished).then_some(unfinished),
         moved,
         waited: s.waited,
-        last_turn: s.last_turn.as_deref().map(day_of),
+        last_turn: s.last_turn.as_deref().map(crate::db::day_of),
         waiting: s.waiting,
         asked: s.asked,
         refactor: s.refactor,
@@ -1040,10 +1040,6 @@ fn in_order(a: &Candidate, b: &Candidate) -> Ordering {
                 .then_with(|| a.turn_at.cmp(&b.turn_at)),
         })
         .then_with(|| a.project.cmp(&b.project))
-}
-
-fn day_of(moment: &str) -> String {
-    moment.split(['T', ' ']).next().unwrap_or(moment).to_string()
 }
 
 /// What a project left unfinished holds, in a phrase.

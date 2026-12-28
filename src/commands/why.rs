@@ -92,10 +92,6 @@ fn list(events: &[Found]) {
     }
 }
 
-fn day(moment: &str) -> &str {
-    moment.split('T').next().unwrap_or(moment)
-}
-
 /// Where one task came from and what was said on the way.
 fn why_task(db: &Db, project: &Project, task: i64, json: bool) -> Result<()> {
     let why = why::of_task(db, project, task)?;
@@ -121,7 +117,7 @@ fn why_task(db: &Db, project: &Project, task: i64, json: bool) -> Result<()> {
     }
     let mut parts: Vec<(String, &[Found])> = vec![("What its words name".to_string(), named), ("Written about it".to_string(), about)];
     if let Some(after) = after {
-        let since = after.closed_at.as_deref().map(day).unwrap_or_default();
+        let since = after.closed_at.as_deref().map(crate::db::day_of).unwrap_or_default();
         parts.push((
             format!("Written while it was being done, after [{}] was closed on {since}", after.id),
             meanwhile,
@@ -145,7 +141,7 @@ fn why_task(db: &Db, project: &Project, task: i64, json: bool) -> Result<()> {
 
 fn task_line(task: &TaskFacts) -> String {
     let state = match &task.closed_at {
-        Some(at) if task.status == "done" => format!("done {}", day(at)),
+        Some(at) if task.status == "done" => format!("done {}", crate::db::day_of(at)),
         _ => task.status.clone(),
     };
     format!("[{}] {state} · {}", task.id, trim_to(&task.title, 200))
@@ -249,7 +245,7 @@ fn why_principle(principle: &str, project: Option<&str>, json: bool) -> Result<(
     );
     println!();
     for event in &events {
-        let day = event.at.split('T').next().unwrap_or(&event.at);
+        let day = crate::db::day_of(&event.at);
         let version = event.version.as_deref().map(|v| format!(" · {v}")).unwrap_or_default();
         println!("{day} · {}{version}", event.project);
         for line in event.body.lines() {

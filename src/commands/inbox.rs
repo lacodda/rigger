@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::blocker::age_marked;
 use crate::commands::ask::ask_lines;
 use crate::commands::task::card_of;
-use crate::commands::{day_before, days_since_utc, open_project, plural, print_json};
+use crate::commands::{days_since_utc, open_project, plural, print_json};
 use crate::db;
 use crate::db::Db;
 use crate::kasl;
@@ -352,7 +352,7 @@ fn print_asked(asked: &[db::AskedOf], one_project: bool) {
 pub(crate) fn digest(project: Option<&str>, since: &str, md: Option<&Path>, json: bool) -> Result<()> {
     let db = Db::open(&paths::db_path()?)?;
     let days = parse_days(since)?;
-    let from = day_before(days);
+    let from = db::day_before(days);
 
     let projects = match project {
         Some(name) => vec![open_project(&db, name)?],

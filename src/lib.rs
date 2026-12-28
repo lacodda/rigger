@@ -101,7 +101,7 @@ use crate::commands::queue::{
 };
 use crate::commands::session::{session_draft, session_end, session_start};
 use crate::commands::show::{show_context, show_project};
-use crate::commands::skill::{write_line_skill, write_skill};
+use crate::commands::skill::write_skill;
 use crate::commands::sync::sync_projects;
 use crate::commands::task::{
     task_active, task_alias, task_close, task_context, task_find, task_freeze, task_handoff, task_incoming, task_link, task_list, task_new, task_open,
@@ -341,21 +341,12 @@ fn run(cli: Cli) -> Result<()> {
         },
         Command::Adopt { root, hubs, check } => adopt_root(root.as_deref(), hubs.as_deref(), check, json),
         Command::Skill {
-            project,
             install,
             dir,
             replace,
             template,
             print_template,
-            line,
-        } => {
-            let install = install || dir.is_some();
-            if line {
-                write_line_skill(install, dir.as_deref(), replace, template.as_deref(), print_template, json)
-            } else {
-                write_skill(project.as_deref(), install, dir.as_deref(), replace, template.as_deref(), print_template, json)
-            }
-        }
+        } => write_skill(install || dir.is_some(), dir.as_deref(), replace, template.as_deref(), print_template, json),
         Command::Show { project } => show_project(&project, json),
         Command::Context { project, explain, budget } => show_context(&project, json, explain, budget),
         Command::Go { project, force } => go_on(project.as_deref(), force, json),

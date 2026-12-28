@@ -25,7 +25,7 @@ Recorded 'sample' at C:\dev\sample
   remote: https://github.com/acme/sample.git
 ```
 
-A directory with no `.git` is recorded as a **folder**: work made of files, with no repository. [`sync`](/rigger/reference/sync/) and [`doctor`](/rigger/reference/doctor/) do not ask git about it, and nothing nags about a sync it cannot have; the line's [skill](/rigger/reference/skill/) lists it, and its own skill is written from the [folder template](/rigger/reference/skill/#a-folder-with-no-repository). The registry [`export --line`](/rigger/reference/export/) publishes leaves it out - a folder has no public repository to point at.
+A directory with no `.git` is recorded as a **folder**: work made of files, with no repository. [`sync`](/rigger/reference/sync/) and [`doctor`](/rigger/reference/doctor/) do not ask git about it, and nothing nags about a sync it cannot have; the line's [skill](/rigger/reference/skill/) lists it and says what it is. The registry [`export --line`](/rigger/reference/export/) publishes leaves it out - a folder has no public repository to point at.
 
 ```console
 $ rigger project add C:\notes\stories
@@ -104,7 +104,7 @@ $ rigger project show sample --json
 }
 ```
 
-Timestamps are UTC in RFC 3339. A new project has weight 2.
+Timestamps are UTC in RFC 3339; a day printed for a person is the day it was by this machine's clock. A new project has weight 2.
 
 The commands that record or change a project - `add`, `service`, `set`, `mark`, `retire` and `unretire` - print the same object under `--json`.
 
@@ -201,7 +201,7 @@ $ rigger project set stories --about "A library of short stories, one idea each"
 stories: "A library of short stories, one idea each"
 ```
 
-What a project is has always come from the manifest that publishes it: the `description` of a manifest at the root - a `Cargo.toml`'s `[package]`, then its `[workspace.package]`, then a `package.json` - and only when the root says nothing, the workspace member that ships (the crate or package named after the project, or `<project>-cli`). A root speaks for the repository and a member for its part: read the other way round, a desktop app was described as its command-line crate. A folder of texts has no manifest, and its skill told every session it was "a project recorded in rigger". The line is what the project's [skill](/rigger/reference/skill/) says in its description, what the line's skill lists beside its name, and what [`show`](/rigger/reference/show/) prints under it.
+What a project is has always come from the manifest that publishes it: the `description` of a manifest at the root - a `Cargo.toml`'s `[package]`, then its `[workspace.package]`, then a `package.json` - and only when the root says nothing, the workspace member that ships (the crate or package named after the project, or `<project>-cli`). A root speaks for the repository and a member for its part: read the other way round, a desktop app was described as its command-line crate. A folder of texts has no manifest, and every session was told it was "a project recorded in rigger". The line is what the assistant's [skill](/rigger/reference/skill/) lists beside its name, and what [`show`](/rigger/reference/show/) prints under it.
 
 It is refused where a manifest already describes the project, and the refusal quotes it: the manifest is what the registries publish, and a second line in the record would be a second truth that the first edit to either would make disagree. Should a manifest gain a description later, the manifest's is the one in force.
 
@@ -211,7 +211,7 @@ error: sample is described by its manifest: "A sample product"
 Change the description there; a second line in the record would be a second truth.
 ```
 
-The line is one line, and angle brackets are refused - it goes into a skill's description, and a `<` there breaks the catalogue an assistant parses for every skill around it. With no flags, `set` says which line is in force and where it comes from. `--no-about` takes it off.
+The line is one line. With no flags, `set` says which line is in force and where it comes from. `--no-about` takes it off.
 
 ## `rigger project mark <name>`
 
@@ -270,7 +270,7 @@ Weight 0 is not this. A project at weight 0 is worked on when asked: the line's 
 
 `--why` is required: a retirement is a decision, and it is recorded as one against the project before the door closes. What the project leaves open - questions, wishes, tasks - is counted and left as it was, part of its history rather than tidied away on its behalf.
 
-Nothing new is recorded against it afterwards. `note`, `wish`, `session start`, `open`, `gate`, `version add` and `plan`, `link add`, `doc add`, `skill`, `sync` and `import` refuse it by name; so do the MCP tools that write. Below them the database refuses on its own: new events, sittings, stages and tasks of a retired project are rejected by the schema, whatever writes them. What it already holds can still be edited - a wish sorted with [`resolve`](/rigger/reference/resolve/), a task closed - so that it can be tidied; an answer to one of its questions is a new decision, and is refused.
+Nothing new is recorded against it afterwards. `note`, `wish`, `session start`, `open`, `gate`, `version add` and `plan`, `link add`, `doc add`, `sync` and `import` refuse it by name; so do the MCP tools that write. Below them the database refuses on its own: new events, sittings, stages and tasks of a retired project are rejected by the schema, whatever writes them. What it already holds can still be edited - a wish sorted with [`resolve`](/rigger/reference/resolve/), a task closed - so that it can be tidied; an answer to one of its questions is a new decision, and is refused.
 
 ```console
 $ rigger note attic --kind decision "Paint it after all"

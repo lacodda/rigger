@@ -191,7 +191,7 @@ pub fn adopt(db: &Db, root: &Path, hubs: Option<&Path>, check: bool) -> Result<V
             // Taken out of the work: its checkout is still on disk, and
             // reading it again would add to a history that is closed.
             Some(project) if project.retired_at.is_some() => {
-                let day = project.retired_at.as_deref().and_then(|at| at.split('T').next()).unwrap_or_default();
+                let day = project.retired_at.as_deref().map(crate::db::day_of).unwrap_or_default();
                 adopted.name = project.name.clone();
                 adopted.status = Status::Skipped(format!("retired since {day}"));
                 None

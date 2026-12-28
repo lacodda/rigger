@@ -315,11 +315,10 @@ fn read_tags(repo: &Repository) -> Result<Vec<Tag>> {
     let mut tags = Vec::new();
     for tag in refs.tags.into_iter().filter(|t| names_a_version(&t.name)) {
         let Some(commit) = crate::git::commit(repo, &tag.target)? else { continue };
-        let seconds = commit.committer.seconds;
         tags.push(Tag {
             version: tag.name,
-            date: day(seconds),
-            moment: moment(seconds),
+            date: day(&commit.committer),
+            moment: moment(commit.committer.seconds),
         });
     }
     Ok(tags)
@@ -377,7 +376,7 @@ fn read_history(repo: &Repository, newest_tag: Option<&str>) -> Result<History> 
             changes: Vec::new(),
         });
     };
-    let last_commit_at = Some(day(head.committer.seconds));
+    let last_commit_at = Some(day(&head.committer));
 
     // What the newest tag cannot reach - `git log <tag>..HEAD` - so that a
     // branch begun before the release and merged after it counts as new

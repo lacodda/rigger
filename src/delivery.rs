@@ -297,7 +297,7 @@ pub fn record(db: &crate::db::Db, project: &crate::db::Project, word: &Word) -> 
     let version = tag_version(word.tag)?;
     let registries = word.registries.iter().map(|r| registry(r)).collect::<Result<Vec<_>>>()?;
     let moment = crate::db::now();
-    let day = moment.split('T').next().unwrap_or_default().to_string();
+    let day = crate::db::day_of(&moment);
     // An early build closes no version, and how far it got is not kept: nothing
     // waits for it, and the event below says what the engine did.
     let early = crate::db::is_early(&version);
