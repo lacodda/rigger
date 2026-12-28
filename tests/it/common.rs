@@ -109,14 +109,25 @@ pub fn program(dir: &Path, name: &str, windows: &str, unix: &str) -> PathBuf {
         path
     } else {
         let path = dir.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{unix}\n")).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        let text = dir.join(format!("{name}.sh"));
+        std::fs::write(&text, format!("#!/bin/sh\n{unix}\n")).unwrap();
+        put_program(&text, &path);
         path
     }
+}
+
+/// Puts a program where a test will start it from.
+///
+/// Another process writes it on Unix. Written by this one, the file could still
+/// be open for writing in a child another test was starting at that moment, and
+/// Linux refuses to run a program that is: "Text file busy", one run in many.
+pub fn put_program(from: &Path, to: &Path) {
+    if cfg!(windows) {
+        std::fs::copy(from, to).unwrap();
+        return;
+    }
+    let put = std::process::Command::new("install").args(["-m", "755"]).arg(from).arg(to).status().unwrap();
+    assert!(put.success(), "{} was not put in its place", to.display());
 }
 
 /// An ffmpeg that takes every recording for one of ninety seconds and every

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command;
 use serde_json::Value;
 
-use crate::common::releases;
+use crate::common::{put_program, releases};
 
 /// This program copied to where an installer would have put it, over a page of
 /// releases of its own.
@@ -23,7 +23,7 @@ impl Installed {
         let bin = dir.path().join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let exe = bin.join(NAME);
-        std::fs::copy(env!("CARGO_BIN_EXE_rigger"), &exe).unwrap();
+        put_program(Path::new(env!("CARGO_BIN_EXE_rigger")), &exe);
         let place = releases(stable, tags, dir.path());
         Installed { dir, exe, place }
     }
