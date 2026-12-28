@@ -5,7 +5,7 @@
 //! that is out already does.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 use crate::common::{commit, git};
 
@@ -25,23 +25,35 @@ fn released(data: &Path) -> PathBuf {
     root
 }
 
-/// What the script says of the commit, and the outputs it leaves for the job.
-fn asked(root: &Path, branch: &str, event: &str) -> (String, String) {
+fn run(root: &Path, branch: &str, event: &str) -> Output {
     let outputs = root.with_extension("outputs");
     let _ = std::fs::remove_file(&outputs);
-    let run = Command::new("node")
+    Command::new("node")
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/release-due.mjs"))
         .current_dir(root)
         .env("GITHUB_REF_NAME", branch)
         .env("GITHUB_EVENT_NAME", event)
         .env("GITHUB_OUTPUT", &outputs)
         .output()
-        .expect("node runs the script, as it does in CI");
+        .expect("node runs the script, as it does in CI")
+}
+
+/// What the script says of the commit, and the outputs it leaves for the job.
+fn asked(root: &Path, branch: &str, event: &str) -> (String, String) {
+    let run = run(root, branch, event);
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
     (
         String::from_utf8(run.stdout).unwrap().trim().to_string(),
-        std::fs::read_to_string(&outputs).unwrap(),
+        std::fs::read_to_string(root.with_extension("outputs")).unwrap(),
     )
+}
+
+/// The window the release carries, built with `key` to tell its updates by.
+fn with_a_window(root: &Path, key: &str) {
+    let config = root.join("desktop/src-tauri/tauri.conf.json");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let text = serde_json::json!({ "plugins": { "updater": { "pubkey": key } } });
+    std::fs::write(&config, text.to_string()).unwrap();
 }
 
 #[test]
@@ -88,10 +100,8 @@ fn an_early_build_goes_out_from_its_own_branch_and_without_macos() {
     let data = tempfile::tempdir().unwrap();
     let root = released(data.path());
     std::fs::write(root.join("Cargo.toml"), "[workspace.package]\nversion = \"1.0.0-alpha.2\"\n").unwrap();
-    // A window that knows no key takes no update.
-    let config = root.join("desktop/src-tauri/tauri.conf.json");
-    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
-    std::fs::write(&config, r#"{ "plugins": { "updater": { "pubkey": "a key" } } }"#).unwrap();
+    // Whoever tries an early build can be asked to take the next one by hand.
+    with_a_window(&root, "");
     git(&root, &["add", "Cargo.toml", "desktop"]);
     commit(&root, "CHANGELOG.md.2", "chore(release): v1.0.0-alpha.2");
     let (said, outputs) = asked(&root, "next", "push");
@@ -104,6 +114,22 @@ fn an_early_build_goes_out_from_its_own_branch_and_without_macos() {
         asked(&root, "main", "push").0,
         "nothing to put out: v1.0.0-alpha.2 goes out from next, not from main"
     );
+}
+
+/// A window that knows no key takes no update, and everybody would have to
+/// replace theirs by hand.
+#[test]
+fn a_release_does_not_go_out_with_a_window_that_knows_no_key() {
+    let data = tempfile::tempdir().unwrap();
+    let root = released(data.path());
+    with_a_window(&root, "");
+    let refused = run(&root, "main", "push");
+    assert_eq!(refused.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&refused.stderr);
+    assert!(said.contains("names no key updates are signed with"), "{said}");
+
+    with_a_window(&root, "a key");
+    assert_eq!(asked(&root, "main", "push").0, "v0.3.0 goes out from this commit");
 }
 
 /// A branch the workflow does not run on puts nothing out, and says nothing.

@@ -14,7 +14,7 @@
 // In CI the answer goes to the job's outputs too: `due`, `version`, `early` and
 // `os`.
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 
 // The machines with macOS are few, and a push waited an hour for one: they take
 // a release, the daily run and whoever asks. An early build is not made for them.
@@ -49,12 +49,13 @@ function held() {
 
 const why = held()
 const due = why === undefined
-if (due && early) {
-  // A window that knows no key takes no update, and every copy of it would have
-  // to be replaced by hand.
-  const config = JSON.parse(readFileSync('desktop/src-tauri/tauri.conf.json', 'utf8'))
-  if (!config.plugins.updater.pubkey) {
-    console.error('desktop/src-tauri/tauri.conf.json names no key updates are signed with')
+const WINDOW = 'desktop/src-tauri/tauri.conf.json'
+if (due && !early && existsSync(WINDOW)) {
+  // A window that knows no key takes no update, and every copy of it has to be
+  // replaced by hand. That can be asked of whoever tries an early build, and of
+  // nobody else.
+  if (!JSON.parse(readFileSync(WINDOW, 'utf8')).plugins.updater.pubkey) {
+    console.error(`${WINDOW} names no key updates are signed with`)
     process.exit(1)
   }
 }
