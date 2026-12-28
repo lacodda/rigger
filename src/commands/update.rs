@@ -147,6 +147,9 @@ fn install(version: &str, program: &Path, quiet: bool) -> Result<()> {
     let mut command = if cfg!(windows) {
         let mut command = Command::new("powershell");
         command.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
+        // Begun from a newer PowerShell it would be handed that one's modules,
+        // which it cannot run.
+        command.env_remove("PSModulePath");
         command
     } else {
         Command::new("sh")
