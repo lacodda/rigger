@@ -161,6 +161,11 @@ impl Db {
         conn.create_scalar_function("day", 1, FunctionFlags::SQLITE_UTF8, |given| {
             Ok(given.get::<Option<String>>(0)?.as_deref().map(day_of))
         })?;
+        // `answer_to(answer, kind, id, body)`: the decision an answer is.
+        conn.create_scalar_function("answer_to", 4, FunctionFlags::SQLITE_UTF8, |given| {
+            let text = |n| given.get::<String>(n);
+            Ok(crate::context::answer_to(&text(0)?, &text(1)?, given.get(2)?, &text(3)?))
+        })?;
         Ok(Db {
             conn,
             path: path.to_path_buf(),

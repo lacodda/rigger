@@ -46,6 +46,9 @@ pub fn at(db: &Path, schema: usize) -> rusqlite::Connection {
     }
     let conn = rusqlite::Connection::open(db).unwrap();
     conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+    // Migration 59 words the decisions it finds; an empty record has none.
+    conn.create_scalar_function("answer_to", 4, rusqlite::functions::FunctionFlags::SQLITE_UTF8, |given| given.get::<String>(0))
+        .unwrap();
     for (i, sql) in migrations::MIGRATIONS.iter().take(schema).enumerate() {
         let target = i + 1;
         conn.execute_batch(&format!("BEGIN; {sql} PRAGMA user_version = {target}; COMMIT;"))

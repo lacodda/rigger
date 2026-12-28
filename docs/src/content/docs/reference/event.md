@@ -87,6 +87,14 @@ The event in the form a write prints it - [`note`](/rigger/reference/note/) and 
 | `event.commit_hash` | string or null | The commit a change was read from, whole; null for what a person wrote. |
 | `event.waits_for` | string or null | Whom a [blocker](/rigger/reference/go/#when-something-out-of-reach-stops-the-tag) waits for, `owner` or `service`; null for anything else. |
 | `event.asked_in` | integer | The question it was [put into](/rigger/reference/resolve/#put-into-another), and is asked in now; absent from any other event. |
+| `event.answer` | object | The decision that answers it; absent while nothing does. |
+| `event.answer.id` | integer | Its id. |
+| `event.answer.kind` | string | `decision`. |
+| `event.answer.body` | string | Its text, whole. |
+| `event.answers` | object | What this decision is the answer to; absent from any other event. |
+| `event.answers.id` | integer | Its id. |
+| `event.answers.kind` | string | `answered` for a question, `sorted` for a wish, `cleared` for a blocker. |
+| `event.answers.body` | string | Its text, whole. |
 | `event.corrected` | array | What it said before, oldest first; absent from an event never put right. |
 | `event.corrected[]` | object | One of those texts. |
 | `event.corrected[].said` | string | The text, whole. |

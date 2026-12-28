@@ -742,6 +742,32 @@ pub fn headline(text: &str) -> String {
     shorten(&first_sentence(&first.replace("**", "")), HEAD_CHARS)
 }
 
+/// A first line of this many characters or fewer says little without what it
+/// answers.
+const SHORT_ANSWER: usize = 60;
+
+/// The decision an answer is: what was said, and of what.
+///
+/// A list shows the first line of a decision. A short one - "yes", "the second
+/// one" - has its question beside it there; a long one speaks for itself, and
+/// the question is named under the answer.
+pub fn answer_to(answer: &str, kind: &str, id: i64, asked: &str) -> String {
+    let answer = answer.trim();
+    let asked = headline(asked);
+    let (first, rest) = answer.split_once('\n').unwrap_or((answer, ""));
+    if first.chars().count() <= SHORT_ANSWER {
+        let rest = if rest.is_empty() { String::new() } else { format!("\n{rest}") };
+        return format!("{} - {asked} [{id}]{rest}", first.trim_end().trim_end_matches(['.', ':']));
+    }
+    let of = match kind {
+        "wish" | "sorted" => "wish",
+        "blocker" | "cleared" => "blocker",
+        "moved" | "returned" => "place in the queue",
+        _ => "question",
+    };
+    format!("{answer}\n\nOn the {of} [{id}]: {asked}")
+}
+
 /// What the packet says when the budget left questions out. They are the
 /// owner's and the inbox lists every one, so it points there.
 fn questions_footer(omitted: usize, project: &str) -> String {
@@ -1424,9 +1450,15 @@ pub fn render_whole(event: &EventWritten) -> String {
             out.push_str(&format!("put off until {day}\n"));
         }
     }
+    if let Some(answer) = &event.answer {
+        out.push_str(&format!("answered in [{}]: {}\n", answer.id, headline(&answer.body)));
+    }
     out.push('\n');
     out.push_str(event.body.trim_end());
     out.push('\n');
+    if let Some(asked) = &event.answers {
+        out.push_str(&format!("\n[{}] {} · whole:\n\n{}\n", asked.id, asked.kind, asked.body.trim_end()));
+    }
     // Newest first: each is what stood until the one above it was written.
     for before in event.corrected.iter().rev() {
         let day = crate::db::day_of(&before.at);
@@ -1490,6 +1522,22 @@ mod tests {
         // "v0.3.0" would otherwise cut the sentence at its first dot.
         let sentence = first_sentence("The rule holds since v0.3.0 for every project. And then more.");
         assert_eq!(sentence, "The rule holds since v0.3.0 for every project.");
+    }
+
+    #[test]
+    fn a_short_answer_has_its_question_beside_it_and_a_long_one_under_it() {
+        let asked = "**Which day is the release?**\n\nIt decides the notes.";
+        assert_eq!(answer_to("Friday.", "question", 7, asked), "Friday - Which day is the release? [7]");
+        assert_eq!(
+            answer_to("Friday\n\nAsk again in spring.", "question", 7, asked),
+            "Friday - Which day is the release? [7]\n\nAsk again in spring."
+        );
+        let long = "Friday, because the notes are read on a weekend and the support is awake on Monday.";
+        assert_eq!(
+            answer_to(long, "answered", 7, asked),
+            format!("{long}\n\nOn the question [7]: Which day is the release?")
+        );
+        assert!(answer_to(long, "sorted", 7, "Read ODS too").ends_with("\n\nOn the wish [7]: Read ODS too"));
     }
 
     #[test]

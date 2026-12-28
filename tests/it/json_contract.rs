@@ -696,6 +696,8 @@ fn fill(r: &mut Record, data: &Path) {
     let question = r.json("ask", &["ask", "beta", "Is the reader public?"]);
     let question_id = question["event"]["id"].as_i64().unwrap_or_default().to_string();
     r.json("resolve", &["resolve", &question_id, "Yes, from the start"]);
+    let answered = r.json("event", &["event", &question_id]);
+    r.json("event", &["event", &answered["event"]["answer"]["id"].to_string()]);
     r.json("ask", &["ask", "beta", "Which colour?", "--due", "2026-01-01"]);
 
     r.json("link add", &["link", "add", "alpha@v0.3.0", "beta@v0.1.0", "--note", "the shared reader"]);
