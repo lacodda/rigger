@@ -122,8 +122,15 @@ fn print_sync(report: &sync::Report, many: bool) {
             plural(report.changes_found_again as usize, "change", "changes")
         );
     }
-    for version in &report.untagged {
-        println!("  no tag     {version} is closed in the plan");
+    // Said on every run until somebody settles it, so in one line however many
+    // there are.
+    match report.untagged.as_slice() {
+        [] => {}
+        [version] => println!("  no tag     {version} is closed in the plan"),
+        [version, rest @ ..] => println!(
+            "  no tag     {version} and {} more are closed in the plan; `rigger doctor` names them",
+            rest.len()
+        ),
     }
     // A short delivery is said on every run until it is fixed: it is not
     // news but a standing fault, and the calendar counts the version as

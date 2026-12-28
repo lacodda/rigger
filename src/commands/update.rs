@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
+use crate::commands::connect::connected;
 use crate::commands::print_json;
 use crate::paths;
 use crate::releases::{self, Channel};
@@ -160,6 +161,9 @@ fn install(version: &str, program: &Path, quiet: bool) -> Result<()> {
         std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|entry| dunce::canonicalize(entry).is_ok_and(|entry| entry == dir)));
     if !on_path {
         command.env("RIGGER_NO_PATH", "1");
+    }
+    if !connected() {
+        command.env("RIGGER_NO_REGISTER", "1");
     }
     // What it says is news to a person, and in the way of a program.
     if quiet {
