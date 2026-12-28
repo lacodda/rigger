@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.69.0] - 2026-12-28
+
+### Bug Fixes
+- Count versions from the day the project is known
+- Count quiet days from the last commit as well
+- Name a wish from a list without the list's mark
+- Read a version without the brackets around it
+- Read the notes of a stage from standard input too
+
+### Documentation
+- Bring the registry of the line up to date
+
+### Features
+- Know a release by the way its repository tags it
+- Read changes from commits that keep no convention
+- Keep a clone of somebody else's out of the queue
+- Say what there is instead of nothing
+- Keep an answer as what was said, and of what
+
+### Testing
+- Type the guide that moves a hub in
+- Read an answer and a number as they are kept now
+
 ## [0.68.0] - 2026-12-28
 
 ### Bug Fixes
