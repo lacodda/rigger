@@ -49,6 +49,7 @@ mod refactor;
 mod registry;
 mod reimport;
 mod release_consistency;
+mod release_due;
 mod renumber;
 mod retire;
 mod rules;

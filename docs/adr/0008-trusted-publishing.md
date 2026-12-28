@@ -1,6 +1,6 @@
 # ADR 0008: Registry publishing via OIDC trusted publishing
 
-- Status: accepted
+- Status: accepted, amended by [0016](0016-a-release-goes-out-in-one-pass.md)
 - Date: 2026-09-04
 
 ## Context
