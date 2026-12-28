@@ -44,6 +44,7 @@ mod names;
 mod names_typed;
 mod one_skill;
 mod owner;
+mod pages;
 mod plan;
 mod profile;
 mod prose;

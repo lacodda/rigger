@@ -120,10 +120,11 @@ Set the next step for sample; the next session starts from it
 $ rigger session end sample
 Session on sample closed, open since 2026-10-07T13:14:59Z.
 
+shipped v0.1.0
 recorded 1 finding
 closed 2 tasks
 next: Start the charts from the report's table
-copied the database to C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.v27-20261007-131500.bak.gz
+copied the database to C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.v57-20261007-131500.bak.gz
 
 Write it into a diary with: rigger session end sample --diary <file>
 ```
@@ -154,6 +155,7 @@ Reads every spreadsheet you have
 
 path       C:\dev\sample
 remote     https://github.com/acme/sample.git
+weight     2
 
 Last shipped v0.1.0 on 2026-10-07
 1 version planned, 1 task open
@@ -199,10 +201,7 @@ Which project comes next, across all of them, and why:
 ```console
 $ rigger queue
 Next: sample  v0.2.0 · Charts
-  its turn: last turn 2026-10-07, at weight 2
-
-Left out
-  archive  weight 0 - worked on when asked
+  its turn: 0 turns since its last, at weight 2
 ```
 
 [`rigger go`](/rigger/reference/go/) starts the assistant on that project. Each project comes round by its weight - a new one has 2, and [`rigger priority`](/rigger/reference/priority/) shows or changes it:

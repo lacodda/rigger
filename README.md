@@ -62,10 +62,11 @@ sample:
 $ rigger session end sample
 Session on sample closed, open since 2026-10-07T13:14:59Z.
 
+shipped v0.1.0
 recorded 1 finding
 closed 2 tasks
 next: Start the charts from the report's table
-copied the database to C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.v27-20261007-131500.bak.gz
+copied the database to C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.v57-20261007-131500.bak.gz
 
 Write it into a diary with: rigger session end sample --diary <file>
 ```
@@ -88,11 +89,12 @@ $ rigger why sample v0.1.0
 v0.1.0 · First light — shipped 2026-10-07
 the work from the start of the record
 
-2026-10-07  decision  Read sheets with one library, not two
-2026-10-07  answered  Which file formats come first?
-2026-10-07  finding   A merged cell is read as its first cell
-2026-10-07  change    feat: read a sheet
-2026-10-07  change    feat: write the report
+2026-10-07  decision  [1] Read sheets with one library, not two
+2026-10-07  answered  [2] Which file formats come first?
+2026-10-07  finding   [3] A merged cell is read as its first cell
+2026-10-07  change    [4] feat: read a sheet
+2026-10-07  change    [5] feat: write the report
+(Any [id] above reads whole with `rigger event <id>`.)
 ```
 
 With a line of products, one command is the whole routine: it works out which project comes next, and starts your assistant on it. A turn left unfinished comes back before anything new begins:
