@@ -4,6 +4,8 @@ use anyhow::Result;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+use crate::assistant::{Assistant, Standing};
+use crate::commands::connect::ourselves;
 use crate::commands::profile::backup_state;
 use crate::commands::{days_since_utc, plural};
 use crate::context;
@@ -257,6 +259,8 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
     // record with nothing in it - the failure reads as "this project has no
     // history", which is the most misleading thing rigger could say.
     let server = mcp::self_check(&db);
+    let assistants: Vec<Standing> = Assistant::ALL.into_iter().filter_map(|one| one.standing(&profile_name)).collect();
+    let program = ourselves()?;
 
     // Where the plan and git disagree. Reported, never corrected: the record
     // cannot prove a tag's absence - it may simply not have been fetched -
@@ -329,6 +333,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                     Ok(check) => serde_json::to_value(check)?,
                     Err(e) => serde_json::json!({ "error": format!("{e:#}") }),
                 },
+                "assistants": assistants,
                 "backup": {
                     "newest_at": newest_backup,
                     "age_days": backup_age,
@@ -402,6 +407,9 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
             plural(check.prompts, "prompt", "prompts")
         ),
         Err(e) => println!("mcp:       does not answer: {e:#}"),
+    }
+    for one in &assistants {
+        println!("{:<10} {}", format!("{}:", one.assistant.command()), one.line(&program));
     }
     match backup_age {
         None => println!("backup:    none - one file, no copy of it; run `rigger backup`"),

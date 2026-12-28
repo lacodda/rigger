@@ -183,6 +183,37 @@ fn without_an_assistant_there_is_a_record_and_nothing_else() {
     }
 }
 
+/// The doctor reads what each of them has, and says the command that is missing.
+#[test]
+fn the_doctor_says_how_each_assistant_stands() {
+    let data = tempfile::tempdir().unwrap();
+    assistant(data.path(), "codex");
+    assistant(data.path(), "gemini");
+    let mut one = connect(data.path());
+    one.arg("codex").assert().success();
+    let doctor = || {
+        let mut cmd = rigger(data.path());
+        cmd.arg("doctor").env("PATH", data.path().join("a bin")).env_remove("RIGGER_SKILLS_DIR");
+        let out = cmd.assert().success();
+        String::from_utf8(out.get_output().stdout.clone()).unwrap()
+    };
+    // The program that stands in for it keeps no settings of its own.
+    let told = doctor();
+    assert!(
+        told.contains("codex:     connected in part, without the server; `rigger connect codex`"),
+        "{told}"
+    );
+    assert!(told.contains("gemini:    not connected; `rigger connect gemini` does it"), "{told}");
+    assert!(!told.contains("claude:"), "{told}");
+
+    let config = data.path().join("codex").join("config.toml");
+    let here = assert_cmd::cargo::cargo_bin("rigger");
+    std::fs::write(&config, format!("[mcp_servers.rigger]\ncommand = '{}'\n", here.display())).unwrap();
+    assert!(doctor().contains("codex:     connected: the server, the skill, the hooks"), "{}", doctor());
+    std::fs::write(&config, "[mcp_servers.rigger]\ncommand = '/gone/rigger'\n").unwrap();
+    assert!(doctor().contains("codex:     starts /gone/rigger, which is not there"), "{}", doctor());
+}
+
 /// Whose conversation a sitting is, each says in its own way, and Codex tells a
 /// hook in its input alone.
 #[test]

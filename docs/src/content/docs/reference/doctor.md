@@ -20,6 +20,8 @@ tasks:     0
 sessions:  0
 events:    0
 mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
+claude:    connected: the server, the skill, the hooks
+codex:     not connected; `rigger connect codex` does it
 backup:    today, 3 copies kept
 elsewhere: today, 9 copies kept in D:\copies\line-7cfe8835
 ```
@@ -37,6 +39,8 @@ With `--json`:
 ```
 
 Before `init`, only `profile`, `database` and `initialised` (false) are printed.
+
+Each [assistant](/rigger/reference/connect/) found on the `PATH` has a line (v0.70.0): connected, connected in part, or not at all, with the command that puts it right; and whether the server it starts is this rigger, another one, or a program that is no longer there. What it cannot see is whether Codex has been told to trust its hooks.
 
 <!-- json: doctor -->
 | Field | Type | Meaning |
@@ -57,6 +61,13 @@ Before `init`, only `profile`, `database` and `initialised` (false) are printed.
 | `mcp.protocol` | string | The MCP protocol version it speaks. |
 | `mcp.tools` | integer | How many tools it offers. |
 | `mcp.prompts` | integer | How many prompts it offers. |
+| `assistants` | array | The assistants on this machine, and what each has of the record. |
+| `assistants[]` | object | One of them. |
+| `assistants[].assistant` | string | `claude`, `codex` or `gemini`. |
+| `assistants[].name` | string | What it calls itself. |
+| `assistants[].server` | string or null | The program it starts as the record's server; null when it has none. |
+| `assistants[].skill` | string or null | The file of the line's skill; null when there is none. |
+| `assistants[].hooks` | string or null | The file its hooks are in; null when it has none of rigger's. |
 | `backup` | object | How old the newest database copy is. |
 | `backup.newest_at` | string or null | When the newest copy was taken, in RFC 3339 UTC; null when there is none. |
 | `backup.age_days` | integer or null | Whole days since then; null when there is no copy. |
