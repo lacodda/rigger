@@ -140,6 +140,8 @@ One line per [document](/rigger/reference/doc/) - its kind, its title, when it l
 
 The documents themselves are not in the packet: a vision runs to thousands of characters and would eat it whole. But a session that does not know a vision exists cannot ask for it, and the commonest way to contradict one is not to have heard of it.
 
+The vision, the decisions and the rituals are always named. Of the notes, which a project gathers for years, the eight that changed last are, with a count of the older ones: ``(24 older notes: `rigger doc list sample`)``.
+
 ## The code
 
 What the modules under work are, a line each (v0.55.0), so that a session does not open file after file to find out where a thing lives. rigger has no index of the code; [nooma](https://github.com/lacodda/nooma), the line's offline search, has one, and says of each module what its own opening comment says. Where nooma is not installed, or has not read the repository, the packet is simply without this section.
@@ -320,12 +322,13 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `events[].kind` | string | The event's kind, such as `decision`, `finding`, `pitfall` or `change`. |
 | `events[].date` | string | The day it was recorded, `YYYY-MM-DD`. |
 | `events[].body` | string | The event's text. |
-| `documents` | array | The handwritten texts the project has; named, not included. |
+| `documents` | array | The handwritten texts the project has; named, not included. Of its notes, the eight that changed last. |
 | `documents[]` | object | One document. |
 | `documents[].kind` | string | The document's kind, such as `vision` or `rituals`. |
 | `documents[].slug` | string | The name `rigger doc show` takes. |
 | `documents[].title` | string | The document's title. |
 | `documents[].updated_at` | string | When it was last written, an RFC 3339 UTC moment. |
+| `documents_omitted` | integer | How many older notes are not among them. |
 | `code` | object or null | What the [modules under work](#the-code) are; `null` where nooma is not installed or has not read the repository. |
 | `code.commit` | string | The commit nooma read the repository at. |
 | `code.behind` | boolean | The repository has moved on since that commit. |

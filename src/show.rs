@@ -276,7 +276,8 @@ pub fn render(screen: &Screen) -> String {
     if !screen.documents.is_empty() || screen.files.count > 0 {
         out.push('\n');
         out.push_str("Written down:\n");
-        for doc in &screen.documents {
+        let (documents, omitted) = crate::db::foremost(screen.documents.clone());
+        for doc in &documents {
             let _ = writeln!(
                 out,
                 "  {:<9} {:<34} {}  rigger doc show {} {}",
@@ -286,6 +287,9 @@ pub fn render(screen: &Screen) -> String {
                 screen.name,
                 doc.slug
             );
+        }
+        if omitted > 0 {
+            let _ = writeln!(out, "  {}", crate::db::more_documents(omitted, &screen.name));
         }
         // The files are one line, not one each: a hub keeps a folder of
         // samples or a scrape in parts, and the screen is for finding them.

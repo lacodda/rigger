@@ -73,6 +73,10 @@ A [session](/rigger/reference/session/) holds a sitting together: what is record
 ```console
 $ rigger session start sample
 Session open on sample. Everything recorded now belongs to it.
+How the work is done here: `rigger rules sample`
+
+# sample
+...
 
 $ rigger note sample "A merged cell is read as its first cell" --kind finding
 Recorded a finding for sample
