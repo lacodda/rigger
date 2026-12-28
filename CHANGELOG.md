@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.71.0] - 2026-12-28
+
+### Bug Fixes
+- Leave out the commit a branch was cut from
+
+### Documentation
+- Show a day with tickets
+- Bring the registry of the line up to date
+
+### Features
+- Work on a ticket wherever a project is named
+- Call a card active once there is work in it
+- Lead tickets at a desk, in the queue, the morning and go
+- Write a desk a skill that answers to a ticket's key
+- Let an older rigger work on where nothing was changed
+
 ## [0.70.0] - 2026-12-28
 
 ### Breaking Changes
