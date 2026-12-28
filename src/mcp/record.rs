@@ -4,7 +4,7 @@
 use anyhow::{Context, Result, bail};
 
 use super::call::Call;
-use crate::asked::place_line;
+use crate::asked::{asked_already, asked_already_lines, place_line};
 use crate::commands::ask::due_day;
 use crate::commands::note::{in_brackets, what_follows, write_about};
 use crate::commands::session::{at_work, opened_line};
@@ -261,6 +261,9 @@ fn ask_owner(call: &Call, project: &Project, text: &str) -> Result<String> {
     let due = due.map(|day| format!(", due {day}")).unwrap_or_default();
     let mut said = format!("Asked the owner [{id}]; it waits in {}'s packet until they answer{due}.\n", project.name);
     said += &place_line(call.db, &project.name, id)?;
+    if change == Change::Added {
+        said += &asked_already_lines(id, &asked_already(call.db, id)?);
+    }
     Ok(said.trim_end().to_string())
 }
 

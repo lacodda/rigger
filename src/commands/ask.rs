@@ -3,7 +3,7 @@
 use anyhow::{Context, Result};
 
 use super::{print_json, working_project};
-use crate::asked::place_line;
+use crate::asked::{asked_already, asked_already_lines, place_line};
 use crate::db::{self, Ask, Asking, Change, Db};
 
 pub(crate) fn ask(project: &str, text: &str, shape: Asking, json: bool) -> Result<()> {
@@ -12,9 +12,13 @@ pub(crate) fn ask(project: &str, text: &str, shape: Asking, json: bool) -> Resul
     let due = due_day(shape.due)?;
     let shape = Asking { due: due.as_deref(), ..shape };
     let (id, change) = db.ask(project.id, text, &shape, "assistant")?;
+    let known = match change {
+        Change::Added => asked_already(&db, id)?,
+        _ => Vec::new(),
+    };
     if json {
         let event = db.event_written(id)?.context("the question just asked is not in the record")?;
-        return print_json(&serde_json::json!({ "event": event, "changed": change != Change::Unchanged }));
+        return print_json(&serde_json::json!({ "event": event, "changed": change != Change::Unchanged, "known": known }));
     }
     match change {
         Change::Added => println!("Asked the owner about {} [{id}]; it waits in the inbox until answered", project.name),
@@ -24,7 +28,7 @@ pub(crate) fn ask(project: &str, text: &str, shape: Asking, json: bool) -> Resul
     if let Some(due) = due.filter(|day| !day.is_empty()) {
         println!("  due {due}");
     }
-    print!("{}", place_line(&db, &project.name, id)?);
+    print!("{}{}", place_line(&db, &project.name, id)?, asked_already_lines(id, &known));
     Ok(())
 }
 
