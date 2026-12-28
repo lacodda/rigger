@@ -38,6 +38,24 @@ fn split(raw: &str) -> Option<(String, Vec<String>)> {
     Some((parts.next()?, parts.collect()))
 }
 
+/// The command a session is opened with, found on this machine: asked before
+/// anything is opened for it, or a sitting is begun and closed that nobody was
+/// at.
+pub fn ready() -> Result<String> {
+    let (program, _) = assistant();
+    // A path written out may leave `.exe` to the system.
+    if find(&program).or_else(|| find(&format!("{program}.exe"))).is_some() {
+        return Ok(program);
+    }
+    match chosen() {
+        Some(_) => bail!("cannot run `{program}`, which {ASSISTANT_ENV} names: it is not there"),
+        None => bail!(
+            "no coding assistant was found on the PATH ({}); install one and run `rigger connect`, or name the command you use in {ASSISTANT_ENV}",
+            Assistant::known()
+        ),
+    }
+}
+
 /// Runs the assistant in `dir`, handing it `message` as its first message.
 ///
 /// The child inherits this process's terminal - it is an interactive session,

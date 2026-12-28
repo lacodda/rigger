@@ -60,6 +60,18 @@ pub(crate) fn working_project(db: &Db, name: &str) -> Result<crate::db::Project>
     Ok(project)
 }
 
+/// What a record with nothing in it says of itself, wherever it is asked.
+pub(crate) const NO_PROJECT: &str =
+    "No project is recorded yet: `rigger project add <path>` records one, `rigger adopt <root>` every repository under a folder";
+
+/// The same where there may be projects, and none of them is worked on.
+pub(crate) const ADD_ONE: &str = "`rigger project add <path>` records one.";
+
+/// How a plan begins, said where there is none.
+pub(crate) fn plan_one(project: &str) -> String {
+    format!("Plan one: rigger version add {project} v0.1.0 --title \"<what it is>\" --task \"<a piece of it>\"")
+}
+
 /// A project named outright, or the one the working directory sits in.
 ///
 /// A hook has no project name to pass: the Stop hook of an assistant is

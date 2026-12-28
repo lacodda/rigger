@@ -181,3 +181,26 @@ fn a_sitting_whose_holder_died_is_taken_over() {
     db.end_session(sitting.id, "2026-11-22T11:00:00Z").unwrap();
     assert!(attendant.leave(&db).is_none());
 }
+
+/// Five pages show what `doctor` says of the server, and each had stayed at
+/// the number of tools there were when it was written.
+#[test]
+fn the_pages_say_how_many_tools_there_are() {
+    let said = format!(", {} tools, 1 prompt", listed().len());
+    let mut shown = 0;
+    for folder in ["", "guides", "reference"] {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/content/docs").join(folder);
+        for page in std::fs::read_dir(folder)
+            .unwrap()
+            .map(|page| page.unwrap().path())
+            .filter(|page| page.is_file())
+        {
+            let text = std::fs::read_to_string(&page).unwrap();
+            for line in text.lines().filter(|line| line.contains("answers - protocol")) {
+                assert!(line.ends_with(&said), "{}: {line}", page.display());
+                shown += 1;
+            }
+        }
+    }
+    assert!(shown >= 5, "{shown} pages show it");
+}

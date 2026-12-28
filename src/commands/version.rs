@@ -1,5 +1,6 @@
 //! `rigger version`: one version whole, and stages added to the plan or moved in it.
 
+use super::plan_one;
 use std::fmt::Write as _;
 
 use anyhow::{Context, Result, bail};
@@ -71,6 +72,8 @@ pub(crate) fn version_list(project: Option<&str>, all: bool, json: bool) -> Resu
                 plural(shipped as usize, "version", "versions"),
                 project.name
             )?;
+        } else {
+            writeln!(out, "{}", plan_one(&project.name))?;
         }
     }
     let width = lines.iter().map(|line| line.version.chars().count()).max().unwrap_or(0);

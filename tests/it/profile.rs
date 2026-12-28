@@ -93,7 +93,7 @@ fn a_profile_has_a_database_of_its_own_and_use_switches_every_command() {
 
     output(data.path(), &["profile", "use", "work"]);
     let list = output(data.path(), &["project", "list"]);
-    assert!(list.contains("No projects yet"), "the work profile has a record of its own: {list}");
+    assert!(list.contains("No project is recorded yet"), "the work profile has a record of its own: {list}");
     let show = output(data.path(), &["profile", "show"]);
     assert!(show.starts_with("work\n") && !show.contains("ids:"), "{show}");
     assert!(show.contains("trays:     C:\\work\\trays"), "{show}");

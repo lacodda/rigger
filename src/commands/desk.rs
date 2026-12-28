@@ -247,9 +247,8 @@ pub(crate) fn go_on_card(named: Option<&str>, force: bool, json: bool) -> Result
     let db = Db::current()?;
     let named = named.map(|name| card_named(&db, name)).transpose()?;
     let choice = choose(&db, desk::now(&db)?, named.as_ref(), force)?;
-    let (program, _) = open::assistant();
     if json {
-        return print_json(&as_json(&db, &choice, &program)?);
+        return print_json(&as_json(&db, &choice, &open::assistant().0)?);
     }
     let next = match choice {
         Choice::Start(next) => next,
@@ -269,6 +268,7 @@ pub(crate) fn go_on_card(named: Option<&str>, force: bool, json: bool) -> Result
         bail!("{} is a project, and not a card", next.card);
     };
     let at = workplace(&db, &place, card)?;
+    let program = open::ready()?;
     println!("Work on {}  {}", next.card, headline(&next.title));
     println!("  {}", desk::why(&next));
     if at.on_branch == Some(false) {

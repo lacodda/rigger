@@ -19,7 +19,7 @@ versions:  0
 tasks:     0
 sessions:  0
 events:    0
-mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
+mcp:       answers - protocol 2026-07-28, 22 tools, 1 prompt
 claude:    connected: the server, the skill, the hooks
 codex:     not connected; `rigger connect codex` does it
 backup:    today, 3 copies kept
@@ -199,7 +199,7 @@ versions:  3
 tasks:     1
 sessions:  0
 events:    1
-mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
+mcp:       answers - protocol 2026-07-28, 22 tools, 1 prompt
 backup:    today, 1 copy kept
 
 closed in the plan, no tag in git (1):

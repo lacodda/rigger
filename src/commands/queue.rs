@@ -1,5 +1,6 @@
 //! `rigger go`, `queue`, `priority`, `tail`, `refactor`, `ideas` and `config`: whose turn it is, and the numbers that decide it.
 
+use super::NO_PROJECT;
 use anyhow::{Result, bail};
 use std::path::Path;
 
@@ -113,7 +114,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     }
     let dir = Path::new(&project.path);
     open::check_dir(dir)?;
-    let (program, _) = open::assistant();
+    let program = open::ready()?;
     let message = go::first_message(&target, first_order(&db, &project)?.as_deref());
     if force && named.is_none() {
         let past = go::passed_over(&chosen, &target);
@@ -426,6 +427,9 @@ pub(crate) fn show_tail(project: Option<&str>, json: bool) -> Result<()> {
     let tails = projects.iter().map(|p| tail::of(&db, p)).collect::<Result<Vec<_>>>()?;
     if json {
         return print_json(&serde_json::json!({ "tails": tails }));
+    }
+    if tails.is_empty() {
+        println!("{NO_PROJECT}");
     }
     let name = tails.iter().map(|t| t.project.chars().count()).max().unwrap_or(0);
     for item in &tails {

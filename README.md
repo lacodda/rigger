@@ -142,6 +142,15 @@ npm i -g @lacodda/rigger
 cargo install rigger
 ```
 
+Windows and Linux on x86_64, macOS on arm64; the Linux build runs on any distribution. The two scripts also connect the coding assistant they find; after npm or cargo, `rigger connect` does it. Then, in a new terminal, the first project and the first version of it:
+
+```bash
+cd sample                  # a repository, or any folder you work in
+rigger project add .
+rigger version add . v0.1.0 --title "First light" --task "read a sheet"
+rigger                     # what comes next, and why
+```
+
 `rigger update` brings in the newest release later on.
 
 Every installer also leaves `rgr` beside `rigger` - the same program under a shorter name, as a link rather than a second copy. It is skipped when `rgr` already means something else on your machine, and `RIGGER_NO_ALIAS=1` turns it off. `cargo install` produces `rigger` only.

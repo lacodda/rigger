@@ -58,7 +58,7 @@ versions:  3
 tasks:     1
 sessions:  0
 events:    1
-mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
+mcp:       answers - protocol 2026-07-28, 22 tools, 1 prompt
 backup:    today, 1 copy kept
 
 closed in the plan, no tag in git (1):

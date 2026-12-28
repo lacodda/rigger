@@ -102,8 +102,13 @@ pub(crate) fn connect(named: &[Assistant], json: bool) -> Result<()> {
     let created = if made.created { ", new" } else { "" };
     println!("record     {}{created}", db.path().display());
     if connected.is_empty() {
-        let known = Assistant::ALL.map(|one| format!("`{}`", one.command())).join(", ");
-        println!("\nNo assistant was found on the PATH ({known}), so nothing was connected. Run `rigger connect` again once one is installed.");
+        println!(
+            "\nNo assistant was found on the PATH ({}), so nothing was connected. Run `rigger connect` again once one is installed.",
+            Assistant::known()
+        );
+        if db.projects()?.is_empty() {
+            println!("Next: rigger project add <path>");
+        }
         return Ok(());
     }
     for one in &connected {

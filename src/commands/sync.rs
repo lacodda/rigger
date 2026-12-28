@@ -1,5 +1,6 @@
 //! `rigger sync`: tags and commits read into facts.
 
+use super::NO_PROJECT;
 use anyhow::{Context, Result};
 
 use crate::checks;
@@ -16,6 +17,10 @@ pub(crate) fn sync_projects(project: Option<&str>, json: bool) -> Result<()> {
         Some(name) => vec![working_project(&db, name)?],
         None => db.projects()?,
     };
+    if projects.is_empty() && !json {
+        println!("{NO_PROJECT}");
+        return Ok(());
+    }
     // Git first: where a repository is comes before what is asked of it there.
     let read: Vec<_> = projects.iter().filter(|project| project.kind.reads_git()).collect();
     let git_says = sync::sync_all(&db, &read)?;

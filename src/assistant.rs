@@ -50,6 +50,11 @@ pub enum Assistant {
 impl Assistant {
     pub const ALL: [Assistant; 3] = [Assistant::Claude, Assistant::Codex, Assistant::Gemini];
 
+    /// The commands of all of them, for a sentence.
+    pub fn known() -> String {
+        Assistant::ALL.map(|one| format!("`{}`", one.command())).join(", ")
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Assistant::Claude => "Claude Code",

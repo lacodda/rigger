@@ -2,7 +2,7 @@
 
 use super::{Candidate, LeftOut, Note, Queue, Reason};
 use crate::blocker::{Blocker, age, age_marked};
-use crate::commands::plural;
+use crate::commands::{ADD_ONE, plural};
 
 /// What a project left unfinished holds, in a phrase.
 pub fn unfinished_parts(c: &Candidate) -> String {
@@ -205,7 +205,7 @@ pub fn render(queue: &Queue) -> String {
                 out.push_str(&format!("  {}\n", also.join(" · ")));
             }
         }
-        None if queue.left_out.is_empty() => out.push_str("Nothing in the queue: no project is in the work.\n"),
+        None if queue.left_out.is_empty() => out.push_str(&format!("Nothing in the queue: no project is in the work. {ADD_ONE}\n")),
         None => out.push_str("Nothing in the queue: every project is left out, below.\n"),
     }
 

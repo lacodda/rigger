@@ -1,5 +1,6 @@
 //! `rigger today`: the morning of the line on one screen.
 
+use super::NO_PROJECT;
 use anyhow::Result;
 use serde::Serialize;
 
@@ -51,7 +52,7 @@ pub(crate) fn today_across_the_line(json: bool) -> Result<()> {
 
 fn render(found: &Today) -> String {
     if found.projects.is_empty() {
-        return "No project is recorded yet; `rigger project add <path>` records one\n".to_string();
+        return format!("{NO_PROJECT}\n");
     }
     let mut parts = vec![found.date.clone()];
     let mut now = Vec::new();

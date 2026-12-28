@@ -3,7 +3,7 @@
 use anyhow::Result;
 use serde::Serialize;
 
-use super::{print_json, project_here};
+use super::{plan_one, print_json, project_here};
 use crate::context::{Alpha, Assembled, BACK, Stage, assembled_line, named, put_down_lines};
 use crate::db::{Db, Milestone, Project, SetAside, Task, by_theme};
 
@@ -52,7 +52,7 @@ impl Plan {
                     set_aside: &current.set_aside,
                 },
             ),
-            None => format!("{}: no stage is planned.\n", self.project),
+            None => format!("{}: no stage is planned. {}\n", self.project, plan_one(&self.project)),
         };
         if let Some(alpha) = &self.alpha {
             let open = Open {
