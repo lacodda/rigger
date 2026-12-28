@@ -7,13 +7,15 @@ use assert_cmd::Command;
 use serde_json::Value;
 
 /// What an assistant's terminal says of itself.
-pub const ASSISTANTS: [&str; 6] = [
+pub const ASSISTANTS: [&str; 8] = [
     "AI_AGENT",
     "CLAUDECODE",
     "CODEX_SANDBOX",
     "CURSOR_AGENT",
     "GEMINI_CLI",
     "CLAUDE_CODE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "CODEX_SESSION_ID",
 ];
 
 /// Rigger on the record in `data`, and on nothing else of this machine: skills

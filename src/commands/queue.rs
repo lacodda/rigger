@@ -13,6 +13,7 @@ use crate::db;
 use crate::db::Db;
 use crate::go;
 use crate::hold;
+use crate::hook::Closing;
 use crate::open;
 use crate::paths;
 use crate::queue;
@@ -156,7 +157,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     if !joined {
         // Unless the assistant ended the sitting itself, this is where it ends:
         // the assistant has exited, and nobody is at it any more.
-        session_end(Some(&project.name), None, None, None, true, false, false)?;
+        session_end(Some(&project.name), None, None, None, Closing::Reminded, false)?;
     }
     let code = code?;
 

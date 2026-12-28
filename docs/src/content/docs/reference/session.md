@@ -356,7 +356,7 @@ A version belongs to the conversation that opened the last sitting on its projec
 
 When a conversation grows past what the assistant can hold, the beginning of it is cut off and a summary put in its place. The packet it began with goes, and the rules of the house with it. Told nothing, an assistant goes on from the summary, and seldom reads the packet again.
 
-`session recall` says in a page what the conversation is in the middle of (v0.67.0). [`rigger connect`](/rigger/reference/connect/) has Claude Code run it by itself at such a moment and hand over what it prints:
+`session recall` says in a page what the conversation is in the middle of (v0.67.0). [`rigger connect`](/rigger/reference/connect/) has Claude Code and Codex run it by themselves at such a moment and hand over what it prints:
 
 ```console
 $ rigger session recall
@@ -475,7 +475,7 @@ Standard input is read only when it is not a terminal, and for two seconds at mo
 
 ## As hooks
 
-Claude Code fires a `Stop` hook at the end of every turn. Pointing it at `session end --remind` is what makes the ritual stop depending on the assistant remembering it:
+An assistant runs a command of yours at the end of every turn. Pointing that at `session end --remind` is what makes the ritual stop depending on the assistant remembering it. In Claude Code the moment is called `Stop`:
 
 ```json
 {
@@ -493,6 +493,10 @@ Claude Code fires a `Stop` hook at the end of every turn. Pointing it at `sessio
 in `~/.claude/settings.json`. `Stop` takes no `matcher` - it fires every time, and `--remind` tells a pause from an end (see [above](#--remind)). `SessionStart` is the moment a conversation begins, is taken up again, or goes on from a summary of itself; the last two are when it has something to be [reminded of](#session-recall).
 
 [`rigger connect`](/rigger/reference/connect/) writes both entries, and the installers run it, so a fresh install has a record that closes its own sittings. The rest of the file stays as you wrote it, and nothing is added where an entry naming the command is already there.
+
+Codex and Gemini CLI are configured in the same shape, in files of their own (v0.70.0): `Stop` and `SessionEnd` in `~/.codex/hooks.json`, `AfterAgent` in `~/.gemini/settings.json`. Codex stops its MCP servers without a word when it closes, so its `SessionEnd` closes the sitting that server held; and it runs no hook you have not [looked at](/rigger/reference/connect/#what-differs).
+
+What the hook has to say it prints as `{"systemMessage": "..."}`, which each of the three shows to you. Run by hand, `--remind` prints the same in plain words.
 
 The first names no project, because the hook has none to give: it is handed a working directory and nothing else. It runs **in** the project, and the record already knows every project by its path, so the directory is the name. Directories above are searched too, since a session ends wherever the last command left the shell rather than at the checkout's root.
 

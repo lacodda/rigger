@@ -60,7 +60,7 @@ pub use projects::{Kind, Mark, Project};
 pub use prose::{ProseFrom, written_heading};
 pub use releases::{Delivered, EarlyBuild, VersionFacts, is_early, leads_to, named_order};
 pub use search::{ComposedTexts, Found, FoundDoc, Narrow};
-pub use sessions::{Session, ToNeighbour, conversation};
+pub use sessions::{Session, ToNeighbour, conversation, hold_conversation};
 pub use stretch::{Stretch, WorkedOn};
 pub use tasks::{Claims, LineRule, TASK_STATUSES, Task, is_open_status};
 pub use theme::{Theme, by_theme};

@@ -36,7 +36,7 @@ use call::run_tool;
 use tools::tools;
 
 use crate::context;
-use crate::db::{Db, Project};
+use crate::db::{self, Db, Project};
 use crate::hold;
 /// Serves the record on stdin/stdout until the client closes the stream.
 ///
@@ -133,6 +133,7 @@ impl Attendant {
         if self.holding().is_some_and(|id| open.as_ref().map(|s| s.id) != Some(id)) {
             self.held = None;
             self.ended_one = true;
+            db::hold_conversation(None);
         }
         let Some(open) = open else {
             self.seen = None;
@@ -145,7 +146,11 @@ impl Attendant {
             hold::Presence::Live => self.foreign = Some(open.id),
             _ if self.ended_one && !asked_since(asked, &open.started_at) => {}
             _ if self.seen == Some(open.id) => match hold::take(db.path(), open.id, hold::Holder::Conversation) {
-                Ok(held) => self.held = Some((open.id, held)),
+                Ok(held) => {
+                    self.held = Some((open.id, held));
+                    // Codex starts a server without a word about whose it is.
+                    db::hold_conversation(open.conversation);
+                }
                 // Taken by someone else between the look and the lock.
                 Err(_) => self.foreign = Some(open.id),
             },

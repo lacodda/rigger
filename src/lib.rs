@@ -132,6 +132,7 @@ use crate::commands::version::{
     Leftover, NewVersion, version_add, version_drop, version_fold, version_leftovers, version_list, version_move, version_renumber, version_show, version_take,
 };
 use crate::commands::why::{Asked, why};
+use crate::hook::Closing;
 
 /// The stack the work runs on.
 ///
@@ -618,8 +619,11 @@ fn run(cli: Cli) -> Result<()> {
                 remind,
             } => {
                 // A hook is handed how the turn ended; only a hook is asked.
-                let paused = remind && hook::input().is_some_and(|input| hook::paused(&input));
-                session_end(project.as_deref(), heading.as_deref(), diary.as_deref(), entry.as_deref(), remind, paused, json)
+                let handed = remind.then(hook::input).flatten();
+                // Codex tells a hook whose it is there, and nowhere else.
+                db::hold_conversation(handed.as_deref().and_then(hook::conversation));
+                let closing = if remind { Closing::of_a_turn(handed.as_deref()) } else { Closing::Asked };
+                session_end(project.as_deref(), heading.as_deref(), diary.as_deref(), entry.as_deref(), closing, json)
             }
             SessionCommand::Draft { project, heading } => session_draft(project.as_deref(), heading.as_deref(), json),
             SessionCommand::Report { project, since, all } => session_report(project.as_deref(), since.as_deref(), all, json),

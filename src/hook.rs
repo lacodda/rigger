@@ -10,7 +10,8 @@
 //! The assistant says which it is. Claude Code hands its `Stop` hook a JSON
 //! document on standard input, with the background work still in flight and
 //! the wakeups the session has scheduled; a turn that ends with either is a
-//! pause, and the sitting stays open.
+//! pause, and the sitting stays open. Codex and Gemini CLI hand over the same
+//! document without the lists.
 
 use std::io::{IsTerminal, Read};
 use std::time::Duration;
@@ -26,12 +27,40 @@ const PATIENCE: Duration = Duration::from_secs(2);
 /// status at all, is work still in flight.
 const OVER: [&str; 8] = ["completed", "complete", "done", "failed", "killed", "stopped", "cancelled", "canceled"];
 
+/// Who closes a sitting, and what they are answered in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Closing {
+    /// Somebody who asked for it, and is told everything.
+    Asked,
+    /// Something that asks at the end of every turn, and is told only what the
+    /// sitting lacks.
+    Reminded,
+    /// The same, by an assistant's hook: what it prints is read as JSON.
+    Hook,
+    /// A hook whose turn ended with the assistant's own work still running.
+    Paused,
+    /// The hook of a conversation that is over.
+    Over,
+}
+
+impl Closing {
+    /// How the end of a turn is closed, by what was handed over with it.
+    pub fn of_a_turn(input: Option<&str>) -> Closing {
+        match input {
+            Some(input) if event(input).as_deref() == Some("SessionEnd") => Closing::Over,
+            Some(input) if paused(input) => Closing::Paused,
+            Some(input) if event(input).is_some() => Closing::Hook,
+            _ => Closing::Reminded,
+        }
+    }
+}
+
 /// Whether the turn that just ended left work that will wake the assistant
 /// again: a background task still in flight, or a wakeup it scheduled.
 ///
 /// Input that is not the document a hook is given, or none at all, is not a
 /// pause: the hook closes the sitting as it always has.
-pub fn paused(input: &str) -> bool {
+fn paused(input: &str) -> bool {
     let Ok(said) = serde_json::from_str::<Value>(input) else {
         return false;
     };
@@ -42,6 +71,18 @@ pub fn paused(input: &str) -> bool {
             .is_none_or(|status| !OVER.iter().any(|over| status.eq_ignore_ascii_case(over)))
     };
     entries("background_tasks").iter().any(in_flight) || !entries("session_crons").is_empty()
+}
+
+/// The moment a hook was run at, in the input any of the assistants hands over.
+fn event(input: &str) -> Option<String> {
+    let said: Value = serde_json::from_str(input).ok()?;
+    Some(said.get("hook_event_name")?.as_str()?.to_string())
+}
+
+/// Whose conversation a hook was run in.
+pub fn conversation(input: &str) -> Option<String> {
+    let said: Value = serde_json::from_str(input).ok()?;
+    Some(said.get("session_id")?.as_str()?.to_string())
 }
 
 /// A conversation that has just begun, or gone on, as the hook of its start is

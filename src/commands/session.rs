@@ -1,7 +1,9 @@
 //! `rigger session`: opening and closing a sitting, and the diary entry it leaves.
 
-use anyhow::{Context, Result, bail};
+use std::fmt::Write as _;
 use std::path::Path;
+
+use anyhow::{Context, Result, bail};
 
 use crate::checks;
 use crate::commands::copies::say_elsewhere;
@@ -15,6 +17,7 @@ use crate::db::Db;
 use crate::export;
 use crate::gate;
 use crate::hold;
+use crate::hook::Closing;
 use crate::hub;
 use crate::hubfile;
 use crate::kasl;
@@ -169,19 +172,15 @@ pub(crate) fn session_start(project: Option<&str>, json: bool) -> Result<()> {
 /// skill file that the assistant had to remember at exactly the moment it
 /// was running out of context. A ritual that depends on remembering is a
 /// ritual that stops happening.
-///
-/// `paused` is a hook's turn that ended with the assistant's own work still
-/// running: see `hook`.
 pub(crate) fn session_end(
     project: Option<&str>,
     heading: Option<&str>,
     diary: Option<&Path>,
     entry: Option<&Path>,
-    remind: bool,
-    paused: bool,
+    closing: Closing,
     json: bool,
 ) -> Result<()> {
-    if let Some(project) = close_sitting(project, heading, diary, entry, remind, paused, json)? {
+    if let Some(project) = close_sitting(project, heading, diary, entry, closing, json)? {
         // The code has just changed and nobody is waiting for it: the next
         // packet reads the index as it stands. After everything is said,
         // because a large repository read for the first time takes a while.
@@ -197,11 +196,11 @@ fn close_sitting(
     heading: Option<&str>,
     diary: Option<&Path>,
     entry: Option<&Path>,
-    remind: bool,
-    paused: bool,
+    closing: Closing,
     json: bool,
 ) -> Result<Option<db::Project>> {
     let db = Db::current()?;
+    let remind = closing != Closing::Asked;
     // A hook has no name to pass, so a failure to find one is not a failure
     // worth reporting: it fires in every directory, most of which are not
     // projects. Ending silently is the only behaviour that does not turn
@@ -231,8 +230,12 @@ fn close_sitting(
     // sitting. One handed back to wait for the assistant's own background
     // work is a pause; one in a sitting `go` holds ends when the assistant
     // exits, and `go` closes it then. Either way the hook leaves it open, and
-    // says nothing: there is nothing yet to say.
-    if remind && (paused || hold::presence(db.path(), open.id) == hold::Presence::Live) {
+    // says nothing: there is nothing yet to say. The one that says that the
+    // conversation is over speaks for its own server too: Codex stops that one
+    // without a word, and the sitting it held would stay open.
+    let held = hold::presence(db.path(), open.id) == hold::Presence::Live;
+    let by_ours = closing == Closing::Over && open.is_ours() && hold::holder(db.path(), open.id) == Some(hold::Holder::Conversation);
+    if remind && (closing == Closing::Paused || held && !by_ours) {
         return Ok(None);
     }
 
@@ -310,7 +313,7 @@ fn close_sitting(
     // the pages written, say - belongs to the sitting that has just been
     // written down, and a command that ran first would publish a session
     // the record had not yet closed.
-    let hook = run_session_hook(&db, &project, json)?;
+    let hook = run_session_hook(&db, &project, json || matches!(closing, Closing::Hook | Closing::Over))?;
 
     let mut missing = summary.missing();
     if let Some(red) = red_gate_reminder(&db, &project, open.id)? {
@@ -352,9 +355,15 @@ fn close_sitting(
         if missing.is_empty() {
             return Ok(Some(project));
         }
-        println!("Session on {} closed - {}:", project.name, plural(summary.recorded(), "event", "events"));
+        let mut said = format!("Session on {} closed - {}:", project.name, plural(summary.recorded(), "event", "events"));
         for item in &missing {
-            println!("  {item}");
+            let _ = write!(said, "\n  {item}");
+        }
+        // Every assistant shows the person this one field, and two of them take
+        // plain words for a hook that failed.
+        match closing {
+            Closing::Hook | Closing::Over => println!("{}", serde_json::json!({ "systemMessage": said })),
+            _ => println!("{said}"),
         }
         return Ok(Some(project));
     }

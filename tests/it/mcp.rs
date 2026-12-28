@@ -111,6 +111,17 @@ fn open_sitting(data: &Path) -> Option<i64> {
     db.query_row("SELECT id FROM sessions WHERE ended_at IS NULL", [], |r| r.get(0)).ok()
 }
 
+/// Waits until a server holds a sitting, and names the file it holds it by.
+fn once_held(data: &Path, id: i64) -> std::path::PathBuf {
+    let lock = data.join("profiles").join("line").join("sittings").join(format!("{id}.lock"));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !lock.exists() {
+        assert!(std::time::Instant::now() < until, "the server never held the sitting");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    lock
+}
+
 /// A sitting opened from an assistant the owner started directly - no `go`
 /// around it - used to be held by nothing, so the end-of-turn hook closed it
 /// at the end of the first turn and the rest of the conversation was written
@@ -126,12 +137,7 @@ fn the_server_holds_the_sitting_of_its_directory_until_its_client_goes() {
     // Opened after the server started, the way an assistant opens one.
     rigger(data.path()).args(["session", "start"]).current_dir(&root).assert().success();
     let id = open_sitting(data.path()).expect("the sitting is open");
-    let lock = data.path().join("profiles").join("line").join("sittings").join(format!("{id}.lock"));
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
-    while !lock.exists() {
-        assert!(std::time::Instant::now() < until, "the server never held the sitting");
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
+    let lock = once_held(data.path(), id);
 
     // The end of a turn is not the end of the sitting.
     rigger(data.path()).args(["session", "end", "--remind"]).current_dir(&root).assert().success();
@@ -143,6 +149,50 @@ fn the_server_holds_the_sitting_of_its_directory_until_its_client_goes() {
     server.finish();
     assert_eq!(open_sitting(data.path()), None, "the server left its sitting open");
     assert!(!lock.exists(), "{} was left behind", lock.display());
+}
+
+/// Codex says whose a conversation is to its commands and its hooks, and to a
+/// server not a word; and it stops the server the same way.
+#[test]
+fn a_server_told_nothing_knows_the_conversation_by_the_sitting_it_holds() {
+    let data = tempfile::tempdir().unwrap();
+    let root = project(data.path());
+    let other = data.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    rigger(data.path()).args(["project", "add"]).arg(&other).assert().success();
+    let mut server = Server::start_in(data.path(), &root);
+    server.request(1, "initialize", json!({ "protocolVersion": "2025-06-18" }));
+    rigger(data.path())
+        .args(["session", "start"])
+        .env("CODEX_THREAD_ID", "thread-1")
+        .current_dir(&root)
+        .assert()
+        .success();
+    let id = open_sitting(data.path()).unwrap();
+    once_held(data.path(), id);
+
+    // What it decides about a neighbour is this conversation's work.
+    server.call(2, "record_decision", json!({ "project": "other", "text": "Keep the format plain." }));
+    let db = rusqlite::Connection::open(data.path().join("profiles/line/rigger.db")).unwrap();
+    let whose: Option<i64> = db
+        .query_row("SELECT session_id FROM events WHERE body = 'Keep the format plain.'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(whose, Some(id));
+
+    // Over is over for the conversation that says so, and for no other.
+    let over = |thread: &str| {
+        rigger(data.path())
+            .args(["session", "end", "--remind"])
+            .current_dir(&root)
+            .write_stdin(json!({ "session_id": thread, "hook_event_name": "SessionEnd", "reason": "other" }).to_string())
+            .assert()
+            .success();
+    };
+    over("thread-2");
+    assert_eq!(open_sitting(data.path()), Some(id), "another conversation closed it");
+    over("thread-1");
+    assert_eq!(open_sitting(data.path()), None);
+    server.finish();
 }
 
 #[test]

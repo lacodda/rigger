@@ -1,6 +1,8 @@
 //! Sittings: when work on a project began and ended, and what was done in
 //! between.
 
+use std::sync::Mutex;
+
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
@@ -40,10 +42,28 @@ pub struct ToNeighbour {
 /// or whoever opened it has gone and left it open.
 const QUIET_FOR: jiff::SignedDuration = jiff::SignedDuration::from_hours(12);
 
+/// What an assistant names its conversation by, to every command it runs.
+/// Codex first: started from Claude Code it hands on the other's name too, and
+/// the other way round is not met with.
+const CONVERSATIONS: [&str; 2] = ["CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"];
+
+/// The conversation of the sitting this process holds, for a server an
+/// assistant told nothing about whose it is.
+static HELD: Mutex<Option<String>> = Mutex::new(None);
+
 /// The conversation this command is a part of, as the assistant that runs it
-/// says: the same in its terminal and in the server it keeps running.
+/// says: the same in its terminal and in the server it keeps running. Gemini
+/// CLI names none.
 pub fn conversation() -> Option<String> {
-    std::env::var("CLAUDE_CODE_SESSION_ID").ok().filter(|id| !id.is_empty())
+    let said = CONVERSATIONS.iter().find_map(|name| std::env::var(name).ok().filter(|id| !id.is_empty()));
+    said.or_else(|| HELD.lock().ok()?.clone())
+}
+
+/// Says whose the sitting is that this process holds.
+pub fn hold_conversation(of: Option<String>) {
+    if let Ok(mut held) = HELD.lock() {
+        *held = of;
+    }
 }
 
 pub(super) fn row_to_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
