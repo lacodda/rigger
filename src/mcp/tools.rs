@@ -250,12 +250,18 @@ pub(super) fn tools() -> Vec<Tool> {
         ),
         changes(
             "correct",
-            "Put a record right when it proves wrong: a decision, a finding or any other event says the new words in place of the old, under the same id, and the old ones are kept beside it. Better than a second record that says the first was mistaken: whoever searches finds both. What was read from a commit stays as the commit says it.",
+            "Put a record right when it proves wrong: a decision, a finding or any other event says the new words in place of the old, under the same id, and the old ones are kept beside it. Better than a second record that says the first was mistaken: whoever searches finds both. What was read from a commit stays as the commit says it. What an open question says beside its text - its options, its advice, what it opens, its place, its day - is put right the same way.",
             json!({
                 "id": { "type": "integer", "description": "Id of the event, as the packet lists it; it says which project it is of" },
-                "text": text_arg("What is true, whole: it stands in place of what was there"),
+                "text": text_arg("What is true, whole: it stands in place of what was there. Omit when only the parts of a question below change"),
+                "kind": { "type": "string", "enum": ["decide", "look", "give", "check"], "description": "Of an open question: what it asks of the owner" },
+                "options": { "type": "array", "items": { "type": "string" }, "description": "Of an open question: the answers to choose from, in place of those it had" },
+                "advice": text_arg("Of an open question: which answer you would take, and why"),
+                "opens": { "type": "array", "items": { "type": "string" }, "description": "Of an open question: what an answer lets through, in place of what it said" },
+                "at": text_arg("Of an open question: where the owner has to be to answer it"),
+                "due": { "type": "string", "description": "Of an open question: the day the answer is needed by" },
             }),
-            &["id", "text"],
+            &["id"],
         ),
         changes(
             "resolve",

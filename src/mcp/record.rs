@@ -71,7 +71,13 @@ pub(super) fn correct(call: &Call) -> Result<String> {
     let Some(id) = call.number("id") else {
         bail!("this tool needs an `id`; the packet lists them in brackets");
     };
-    let change = call.db.correct_event(id, call.text()?, "assistant")?;
+    let (options, opens) = (call.words("options"), call.words("opens"));
+    let shape = asking(call, &options, &opens)?;
+    let text = match call.word("text") {
+        None if !shape.is_empty() => None,
+        _ => Some(call.text()?),
+    };
+    let change = crate::commands::note::put_right(call.db, id, text, shape, "assistant")?;
     Ok(format!("{}.", crate::commands::note::corrected_line(call.db, id, change)?))
 }
 

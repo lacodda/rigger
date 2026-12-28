@@ -100,7 +100,7 @@ use crate::commands::later::{later_add, later_end, later_list, later_move, later
 use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_remove, link_uses};
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
 use crate::commands::moved::project_moved;
-use crate::commands::note::{correct, note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
+use crate::commands::note::{ask_within, correct, note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
 use crate::commands::print_json;
 use crate::commands::profile::{init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -649,7 +649,27 @@ fn run(cli: Cli) -> Result<()> {
         Command::Connect => connect(json),
         Command::Mcp => mcp::serve(),
         Command::Event { ids } => show_events(&ids, json),
-        Command::Correct { id, text } => correct(id, &event_text(&text)?, json),
+        Command::Correct {
+            id,
+            text,
+            kind,
+            options,
+            advice,
+            opens,
+            place,
+            due,
+        } => {
+            let text = text.as_deref().map(event_text).transpose()?;
+            let shape = db::Asking {
+                kind,
+                options: &options,
+                advice: advice.as_deref(),
+                opens: &opens,
+                place: place.as_deref(),
+                due: due.as_deref(),
+            };
+            correct(id, text.as_deref(), shape, json)
+        }
         Command::Resolve { id, still: true, .. } => still_blocked(id, json),
         Command::Resolve { id, later: Some(day), .. } => put_off(id, &day, json),
         Command::Resolve {
