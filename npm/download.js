@@ -59,17 +59,11 @@ function install(done) {
       console.error(`@lacodda/rigger: download failed: ${err.message}`);
       process.exit(1);
     }
-    // Extraction must not depend on which tar happens to be first in PATH
-    // (Git Bash ships a GNU tar that cannot read zip): zip goes through
-    // PowerShell's Expand-Archive, tar.gz through tar on Unix systems.
-    const result =
-      ext === "zip"
-        ? spawnSync(
-            "powershell.exe",
-            ["-NoProfile", "-NonInteractive", "-Command", "Expand-Archive -LiteralPath 'archive.zip' -DestinationPath . -Force"],
-            { cwd: __dirname, stdio: "inherit" },
-          )
-        : spawnSync("tar", ["-xzf", `archive.${ext}`], { cwd: __dirname, stdio: "inherit" });
+    // Windows' own tar, by its full path: the first one in PATH may be the GNU
+    // tar of Git Bash, which cannot read a zip, and Expand-Archive of a Windows
+    // PowerShell that was started from PowerShell 7 fails and says it did not.
+    const tar = ext === "zip" ? path.join(process.env.SystemRoot, "System32", "tar.exe") : "tar";
+    const result = spawnSync(tar, ["-xf", `archive.${ext}`], { cwd: __dirname, stdio: "inherit" });
     if (result.status !== 0) {
       console.error("@lacodda/rigger: cannot extract the archive");
       process.exit(1);
