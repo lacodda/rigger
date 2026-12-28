@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.57.0] - 2026-12-28
+
+### Bug Fixes
+- Send a question about a plan line to why
+
+### Documentation
+- Say where the journal of decisions is read
+
+### Features
+- Say what waits in one line, and the rest apart
+- Have a question put off back before its day
+- Keep how the checks of the main branch stand
+- Show the morning of the line on one screen
+- Move a theme to another version or place
+- Know a commit again after its history is rewritten
+- Say why a task was done and what a project decided
+
+### Refactoring
+- Gather what waits apart from printing it
+
+### Testing
+- Name what is compared without a type of its own
+
 ## [0.56.0] - 2026-12-27
 
 ### Breaking Changes
