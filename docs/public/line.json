@@ -1,6 +1,6 @@
 {
   "generator": "rigger",
-  "version": "0.67.0",
+  "version": "0.68.0",
   "products": [
     {
       "name": "austeris",
@@ -160,7 +160,7 @@
       "accent2": "#2FB3C6",
       "form": "cli",
       "repository": "https://github.com/lacodda/rigger",
-      "release": "v0.67.0",
+      "release": "v0.68.0",
       "released_at": "2026-12-28",
       "docs": "https://lacodda.github.io/rigger/"
     },
