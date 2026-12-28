@@ -175,7 +175,7 @@ it('names each turn by what it is about, and says why it is next', async () => {
     '1sasample - the release of 0.3.0why: 0.3 is assembled, and its release comes first; 2 files not committed',
     '2wiwidget - “A page to read” (0.3, theme 3 of 7)why: The format moved [41] and 1 more',
     '3gagadget - “A page to read” (0.3, theme 3 of 7)why: it has had no turn yet',
-    '4acacme - see to its checkswhy: its checks did not pass',
+    '4acacme - see to its checkswhy: not every check passed',
     '5dedelta - nothing planned, something unfinishedwhy: its turn: 1 turn since its last, weight 2',
   ])
 })

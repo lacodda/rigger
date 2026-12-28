@@ -152,7 +152,7 @@
       "broke": "{{project}} changed what it uses: {{what}}",
       "built": "{{project}} built what it asked for: {{what}}",
       "assembled": "{{version}} is assembled, and its release comes first",
-      "checks": "its checks did not pass",
+      "checks": "not every check passed",
       "undelivered": "its last release did not reach the shops",
       "operation": "a {{operation}} left halfway",
       "files_one": "{{count}} file not committed",
