@@ -44,6 +44,18 @@ pub fn process() -> std::process::Command {
     cmd
 }
 
+/// Puts a project into the record a day before the releases a test makes of it:
+/// what went out before the record knew it is not counted as its work.
+pub fn known_since_yesterday(data: &Path, project: &str) {
+    rusqlite::Connection::open(data.join("profiles/line/rigger.db"))
+        .unwrap()
+        .execute(
+            "UPDATE projects SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 day') WHERE name = ?1",
+            [project],
+        )
+        .unwrap();
+}
+
 /// A new record in `data`.
 pub fn init(data: &Path) {
     rigger(data).arg("init").assert().success();

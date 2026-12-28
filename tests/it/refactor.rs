@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::common::{git, init, json, output, rigger};
+use crate::common::{git, init, json, known_since_yesterday, output, rigger};
 
 /// A project with this many releases behind it, and plenty planned ahead.
 fn project(data: &Path, name: &str, releases: usize) -> PathBuf {
@@ -22,7 +22,26 @@ fn project(data: &Path, name: &str, releases: usize) -> PathBuf {
             .success();
     }
     rigger(data).args(["sync", name]).assert().success();
+    known_since_yesterday(data, name);
     root
+}
+
+/// A repository taken in this morning came with its releases, and `today` asked
+/// for a refactoring of somebody else's tool on its first day.
+#[test]
+fn what_went_out_before_the_record_knew_a_project_is_not_counted() {
+    let data = tempfile::tempdir().unwrap();
+    init(data.path());
+    let root = project(data.path(), "taken", 12);
+    rusqlite::Connection::open(data.path().join("profiles/line/rigger.db"))
+        .unwrap()
+        .execute("UPDATE projects SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 minute')", [])
+        .unwrap();
+    git(&root, &["tag", "v0.12.0"]);
+    rigger(data.path()).args(["sync", "taken"]).assert().success();
+    let rota = json(data.path(), &["refactor"]);
+    assert!(rota["next"].is_null(), "{rota:#}");
+    assert_eq!(rota["standings"][0]["versions"], 0);
 }
 
 /// A refactoring ends in a patch of the last release, so it comes between two

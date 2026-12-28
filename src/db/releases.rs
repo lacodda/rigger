@@ -539,11 +539,11 @@ impl Db {
         Ok(out)
     }
 
-    /// How many versions a project has shipped since a moment; ever, for `None`.
-    pub fn versions_shipped_since(&self, project_id: i64, since: Option<&str>) -> Result<usize> {
+    /// How many versions a project has shipped since a moment.
+    pub fn versions_shipped_since(&self, project_id: i64, since: &str) -> Result<usize> {
         let n: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM versions WHERE project_id = ?1 AND shipped_at IS NOT NULL AND shipped_in IS NULL AND COALESCE(shipped_ts, shipped_at) > ?2",
-            params![project_id, since.unwrap_or_default()],
+            params![project_id, since],
             |r| r.get(0),
         )?;
         Ok(n as usize)

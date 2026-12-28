@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::common::{commit, commit_at, git, init, json, output, rigger};
+use crate::common::{commit, commit_at, git, init, json, known_since_yesterday, output, rigger};
 
 /// A project with a release behind it and the given number of versions planned,
 /// in the record since before that release.
@@ -20,13 +20,7 @@ fn project(data: &Path, name: &str, planned: usize) -> PathBuf {
         rigger(data).args(["version", "add", name, &version, "--task", "a task"]).assert().success();
     }
     rigger(data).args(["sync", name]).assert().success();
-    rusqlite::Connection::open(data.join("profiles/line/rigger.db"))
-        .unwrap()
-        .execute(
-            "UPDATE projects SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 day') WHERE name = ?1",
-            [name],
-        )
-        .unwrap();
+    known_since_yesterday(data, name);
     root
 }
 

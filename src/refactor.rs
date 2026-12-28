@@ -89,8 +89,11 @@ pub fn rota(db: &Db) -> Result<Rota> {
         if project.kind != Kind::Repo || project.weight == 0 || crate::queue::blockers(db, project.id)?.iter().any(Blocker::holds) {
             continue;
         }
+        // What went out before the project came into the record is no work of
+        // the line's: a repository taken in this morning owes it no refactor.
+        let since = last.clone().unwrap_or_else(|| project.created_at.clone());
         standings.push(Standing {
-            versions: db.versions_shipped_since(project.id, last.as_deref())?,
+            versions: db.versions_shipped_since(project.id, &since)?,
             min_versions: config::value(db, Some(&project), config::REFACTOR_MIN_VERSIONS)?,
             last,
             midway: db.current_stage(project.id)?.filter(|stage| stage.closed > 0).map(|stage| stage.version),
