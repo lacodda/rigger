@@ -59,6 +59,17 @@ $ rigger restore D:\copies\line-7cfe8835 --check
 
    The record goes on with the folder of copies it had.
 
+## If only the file is damaged
+
+The computer is there and the record is not what it was: a disk that is failing, a sync that wrote half of it. Whatever command comes upon that says which copy to go back to; [`rigger doctor`](/rigger/reference/doctor/#a-damaged-record) looks for it on purpose. Then one command puts the copy back, and with it [what was written since](/rigger/reference/restore/#a-damaged-record):
+
+```console
+$ rigger restore rigger.v60-20270104-120253.bak.gz
+The record is back: the copy taken on 2027-01-04 at 12:02 UTC, today, and what was written after it.
+...
+Taken from the damaged record, written after the copy: 1 session, 8 events; and 3 rows changed since.
+```
+
 ## What does not come back
 
 - Work that was in no commit and no push: git's to keep, not rigger's.
