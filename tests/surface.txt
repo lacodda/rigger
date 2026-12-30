@@ -662,8 +662,15 @@ rigger doctor --json: record is object
 rigger doctor --json: record.faults is array
 rigger doctor --json: record.faults[] is string
 rigger doctor --json: record.newest_whole_copy is string or null
+rigger doctor --json: record.read_only is boolean
 rigger doctor --json: record.state is string
 rigger doctor --json: schema_version is integer
+rigger doctor --json: settings is object
+rigger doctor --json: settings.misread is array
+rigger doctor --json: settings.misread[] is object
+rigger doctor --json: settings.misread[].line is integer or null
+rigger doctor --json: settings.misread[].why is string
+rigger doctor --json: settings.path is string
 rigger doctor --json: wishes_left_in_the_hub is array
 rigger doctor --json: wishes_left_in_the_hub[] is object
 rigger doctor --json: wishes_left_in_the_hub[].project is string

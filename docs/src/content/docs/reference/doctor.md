@@ -33,14 +33,15 @@ With `--json`:
 {
   "database": "C:\\Users\\you\\AppData\\Local\\lacodda\\rigger\\data\\rigger.db",
   "initialised": true,
-  "record": { "state": "sound", "faults": [], "newest_whole_copy": null },
+  "record": { "state": "sound", "faults": [], "newest_whole_copy": null, "read_only": false },
+  "settings": { "path": "C:\\Users\\you\\AppData\\Local\\lacodda\\rigger\\data\\config.toml", "misread": [] },
   "schema_version": 4,
   "counts": { "projects": 1, "retired": 0, "versions": 0, "tasks": 0, "sessions": 0, "events": 0 },
   "backup": { "newest_at": "2026-09-15T12:02:53Z", "age_days": 0, "copies": 3, "state": "fresh" }
 }
 ```
 
-Of a record that is not sound - and before `init`, when there is none - only `profile`, `database`, `initialised` and `record` are printed.
+Of a record that is not sound - and before `init`, when there is none - only `profile`, `database`, `initialised`, `settings` and `record` are printed.
 
 Each [assistant](/rigger/reference/connect/) found on the `PATH` has a line (v0.70.0): connected, connected in part, or not at all, with the command that puts it right; and whether the server it starts is this rigger, another one, or a program that is no longer there. What it cannot see is whether Codex has been told to trust its hooks.
 
@@ -55,6 +56,13 @@ Each [assistant](/rigger/reference/connect/) found on the `PATH` has a line (v0.
 | `record.faults` | array | What is wrong with it: a hundred things at the most. |
 | `record.faults[]` | string | One fault: a page, a link or a search index. |
 | `record.newest_whole_copy` | string or null | The newest copy every page of which reads, for [`restore`](/rigger/reference/restore/); null when there is none, and for a sound record, where it is not looked for. |
+| `record.read_only` | boolean | Whether it can be read and [nothing can be written into it](#a-record-that-cannot-be-written). |
+| `settings` | object | The file the profiles are in. |
+| `settings.path` | string | Its path, whether it is there or not. |
+| `settings.misread` | array | The lines of it that [do not read](#settings-that-do-not-read). |
+| `settings.misread[]` | object | One of them. |
+| `settings.misread[].line` | integer or null | Its number, from 1; null when what is wrong is a line that is not there. |
+| `settings.misread[].why` | string | What is wrong with it. |
 | `schema_version` | integer | The schema version the database holds. |
 | `counts` | object | How many records of each kind the database holds. |
 | `counts.projects` | integer | Projects, the retired among them. |
@@ -173,6 +181,34 @@ error: the record is damaged (Tree 7 page 8446: btreeInitPage() returns error co
 The copy is read whole before it is named, so a copy damaged as well is passed over for the one before it. [`restore`](/rigger/reference/restore/#a-damaged-record) puts it back and loses as little as can be.
 
 Any other command that comes across the damage ends with the same words, and so does an assistant's tool: nothing has to be known beforehand to find the way back. An empty file in the record's place, or none beside its copies, is told of the same way.
+
+## A record that cannot be written
+
+A file that is only to be read, a folder whose owner is another, a disk with no room: what the record holds reads all the same (v0.74.0). `queue` and `today` write down what git says on their way to the answer; there they say so, and answer without it:
+
+```console
+$ rigger queue
+note: the record cannot be written, so what git says now is shown and not kept
+...
+```
+
+What would be written - a note, a session begun - is refused, with the reason. `doctor` has it beside the record: `sound, and nothing can be written into it`. A record of an older rigger is read there as this one would have it, and stays as it is.
+
+## Settings that do not read
+
+A line of [`config.toml`](/rigger/reference/profile/#the-config) that does not read stops every command: it says which record is meant, and a command that went on without it might work on another. `doctor` alone goes past it (v0.74.0). It names each such line, shows everything the rest of the file leads to, and exits with `1`:
+
+```console
+$ rigger doctor
+profile:   line (C:\Users\you\AppData\Local\lacodda\rigger\data\config.toml)
+settings:  1 line that cannot be read:
+  line 5: unknown field `root`, expected one of `kind`, `roots`, `hubs`, `trays`, `inbox`, `copies`
+database:  C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.db
+record:    sound
+...
+```
+
+When what does not read is the name of the profile in use, it goes by the one that has a record, or by the only one there is.
 
 ## How old the insurance is
 

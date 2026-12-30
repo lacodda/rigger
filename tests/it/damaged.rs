@@ -102,7 +102,10 @@ fn a_record_that_is_whole_is_said_to_be() {
     let data = written(home.path());
     assert!(output(&data, &["doctor"]).contains("\nrecord:    sound\n"));
     let said = json(&data, &["doctor"]);
-    assert_eq!(said["record"], serde_json::json!({ "state": "sound", "faults": [], "newest_whole_copy": null }));
+    assert_eq!(
+        said["record"],
+        serde_json::json!({ "state": "sound", "faults": [], "newest_whole_copy": null, "read_only": false })
+    );
 }
 
 #[test]

@@ -14,7 +14,7 @@ use crate::hub;
 use crate::hubfile;
 use crate::mcp;
 use crate::paths;
-use crate::profile;
+use crate::profile::{self, Misread};
 use crate::rescue::{Found, State};
 
 /// One file of a hub that `doctor --hubs` has something to say about.
@@ -234,18 +234,16 @@ const SHOWN: usize = 3;
 /// What is said of a record that cannot be worked on: what is wrong with it,
 /// and which copy to go back to. Everything else `doctor` says is read out of
 /// the record, and would be said of what is left of it.
-fn unfit(profile_name: &str, path: &Path, record: &Found, json: bool) -> Result<()> {
+fn unfit(profile_name: &str, path: &Path, record: &Found, settings: &serde_json::Value, json: bool) -> Result<()> {
     // A computer rigger has only come to: nothing is lost there.
     let new_here = record.state == State::Missing && record.copies() == 0;
     if json {
         print_json(&serde_json::json!({
-            "profile": profile_name, "database": path, "initialised": record.state == State::Damaged, "record": record,
+            "profile": profile_name, "database": path, "settings": settings, "initialised": record.state == State::Damaged, "record": record,
         }))?;
     } else if new_here {
-        println!("profile:   {profile_name}");
         println!("database:  {} (missing - run `rigger init`)", path.display());
     } else {
-        println!("profile:   {profile_name}");
         println!("database:  {}", path.display());
         match record.state {
             State::Missing => println!("record:    missing"),
@@ -274,17 +272,43 @@ fn unfit(profile_name: &str, path: &Path, record: &Found, json: bool) -> Result<
 }
 
 pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
+    // The settings before all else, for they say which record it is.
+    let misread = profile::Config::as_far_as_it_reads()?;
+    look_over(&misread, hubs, json)?;
+    match misread.first() {
+        None => Ok(()),
+        Some(first) => bail!(
+            "{} does not read ({}); until it is put right, every command but this one stops at it",
+            profile::Config::path()?.display(),
+            first.told()
+        ),
+    }
+}
+
+fn look_over(misread: &[Misread], hubs: bool, json: bool) -> Result<()> {
     let config = profile::Config::load()?;
     let (profile_name, _) = config.current()?;
     let path = paths::db_path()?;
     // The record itself first: everything below is read out of it, and says
     // nothing of the pages it does not come across.
     let record = Found::at(&path)?;
-    if record.state != State::Sound {
-        return unfit(&profile_name, &path, &record, json);
-    }
+    let settings = profile::Config::path()?;
     if !json {
-        println!("profile:   {profile_name} ({})", profile::Config::path()?.display());
+        match record.state {
+            State::Sound => println!("profile:   {profile_name} ({})", settings.display()),
+            _ => println!("profile:   {profile_name}"),
+        }
+        if !misread.is_empty() {
+            println!("settings:  {} that cannot be read:", plural(misread.len(), "line", "lines"));
+        }
+        misread.iter().take(SHOWN).for_each(|one| println!("  {}", one.told()));
+        if misread.len() > SHOWN {
+            println!("  ...");
+        }
+    }
+    let settings = serde_json::json!({ "path": settings, "misread": misread });
+    if record.state != State::Sound {
+        return unfit(&profile_name, &path, &record, &settings, json);
     }
     let db = Db::open(&path)?;
     let schema = db.schema_version()?;
@@ -372,6 +396,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                 "database": path,
                 "initialised": true,
                 "record": record,
+                "settings": settings,
                 "schema_version": schema,
                 "counts": counts,
                 "mcp": match &server {
@@ -436,7 +461,10 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
         return Ok(());
     }
     println!("database:  {}", path.display());
-    println!("record:    sound");
+    match record.read_only {
+        true => println!("record:    sound, and nothing can be written into it: the file, its folder or its disk does not take it"),
+        false => println!("record:    sound"),
+    }
     println!("schema:    version {schema}");
     match counts.retired {
         0 => println!("projects:  {}", counts.projects),

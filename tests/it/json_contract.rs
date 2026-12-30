@@ -1619,6 +1619,12 @@ fn fill(r: &mut Record, data: &Path) {
     std::fs::create_dir(&cloud).unwrap();
     r.json("profile set", &["profile", "set", "--copies", cloud.to_str().unwrap()]);
     std::fs::remove_dir(&cloud).unwrap();
+    // And settings with a line too many.
+    let config = data.join("away").join("config.toml");
+    let settings = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("speed = 3\n{settings}")).unwrap();
+    r.red("doctor", &["doctor"]);
+    std::fs::write(&config, settings).unwrap();
     r.json("backup", &["backup"]);
     r.json("today", &["today"]);
     r.json("context", &["context", "alpha"]);

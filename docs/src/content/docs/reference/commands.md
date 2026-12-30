@@ -116,7 +116,7 @@ A command has one name. Until v0.72.0 three had two: `rigger search` is `rigger 
 | `0` | Done. Also `--help` and `--version`, a list with nothing in it, and output cut short by its reader, as in `rigger doctor \| head -3`. |
 | `1` | Not done, with the reason on standard error after `error:`. A command mistyped is one of these. |
 | `1` | [`gate`](/rigger/reference/gate/#the-exit-code) alone: the gate is red. Its own output says why, and `--json` still prints its document, with `passed` as `false`. |
-| `1` | [`doctor`](/rigger/reference/doctor/#a-damaged-record) alone: the record is damaged, empty, or gone from beside its copies. `--json` still prints its document, and `record.state` says which. |
+| `1` | [`doctor`](/rigger/reference/doctor/#a-damaged-record) alone: the record is damaged, empty, or gone from beside its copies; or a line of `config.toml` [does not read](/rigger/reference/doctor/#settings-that-do-not-read). `--json` still prints its document: `record.state` and `settings.misread` say which. |
 | the assistant's | [`go`](/rigger/reference/go/#exit-status) alone: the code the assistant left with, once it has been started. |
 | `101` | rigger itself broke. That is a bug, and [worth an issue](https://github.com/lacodda/rigger/issues). |
 
