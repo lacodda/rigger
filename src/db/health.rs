@@ -50,6 +50,30 @@ pub fn tells_of_damage(err: &anyhow::Error) -> bool {
     err.chain().filter_map(|cause| cause.downcast_ref()).any(is_damage)
 }
 
+/// Whether SQLite says that nothing can be written: the file, the folder it is
+/// in or the disk does not take it.
+fn is_no_writing(said: &rusqlite::Error) -> bool {
+    matches!(
+        said.sqlite_error_code(),
+        Some(ErrorCode::ReadOnly | ErrorCode::CannotOpen | ErrorCode::DiskFull)
+    )
+}
+
+/// Whether anything an error came of was a file that cannot be written.
+pub fn tells_of_no_writing(err: &anyhow::Error) -> bool {
+    err.chain().filter_map(|cause| cause.downcast_ref()).any(is_no_writing)
+}
+
+/// Why nothing can be written into the record at `path`, when it can be read:
+/// it is tried, and taken back. Nothing for a record that takes writing.
+pub fn stops_writing(path: &Path) -> Option<String> {
+    let conn = Connection::open(path).ok()?;
+    conn.busy_timeout(PATIENCE).ok()?;
+    let version: u32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).ok()?;
+    let tried = conn.execute_batch(&format!("BEGIN IMMEDIATE; PRAGMA user_version = {version}; ROLLBACK;"));
+    tried.err().filter(is_no_writing).map(|said| said.to_string())
+}
+
 /// The tables of a record that are indexes of its texts, and not texts.
 pub(super) fn indexes_of(conn: &Connection) -> rusqlite::Result<Vec<String>> {
     let mut stmt = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%USING fts5%' ORDER BY name")?;
@@ -64,6 +88,8 @@ pub struct Health {
     pub empty: bool,
     /// What is wrong with it: a hundred things at the most.
     pub faults: Vec<String>,
+    /// It can be read, and nothing can be written into it.
+    pub read_only: bool,
 }
 
 /// Reads the whole of the record at `path`.
@@ -73,9 +99,16 @@ pub struct Health {
 pub fn health_of(path: &Path) -> Result<Health> {
     let conn = Connection::open(path).with_context(|| format!("cannot open {}", path.display()))?;
     conn.busy_timeout(PATIENCE)?;
+    let read_only = stops_writing(path).is_some();
     let mut faults = Vec::new();
     match conn.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0)) {
-        Ok(0) => return Ok(Health { empty: true, faults }),
+        Ok(0) => {
+            return Ok(Health {
+                empty: true,
+                faults,
+                read_only,
+            });
+        }
         Ok(_) => {}
         Err(said) if is_damage(&said) => faults.push(said.to_string()),
         Err(said) => return Err(said).with_context(|| format!("cannot read {}", path.display())),
@@ -95,7 +128,11 @@ pub fn health_of(path: &Path) -> Result<Health> {
             break;
         }
     }
-    Ok(Health { empty: false, faults })
+    Ok(Health {
+        empty: false,
+        faults,
+        read_only,
+    })
 }
 
 /// Every page, and that each index of a table says what the table does.

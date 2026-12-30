@@ -113,6 +113,10 @@ pub fn one(db: &Db, card: &Card) -> Result<Candidate> {
 /// The desk as it stands now. Git is read first, and nothing but what it says
 /// of the cards: a branch made since the last `sync` is work begun.
 pub fn now(db: &Db) -> Result<Desk> {
+    db.read_through(standing)
+}
+
+fn standing(db: &Db) -> Result<Desk> {
     crate::sync::cards(db)?;
     let tickets = kasl::inbox();
     let mut out = Desk::default();

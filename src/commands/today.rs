@@ -37,16 +37,18 @@ pub(crate) fn today_across_the_line(json: bool) -> Result<()> {
     if !json && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
         eprintln!("Asking GitHub and reading git across the line...");
     }
-    checks::look(&db, &db.projects()?, jiff::SignedDuration::from_mins(1))?;
-    // The turns first: git may say something the rows then have to know.
-    let next = today::next(&db, TURNS)?;
-    let found = Today {
-        date: db::today(),
-        projects: today::rows(&db)?,
-        next,
-        copies_missed: copies::missed(&db)?,
-        desk: None,
-    };
+    let found = db.read_through(|db| {
+        checks::look(db, &db.projects()?, jiff::SignedDuration::from_mins(1))?;
+        // The turns first: git may say something the rows then have to know.
+        let next = today::next(db, TURNS)?;
+        Ok(Today {
+            date: db::today(),
+            projects: today::rows(db)?,
+            next,
+            copies_missed: copies::missed(db)?,
+            desk: None,
+        })
+    })?;
     if json {
         return print_json(&found);
     }

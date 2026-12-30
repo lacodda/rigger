@@ -53,7 +53,7 @@ pub use cards::{Attachment, CardRead};
 pub use corrections::Correction;
 pub use documents::{DOC_KINDS, DocLine, Document, NewText, RULES_KIND, SINGULAR_DOC_KINDS, Text, Writer, foremost, more_documents, slugify};
 pub use events::{Asked, AskedOf, DigestFacts, EventText, EventWritten, NextStep, RecentEvent, Resolved, Waiting};
-pub use health::{ENOUGH, Health, NoRecord, health_of, is_there, tells_of_damage};
+pub use health::{ENOUGH, Health, NoRecord, health_of, is_there, stops_writing, tells_of_damage, tells_of_no_writing};
 pub use later::{Later, LaterCount, LaterKind};
 pub use leftovers::Leftovers;
 pub use links::NewLink;
@@ -194,8 +194,38 @@ impl Db {
         if db.is_empty()? {
             return Err(NoRecord::Empty(path.to_path_buf()).into());
         }
+        if db.conn.is_readonly("main")? && db.schema_version()? < SCHEMA_VERSION {
+            // An older record that cannot be written is read as this rigger
+            // would have it, and what is written into it is refused.
+            let read = db.in_memory()?;
+            read.bring_up(read.schema_version()?, SCHEMA_VERSION)?;
+            read.conn.pragma_update(None, "query_only", "ON")?;
+            return Ok(read);
+        }
         db.migrate()?;
         Ok(db)
+    }
+
+    /// The whole of it in memory: what is written there is forgotten with it.
+    fn in_memory(&self) -> Result<Db> {
+        let mut conn = Connection::open_in_memory()?;
+        rusqlite::backup::Backup::new(&self.conn, &mut conn)?.run_to_completion(i32::MAX, PATIENCE, None)?;
+        Db::over(conn, &self.path)
+    }
+
+    /// Answers a question that notes what it learns on the way: what git says
+    /// now, what GitHub does. Where the record cannot be written - a file that
+    /// is only to be read, a disk with no room - the answer is worth no less,
+    /// and the notes are made in a copy in memory that goes with the question.
+    pub fn read_through<T>(&self, answer: impl Fn(&Db) -> Result<T>) -> Result<T> {
+        if !self.conn.is_readonly("main")? {
+            match answer(self) {
+                Err(why) if tells_of_no_writing(&why) => {}
+                answered => return answered,
+            }
+        }
+        eprintln!("note: the record cannot be written, so what git says now is shown and not kept");
+        answer(&self.in_memory()?)
     }
 
     /// Whether the file is there and no record is in it: what is left of one
@@ -213,6 +243,11 @@ impl Db {
 
     fn connect(path: &Path) -> Result<Db> {
         let conn = Connection::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+        Db::over(conn, path)
+    }
+
+    /// Makes a connection one the code here works through.
+    fn over(conn: Connection, path: &Path) -> Result<Db> {
         conn.busy_timeout(PATIENCE)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         // `day(moment)`, so that a query and the code beside it have one idea

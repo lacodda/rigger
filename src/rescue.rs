@@ -130,6 +130,8 @@ pub struct Found {
     /// The newest copy every page of which reads; not looked for while the
     /// record itself is sound.
     pub newest_whole_copy: Option<PathBuf>,
+    /// It can be read, and nothing can be written into it.
+    pub read_only: bool,
     #[serde(skip)]
     path: PathBuf,
     #[serde(skip)]
@@ -138,19 +140,20 @@ pub struct Found {
 
 impl Found {
     pub fn at(path: &Path) -> Result<Found> {
-        let (state, faults) = match path.exists() {
-            false => (State::Missing, Vec::new()),
-            true => match db::health_of(path)? {
-                Health { empty: true, .. } => (State::Empty, Vec::new()),
-                Health { faults, .. } if faults.is_empty() => (State::Sound, faults),
-                Health { faults, .. } => (State::Damaged, faults),
-            },
+        let health = path.exists().then(|| db::health_of(path)).transpose()?;
+        let read_only = health.as_ref().is_some_and(|health| health.read_only);
+        let (state, faults) = match health {
+            None => (State::Missing, Vec::new()),
+            Some(Health { empty: true, .. }) => (State::Empty, Vec::new()),
+            Some(Health { faults, .. }) if faults.is_empty() => (State::Sound, faults),
+            Some(Health { faults, .. }) => (State::Damaged, faults),
         };
         let places = (state != State::Sound).then(|| Places::of(path));
         Ok(Found {
             state,
             faults,
             newest_whole_copy: places.as_ref().and_then(Places::newest_whole),
+            read_only,
             path: path.to_path_buf(),
             places,
         })
@@ -224,6 +227,17 @@ impl Found {
 /// the record is in says what that is and how to go on; any other is said as it
 /// is, for a copy or a neighbour's file may be damaged and the record whole.
 pub fn explained(err: anyhow::Error) -> anyhow::Error {
+    // Tried on the record itself, for it may have been a copy or a neighbour's
+    // file that took nothing.
+    if db::tells_of_no_writing(&err)
+        && let Ok(path) = paths::db_path()
+        && let Some(why) = db::stops_writing(&path)
+    {
+        return anyhow!(
+            "nothing can be written into the record at {} ({why}): the file, its folder or its disk does not take it. What it holds reads as before",
+            path.display()
+        );
+    }
     let none = err.chain().find_map(|cause| cause.downcast_ref::<NoRecord>());
     let path = match none {
         Some(NoRecord::Missing(path) | NoRecord::Empty(path)) => Ok(path.clone()),

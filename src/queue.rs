@@ -414,9 +414,11 @@ pub struct Queue {
 /// The queue as it stands now: git read first, so that a commit made since the
 /// last sitting counts, then the rule.
 pub fn now(db: &Db) -> Result<Queue> {
-    let unread = read_git(db)?;
-    let mut queue = choose(&gather(db)?);
-    queue.parted = crate::link::parted(&db.pairs()?);
-    queue.unread = unread;
-    Ok(queue)
+    db.read_through(|db| {
+        let unread = read_git(db)?;
+        let mut queue = choose(&gather(db)?);
+        queue.parted = crate::link::parted(&db.pairs()?);
+        queue.unread = unread;
+        Ok(queue)
+    })
 }
