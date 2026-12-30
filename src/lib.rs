@@ -764,7 +764,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Gate { project, check } => gate(project.as_deref(), check, json),
         Command::Rules { project, about, part } => rules(project.as_deref(), &about, part, json),
         Command::Backup { keep, list } => backup(keep, list, json),
-        Command::Restore { copy, check } => restore(&copy, check, json),
+        Command::Restore { copy, check } => restore(copy.as_deref(), check, json),
         Command::Doctor { hubs } => doctor(hubs, json),
     }
 }

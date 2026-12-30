@@ -492,10 +492,10 @@ pub(crate) enum Command {
         #[arg(long)]
         list: bool,
     },
-    /// Put a copy of the record in place of the record, which is kept aside
+    /// Put a copy of the record in place of the record, which is kept aside; with no copy named, list what there is
     Restore {
         /// The copy: its name, its path, or a folder of copies for the newest in it
-        copy: String,
+        copy: Option<String>,
         /// Only prove the copy, and say what it holds
         #[arg(long)]
         check: bool,

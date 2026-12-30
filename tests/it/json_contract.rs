@@ -110,6 +110,16 @@ impl Record {
     /// Runs `rigger <args> --json`, insists it succeeds with one JSON
     /// document, and files every path of it under `leaf`.
     fn json(&mut self, leaf: &str, args: &[&str]) -> Value {
+        self.document(leaf, args, true)
+    }
+
+    /// The same of a command that leaves with 1 and prints its document all
+    /// the same: a record that is damaged is told of so.
+    fn red(&mut self, leaf: &str, args: &[&str]) -> Value {
+        self.document(leaf, args, false)
+    }
+
+    fn document(&mut self, leaf: &str, args: &[&str], done: bool) -> Value {
         let mut cmd = rigger_bin();
         cmd.env("RIGGER_DATA_DIR", &self.data);
         cmd.env("RIGGER_SKILLS_DIR", self.data.join("skills"));
@@ -121,9 +131,10 @@ impl Record {
             cmd.env(key, value);
         }
         let out = cmd.args(args).arg("--json").output().unwrap();
-        if !out.status.success() {
+        if out.status.success() != done {
             self.broken.push(format!(
-                "{leaf}: rigger {args:?} --json failed: {}",
+                "{leaf}: rigger {args:?} --json {}: {}",
+                if done { "failed" } else { "did not fail" },
                 String::from_utf8_lossy(&out.stderr).trim()
             ));
             return Value::Null;
@@ -1602,4 +1613,19 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("restore", &["restore", &copy]);
     r.json("doctor", &["doctor"]);
     r.json("project moved", &["project", "moved", repos.to_str().unwrap(), elsewhere.to_str().unwrap()]);
+
+    // The record damaged, and put back with what was written since.
+    r.json("backup", &["backup"]);
+    r.json("version add", &["version", "add", "alpha", "v9.9.0", "--task", "after the copy"]);
+    let record = data.join("away").join("profiles").join("line").join("rigger.db");
+    let whole = std::fs::read(&record).unwrap();
+    std::fs::write(&record, &whole[..whole.len() / 2]).unwrap();
+    let hurt = r.red("doctor", &["doctor"]);
+    let listed = r.json("restore", &["restore"]);
+    assert_eq!(listed["record"]["state"], "damaged");
+    let copy = hurt["record"]["newest_whole_copy"].as_str().unwrap_or_default().to_string();
+    r.json("restore", &["restore", &copy]);
+    let torn = record.with_file_name("rigger.v1-20200101-000000.bak.gz");
+    std::fs::write(&torn, "not packed at all").unwrap();
+    r.json("restore", &["restore"]);
 }

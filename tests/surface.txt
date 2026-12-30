@@ -648,6 +648,11 @@ rigger doctor --json: one_step_apart[].closed is string
 rigger doctor --json: one_step_apart[].project is string
 rigger doctor --json: one_step_apart[].tagged is string
 rigger doctor --json: profile is string
+rigger doctor --json: record is object
+rigger doctor --json: record.faults is array
+rigger doctor --json: record.faults[] is string
+rigger doctor --json: record.newest_whole_copy is string or null
+rigger doctor --json: record.state is string
 rigger doctor --json: schema_version is integer
 rigger doctor --json: wishes_left_in_the_hub is array
 rigger doctor --json: wishes_left_in_the_hub[] is object
@@ -2177,6 +2182,17 @@ rigger restore --json: absent[].path is string
 rigger restore --json: absent[].project is string
 rigger restore --json: absent[].remote is string or null
 rigger restore --json: aside is string or null
+rigger restore --json: copies is array
+rigger restore --json: copies[] is object
+rigger restore --json: copies[].error is string or null
+rigger restore --json: copies[].holds is object or null
+rigger restore --json: copies[].holds.events is integer
+rigger restore --json: copies[].holds.projects is integer
+rigger restore --json: copies[].holds.sessions is integer
+rigger restore --json: copies[].holds.tasks is integer
+rigger restore --json: copies[].holds.versions is integer
+rigger restore --json: copies[].path is string
+rigger restore --json: copies[].taken_at is string or null
 rigger restore --json: copy is string
 rigger restore --json: holds is object
 rigger restore --json: holds.events is integer
@@ -2184,7 +2200,27 @@ rigger restore --json: holds.projects is integer
 rigger restore --json: holds.sessions is integer
 rigger restore --json: holds.tasks is integer
 rigger restore --json: holds.versions is integer
+rigger restore --json: record is object
+rigger restore --json: record.holds is object or null
+rigger restore --json: record.holds.events is integer
+rigger restore --json: record.holds.projects is integer
+rigger restore --json: record.holds.sessions is integer
+rigger restore --json: record.holds.tasks is integer
+rigger restore --json: record.holds.versions is integer
+rigger restore --json: record.state is string
 rigger restore --json: restored is boolean
+rigger restore --json: salvaged is object or null
+rigger restore --json: salvaged.changed is integer
+rigger restore --json: salvaged.cut_short is array
+rigger restore --json: salvaged.cut_short[] is string
+rigger restore --json: salvaged.gone is integer
+rigger restore --json: salvaged.others is integer
+rigger restore --json: salvaged.written is object
+rigger restore --json: salvaged.written.events is integer
+rigger restore --json: salvaged.written.projects is integer
+rigger restore --json: salvaged.written.sessions is integer
+rigger restore --json: salvaged.written.tasks is integer
+rigger restore --json: salvaged.written.versions is integer
 rigger restore --json: settings is object or null
 rigger restore --json: settings.copies is string
 rigger restore --json: settings.hubs is string
@@ -2200,6 +2236,7 @@ rigger restore --json: was.sessions is integer
 rigger restore --json: was.tasks is integer
 rigger restore --json: was.versions is integer
 rigger restore <1>
+rigger restore <1> may be left out
 rigger rules
 rigger rules --json: line is string or null
 rigger rules --json: project is string or null

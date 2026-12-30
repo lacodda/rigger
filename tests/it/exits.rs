@@ -17,7 +17,7 @@ fn told() -> Vec<String> {
 
 #[test]
 fn every_code_is_in_the_table() {
-    assert_eq!(told(), ["0", "1", "1", "the assistant's", "101"]);
+    assert_eq!(told(), ["0", "1", "1", "1", "the assistant's", "101"]);
 
     let data = tempfile::tempdir().unwrap();
     let project = data.path().join("sample");
@@ -45,6 +45,14 @@ fn every_code_is_in_the_table() {
     assert_eq!(red.status.code(), Some(1));
     let said: serde_json::Value = serde_json::from_slice(&red.stdout).unwrap();
     assert_eq!((&said["passed"], &said["exit_code"]), (&false.into(), &7.into()));
+
+    // Nor of the record's own state, which is said on both sides of it.
+    assert_eq!(code(&["doctor"]), Some(0));
+    std::fs::write(data.path().join("profiles/line/rigger.db"), "not a database any more").unwrap();
+    let hurt = rigger(data.path()).args(["doctor", "--json"]).output().unwrap();
+    assert_eq!(hurt.status.code(), Some(1));
+    let said: serde_json::Value = serde_json::from_slice(&hurt.stdout).unwrap();
+    assert_eq!(said["record"]["state"], "damaged");
 }
 
 /// A place that chooses its own code is one the table has to tell of: these

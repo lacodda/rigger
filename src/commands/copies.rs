@@ -1,12 +1,13 @@
 //! `rigger backup` and `rigger restore`: the copies of the record.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
-use crate::commands::{days_since_utc, plural, print_json};
+use crate::commands::{plural, print_json};
 use crate::copies::{self, Taken};
-use crate::db::{self, Db, Tally};
+use crate::db::{self, Db, Salvaged, Tally};
 use crate::paths;
+use crate::rescue::{Found, Places, State};
 
 pub(crate) fn backup(keep: usize, list: bool, json: bool) -> Result<()> {
     let db = Db::current()?;
@@ -56,7 +57,7 @@ fn backup_list(db: &Db, json: bool) -> Result<()> {
     }
     let print = |copies: &[PathBuf]| {
         for path in copies {
-            println!("  {:<44} {}", path.file_name().unwrap_or_default().to_string_lossy(), age_of(path));
+            println!("  {:<44} {}", path.file_name().unwrap_or_default().to_string_lossy(), copies::age_of(path));
         }
     };
     match here.len() {
@@ -75,18 +76,9 @@ fn backup_list(db: &Db, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn age_of(copy: &Path) -> String {
-    match copies::taken_at(copy).and_then(|at| days_since_utc(&at)) {
-        None => "unknown".to_string(),
-        Some(0) => "today".to_string(),
-        Some(1) => "yesterday".to_string(),
-        Some(days) => format!("{days} days ago"),
-    }
-}
-
 /// Finds the copy meant: a file, a folder of copies - its newest - or the name
 /// of one in either place.
-fn copy_meant(asked: &str) -> Result<PathBuf> {
+fn copy_meant(asked: &str, places: &Places) -> Result<PathBuf> {
     let path = PathBuf::from(asked);
     if path.is_file() {
         return Ok(path);
@@ -95,56 +87,138 @@ fn copy_meant(asked: &str) -> Result<PathBuf> {
         let newest = db::copies_in(&path, "rigger").into_iter().next();
         return newest.with_context(|| format!("no copy of a record in {}", path.display()));
     }
-    // Asked by its name, it is looked for where the copies of this record are.
-    let folder = paths::db_path()?.parent().map(Path::to_path_buf);
-    let second = Db::current().ok().and_then(|db| copies::second_place(&db).ok().flatten());
-    for place in folder.into_iter().chain(second) {
-        if place.join(asked).is_file() {
-            return Ok(place.join(asked));
-        }
-    }
-    bail!("no copy at {asked}; `rigger backup --list` names those there are")
+    places
+        .named(asked)
+        .with_context(|| format!("no copy at {asked}; `rigger restore` lists those there are"))
 }
 
-pub(crate) fn restore(asked: &str, check: bool, json: bool) -> Result<()> {
-    let copy = copy_meant(asked)?;
-    let holds = db::look_into(&copy)?;
-    let path = paths::db_path()?;
-    // Counted before anything is touched: it is what the copy does not have.
-    let current = match path.exists() {
-        true => Some(Db::current().and_then(|db| Ok((db.tally()?, db))).map_err(|e| format!("{e:#}"))),
-        false => None,
-    };
-    if check {
-        let now = current.as_ref().and_then(|current| current.as_ref().ok()).map(|(counts, _)| counts);
-        if json {
-            return print_json(&serde_json::json!({
-                "copy": copy, "taken_at": copies::taken_at(&copy), "holds": holds, "was": now, "aside": null, "restored": false,
-                "settings": null, "absent": [],
-            }));
+/// One copy of a list, and what is in it.
+#[derive(serde::Serialize)]
+struct Listed {
+    path: PathBuf,
+    taken_at: Option<String>,
+    holds: Option<Tally>,
+    /// Why it says nothing of what it holds.
+    error: Option<String>,
+}
+
+/// Every copy there is, with what each holds beside what the record does: which
+/// one to go back to is told by the day and by the numbers.
+fn restore_list(record: &Found, places: &Places, path: &Path, json: bool) -> Result<()> {
+    let now = db::tally_of(path);
+    let look = |copy: &PathBuf| {
+        let held = db::glance_into(copy);
+        Listed {
+            path: copy.clone(),
+            taken_at: copies::taken_at(copy),
+            error: held.as_ref().err().map(|e| format!("{e:#}")),
+            holds: held.ok().map(|held| held.holds),
         }
-        println!("{} is sound: {}.", copy.display(), when(&copy));
-        print_tally(now, &holds);
-        println!("Nothing was changed. `rigger restore` without --check puts it in place of the record.");
+    };
+    let folders = std::iter::once(&places.beside).chain(&places.elsewhere);
+    if json {
+        let copies: Vec<Listed> = folders.flat_map(|place| &place.copies).map(look).collect();
+        return print_json(&serde_json::json!({ "record": { "state": record.state, "holds": now }, "copies": copies }));
+    }
+    if places.count() == 0 {
+        println!("No copies yet. Take one with: rigger backup");
         return Ok(());
     }
-    // What is there now is never lost: a copy of it, or, when it is too
-    // damaged to be copied, the file itself under another name.
-    let (was, aside) = match current {
-        None => {
-            crate::commands::profile::make_record()?;
-            (None, None)
+    let columns = |holds: &Tally| {
+        let holds = [holds.projects, holds.versions, holds.tasks, holds.sessions, holds.events];
+        holds.map(|n| format!("{n:>9}")).concat()
+    };
+    println!(
+        "  {:<44} {:<12}{}",
+        "",
+        "taken",
+        ["projects", "versions", "tasks", "sessions", "events"]
+            .map(|name| format!("{name:>9}"))
+            .concat()
+    );
+    match (&now, record.state) {
+        (_, State::Missing | State::Empty) => {}
+        (Some(holds), state) => println!(
+            "  {:<44} {:<12}{}",
+            if state == State::Damaged { "the record, damaged" } else { "the record" },
+            "",
+            columns(holds)
+        ),
+        (None, _) => println!("  the record, damaged past counting"),
+    }
+    for place in folders.filter(|place| !place.copies.is_empty()) {
+        if place.folder != places.beside.folder {
+            println!("in {}", place.folder.display());
         }
-        Some(Ok((counts, db))) => (Some(counts), Some(db.backup()?)),
-        Some(Err(why)) => {
-            let aside = set_aside(&path)?;
-            eprintln!("note: the record as it was could not be read: {why}");
-            Db::create(&path)?;
-            (None, Some(aside))
+        for copy in &place.copies {
+            let name = copy.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let found = look(copy);
+            match found.holds {
+                Some(holds) => println!("  {name:<44} {:<12}{}", copies::age_of(copy), columns(&holds)),
+                None => println!("  {name:<44} {:<12} damaged", copies::age_of(copy)),
+            }
+        }
+    }
+    println!("`rigger restore <COPY>` puts one in place of the record, which is kept aside; with --check it only looks.");
+    Ok(())
+}
+
+pub(crate) fn restore(asked: Option<&str>, check: bool, json: bool) -> Result<()> {
+    let path = paths::db_path()?;
+    let mut record = Found::at(&path)?;
+    let places = record.places.take().unwrap_or_else(|| Places::of(&path));
+    let Some(asked) = asked else {
+        return restore_list(&record, &places, &path, json);
+    };
+    let copy = copy_meant(asked, &places)?;
+    let holds = db::look_into(&copy)?;
+    // Counted before anything is touched: it is what the copy does not have.
+    let was = db::tally_of(&path).filter(|_| matches!(record.state, State::Sound | State::Damaged));
+    if check {
+        if json {
+            return print_json(&serde_json::json!({
+                "copy": copy, "taken_at": copies::taken_at(&copy), "holds": holds, "was": was, "aside": null, "restored": false,
+                "salvaged": null, "settings": null, "absent": [],
+            }));
+        }
+        println!("{} is sound: {}.", copy.display(), copies::when(&copy));
+        print_tally(was.as_ref(), &holds, "copy");
+        match record.state {
+            State::Damaged => {
+                println!("Nothing was changed. `rigger restore` without --check puts it in place of the record, which is damaged, with what was written since.")
+            }
+            _ => println!("Nothing was changed. `rigger restore` without --check puts it in place of the record."),
+        }
+        return Ok(());
+    }
+    // What is there now is never lost: a copy of it, or, when it is damaged and
+    // a copy would not be one, the file itself under another name.
+    let (db, aside, salvaged) = match record.state {
+        State::Missing | State::Empty => {
+            crate::commands::profile::found_record(&path)?;
+            (put_back(&path, &copy)?, None, None)
+        }
+        State::Sound => match Db::open(&path) {
+            Ok(db) => {
+                let aside = db.backup()?;
+                (put_back(&path, &copy)?, Some(aside), None)
+            }
+            // Whole, and not to be worked on: a newer rigger wrote it.
+            Err(why) => {
+                let aside = db::lay_aside(&path)?;
+                eprintln!("note: the record as it was could not be read: {why:#}");
+                std::fs::remove_file(&path).with_context(|| format!("cannot put another in place of {}; close what has it open", path.display()))?;
+                Db::create(&path)?;
+                (put_back(&path, &copy)?, Some(aside), None)
+            }
+        },
+        State::Damaged => {
+            let aside = db::lay_aside(&path)?;
+            let (db, salvaged) = Db::over_the_damaged(&path, &copy, &aside)?;
+            let salvaged = salvaged.map_err(|why| eprintln!("note: nothing could be taken out of the damaged record: {why:#}"));
+            (db, Some(aside), salvaged.ok())
         }
     };
-    let mut db = Db::current()?;
-    db.take_from(&copy)?;
     let holds = db.tally()?;
     // The record is back by now, so what is wrong with the settings is said
     // and is no failure of it.
@@ -156,11 +230,17 @@ pub(crate) fn restore(asked: &str, check: bool, json: bool) -> Result<()> {
     if json {
         return print_json(&serde_json::json!({
             "copy": copy, "taken_at": copies::taken_at(&copy), "holds": holds, "was": was, "aside": aside, "restored": true,
-            "settings": settings, "absent": absent,
+            "salvaged": salvaged, "settings": settings, "absent": absent,
         }));
     }
-    println!("The record is as it was {}.", when(&copy));
-    print_tally(was.as_ref(), &holds);
+    match &salvaged {
+        Some(_) => println!("The record is back: the copy taken {}, and what was written after it.", copies::when(&copy)),
+        None => println!("The record is as it was {}.", copies::when(&copy)),
+    }
+    print_tally(was.as_ref(), &holds, "now");
+    if let Some(salvaged) = &salvaged {
+        say_salvaged(salvaged);
+    }
     if let Some(aside) = aside {
         println!("What stood here until now is kept in {}", aside.display());
     }
@@ -174,6 +254,52 @@ pub(crate) fn restore(asked: &str, check: bool, json: bool) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn put_back(path: &Path, copy: &Path) -> Result<Db> {
+    let mut db = Db::open(path)?;
+    db.take_from(copy)?;
+    Ok(db)
+}
+
+/// What came out of a damaged record besides the copy, and what did not.
+fn say_salvaged(salvaged: &Salvaged) {
+    let count = |n: u64, one: &str, many: &str| (n > 0).then(|| plural(n as usize, one, many));
+    let new = &salvaged.written;
+    let written: Vec<String> = [
+        count(new.projects, "project", "projects"),
+        count(new.versions, "version", "versions"),
+        count(new.tasks, "task", "tasks"),
+        count(new.sessions, "session", "sessions"),
+        count(new.events, "event", "events"),
+        count(salvaged.others, "other row", "other rows"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    match (written.is_empty(), salvaged.changed) {
+        (true, 0) => println!("The damaged record held nothing the copy has not."),
+        (true, n) => println!("Taken from the damaged record: {} changed since the copy.", plural(n as usize, "row", "rows")),
+        (false, 0) => println!("Taken from the damaged record, written after the copy: {}.", written.join(", ")),
+        (false, n) => println!(
+            "Taken from the damaged record, written after the copy: {}; and {} changed since.",
+            written.join(", "),
+            plural(n as usize, "row", "rows")
+        ),
+    }
+    if salvaged.gone > 0 {
+        println!(
+            "{} written after the copy could not be read, and {} gone.",
+            plural(salvaged.gone as usize, "row", "rows"),
+            if salvaged.gone == 1 { "is" } else { "are" }
+        );
+    }
+    if !salvaged.cut_short.is_empty() {
+        println!(
+            "The end of {} could not be read: what was written there last may be gone, and nothing says how much.",
+            salvaged.cut_short.join(", ")
+        );
+    }
 }
 
 /// A project whose folder is not where the record says.
@@ -199,27 +325,12 @@ pub(crate) fn absent(db: &Db) -> Result<Vec<Absent>> {
         .collect())
 }
 
-/// Moves a file that cannot be read out of the way, under a name of its own.
-fn set_aside(path: &Path) -> Result<PathBuf> {
-    let stamp = db::now().replace([':', '-'], "").replace('T', "-").replace('Z', "");
-    let aside = path.with_file_name(format!("rigger.damaged-{stamp}.db"));
-    std::fs::rename(path, &aside).with_context(|| format!("cannot move {} aside; close what has it open", path.display()))?;
-    Ok(aside)
-}
-
-fn when(copy: &Path) -> String {
-    match copies::taken_at(copy) {
-        Some(at) => format!("on {} at {} UTC, {}", &at[..10], &at[11..16], age_of(copy)),
-        None => "when that copy was taken".to_string(),
-    }
-}
-
-fn print_tally(was: Option<&Tally>, holds: &Tally) {
+fn print_tally(was: Option<&Tally>, holds: &Tally, second: &str) {
     let rows = |counts: &Tally| [counts.projects, counts.versions, counts.tasks, counts.sessions, counts.events];
     let names = ["projects", "versions", "tasks", "sessions", "events"];
     let was = was.map(rows);
     if was.is_some() {
-        println!("  {:<10} {:>8} {:>8}", "", "record", "copy");
+        println!("  {:<10} {:>8} {second:>8}", "", if second == "now" { "before" } else { "record" });
     }
     for (at, (name, holds)) in names.iter().zip(rows(holds)).enumerate() {
         match was {
