@@ -1,12 +1,13 @@
 //! `rigger init` and `profile`: where the record lives.
 
 use anyhow::{Context, Result, bail};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::commands::print_json;
-use crate::db::Db;
+use crate::db::{self, Db};
 use crate::paths;
 use crate::profile;
+use crate::rescue::{Found, Places};
 
 /// When `doctor` starts saying the insurance is old, and when it says it is
 /// a problem. A day is one sitting's worth of work at risk; a week is the
@@ -44,18 +45,38 @@ pub(crate) fn make_record() -> Result<Made> {
         profile::Config::default().save()?;
     }
     let path = paths::db_path()?;
-    let created = !path.exists();
+    let created = !db::is_there(&path)?;
     if created {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-        }
-        Db::create(&path)?;
+        begin_record(&path)?;
     }
     Ok(Made {
         config,
         config_created,
         created,
     })
+}
+
+/// Begins a record where none is known to have been. One begun beside the
+/// copies of another that is gone would stand empty in its place, and nobody
+/// would think to look for what is lost.
+fn begin_record(path: &Path) -> Result<()> {
+    let lost = Places::of(path).beside;
+    if !lost.copies.is_empty() {
+        bail!(
+            "{}. To begin a new one instead, move the copies out of {}",
+            Found::at(path)?.trouble(),
+            lost.folder.display()
+        );
+    }
+    found_record(path)
+}
+
+/// Begins a record at `path`, where there is none.
+pub(crate) fn found_record(path: &Path) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    }
+    Db::create(path).map(drop)
 }
 
 pub(crate) fn init(json: bool) -> Result<()> {
@@ -169,11 +190,8 @@ pub(crate) fn profile_add(name: &str, p: profile::Profile, use_it: bool, json: b
         bail!("a profile named '{name}' already exists; see `rigger profile show {name}`");
     }
     let path = profile::db_path_for(name)?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-    }
-    if !path.exists() {
-        Db::create(&path)?;
+    if !db::is_there(&path)? {
+        begin_record(&path)?;
     }
     config.profiles.insert(name.to_string(), p.clone());
     if use_it {

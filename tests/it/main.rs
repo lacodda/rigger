@@ -22,6 +22,7 @@ mod code;
 mod connect;
 mod copies;
 mod corrections;
+mod damaged;
 mod days;
 mod desk;
 mod exits;

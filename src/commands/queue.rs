@@ -22,6 +22,7 @@ use crate::paths;
 use crate::profile;
 use crate::queue;
 use crate::refactor;
+use crate::rescue::Places;
 use crate::tail;
 
 /// What a turn should start with besides its stage: a refactoring, when it is
@@ -274,7 +275,9 @@ pub(crate) fn show_ahead(turns: usize, json: bool) -> Result<()> {
 /// asking. Before there is a record there is no queue, and what there is to
 /// see is how to begin.
 pub(crate) fn bare(json: bool) -> Result<()> {
-    if paths::db_path()?.is_file() {
+    let path = paths::db_path()?;
+    // A record gone from beside its copies was here, and that is said there.
+    if path.is_file() || Places::of(&path).count() > 0 {
         return show_queue(None, json);
     }
     short_command_line().print_help()?;
