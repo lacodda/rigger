@@ -1,6 +1,6 @@
 {
   "generator": "rigger",
-  "version": "0.72.0",
+  "version": "0.73.0",
   "products": [
     {
       "name": "austeris",
@@ -43,8 +43,8 @@
       "accent2": "#C0B83A",
       "form": "desktop",
       "repository": "https://github.com/lacodda/furca",
-      "release": "v0.20.0",
-      "released_at": "2026-12-10",
+      "release": "v0.21.0",
+      "released_at": "2026-12-29",
       "docs": "https://lacodda.github.io/furca/"
     },
     {
@@ -64,8 +64,8 @@
       "accent": "#A9C23F",
       "form": "cli",
       "repository": "https://github.com/lacodda/kasl",
-      "release": "v1.29.0",
-      "released_at": "2026-12-11",
+      "release": "v1.29.1",
+      "released_at": "2026-12-29",
       "docs": "https://kasl.lacodda.com/"
     },
     {
@@ -75,8 +75,8 @@
       "accent": "#D9A82E",
       "form": "web",
       "repository": "https://github.com/lacodda/kasl-server",
-      "release": "v0.37.0",
-      "released_at": "2026-12-11",
+      "release": "v0.38.1",
+      "released_at": "2026-12-30",
       "docs": "https://lacodda.github.io/kasl-server/"
     },
     {
@@ -86,8 +86,8 @@
       "accent": "#D9569E",
       "form": "desktop",
       "repository": "https://github.com/lacodda/kilna",
-      "release": "v1.40.0",
-      "released_at": "2026-12-26",
+      "release": "v1.41.1",
+      "released_at": "2026-12-29",
       "docs": "https://lacodda.github.io/kilna/"
     },
     {
@@ -97,8 +97,8 @@
       "accent": "#4A8FE8",
       "form": "web",
       "repository": "https://github.com/lacodda/lyrid",
-      "release": "v0.31.0",
-      "released_at": "2026-12-11"
+      "release": "v0.32.0",
+      "released_at": "2026-12-30"
     },
     {
       "name": "lyrn",
@@ -107,8 +107,8 @@
       "accent": "#6D7BF2",
       "form": "cli",
       "repository": "https://github.com/lacodda/lyrn",
-      "release": "v2.28.0",
-      "released_at": "2026-12-13",
+      "release": "v2.28.1",
+      "released_at": "2026-12-30",
       "docs": "https://lyrn.lacodda.com/"
     },
     {
@@ -128,8 +128,8 @@
       "accent": "#3FA9D9",
       "form": "desktop",
       "repository": "https://github.com/lacodda/nitid",
-      "release": "v0.49.0",
-      "released_at": "2026-12-14"
+      "release": "v0.50.0",
+      "released_at": "2026-12-29"
     },
     {
       "name": "nooma",
@@ -138,8 +138,8 @@
       "accent": "#3FA873",
       "form": "cli",
       "repository": "https://github.com/lacodda/nooma",
-      "release": "v0.18.0",
-      "released_at": "2026-12-05",
+      "release": "v0.19.0",
+      "released_at": "2026-12-30",
       "docs": "https://lacodda.github.io/nooma/"
     },
     {
@@ -149,8 +149,8 @@
       "accent": "#6CB14E",
       "form": "web",
       "repository": "https://github.com/lacodda/rhapsod",
-      "release": "v0.15.9",
-      "released_at": "2026-11-10"
+      "release": "v1.0.0",
+      "released_at": "2026-12-30"
     },
     {
       "name": "rigger",
@@ -160,7 +160,7 @@
       "accent2": "#2FB3C6",
       "form": "cli",
       "repository": "https://github.com/lacodda/rigger",
-      "release": "v0.72.0",
+      "release": "v0.73.0",
       "released_at": "2026-12-28",
       "docs": "https://lacodda.github.io/rigger/"
     },
@@ -172,8 +172,8 @@
       "accent2": "#2FAF8C",
       "form": "desktop",
       "repository": "https://github.com/lacodda/scheda",
-      "release": "v0.20.0",
-      "released_at": "2026-11-06",
+      "release": "v0.21.0",
+      "released_at": "2026-12-30",
       "docs": "https://lacodda.github.io/scheda/"
     },
     {
@@ -194,8 +194,8 @@
       "accent": "#E85B72",
       "form": "cli",
       "repository": "https://github.com/lacodda/turnout",
-      "release": "v1.8.0",
-      "released_at": "2026-12-10",
+      "release": "v1.9.0",
+      "released_at": "2026-12-30",
       "docs": "https://lacodda.github.io/turnout/"
     }
   ]
