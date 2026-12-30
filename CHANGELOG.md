@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.74.0] - 2026-12-30
+
+### Documentation
+- Say what to do when only the file is damaged
+- Bring the registry of the line up to date
+
+### Features
+- Read the whole record and name the copy to go back to
+- Bring over what a damaged record still tells
+- Begin no empty record beside the copies of one
+- Say until it is taken that a day's copy was not
+- Read it where nothing can be written
+- Go past a line of config.toml that does not read
+- Copy a record that takes no writing itself
+
 ## [0.73.0] - 2026-12-28
 
 ### Bug Fixes
