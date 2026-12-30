@@ -22,3 +22,4 @@ Technical decisions that shape rigger, in the order they were made. Format: Cont
 | [0017](0017-a-migration-that-only-adds-locks-nobody-out.md) | A migration that only adds locks nobody out | accepted |
 | [0018](0018-what-is-leaned-on-is-written-down.md) | What is leaned on is written down | accepted |
 | [0019](0019-one-archive-for-every-linux.md) | One archive for every Linux | accepted |
+| [0020](0020-a-damaged-record-is-put-back-with-its-own-words.md) | A damaged record is put back with its own words | accepted |

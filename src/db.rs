@@ -22,6 +22,7 @@ mod corrections;
 mod diary;
 mod documents;
 mod events;
+mod health;
 mod later;
 mod leftovers;
 mod links;
@@ -34,6 +35,7 @@ mod plan;
 mod projects;
 mod prose;
 mod releases;
+mod salvage;
 mod search;
 mod sessions;
 mod stretch;
@@ -45,12 +47,13 @@ mod versions;
 mod why;
 
 pub use asks::{Ask, AskKind, Asking};
-pub use backups::{Tally, carry, copies_in, look_into, stamp_of, thin_out};
+pub use backups::{Tally, carry, copies_in, glance_into, identity_of, lay_aside, look_into, newest_first, stamp_of, tally_of, thin_out};
 pub use blockers::{Blocking, HeldTag};
 pub use cards::{Attachment, CardRead};
 pub use corrections::Correction;
 pub use documents::{DOC_KINDS, DocLine, Document, NewText, RULES_KIND, SINGULAR_DOC_KINDS, Text, Writer, foremost, more_documents, slugify};
 pub use events::{Asked, AskedOf, DigestFacts, EventText, EventWritten, NextStep, RecentEvent, Resolved, Waiting};
+pub use health::{ENOUGH, Health, NoRecord, health_of, is_there, tells_of_damage};
 pub use later::{Later, LaterCount, LaterKind};
 pub use leftovers::Leftovers;
 pub use links::NewLink;
@@ -61,6 +64,7 @@ pub use plan::CurrentStage;
 pub use projects::{DESK, Kind, Mark, Project};
 pub use prose::{ProseFrom, written_heading};
 pub use releases::{Delivered, EarlyBuild, VersionFacts, is_early, leads_to, named_order};
+pub use salvage::Salvaged;
 pub use search::{ComposedTexts, Found, FoundDoc, Narrow};
 pub use sessions::{On, Session, ToNeighbour, conversation, hold_conversation};
 pub use stretch::{Stretch, WorkedOn};
@@ -184,11 +188,27 @@ impl Db {
     /// first" case, reported as such rather than as a fresh empty database.
     pub fn open(path: &Path) -> Result<Db> {
         if !path.exists() {
-            bail!("no database at {} - run `rigger init` first", path.display());
+            return Err(NoRecord::Missing(path.to_path_buf()).into());
         }
         let db = Db::connect(path)?;
+        if db.is_empty()? {
+            return Err(NoRecord::Empty(path.to_path_buf()).into());
+        }
         db.migrate()?;
         Ok(db)
+    }
+
+    /// Whether the file is there and no record is in it: what is left of one
+    /// when a disk was full, or a sync wrote the name and not yet the contents.
+    fn is_empty(&self) -> Result<bool> {
+        if self.schema_version()? > 0 {
+            return Ok(false);
+        }
+        // One being founded this moment is empty until it is whole.
+        if !self.conn.is_readonly("main")? {
+            self.writing()?;
+        }
+        Ok(self.schema_version()? == 0)
     }
 
     fn connect(path: &Path) -> Result<Db> {
@@ -226,12 +246,13 @@ impl Db {
                 backup.display()
             );
         }
-        self.bring_up(current)
+        self.bring_up(current, SCHEMA_VERSION)
     }
 
-    /// Runs every migration a record at schema `current` has not had. Copying
-    /// it first is the caller's: a record read out of a copy needs none.
-    fn bring_up(&self, current: u32) -> Result<()> {
+    /// Runs every migration a record at schema `current` has not had, up to
+    /// `target`. Copying it first is the caller's: a record read out of a copy
+    /// needs none.
+    fn bring_up(&self, current: u32, target: u32) -> Result<()> {
         if current == 0 {
             // A record that does not exist yet comes to be whole or not at all,
             // and in one write to the disk rather than one a migration.
@@ -239,11 +260,14 @@ impl Db {
         } else {
             // One that holds something goes a version at a time: whatever stops
             // it, it stands at a version some rigger wrote.
-            for next in current as usize + 1..=MIGRATIONS.len() {
+            for next in current as usize + 1..=target as usize {
                 self.apply(&MIGRATIONS[..next], next as u32 - 1)?;
             }
         }
-        self.repair()?;
+        // Only a record at the last schema is asked for what the last has.
+        if target == SCHEMA_VERSION {
+            self.repair()?;
+        }
         Ok(())
     }
 

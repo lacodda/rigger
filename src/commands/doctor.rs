@@ -1,13 +1,13 @@
 //! `rigger doctor`: the database, its counts, and where the record and the hubs disagree.
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 use crate::assistant::{Assistant, Standing};
 use crate::commands::connect::ourselves;
 use crate::commands::profile::backup_state;
-use crate::commands::{days_since_utc, plural};
+use crate::commands::{days_since_utc, plural, print_json};
 use crate::context;
 use crate::db::{Db, Project};
 use crate::hub;
@@ -15,6 +15,7 @@ use crate::hubfile;
 use crate::mcp;
 use crate::paths;
 use crate::profile;
+use crate::rescue::{Found, State};
 
 /// One file of a hub that `doctor --hubs` has something to say about.
 #[derive(Debug, Serialize)]
@@ -227,18 +228,60 @@ pub(crate) fn hubs_with_wishes(db: &Db) -> Result<Vec<(String, usize)>> {
     Ok(out)
 }
 
+/// How many faults are shown whole; the rest are counted, and in `--json`.
+const SHOWN: usize = 3;
+
+/// What is said of a record that cannot be worked on: what is wrong with it,
+/// and which copy to go back to. Everything else `doctor` says is read out of
+/// the record, and would be said of what is left of it.
+fn unfit(profile_name: &str, path: &Path, record: &Found, json: bool) -> Result<()> {
+    // A computer rigger has only come to: nothing is lost there.
+    let new_here = record.state == State::Missing && record.copies() == 0;
+    if json {
+        print_json(&serde_json::json!({
+            "profile": profile_name, "database": path, "initialised": record.state == State::Damaged, "record": record,
+        }))?;
+    } else if new_here {
+        println!("profile:   {profile_name}");
+        println!("database:  {} (missing - run `rigger init`)", path.display());
+    } else {
+        println!("profile:   {profile_name}");
+        println!("database:  {}", path.display());
+        match record.state {
+            State::Missing => println!("record:    missing"),
+            State::Empty => println!("record:    empty"),
+            _ => println!("record:    damaged, {}", record.how_many()),
+        }
+        for fault in record.faults.iter().take(SHOWN) {
+            println!("  {fault}");
+        }
+        if record.faults.len() > SHOWN {
+            println!("  ...");
+        }
+        let whole = match &record.newest_whole_copy {
+            Some(copy) => format!("the newest whole one taken {}", crate::copies::when(copy)),
+            None => "none of them whole".to_string(),
+        };
+        match record.copies() {
+            0 => println!("backup:    none"),
+            n => println!("backup:    {} kept, {whole}", plural(n, "copy", "copies")),
+        }
+    }
+    match new_here {
+        true => Ok(()),
+        false => bail!(record.trouble()),
+    }
+}
+
 pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
     let config = profile::Config::load()?;
     let (profile_name, _) = config.current()?;
     let path = paths::db_path()?;
-    if !path.exists() {
-        if json {
-            println!("{}", serde_json::json!({ "profile": profile_name, "database": path, "initialised": false }));
-        } else {
-            println!("profile:   {profile_name}");
-            println!("database:  {} (missing - run `rigger init`)", path.display());
-        }
-        return Ok(());
+    // The record itself first: everything below is read out of it, and says
+    // nothing of the pages it does not come across.
+    let record = Found::at(&path)?;
+    if record.state != State::Sound {
+        return unfit(&profile_name, &path, &record, json);
     }
     if !json {
         println!("profile:   {profile_name} ({})", profile::Config::path()?.display());
@@ -327,6 +370,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                 "profile": profile_name,
                 "database": path,
                 "initialised": true,
+                "record": record,
                 "schema_version": schema,
                 "counts": counts,
                 "mcp": match &server {
@@ -390,6 +434,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
         return Ok(());
     }
     println!("database:  {}", path.display());
+    println!("record:    sound");
     println!("schema:    version {schema}");
     match counts.retired {
         0 => println!("projects:  {}", counts.projects),

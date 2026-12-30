@@ -1,18 +1,19 @@
 ---
 title: doctor
-description: Where the database is and what it holds.
+description: Whether the record is whole, where it is and what it holds.
 ---
 
 ```
 rigger doctor [--hubs] [--json]
 ```
 
-Prints the [profile](/rigger/reference/profile/) in use, the database path, its schema version and how many records of each kind it holds. Before `init` it says so instead of failing, so `doctor` is always safe to run first.
+Reads the whole record to see that it is [sound](#a-damaged-record), then prints the [profile](/rigger/reference/profile/) in use, the database path, its schema version and how many records of each kind it holds. Before `init` it says so instead of failing, so `doctor` is always safe to run first.
 
 ```console
 $ rigger doctor
 profile:   line (C:\Users\you\AppData\Local\lacodda\rigger\data\config.toml)
 database:  C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.db
+record:    sound
 schema:    version 27
 projects:  1
 versions:  0
@@ -32,13 +33,14 @@ With `--json`:
 {
   "database": "C:\\Users\\you\\AppData\\Local\\lacodda\\rigger\\data\\rigger.db",
   "initialised": true,
+  "record": { "state": "sound", "faults": [], "newest_whole_copy": null },
   "schema_version": 4,
   "counts": { "projects": 1, "retired": 0, "versions": 0, "tasks": 0, "sessions": 0, "events": 0 },
   "backup": { "newest_at": "2026-09-15T12:02:53Z", "age_days": 0, "copies": 3, "state": "fresh" }
 }
 ```
 
-Before `init`, only `profile`, `database` and `initialised` (false) are printed.
+Of a record that is not sound - and before `init`, when there is none - only `profile`, `database`, `initialised` and `record` are printed.
 
 Each [assistant](/rigger/reference/connect/) found on the `PATH` has a line (v0.70.0): connected, connected in part, or not at all, with the command that puts it right; and whether the server it starts is this rigger, another one, or a program that is no longer there. What it cannot see is whether Codex has been told to trust its hooks.
 
@@ -47,7 +49,12 @@ Each [assistant](/rigger/reference/connect/) found on the `PATH` has a line (v0.
 | --- | --- | --- |
 | `profile` | string | The name of the profile in use. |
 | `database` | string | The database path. |
-| `initialised` | boolean | Whether the database exists. |
+| `initialised` | boolean | Whether there is a record in the database. |
+| `record` | object | What the record was found to be when all of it was read. |
+| `record.state` | string | `sound`, `damaged`, `empty` (the file is there and nothing is in it) or `missing`. |
+| `record.faults` | array | What is wrong with it: a hundred things at the most. |
+| `record.faults[]` | string | One fault: a page, a link or a search index. |
+| `record.newest_whole_copy` | string or null | The newest copy every page of which reads, for [`restore`](/rigger/reference/restore/); null when there is none, and for a sound record, where it is not looked for. |
 | `schema_version` | integer | The schema version the database holds. |
 | `counts` | object | How many records of each kind the database holds. |
 | `counts.projects` | integer | Projects, the retired among them. |
@@ -135,6 +142,33 @@ Each [assistant](/rigger/reference/connect/) found on the `PATH` has a line (v0.
 | `wishes_left_in_the_hub[].project` | string | The project's name. |
 | `wishes_left_in_the_hub[].wishes` | integer | How many wishes wait. |
 
+## A damaged record
+
+A disk that fails, a sync that wrote half a file, a machine that lost power: the record can be damaged and open all the same, and the counts of what is left of it look like any others. So since v0.74.0 `doctor` reads all of it before it says anything else:
+
+- every page of the file, and that each index of a table says what the table does;
+- every link: a task names a project that is there, an event a session that is there;
+- the search index against the texts it is of.
+
+What it finds is named, with the copy to go back to, and it exits with `1`:
+
+```console
+$ rigger doctor
+profile:   line
+database:  C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.db
+record:    damaged, 7 faults
+  Tree 7 page 8446: btreeInitPage() returns error code 11
+  Tree 7 page 1947: btreeInitPage() returns error code 11
+  row 77 of tasks names one of projects that is not there
+  ...
+backup:    12 copies kept, the newest whole one taken on 2027-01-04 at 12:02 UTC, today
+error: the record is damaged (Tree 7 page 8446: btreeInitPage() returns error code 11, the first of 7 faults); `rigger restore rigger.v60-20270104-120253.bak.gz` puts back its newest whole copy, taken on 2027-01-04 at 12:02 UTC, today, and takes from the damaged file what was written after it
+```
+
+The copy is read whole before it is named, so a copy damaged as well is passed over for the one before it. [`restore`](/rigger/reference/restore/#a-damaged-record) puts it back and loses as little as can be.
+
+Any other command that comes across the damage ends with the same words, and so does an assistant's tool: nothing has to be known beforehand to find the way back. An empty file in the record's place, or none beside its copies, is told of the same way.
+
 ## How old the insurance is
 
 The record is one file. `backup:` says when the newest copy of it was taken, and how many are kept:
@@ -193,6 +227,7 @@ Once [`rigger sync`](/rigger/reference/sync/) has read a project, `doctor` lists
 $ rigger doctor
 profile:   line (C:\Users\you\AppData\Local\lacodda\rigger\data\config.toml)
 database:  C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.db
+record:    sound
 schema:    version 27
 projects:  1
 versions:  3
@@ -366,4 +401,5 @@ A [service project](/rigger/reference/project/) never appears among the projects
 ## Related
 
 - [`init`](/rigger/reference/init/) - create the database `doctor` reports on.
+- [`restore`](/rigger/reference/restore/) - put a copy in place of a damaged record.
 - [`sync`](/rigger/reference/sync/) - what fills the mismatch section.

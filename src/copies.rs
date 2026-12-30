@@ -147,6 +147,24 @@ pub fn taken_at(copy: &Path) -> Option<String> {
     copy.file_name().and_then(|name| db::stamp_of(&name.to_string_lossy()))
 }
 
+/// How long ago a copy was taken, in words.
+pub fn age_of(copy: &Path) -> String {
+    match taken_at(copy).and_then(|at| crate::commands::days_since_utc(&at)) {
+        None => "unknown".to_string(),
+        Some(0) => "today".to_string(),
+        Some(1) => "yesterday".to_string(),
+        Some(days) => format!("{days} days ago"),
+    }
+}
+
+/// The moment a copy was taken, as a sentence says it.
+pub fn when(copy: &Path) -> String {
+    match taken_at(copy) {
+        Some(at) => format!("on {} at {} UTC, {}", &at[..10], &at[11..16], age_of(copy)),
+        None => "when that copy was taken".to_string(),
+    }
+}
+
 /// Whether a copy was taken less than a day ago.
 fn is_todays(copy: &Path) -> bool {
     taken_at(copy).and_then(|at| crate::commands::days_since_utc(&at)).is_some_and(|days| days < 1)

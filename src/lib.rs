@@ -66,6 +66,7 @@ mod releasefile;
 mod releases;
 mod repo;
 mod report;
+mod rescue;
 mod rewritten;
 mod search;
 mod session;
@@ -225,7 +226,7 @@ fn work() -> ExitCode {
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("error: {err:#}");
+            eprintln!("error: {:#}", rescue::explained(err));
             ExitCode::FAILURE
         }
     }

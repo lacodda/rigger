@@ -101,7 +101,8 @@ A whole directory of repositories, with their hubs and tags, is one command: [`r
 $ rigger doctor
 profile:   line (C:\Users\you\AppData\Local\lacodda\rigger\data\config.toml)
 database:  C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.db
-schema:    version 27
+record:    sound
+schema:    version 60
 projects:  1
 versions:  0
 tasks:     0

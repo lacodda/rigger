@@ -12,10 +12,13 @@ use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use jiff::civil::Date;
-use rusqlite::Connection;
+use rusqlite::config::DbConfig;
+use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
-use super::{Db, now};
+use super::health::tells_of_damage;
+use super::salvage::{Salvaged, put_over};
+use super::{Db, SCHEMA_VERSION, now};
 
 /// How the name of a copy ends. Before v0.64.0 a copy was not packed.
 const PACKED: &str = ".bak.gz";
@@ -101,12 +104,16 @@ pub fn copies_in(dir: &Path, stem: &str) -> Vec<PathBuf> {
             name.starts_with(&prefix) && bare(&name).is_some()
         })
         .collect();
-    found.sort_by_key(|path| {
-        let name = name_of(path);
-        (stamp_of(&name), sequence_of(&name), name)
-    });
-    found.reverse();
+    newest_first(&mut found);
     found
+}
+
+/// Puts copies in the order they are read in, whichever folders they are of.
+pub fn newest_first(copies: &mut [PathBuf]) {
+    copies.sort_by_cached_key(|path| {
+        let name = name_of(path);
+        std::cmp::Reverse((stamp_of(&name), sequence_of(&name), name))
+    });
 }
 
 /// Which of the copies, given newest first, have had their time.
@@ -152,13 +159,22 @@ pub fn thin_out(dir: &Path, stem: &str, keep: usize) -> Vec<PathBuf> {
         .collect()
 }
 
+/// How the names end of what is on its way to be a copy, or the record.
+const UNFINISHED: [&str; 3] = [".part", ".plain", ".restoring"];
+
+/// What SQLite keeps beside a database while it is written.
+const BESIDE: [&str; 3] = ["-journal", "-wal", "-shm"];
+
 /// Takes away what a copy cut short left behind: a program that was killed
 /// could not. An hour old, it is nobody's work in progress.
 fn sweep(dir: &Path, stem: &str) {
     let hour = std::time::Duration::from_secs(3600);
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        let ours = name.starts_with(&format!("{stem}.")) && [".part", ".plain", ".restoring"].iter().any(|end| name.ends_with(end));
+        let ours = name.starts_with(&format!("{stem}."))
+            && UNFINISHED
+                .iter()
+                .any(|end| name.ends_with(end) || BESIDE.iter().any(|beside| name.ends_with(&format!("{end}{beside}"))));
         let age = entry.metadata().and_then(|meta| meta.modified()).ok().and_then(|at| at.elapsed().ok());
         if ours && age.is_some_and(|age| age > hour) {
             let _ = std::fs::remove_file(entry.path());
@@ -191,13 +207,21 @@ fn unpack(copy: &Path, target: &Path) -> Result<()> {
 }
 
 /// A file being made, taken away again unless it was finished: what is left of
-/// a copy cut short must not look like one.
+/// a copy cut short must not look like one, nor fill a disk that was full.
 struct Unfinished(PathBuf);
 
 impl Drop for Unfinished {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+        for beside in BESIDE {
+            let _ = std::fs::remove_file(with(&self.0, beside));
+        }
     }
+}
+
+/// The name of what SQLite keeps beside a database.
+fn with(path: &Path, beside: &str) -> PathBuf {
+    path.with_file_name(format!("{}{beside}", name_of(path)))
 }
 
 /// Another name beside `path`, for what is not yet it.
@@ -259,7 +283,7 @@ pub fn carry(copy: &Path, folder: &Path) -> Result<PathBuf> {
 }
 
 /// How much of each thing a record holds.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Tally {
     pub projects: u64,
     pub versions: u64,
@@ -292,6 +316,13 @@ fn tally(conn: &Connection) -> Result<Tally> {
     })
 }
 
+/// What a record holds, as far as it can be counted: a damaged one may still
+/// say how many of each thing there are.
+pub fn tally_of(record: &Path) -> Option<Tally> {
+    let conn = Connection::open_with_flags(record, OpenFlags::SQLITE_OPEN_READ_WRITE).ok()?;
+    tally(&conn).ok()
+}
+
 /// A copy unpacked to `plain`, proven whole and of a schema this rigger knows.
 fn proven(copy: &Path, plain: &Path) -> Result<Connection> {
     unpack(copy, plain)?;
@@ -308,11 +339,74 @@ fn proven(copy: &Path, plain: &Path) -> Result<Connection> {
 /// What a copy holds, once it is proven whole. Nothing is written but a file
 /// in the machine's own place for what does not last.
 pub fn look_into(copy: &Path) -> Result<Tally> {
-    let plain = Unfinished(std::env::temp_dir().join(format!("rigger-{}-{}", std::process::id(), name_of(copy))));
+    let plain = passing(copy);
     let conn = proven(copy, &plain.0)?;
     let held = tally(&conn)?;
     conn.close().map_err(|(_, e)| e)?;
     Ok(held)
+}
+
+fn passing(copy: &Path) -> Unfinished {
+    Unfinished(std::env::temp_dir().join(format!("rigger-{}-{}", std::process::id(), name_of(copy))))
+}
+
+/// What a copy says of itself.
+#[derive(Debug, Clone)]
+pub struct Held {
+    pub holds: Tally,
+    /// Which record it is of; one from before records had names does not say.
+    pub identity: Option<String>,
+}
+
+/// The same for a list of copies, where reading every page of each is a minute.
+/// A packed one was read whole before it was packed, and unpacks to the same
+/// bytes or not at all.
+pub fn glance_into(copy: &Path) -> Result<Held> {
+    let plain = passing(copy);
+    unpack(copy, &plain.0)?;
+    let conn = Connection::open(&plain.0).with_context(|| format!("cannot open {}", copy.display()))?;
+    if !name_of(copy).ends_with(PACKED) {
+        sound(&conn, copy)?;
+    }
+    let holds = tally(&conn).with_context(|| format!("{} is not a database rigger can read", copy.display()))?;
+    let identity = name_in(&conn);
+    conn.close().map_err(|(_, e)| e)?;
+    Ok(Held { holds, identity })
+}
+
+/// Which record a file is of, when there is a file and it can say.
+pub fn identity_of(record: &Path) -> Option<String> {
+    // Opening a file that is not there would make it.
+    let conn = Connection::open_with_flags(record, OpenFlags::SQLITE_OPEN_READ_WRITE).ok()?;
+    name_in(&conn)
+}
+
+pub(super) fn name_in(conn: &Connection) -> Option<String> {
+    conn.query_row("SELECT name FROM identity", [], |row| row.get(0)).ok()
+}
+
+/// Keeps a record that cannot be copied as it should be: its bytes as they
+/// are, under a name of its own beside it.
+pub fn lay_aside(record: &Path) -> Result<PathBuf> {
+    let stamp = now().replace([':', '-'], "").replace('T', "-").replace('Z', "");
+    let stem = record.file_stem().unwrap_or_default().to_string_lossy();
+    let aside = (1..)
+        .map(|n| match n {
+            1 => format!("{stem}.damaged-{stamp}.db"),
+            n => format!("{stem}.damaged-{stamp}-{n}.db"),
+        })
+        .map(|name| record.with_file_name(name))
+        .find(|path| !path.exists())
+        .expect("the numbers do not end");
+    let unfinished = Unfinished(with(&aside, ".part"));
+    std::fs::copy(record, &unfinished.0).with_context(|| format!("cannot keep {} aside", record.display()))?;
+    std::fs::rename(&unfinished.0, &aside).with_context(|| format!("cannot create {}", aside.display()))?;
+    // What was being written when it broke off: the file may need it to be read.
+    let journal = with(record, BESIDE[0]);
+    if journal.exists() {
+        let _ = std::fs::copy(&journal, with(&aside, BESIDE[0]));
+    }
+    Ok(aside)
 }
 
 impl Db {
@@ -354,6 +448,8 @@ impl Db {
     /// SQLite, and the packed file by what gzip says of its contents - and
     /// until then it has a name no copy has.
     pub fn backup(&self) -> Result<PathBuf> {
+        // The room a killed one took may be the room this one needs.
+        sweep(self.folder(), &self.stem());
         let stamp = now().replace([':', '-'], "").replace('T', "-").replace('Z', "");
         let named = format!("{}.v{}-{stamp}", self.stem(), self.schema_version()?);
         let (target, packed) = claim(self.folder(), &named, PACKED)?;
@@ -408,6 +504,11 @@ impl Db {
     /// copy is unpacked and read whole first, so a damaged one changes
     /// nothing.
     pub fn take_from(&mut self, copy: &Path) -> Result<()> {
+        self.put_in_place(copy)?;
+        self.bring_up(self.schema_version()?, SCHEMA_VERSION)
+    }
+
+    fn put_in_place(&mut self, copy: &Path) -> Result<()> {
         let plain = beside(&self.path, "restoring");
         let from = proven(copy, &plain.0)?;
         {
@@ -417,7 +518,37 @@ impl Db {
                 .context("the restore did not finish")?;
         }
         from.close().map_err(|(_, e)| e)?;
-        self.bring_up(self.schema_version()?)
+        Ok(())
+    }
+
+    /// Puts a copy in place of a record that is damaged, and over it what can
+    /// still be read of the record, which is kept `aside` by then. What could
+    /// not be taken out of it is said and is no failure: the copy is in place.
+    pub fn over_the_damaged(path: &Path, copy: &Path, aside: &Path) -> Result<(Db, Result<Salvaged>)> {
+        let mut db = Db::connect(path)?;
+        if let Err(said) = db.put_in_place(copy) {
+            if !tells_of_damage(&said) {
+                return Err(said);
+            }
+            // Too damaged for SQLite to write over as it is: made empty first,
+            // in place, for a server or a window may have the file open.
+            db.conn.set_db_config(DbConfig::SQLITE_DBCONFIG_RESET_DATABASE, true)?;
+            let emptied = db.conn.execute_batch("VACUUM");
+            db.conn.set_db_config(DbConfig::SQLITE_DBCONFIG_RESET_DATABASE, false)?;
+            emptied.with_context(|| format!("cannot put another in place of {}", path.display()))?;
+            db.put_in_place(copy)?;
+        }
+        // Rows go between records of one shape: the copy is brought up to the
+        // schema the damaged one had, and both from there.
+        let theirs = Connection::open(aside).and_then(|conn| conn.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0)));
+        let schema = db.schema_version()?;
+        let between = theirs.unwrap_or(schema).clamp(schema.min(SCHEMA_VERSION), SCHEMA_VERSION);
+        if schema < between {
+            db.bring_up(schema, between)?;
+        }
+        let salvaged = put_over(&db.conn, aside);
+        db.bring_up(db.schema_version()?, SCHEMA_VERSION)?;
+        Ok((db, salvaged))
     }
 }
 

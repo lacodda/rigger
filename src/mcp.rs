@@ -39,6 +39,7 @@ use crate::commands::place;
 use crate::context;
 use crate::db::{self, Db, Project};
 use crate::hold;
+use crate::rescue;
 /// Serves the record on stdin/stdout until the client closes the stream.
 ///
 /// The database is opened once: a session is a long conversation, and
@@ -340,7 +341,7 @@ fn server<'a>() -> Server<&'a Db> {
         .prompts(|_, _| Ok(json!({ "prompts": prompts() })), |db, params| get_prompt(db, params))
         .on_call(|_| ASKED.store(jiff::Timestamp::now().as_second(), Ordering::Relaxed))
         .resources(|db, _| resources(db), |db, params| read_resource(db, params))
-        .tools(tools(), |db, call| run_tool(db, call.name(), call.arguments()))
+        .tools(tools(), |db, call| run_tool(db, call.name(), call.arguments()).map_err(rescue::explained))
 }
 
 /// The packet as a prompt, so that a session starts with `/rigger` rather
@@ -367,7 +368,7 @@ fn get_prompt(db: &Db, params: &Value) -> Result<Value, ProtocolError> {
         .and_then(|a| a.get("project"))
         .and_then(Value::as_str)
         .ok_or_else(|| ProtocolError::invalid_params("the prompt needs a `project` argument"))?;
-    let packet = packet_for(db, project).map_err(|err| ProtocolError::invalid_params(format!("{err:#}")))?;
+    let packet = packet_for(db, project).map_err(|err| ProtocolError::invalid_params(format!("{:#}", rescue::explained(err))))?;
 
     Ok(json!({
         "description": format!("Where {project} stands, from rigger"),
@@ -381,7 +382,7 @@ fn get_prompt(db: &Db, params: &Value) -> Result<Value, ProtocolError> {
 /// Every project as a resource, so a client can browse the record rather
 /// than having to know a project's name to ask for it.
 fn resources(db: &Db) -> Result<Value, ProtocolError> {
-    let failed = |err: anyhow::Error| ProtocolError::internal(format!("{err:#}"));
+    let failed = |err: anyhow::Error| ProtocolError::internal(format!("{:#}", rescue::explained(err)));
     let (projects, cards) = (db.projects().map_err(failed)?, db.cards(Some("open")).map_err(failed)?);
     let resources: Vec<Value> = projects
         .iter()
@@ -412,7 +413,7 @@ fn read_resource(db: &Db, params: &Value) -> Result<Value, ProtocolError> {
             "`{uri}` is not a rigger resource; they are `rigger://<project>/context`, or a ticket's key for the project"
         ))
     })?;
-    let packet = packet_for(db, project).map_err(|err| ProtocolError::invalid_params(format!("{err:#}")))?;
+    let packet = packet_for(db, project).map_err(|err| ProtocolError::invalid_params(format!("{:#}", rescue::explained(err))))?;
     Ok(json!({
         "contents": [{ "uri": uri, "mimeType": "text/markdown", "text": packet }],
     }))

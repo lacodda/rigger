@@ -287,7 +287,8 @@ fn a_record_of_any_schema_opens_with_everything_in_it() {
         // takes first.
         let db = Db::connect(&old).unwrap();
         quick(&db);
-        db.bring_up(schema).unwrap_or_else(|e| panic!("a record of schema {schema}: {e:#}"));
+        db.bring_up(schema, SCHEMA_VERSION)
+            .unwrap_or_else(|e| panic!("a record of schema {schema}: {e:#}"));
         assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
         let now = tables(&db);
         let whole: String = now.iter().map(|table| read(&db, table).0).collect();
