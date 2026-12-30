@@ -192,7 +192,7 @@ note: the record cannot be written, so what git says now is shown and not kept
 ...
 ```
 
-What would be written - a note, a session begun - is refused, with the reason. `doctor` has it beside the record: `sound, and nothing can be written into it`. A record of an older rigger is read there as this one would have it, and stays as it is.
+What would be written - a note, a session begun - is refused, with the reason; a [copy](/rigger/reference/backup/) is still taken wherever there is room for one. `doctor` has it beside the record: `sound, and nothing can be written into it`. A record of an older rigger is read there as this one would have it, and stays as it is.
 
 ## Settings that do not read
 
@@ -202,7 +202,7 @@ A line of [`config.toml`](/rigger/reference/profile/#the-config) that does not r
 $ rigger doctor
 profile:   line (C:\Users\you\AppData\Local\lacodda\rigger\data\config.toml)
 settings:  1 line that cannot be read:
-  line 5: unknown field `root`, expected one of `kind`, `roots`, `hubs`, `trays`, `inbox`, `copies`
+  line 5: unknown field `root`, expected one of `kind`, `roots`, `hubs`, `inbox`, `trays`, `copies`
 database:  C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.db
 record:    sound
 ...

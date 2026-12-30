@@ -439,6 +439,24 @@ pub(crate) mod tests {
         assert_eq!(second.join().unwrap().unwrap(), super::Change::Updated);
     }
 
+    /// A disk that fills up in the middle of a question does not cost the
+    /// answer, only the notes that were made on the way to it.
+    #[test]
+    fn a_question_is_answered_with_no_room_to_note_what_it_learnt() {
+        let (_dir, db, _) = scratch();
+        let pages: i64 = db.conn.query_row("PRAGMA page_count", [], |row| row.get(0)).unwrap();
+        db.conn.pragma_update_and_check(None, "max_page_count", pages, |_| Ok(())).unwrap();
+        let noted = "a long note ".repeat(4096);
+        let answer = |db: &Db| {
+            db.set_setting("noted", Some(&noted))?;
+            Ok(db.setting("noted")?.map(|noted| noted.len()))
+        };
+        let full = answer(&db).unwrap_err();
+        assert!(super::tells_of_no_writing(&full), "{full:#}");
+        assert_eq!(db.read_through(answer).unwrap(), Some(noted.len()));
+        assert_eq!(db.setting("noted").unwrap(), None);
+    }
+
     pub(super) fn scratch() -> (tempfile::TempDir, Db, i64) {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::create(&dir.path().join("rigger.db")).unwrap();

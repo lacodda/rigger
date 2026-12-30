@@ -153,10 +153,14 @@ pub fn take(db: &Db, keep: usize) -> Result<Taken> {
 }
 
 fn take_now(db: &Db, keep: usize) -> Result<Taken> {
-    templates::take_in(db)?;
     // What the profile is told lies in a file of its own; a copy without it
     // would come back to a new computer not knowing where anything is.
-    db.note_settings(&serde_json::to_string(Config::load()?.current()?.1)?)?;
+    let settings = serde_json::to_string(Config::load()?.current()?.1)?;
+    match templates::take_in(db).and_then(|()| db.note_settings(&settings)) {
+        // A record that takes no writing is the one to have a copy of.
+        Err(why) if db::tells_of_no_writing(&why) => {}
+        told => told?,
+    }
     let backup = db.backup()?;
     let mut removed = db.prune_backups(keep)?;
     let elsewhere = carry(db, &backup, keep, &mut removed)?;

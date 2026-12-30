@@ -81,6 +81,9 @@ fn a_record_that_cannot_be_written_is_read_all_the_same() {
         assert!(said.contains("nothing can be written into the record at "), "{args:?}: {said}");
         assert!(said.contains("What it holds reads as before"), "{args:?}: {said}");
     }
+    // A copy of it can be had, and is one like any other.
+    let copy = json(&data, &["backup"])["backup"].as_str().unwrap().to_string();
+    assert_eq!(json(&data, &["restore", &copy, "--check"])["holds"]["projects"], 1);
     assert!(output(&data, &["doctor"]).contains("\nrecord:    sound, and nothing can be written into it: "));
     assert_eq!(json(&data, &["doctor"])["record"]["read_only"], true);
     assert_eq!(std::fs::read(old_record::path(&data)).unwrap(), before);
