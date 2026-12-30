@@ -86,6 +86,11 @@ Each [assistant](/rigger/reference/connect/) found on the `PATH` has a line (v0.
 | `backup.elsewhere.newest_at` | string or null | When the newest copy in it was taken, in RFC 3339 UTC; null when it has none. |
 | `backup.elsewhere.age_days` | integer or null | Whole days since then. |
 | `backup.elsewhere.copies` | integer | How many copies are in it. |
+| `backup.missed` | array | The places the day's copy [did not get to](/rigger/reference/backup/#a-copy-that-was-not-taken). |
+| `backup.missed[]` | object | One of them. |
+| `backup.missed[].place` | string | `beside` the record, or `elsewhere`: the second place. |
+| `backup.missed[].since` | string or null | When the last copy there was taken, in RFC 3339 UTC; `null` when none is known. |
+| `backup.missed[].why` | string or null | What stopped the last that was tried; `null` when it could not be written down. |
 | `absent` | array | The projects in the work whose folders are not where the record says. |
 | `absent[]` | object | One such project. |
 | `absent[].project` | string | The project's name. |

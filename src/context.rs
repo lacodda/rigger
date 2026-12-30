@@ -169,6 +169,10 @@ pub struct State {
     /// is built on them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<crate::checks::Checks>,
+    /// The places the day's copy of the record did not get to: whatever is
+    /// written here has only the disk it is on.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copies_missed: Vec<crate::copies::Missed>,
     /// The newest early build of a version not out yet, when there is one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub early: Option<crate::db::EarlyBuild>,
@@ -412,6 +416,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
             .map(|d| d.describe().to_string()),
         owed: crate::delivery::owed_by_newest(db, project)?,
         checks: db.checks(project.id)?.into_iter().filter(|checks| checks.call_for_work()).collect(),
+        copies_missed: crate::copies::missed(db)?,
         early: db.early_ahead(project.id)?,
         versions_planned: db.count_versions(project.id, "planned")?,
         later: db.later_count(project.id)?,
@@ -1026,6 +1031,9 @@ fn render_state(p: &Packet) -> String {
     }
     for checks in &p.state.checks {
         out.push_str(&format!("Checks: {}\n", checks.line()));
+    }
+    for missed in &p.state.copies_missed {
+        out.push_str(&format!("No copy {}\n", missed.line()));
     }
     if let Some(early) = &p.state.early {
         out.push_str(&format!("Early build: {} on {}\n", early.version, early.shipped_at));

@@ -76,6 +76,19 @@ $ rigger backup --list
 
 The age comes from the moment in the name, not from the file's own timestamp: a copy that has been moved carries a timestamp saying when it was moved, while the name still says when the record inside it was true. A file whose name holds no readable moment is listed as `unknown` rather than given a guessed age.
 
+## A copy that was not taken
+
+A disk with no room, a folder out of reach, a record that is [damaged](/rigger/reference/doctor/#a-damaged-record): whatever stops a copy is said by the command that tried, and nothing of what was begun is left lying. From then on it is said to whoever comes, until a copy gets there (v0.74.0): [`today`](/rigger/reference/today/), the packet a session [begins with](/rigger/reference/context/) and [`doctor`](/rigger/reference/doctor/) name the place, the day of the last copy and what stopped the next one.
+
+```console
+$ rigger today
+2027-01-07
+
+no copy     in the second place since 2027-01-04: cannot reach D:\copies\line-7cfe8835: ...
+```
+
+A record on a disk with no room for the copy has none for the reason either. Then the days are what tells: a sitting that ended a day and more after the last copy should have had one.
+
 ## Automatically, at the end of a session
 
 The record is one file, and a sitting that has just been written down is the work most worth insuring. So [`session end`](/rigger/reference/session/) takes a copy when the newest one predates today, and sends one to the second place when that has none of today:

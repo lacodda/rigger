@@ -106,6 +106,41 @@ fn a_record_that_is_whole_is_said_to_be() {
 }
 
 #[test]
+fn a_damaged_record_is_copied_no_more_and_the_morning_says_so() {
+    let home = tempfile::tempdir().unwrap();
+    let data = written(home.path());
+    copied(&data);
+    // Where nothing is read before somebody edits a document.
+    spoil(&data, "earlier_texts_by_document", |_, _| true);
+    let copy = std::fs::read_dir(folder(&data))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.to_string_lossy().ends_with(".bak.gz"));
+    std::fs::rename(copy.unwrap(), folder(&data).join("rigger.v60-20260102-080000.bak.gz")).unwrap();
+
+    output(&data, &["session", "start", "sample"]);
+    let ended = rigger(&data).args(["session", "end", "sample"]).assert().success();
+    let said = String::from_utf8_lossy(&ended.get_output().stderr).into_owned();
+    assert!(
+        said.contains("the database could not be copied") && said.contains("`rigger doctor` names the copy"),
+        "{said}"
+    );
+    let said = output(&data, &["today"]);
+    assert!(
+        said.contains("\nno copy     of the record since 2026-01-02: ") && said.contains("rigger.db is damaged: "),
+        "{said}"
+    );
+
+    // And nothing of what was tried is left lying.
+    let mut left: Vec<String> = std::fs::read_dir(folder(&data))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["rigger.db", "rigger.v60-20260102-080000.bak.gz"]);
+}
+
+#[test]
 fn damage_is_named_with_the_copy_to_go_back_to() {
     let home = tempfile::tempdir().unwrap();
     let data = written(home.path());

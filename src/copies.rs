@@ -52,8 +52,107 @@ pub struct Carried {
     pub error: Option<String>,
 }
 
+/// One of the two places.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Where {
+    Beside,
+    Elsewhere,
+}
+
+impl Where {
+    /// Under what the record keeps why the last copy did not get there.
+    fn failed(self) -> &'static str {
+        match self {
+            Where::Beside => "copy.beside.failed",
+            Where::Elsewhere => "copy.elsewhere.failed",
+        }
+    }
+}
+
+/// Under what the record keeps when a copy last got to the second place: a disk
+/// that is not there, or a share that takes a minute to say so, is not asked at
+/// the start of every sitting.
+const ARRIVED: &str = "copy.elsewhere.arrived";
+
+/// A place the day's copy did not get to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Missed {
+    pub place: Where,
+    /// When the last one that got there was taken; nothing when none is known.
+    pub since: Option<String>,
+    /// What stopped the last that was tried. Nothing when nobody could write it
+    /// down: a disk with no room for a copy has none for the reason either.
+    pub why: Option<String>,
+}
+
+impl Missed {
+    /// What is said of it after "no copy", with no full stop.
+    pub fn line(&self) -> String {
+        let place = match self.place {
+            Where::Beside => "of the record",
+            Where::Elsewhere => "in the second place",
+        };
+        let since = self.since.as_deref().map(|at| format!(" since {}", db::day_of(at))).unwrap_or_default();
+        match &self.why {
+            Some(why) => format!("{place}{since}: {why}"),
+            None => format!("{place}{since}, though sittings ended: `rigger backup` takes one, or says why not"),
+        }
+    }
+}
+
+/// The places with no copy of today that should have one: it was tried and
+/// failed, or a sitting ended a day and more after the last, when every sitting
+/// that ends takes one if the last is as old.
+///
+/// A copy that failed is said once, at the end of a sitting, to whoever is
+/// leaving. This is said to whoever comes, until there is one.
+pub fn missed(db: &Db) -> Result<Vec<Missed>> {
+    let ended = db.last_sitting_ended()?;
+    let look = |place: Where, since: Option<String>| -> Result<Option<Missed>> {
+        if since.as_deref().is_some_and(is_a_days) {
+            return Ok(None);
+        }
+        let why = db.setting(place.failed())?;
+        let second = |at: &str| at.parse::<jiff::Timestamp>().map_or(0, jiff::Timestamp::as_second);
+        let passed_by = since
+            .as_deref()
+            .zip(ended.as_deref())
+            .is_some_and(|(since, ended)| second(ended) - second(since) >= 86_400);
+        Ok((why.is_some() || passed_by).then_some(Missed { place, since, why }))
+    };
+    let mut found: Vec<Missed> = look(Where::Beside, db.newest_backup_at()?)?.into_iter().collect();
+    if second_place(db)?.is_some() {
+        found.extend(look(Where::Elsewhere, db.setting(ARRIVED)?)?);
+    }
+    Ok(found)
+}
+
+/// Keeps something of the copies in the record, or forgets it.
+fn note(db: &Db, key: &str, what: Option<&str>) {
+    // The record may be on the very disk that has no room. Then the days are
+    // what tells, and `missed` counts them.
+    if db.setting(key).is_ok_and(|known| known.as_deref() != what) {
+        let _ = db.set_setting(key, what);
+    }
+}
+
+/// Forgets how the copies stood: put back with a copy, it is of the day that
+/// one was taken.
+pub fn forget(db: &Db) {
+    for key in [Where::Beside.failed(), Where::Elsewhere.failed(), ARRIVED] {
+        note(db, key, None);
+    }
+}
+
 /// Takes a copy, puts it into the second place too, and thins both out.
 pub fn take(db: &Db, keep: usize) -> Result<Taken> {
+    let taken = take_now(db, keep);
+    note(db, Where::Beside.failed(), taken.as_ref().err().map(|e| format!("{e:#}")).as_deref());
+    taken
+}
+
+fn take_now(db: &Db, keep: usize) -> Result<Taken> {
     templates::take_in(db)?;
     // What the profile is told lies in a file of its own; a copy without it
     // would come back to a new computer not knowing where anything is.
@@ -83,6 +182,10 @@ fn carry(db: &Db, copy: &Path, keep: usize, removed: &mut Vec<PathBuf>) -> Resul
             error: Some(format!("{e:#}")),
         },
     };
+    note(db, Where::Elsewhere.failed(), carried.error.as_deref());
+    if let Some(at) = carried.path.as_deref().and_then(taken_at) {
+        note(db, ARRIVED, Some(&at));
+    }
     Ok(Some(carried))
 }
 
@@ -167,5 +270,10 @@ pub fn when(copy: &Path) -> String {
 
 /// Whether a copy was taken less than a day ago.
 fn is_todays(copy: &Path) -> bool {
-    taken_at(copy).and_then(|at| crate::commands::days_since_utc(&at)).is_some_and(|days| days < 1)
+    taken_at(copy).as_deref().is_some_and(is_a_days)
+}
+
+/// Whether a moment is less than a day ago.
+fn is_a_days(at: &str) -> bool {
+    crate::commands::days_since_utc(at).is_some_and(|days| days < 1)
 }

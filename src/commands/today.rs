@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::checks::{self, Standing};
 use crate::commands::desk::morning;
 use crate::commands::{plural, print_json};
+use crate::copies::{self, Missed};
 use crate::db::{self, Db};
 use crate::profile;
 use crate::queue;
@@ -22,6 +23,8 @@ struct Today {
     date: String,
     projects: Vec<Row>,
     next: Vec<Turn>,
+    /// The places the day's copy of the record did not get to.
+    copies_missed: Vec<Missed>,
     /// The desk of a profile whose work is told by tickets; `null` elsewhere.
     desk: Option<()>,
 }
@@ -41,6 +44,7 @@ pub(crate) fn today_across_the_line(json: bool) -> Result<()> {
         date: db::today(),
         projects: today::rows(&db)?,
         next,
+        copies_missed: copies::missed(&db)?,
         desk: None,
     };
     if json {
@@ -55,7 +59,8 @@ fn render(found: &Today) -> String {
         return format!("{NO_PROJECT}\n");
     }
     let mut parts = vec![found.date.clone()];
-    let mut now = Vec::new();
+    // What there is to lose comes before what there is to do.
+    let mut now: Vec<(&str, String)> = found.copies_missed.iter().map(|missed| ("no copy", missed.line())).collect();
     for row in &found.projects {
         now.extend(
             row.release

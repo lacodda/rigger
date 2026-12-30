@@ -295,6 +295,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
     let newest_backup = db.newest_backup_at()?;
     let backup_age = newest_backup.as_deref().and_then(days_since_utc);
     let elsewhere = crate::copies::elsewhere(&db)?;
+    let missed = crate::copies::missed(&db)?;
     let absent = crate::commands::copies::absent(&db)?;
 
     // Whether the other door opens. An assistant talks to the record over
@@ -384,6 +385,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                     "copies": db.backups()?.len(),
                     "state": backup_state(backup_age),
                     "elsewhere": elsewhere,
+                    "missed": missed,
                 },
                 "hubs": match &drift {
                     Some(HubDrift { drift, .. }) => serde_json::to_value(drift)?,
@@ -478,6 +480,10 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
             None if place.reachable => println!("elsewhere: no copy yet in {}; run `rigger backup`", place.folder.display()),
             None => println!("elsewhere: out of reach - {}; run `rigger backup` when it is there", place.folder.display()),
         },
+    }
+    // How old the last one is has been said; why there is no other has not.
+    for one in missed.iter().filter(|one| one.why.is_some()) {
+        println!("no copy    {}", one.line());
     }
     if !absent.is_empty() {
         println!("not on this computer ({}):", plural(absent.len(), "project", "projects"));

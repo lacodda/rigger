@@ -219,6 +219,7 @@ pub(crate) fn restore(asked: Option<&str>, check: bool, json: bool) -> Result<()
             (db, Some(aside), salvaged.ok())
         }
     };
+    copies::forget(&db);
     let holds = db.tally()?;
     // The record is back by now, so what is wrong with the settings is said
     // and is no failure of it.

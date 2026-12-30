@@ -12,6 +12,7 @@ use crate::commands::queue::{Sat, holder_of, sit};
 use crate::commands::task::take_up;
 use crate::commands::{plural, print_json};
 use crate::context::headline;
+use crate::copies;
 use crate::db::{self, Db};
 use crate::desk::{self, Candidate, Desk, Reason};
 use crate::{activity, git, go, open, profile};
@@ -112,10 +113,17 @@ pub(crate) fn morning(json: bool) -> Result<()> {
             })
             .collect(),
     };
+    let missed = copies::missed(&db)?;
     if json {
-        return print_json(&serde_json::json!({ "date": db::today(), "projects": [], "next": [], "desk": found }));
+        return print_json(&serde_json::json!({
+            "date": db::today(), "projects": [], "next": [], "copies_missed": missed, "desk": found,
+        }));
     }
     println!("{}\n", db::today());
+    if !missed.is_empty() {
+        missed.iter().for_each(|one| println!("no copy     {}", one.line()));
+        println!();
+    }
     print!("{}", desk::render(&found.desk));
     if !found.waiting.is_empty() {
         println!("\nWaits for your answer: `rigger inbox`");

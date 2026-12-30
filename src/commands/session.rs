@@ -552,6 +552,9 @@ pub(crate) fn close_forgotten(db: &Db, place: &Place) -> Result<Option<String>> 
         return Ok(None);
     }
     end_quietly(db, place, &open, &at)?;
+    // Whoever never ends a sitting has a copy a day all the same. One that is
+    // not taken is said by the packet and the morning.
+    let _ = copies::of_the_day(db);
     Ok(Some(at))
 }
 

@@ -763,6 +763,8 @@ fn a_forgotten_sitting_ends_when_it_was_last_written_in() {
         .unwrap();
     assert_eq!(ended, last);
     assert!(notes.contains("Rows are counted from one"), "its entry is in the diary: {notes}");
+    // The day has its copy, as after a sitting somebody ended.
+    assert_eq!(json(data, &["backup", "--list"])["backups"].as_array().unwrap().len(), 1);
 
     // And one closed by hand after a night ends the evening before.
     note(data, "sample", "decision", "Rows are named");

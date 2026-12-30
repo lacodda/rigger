@@ -126,6 +126,87 @@ fn a_second_place_out_of_reach_is_said_and_holds_nothing_up() {
     assert!(json(&data, &["session", "end", "sample"])["backup"].is_null(), "both places have today's");
 }
 
+/// Has the last copies be of `days` ago: the one beside the record by its name,
+/// the one in the second place by what the record knows of it.
+fn age_the_copies(data: &Path, days: i64) -> String {
+    let day = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days);
+    let folder = beside_the_record(data);
+    for name in copies(&folder) {
+        let schema = name.split('-').next().unwrap();
+        let aged = format!("{schema}-{}.bak.gz", day.strftime("%Y%m%d-%H%M%S"));
+        std::fs::rename(folder.join(&name), folder.join(aged)).unwrap();
+    }
+    let conn = rusqlite::Connection::open(folder.join("rigger.db")).unwrap();
+    conn.execute(
+        "UPDATE settings SET value = ?1 WHERE key = 'copy.elsewhere.arrived'",
+        [day.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()],
+    )
+    .unwrap();
+    day.strftime("%Y-%m-%d").to_string()
+}
+
+#[test]
+fn a_second_place_no_copy_gets_to_is_said_until_one_does() {
+    let home = tempfile::tempdir().unwrap();
+    let (data, _, cloud) = line(home.path());
+    output(&data, &["backup"]);
+    let missed = |args: &[&str]| json(&data, args)["copies_missed"].clone();
+    assert_eq!(missed(&["today"]), serde_json::json!([]));
+    assert!(!output(&data, &["context", "sample"]).contains("No copy"));
+
+    // The folder goes, and three days later so does the day's copy.
+    let since = age_the_copies(&data, 3);
+    let away = home.path().join("away");
+    std::fs::rename(&cloud, &away).unwrap();
+    output(&data, &["session", "start", "sample"]);
+    output(&data, &["session", "end", "sample"]);
+    let said = missed(&["today"]);
+    assert_eq!(said.as_array().unwrap().len(), 1, "the one beside the record was taken: {said}");
+    assert_eq!(said[0]["place"], "elsewhere");
+    assert!(said[0]["since"].as_str().unwrap().starts_with(&since), "{said}");
+    assert!(said[0]["why"].as_str().unwrap().starts_with("cannot reach "), "{said}");
+    let line = format!(" in the second place since {since}: cannot reach ");
+    assert!(output(&data, &["today"]).contains(&format!("\nno copy    {line}")));
+    assert!(output(&data, &["context", "sample"]).contains(&format!("\nNo copy{line}")));
+    assert!(output(&data, &["doctor"]).contains(&format!("\nno copy   {line}")));
+
+    // Back it is, and nothing is left to say.
+    std::fs::rename(&away, &cloud).unwrap();
+    output(&data, &["backup"]);
+    assert_eq!(missed(&["today"]), serde_json::json!([]));
+}
+
+#[test]
+fn days_with_sittings_and_no_copy_are_counted_when_nobody_knows_why() {
+    let home = tempfile::tempdir().unwrap();
+    let (data, _, cloud) = line(home.path());
+    output(&data, &["session", "start", "sample"]);
+    output(&data, &["session", "end", "sample"]);
+    let since = age_the_copies(&data, 2);
+    let said = output(&data, &["context", "sample"]);
+    assert!(
+        said.contains(&format!(
+            "\nNo copy of the record since {since}, though sittings ended: `rigger backup` takes one, or says why not\nNo copy in the second place since {since}, "
+        )),
+        "{said}"
+    );
+
+    // A line that has rested since its last copy has missed none.
+    let conn = rusqlite::Connection::open(beside_the_record(&data).join("rigger.db")).unwrap();
+    conn.execute("UPDATE sessions SET ended_at = ?1", [format!("{since}T00:00:00Z")]).unwrap();
+    drop(conn);
+    assert!(!output(&data, &["context", "sample"]).contains("No copy"));
+
+    // Put back, the record goes by the copies there are and not by those there
+    // were when this one was taken.
+    let copy = json(&data, &["backup"])["elsewhere"]["path"].as_str().unwrap().to_string();
+    std::fs::remove_dir_all(&data).unwrap();
+    std::fs::create_dir(&data).unwrap();
+    output(&data, &["restore", &copy]);
+    output(&data, &["profile", "set", "--copies", cloud.to_str().unwrap()]);
+    assert_eq!(json(&data, &["today"])["copies_missed"], serde_json::json!([]));
+}
+
 #[test]
 fn a_mistyped_second_place_is_refused_while_the_one_who_named_it_is_there() {
     let home = tempfile::tempdir().unwrap();

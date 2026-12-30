@@ -216,6 +216,20 @@ fn a_sitting_is_on_a_ticket_and_holds_its_commits() {
 }
 
 #[test]
+fn a_copy_that_was_not_taken_is_said_at_a_desk_too() {
+    let desk = Desk::new();
+    desk.run(&["task", "take", "ACME-1"]);
+    let cloud = desk.data.path().join("cloud");
+    std::fs::create_dir(&cloud).unwrap();
+    desk.run(&["profile", "set", "--copies", cloud.to_str().unwrap()]);
+    std::fs::remove_dir(&cloud).unwrap();
+    desk.run(&["backup"]);
+    assert_eq!(desk.json(&["today"])["copies_missed"][0]["place"], "elsewhere");
+    assert!(desk.run(&["today"]).contains("\nno copy     in the second place: cannot reach "));
+    assert!(desk.run(&["context", "ACME-1"]).contains("\nNo copy in the second place: cannot reach "));
+}
+
+#[test]
 fn a_ticket_at_work_is_called_so() {
     let desk = Desk::new();
     for key in ["ACME-1", "ACME-2", "ACME-8", "ACME-9"] {

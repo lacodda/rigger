@@ -254,6 +254,11 @@ impl Db {
         Ok(quiet.then_some(last))
     }
 
+    /// When the last sitting that ended did, whatever project it was on.
+    pub fn last_sitting_ended(&self) -> Result<Option<String>> {
+        Ok(self.conn.query_row("SELECT MAX(ended_at) FROM sessions", [], |row| row.get(0))?)
+    }
+
     /// Closes the open session.
     pub fn end_session(&self, session_id: i64, at: &str) -> Result<()> {
         self.conn

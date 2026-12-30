@@ -188,7 +188,9 @@ fn sound(conn: &Connection, path: &Path) -> Result<()> {
         .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
         .with_context(|| format!("{} is not a database rigger can read", path.display()))?;
     if said != "ok" {
-        bail!("{} is damaged: {said}", path.display());
+        // SQLite may put a heading of its own over what it found.
+        let what = said.lines().find(|line| !line.starts_with("***")).unwrap_or(&said);
+        bail!("{} is damaged: {what}", path.display());
     }
     Ok(())
 }
@@ -459,7 +461,10 @@ impl Db {
             let backup = rusqlite::backup::Backup::new(&self.conn, &mut out).context("cannot start the backup")?;
             backup.step(-1).context("the backup did not finish")?;
         }
-        sound(&out, &plain.0)?;
+        // It is page for page the record: what is wrong with one is with both.
+        if let Err(why) = sound(&out, &self.path) {
+            bail!("{why:#}; `rigger doctor` names the copy to go back to");
+        }
         out.close().map_err(|(_, e)| e)?;
         let bytes = std::fs::read(&plain.0).with_context(|| format!("cannot read {}", plain.0.display()))?;
         let file = std::fs::File::create(&packed.0).with_context(|| format!("cannot create {}", packed.0.display()))?;

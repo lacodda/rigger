@@ -1614,6 +1614,16 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("doctor", &["doctor"]);
     r.json("project moved", &["project", "moved", repos.to_str().unwrap(), elsewhere.to_str().unwrap()]);
 
+    // A second place the day's copy does not get to.
+    let cloud = data.join("cloud");
+    std::fs::create_dir(&cloud).unwrap();
+    r.json("profile set", &["profile", "set", "--copies", cloud.to_str().unwrap()]);
+    std::fs::remove_dir(&cloud).unwrap();
+    r.json("backup", &["backup"]);
+    r.json("today", &["today"]);
+    r.json("context", &["context", "alpha"]);
+    r.json("doctor", &["doctor"]);
+
     // The record damaged, and put back with what was written since.
     r.json("backup", &["backup"]);
     r.json("version add", &["version", "add", "alpha", "v9.9.0", "--task", "after the copy"]);

@@ -318,6 +318,11 @@ rigger context --json: state.checks[].unpassed[].job is string
 rigger context --json: state.checks[].unpassed[].url is string or null
 rigger context --json: state.checks[].unpassed[].workflow is string or null
 rigger context --json: state.commits_since_tag is integer or null
+rigger context --json: state.copies_missed is array
+rigger context --json: state.copies_missed[] is object
+rigger context --json: state.copies_missed[].place is string
+rigger context --json: state.copies_missed[].since is string or null
+rigger context --json: state.copies_missed[].why is string or null
 rigger context --json: state.days_quiet is integer or null
 rigger context --json: state.days_since_commit is integer or null
 rigger context --json: state.delivery_short is string
@@ -587,6 +592,11 @@ rigger doctor --json: backup.elsewhere.copies is integer
 rigger doctor --json: backup.elsewhere.folder is string
 rigger doctor --json: backup.elsewhere.newest_at is string or null
 rigger doctor --json: backup.elsewhere.reachable is boolean
+rigger doctor --json: backup.missed is array
+rigger doctor --json: backup.missed[] is object
+rigger doctor --json: backup.missed[].place is string
+rigger doctor --json: backup.missed[].since is string or null
+rigger doctor --json: backup.missed[].why is string or null
 rigger doctor --json: backup.newest_at is string or null
 rigger doctor --json: backup.state is string
 rigger doctor --json: closed_without_a_tag is array
@@ -3276,6 +3286,11 @@ rigger theme set <1>
 rigger theme set <2>
 rigger theme set <2> several times
 rigger today
+rigger today --json: copies_missed is array
+rigger today --json: copies_missed[] is object
+rigger today --json: copies_missed[].place is string
+rigger today --json: copies_missed[].since is string or null
+rigger today --json: copies_missed[].why is string or null
 rigger today --json: date is string
 rigger today --json: desk is object or null
 rigger today --json: desk.closed is array
