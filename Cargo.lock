@@ -510,9 +510,9 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "furca-core"
-version = "0.20.0"
+version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c14f4eb198e5484f4c840a681af31753317e283e84e44eb54039467ea562aae"
+checksum = "90fdff2e16d4f985ad548cc7c414c050412e66975474391e7e3ab094757c4cea"
 dependencies = [
  "gix",
  "serde",
