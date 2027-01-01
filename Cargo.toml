@@ -6,7 +6,7 @@ members = ["crates/lacodda-mcp"]
 # rigger's own version. A member that writes its own instead keeps it: the
 # release moves this one alone.
 [workspace.package]
-version = "0.74.0"
+version = "0.75.0"
 
 [package]
 name = "rigger"

@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.75.0] - 2027-01-01
+
+### Bug Fixes
+- Open again a version its early build closed
+- Keep the tools' words within their weight
+- Leave the original's hubs alone from a copy
+
+### Features
+- Answer by the program installed since the server started
+- Keep an answer in sight until it is taken up
+- Refuse a variable a slip away from one rigger reads
+- Move a hub only by a word, and write a copy apart
+
+### Performance
+- Ask git only for what has gone nowhere yet
+
+### Testing
+- Move the hub by its word where the documents go out
+- Let a sitting of one second change the hub
+
 ## [0.74.0] - 2026-12-30
 
 ### Documentation
