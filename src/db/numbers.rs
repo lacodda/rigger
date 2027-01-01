@@ -214,7 +214,7 @@ impl Db {
         let mut numbers: Vec<String> = named.iter().map(|row| row.name.clone()).collect();
         numbers.sort_by_key(|number| version_order(number));
         let moves: Vec<(&Row, String)> = named.into_iter().zip(numbers).filter(|(row, to)| row.name != *to).collect();
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         give_numbers(&tx, project_id, &moves)?;
         tx.commit()?;
         Ok(())
