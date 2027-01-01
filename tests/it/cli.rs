@@ -1605,7 +1605,7 @@ fn exporting_documents_writes_files_that_import_reads_back_unchanged() {
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
     rigger(data.path())
-        .args(["export", "demo", "--adopt", "--docs", "--hub"])
+        .args(["export", "demo", "--adopt", "--docs", "--move", "--hub"])
         .arg(&out)
         .assert()
         .success();
@@ -1642,7 +1642,11 @@ fn exporting_documents_writes_files_that_import_reads_back_unchanged() {
     // four more files in every diff serve nobody.
     let bare = data.path().join("bare");
     std::fs::create_dir_all(&bare).unwrap();
-    rigger(data.path()).args(["export", "demo", "--adopt", "--hub"]).arg(&bare).assert().success();
+    rigger(data.path())
+        .args(["export", "demo", "--adopt", "--move", "--hub"])
+        .arg(&bare)
+        .assert()
+        .success();
     assert!(!bare.join("Видение.md").exists(), "documents are written only when asked for");
 }
 
