@@ -347,6 +347,55 @@ impl Db {
         }
     }
 
+    /// Takes back the versions an early build closed, and names them.
+    ///
+    /// A rigger older than v0.55 read `v2.0.0-alpha.1` as v2.0.0. One is easily
+    /// still at work after an update: a server a session started keeps the
+    /// program it was started from for as long as the session lives, and its
+    /// next reading of the repository closes the milestone again.
+    ///
+    /// Such a version has no tag of its own among `tags`, and the moment it is
+    /// said to have shipped is that of an early build of it. The heading and
+    /// the place its closing took from it are not in the record any more: it
+    /// goes back where its number stands. One the plan never had was made by
+    /// that reading, and there is nothing in it to go back to.
+    pub fn reopen_closed_by_early(&self, project_id: i64, tags: &[&str]) -> Result<Vec<String>> {
+        let closed: Vec<(i64, String, bool)> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT v.id, v.name,
+                        v.title IS NULL AND v.notes IS NULL AND v.promise IS NULL
+                        AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.version_id = v.id)
+                        AND NOT EXISTS (SELECT 1 FROM conditions c WHERE c.version_id = v.id),
+                        e.name
+                 FROM versions v JOIN early_builds e ON e.project_id = v.project_id AND e.shipped_ts = v.shipped_ts
+                 WHERE v.project_id = ?1 AND v.status = 'shipped' AND v.shipped_source = 'tag' AND v.shipped_in IS NULL
+                 ORDER BY v.id",
+            )?;
+            let rows = stmt.query_map([project_id], |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?, r.get::<_, String>(3)?)))?;
+            let mut closed: Vec<(i64, String, bool)> = Vec::new();
+            for row in rows {
+                let (id, name, hollow, early) = row?;
+                let order = version_order(&name);
+                if version_order(&early) == order && !tags.iter().any(|tag| version_order(tag) == order) && !closed.iter().any(|(had, ..)| *had == id) {
+                    closed.push((id, name, hollow));
+                }
+            }
+            closed
+        };
+        for (id, _, hollow) in &closed {
+            let sql = match hollow {
+                true => "DELETE FROM versions WHERE id = ?1",
+                false => {
+                    "UPDATE versions SET status = 'planned', shipped_at = NULL, shipped_ts = NULL, shipped_source = NULL, tag = NULL,
+                            delivery = NULL, registries = NULL, delivered_by = NULL, installed_at = NULL, deployed_at = NULL, went_out_at = NULL
+                     WHERE id = ?1"
+                }
+            };
+            self.conn.execute(sql, [id])?;
+        }
+        Ok(closed.into_iter().filter(|(_, _, hollow)| !hollow).map(|(_, name, _)| name).collect())
+    }
+
     /// Every early build of a project, in the order they went out.
     pub fn early_builds(&self, project_id: i64) -> Result<Vec<EarlyBuild>> {
         let mut stmt = self

@@ -927,6 +927,16 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("ask", &["ask", "alpha", "Should the header move too?"]);
     r.json("note", &["note", "alpha", "The reader stands apart from the writer", "--kind", "state"]);
     r.json("task status", &["task", "status", &task_id(0), "done"]);
+    // A rigger that took the early build for the version has closed it.
+    rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute(
+            "UPDATE versions SET status = 'shipped', shipped_source = 'tag', shipped_at = e.shipped_at, shipped_ts = e.shipped_ts
+             FROM early_builds e WHERE e.name = 'v0.3.0-alpha.1' AND versions.name = 'v0.3.0' AND versions.project_id = e.project_id",
+            [],
+        )
+        .unwrap();
+    r.json("sync", &["sync", "alpha"]);
     commit(&alpha, "d.txt", "fix: draw the footer once");
     git(&alpha, &["tag", "v0.3.0"]);
     r.json("sync", &["sync", "alpha"]);

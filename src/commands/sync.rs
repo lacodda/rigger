@@ -128,6 +128,9 @@ fn print_sync(report: &sync::Report, many: bool) -> bool {
     for early in report.early.iter().filter(|e| e.newly) {
         println!("  early      {} on {}", early.version, early.date);
     }
+    for version in &report.reopened {
+        println!("  reopened   {version}: an early build of it had closed it");
+    }
     if report.changes_recorded > 0 {
         let read = plural(report.changes_recorded as usize, "change", "changes");
         println!("  read       {read} from commit messages");
