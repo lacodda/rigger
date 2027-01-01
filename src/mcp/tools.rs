@@ -184,9 +184,9 @@ pub(super) fn tools() -> Vec<Tool> {
         ),
         changes(
             "resolve",
-            "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it. A question asked in another open one now is closed with `into`. An answer the packet lists to be taken up is resolved by its own id, once what it opens is done or has its place in the plan.",
+            "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it. An answer the packet lists to be taken up is resolved by its own id, once what it opens is done or in the plan.",
             json!({
-                "id": { "type": "integer", "description": "Id of the question, wish, blocker or answer to take up, as the packet lists it; it says which project it is of" },
+                "id": { "type": "integer", "description": "Id of the question, wish, blocker or answer to take up, as the packet lists it" },
                 "answer": text_arg("What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish, or with `built` say what was built; for an answer taken up, say what was done."),
                 "built": { "type": "boolean", "description": "A neighbour's order is built, not only sorted into the plan: the neighbour moves up once this is released and it has waited its share" },
                 "option": { "type": "integer", "description": "The number of the option the owner picked; `answer` then holds what they said beside it" },

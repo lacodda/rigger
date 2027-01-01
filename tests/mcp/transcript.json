@@ -588,7 +588,7 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it. A question asked in another open one now is closed with `into`. An answer the packet lists to be taken up is resolved by its own id, once what it opens is done or has its place in the plan.",
+            "description": "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it. An answer the packet lists to be taken up is resolved by its own id, once what it opens is done or in the plan.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
@@ -605,7 +605,7 @@
                   "type": "boolean"
                 },
                 "id": {
-                  "description": "Id of the question, wish, blocker or answer to take up, as the packet lists it; it says which project it is of",
+                  "description": "Id of the question, wish, blocker or answer to take up, as the packet lists it",
                   "type": "integer"
                 },
                 "into": {
