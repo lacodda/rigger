@@ -18,6 +18,7 @@ mod blockers;
 mod cards;
 mod checks;
 mod commits;
+mod copied;
 mod corrections;
 mod diary;
 mod documents;
@@ -181,7 +182,10 @@ impl Db {
 
     /// The record of the profile in use: where every command begins.
     pub fn current() -> Result<Db> {
-        Db::open(&crate::paths::db_path()?)
+        let db = Db::open(&crate::paths::db_path()?)?;
+        // A record nothing can be written into is read all the same.
+        let _ = db.settle();
+        Ok(db)
     }
 
     /// Opens an existing database; a missing file is the "run `rigger init`

@@ -611,6 +611,7 @@ rigger doctor --json: closed_without_a_tag[] is object
 rigger doctor --json: closed_without_a_tag[].next_tag is string or null
 rigger doctor --json: closed_without_a_tag[].project is string
 rigger doctor --json: closed_without_a_tag[].version is string
+rigger doctor --json: copy_of is string or null
 rigger doctor --json: counts is object
 rigger doctor --json: counts.events is integer
 rigger doctor --json: counts.projects is integer

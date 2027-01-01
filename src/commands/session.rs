@@ -61,6 +61,10 @@ fn run_session_hook(db: &Db, project: &db::Project, json: bool) -> Result<Option
     let Some(command) = project.on_session_end.clone() else {
         return Ok(None);
     };
+    if let Some(original) = db.copied_from()? {
+        eprintln!("`{command}` was not run: this record is a copy of {}", original.display());
+        return Ok(None);
+    }
     let dir = Path::new(&project.path);
     if !dir.is_dir() {
         // A project whose directory has moved is not a reason to fail a
@@ -471,6 +475,14 @@ fn close_sitting(
     }
     if !hub.written.is_empty() {
         println!("brought the hub up to date: {}", hub.written.join(", "));
+    }
+    if let Some(dir) = hubfile::dir_of(project)
+        && let Some(original) = db.whose_hub(&dir)?
+    {
+        println!(
+            "left the hub as it was: this record is a copy of {}, and the hub is that one's",
+            original.display()
+        );
     }
     if let Some(run) = &hook {
         println!("{}: {}", run.command, run.verdict);

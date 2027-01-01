@@ -319,6 +319,7 @@ fn look_over(misread: &[Misread], hubs: bool, json: bool) -> Result<()> {
     let newest_backup = db.newest_backup_at()?;
     let backup_age = newest_backup.as_deref().and_then(days_since_utc);
     let elsewhere = crate::copies::elsewhere(&db)?;
+    let copy_of = db.copied_from()?;
     let missed = crate::copies::missed(&db)?;
     let absent = crate::commands::copies::absent(&db)?;
 
@@ -394,6 +395,7 @@ fn look_over(misread: &[Misread], hubs: bool, json: bool) -> Result<()> {
             serde_json::to_string_pretty(&serde_json::json!({
                 "profile": profile_name,
                 "database": path,
+                "copy_of": copy_of,
                 "initialised": true,
                 "record": record,
                 "settings": settings,
@@ -461,6 +463,12 @@ fn look_over(misread: &[Misread], hubs: bool, json: bool) -> Result<()> {
         return Ok(());
     }
     println!("database:  {}", path.display());
+    if let Some(original) = &copy_of {
+        println!(
+            "copy of:   {} - its hubs, its second place and the commands that end a sitting are left alone",
+            original.display()
+        );
+    }
     match record.read_only {
         true => println!("record:    sound, and nothing can be written into it: the file, its folder or its disk does not take it"),
         false => println!("record:    sound"),
@@ -496,6 +504,7 @@ fn look_over(misread: &[Misread], hubs: bool, json: bool) -> Result<()> {
         ),
     }
     match &elsewhere {
+        None if copy_of.is_some() => {}
         None => println!("elsewhere: nowhere - every copy is on the disk the record is on; `rigger profile set --copies <DIR>` names a second place"),
         Some(place) => match place.age_days {
             Some(days) => println!(

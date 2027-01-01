@@ -36,6 +36,15 @@ fn names_under(dir: &Path) -> Vec<String> {
     names
 }
 
+/// The files of a folder and of those in it.
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .flat_map(|path| if path.is_dir() { files_under(&path) } else { vec![path] })
+        .collect()
+}
+
 /// A record with two repositories in one folder, and a second place that is
 /// there.
 fn line(home: &Path) -> (PathBuf, PathBuf, PathBuf) {
@@ -376,4 +385,68 @@ fn a_folder_the_record_knows_nothing_of_is_not_moved() {
     assert!(said.contains("'widget' in the record already"), "{said}");
     let paths = json(&data, &["project", "list"]);
     assert!(paths[0]["path"].as_str().unwrap().ends_with("sample"), "{paths}");
+}
+
+/// A rehearsal on a copy of the record ended a sitting and wrote the hub in the
+/// owner's notes; the record that owns it took that for an edit by hand.
+#[test]
+fn a_copy_of_a_record_leaves_what_is_the_originals_alone() {
+    let home = tempfile::tempdir().unwrap();
+    let (data, apart) = (home.path().join("data"), home.path().join("apart"));
+    let (code, hub, cloud) = (home.path().join("code"), home.path().join("hub"), home.path().join("cloud"));
+    for dir in [&data, &code.join("alpha"), &hub, &cloud] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    init(&data);
+    output(&data, &["profile", "set", "--copies", cloud.to_str().unwrap()]);
+    git(&code.join("alpha"), &["init", "-q"]);
+    output(&data, &["project", "add", code.join("alpha").to_str().unwrap()]);
+    output(&data, &["project", "set", "alpha", "--on-session-end", "echo ran > ran.txt"]);
+    output(&data, &["export", "alpha", "--hub", hub.to_str().unwrap()]);
+    assert_eq!(json(&data, &["doctor"])["copy_of"], Value::Null);
+
+    // The whole folder, settings and all, as a rehearsal takes it.
+    let copied = |from: &Path, to: &Path| {
+        for entry in files_under(from) {
+            let to = to.join(entry.strip_prefix(from).unwrap());
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::copy(&entry, to).unwrap();
+        }
+    };
+    copied(&data, &apart);
+    let hub_before = std::fs::read(hub.join("Дневник.md")).unwrap();
+    let in_cloud = || files_under(&cloud).len();
+    let clouded = in_cloud();
+
+    let sitting = |data: &Path| {
+        output(data, &["session", "start", "alpha"]);
+        output(data, &["note", "alpha", "Tried it on.", "--kind", "decision"]);
+        output(data, &["session", "end", "alpha"])
+    };
+    let said = sitting(&apart);
+    assert!(said.contains("left the hub as it was: this record is a copy of"), "{said}");
+    output(&apart, &["backup"]);
+    assert_eq!(std::fs::read(hub.join("Дневник.md")).unwrap(), hub_before, "the copy wrote the original's hub");
+    assert_eq!(in_cloud(), clouded, "the copy put a copy of itself beside the original's");
+    assert!(!code.join("alpha").join("ran.txt").exists(), "the copy ran the project's own command");
+    assert!(refusal(&apart, &["export", "alpha"]).contains("is that one's hub"));
+    assert!(refusal(&apart, &["export", "--all"]).contains("is that one's hub"));
+    let doctor = json(&apart, &["doctor"]);
+    assert!(doctor["copy_of"].as_str().is_some_and(|of| Path::new(of).ends_with("rigger.db")), "{doctor}");
+
+    // A hub of its own is the copy's to write.
+    let own = home.path().join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    output(&apart, &["export", "alpha", "--move", "--hub", own.to_str().unwrap()]);
+    let said = sitting(&apart);
+    assert!(said.contains("brought the hub up to date"), "{said}");
+
+    // The original goes on as it was: nobody has edited its hub.
+    let said = sitting(&data);
+    assert!(said.contains("brought the hub up to date") && !said.contains("holds edits"), "{said}");
+    assert!(code.join("alpha").join("ran.txt").exists());
+
+    // And where the original is gone, what was a copy is the record.
+    std::fs::remove_dir_all(&data).unwrap();
+    assert_eq!(json(&apart, &["doctor"])["copy_of"], Value::Null);
 }

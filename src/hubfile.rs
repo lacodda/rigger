@@ -529,6 +529,9 @@ pub struct Refreshed {
 pub fn refresh(db: &Db, project: &db::Project) -> Result<Refreshed> {
     let mut out = Refreshed::default();
     let Some(dir) = dir_of(project) else { return Ok(out) };
+    if db.whose_hub(&dir)?.is_some() {
+        return Ok(out);
+    }
     for planned in planned(db, project, true, Some(&dir))? {
         let on_disk = std::fs::read_to_string(dir.join(&planned.name)).ok();
         match state(db, project.id, &planned, on_disk.as_deref())? {

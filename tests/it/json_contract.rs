@@ -1626,6 +1626,12 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("doctor", &["doctor"]);
     r.json("project moved", &["project", "moved", repos.to_str().unwrap(), elsewhere.to_str().unwrap()]);
 
+    // On another computer the record it was copied from is not there.
+    rusqlite::Connection::open(data.join("away").join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute("UPDATE settings SET value = 'nowhere' WHERE key = 'record.home'", [])
+        .unwrap();
+
     // A second place the day's copy does not get to.
     let cloud = data.join("cloud");
     std::fs::create_dir(&cloud).unwrap();

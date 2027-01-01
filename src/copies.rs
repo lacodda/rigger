@@ -23,8 +23,13 @@ pub const KEEP: usize = 3;
 /// Its own folder, for a cloud holds the copies of more than one computer, and
 /// what thins out the copies of one record must not touch another's. It is
 /// named by the record and not by the machine: put back on a new machine, the
-/// record goes on with the copies it had.
+/// record goes on with the copies it had. A copy made to try something on is
+/// called the same, and has no second place: the newest in it is what a lost
+/// record comes back from.
 pub fn second_place(db: &Db) -> Result<Option<PathBuf>> {
+    if db.copied_from()?.is_some() {
+        return Ok(None);
+    }
     let config = Config::load()?;
     let (name, profile) = config.current()?;
     Ok(match &profile.copies {

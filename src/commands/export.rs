@@ -94,6 +94,9 @@ pub(crate) fn export_hub(project: &str, hub_dir: Option<&Path>, moved: bool, che
         Some(dir) => dir.to_path_buf(),
         None => recorded_hub(&project)?,
     };
+    if !check {
+        ensure_not_the_originals(&db, &hub_dir)?;
+    }
     if !moved && !check {
         ensure_its_hub(&project, &hub_dir)?;
     }
@@ -180,6 +183,17 @@ fn ensure_its_hub(project: &db::Project, named: &Path) -> Result<()> {
         project.name,
         own.display(),
         named.display()
+    )
+}
+
+/// Refuses a copy of a record the hubs of the one it was copied from.
+fn ensure_not_the_originals(db: &Db, hub_dir: &Path) -> Result<()> {
+    let Some(original) = db.whose_hub(hub_dir)? else { return Ok(()) };
+    bail!(
+        "this record is a copy of {}, and {} is that one's hub.
+`--to <DIR>` writes the files apart; `--hub <DIR> --move` gives the copy a hub of its own.",
+        original.display(),
+        hub_dir.display()
     )
 }
 
@@ -319,6 +333,9 @@ Check what would change with `--check`, then hand them over with `--adopt`.",
     let mut planned = Vec::new();
     for project in &projects {
         let dir = recorded_hub(project)?;
+        if !check {
+            ensure_not_the_originals(&db, &dir)?;
+        }
         let gone = !dir.is_dir();
         planned.push((project, dir, gone));
     }

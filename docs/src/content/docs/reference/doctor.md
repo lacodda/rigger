@@ -50,6 +50,7 @@ Each [assistant](/rigger/reference/connect/) found on the `PATH` has a line (v0.
 | --- | --- | --- |
 | `profile` | string | The name of the profile in use. |
 | `database` | string | The database path. |
+| `copy_of` | string or null | The record this one is a [copy](/rigger/reference/commands/#common-to-all-commands) of, when that one is still where it lived; null for any other. |
 | `initialised` | boolean | Whether there is a record in the database. |
 | `record` | object | What the record was found to be when all of it was read. |
 | `record.state` | string | `sound`, `damaged`, `empty` (the file is there and nothing is in it) or `missing`. |
