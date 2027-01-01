@@ -249,6 +249,15 @@ pub fn differing(noted: Option<&str>, on_disk: &str, record: &str) -> State {
 /// and a generated file in LF would differ from its source on every line -
 /// which is not a diff anybody reads, it is the file being rewritten.
 pub fn write(db: &Db, project_id: i64, dir: &Path, planned: &Planned) -> Result<bool> {
+    let (text, changed) = put(dir, planned)?;
+    db.set_hub_file_digest(project_id, &planned.name, &export::digest(&text))?;
+    claim(db, planned)?;
+    Ok(changed)
+}
+
+/// Writes a planned file without the record noting it: into a copy, which is
+/// nobody's hub. Gives what the file says now, and whether any byte changed.
+pub fn put(dir: &Path, planned: &Planned) -> Result<(String, bool)> {
     let path = dir.join(&planned.name);
     let before = std::fs::read_to_string(&path).unwrap_or_default();
     let text = export::with_line_ending(&planned.text, export::line_ending(&before));
@@ -259,9 +268,7 @@ pub fn write(db: &Db, project_id: i64, dir: &Path, planned: &Planned) -> Result<
         }
         std::fs::write(&path, &text).with_context(|| format!("cannot write {}", path.display()))?;
     }
-    db.set_hub_file_digest(project_id, &planned.name, &export::digest(&text))?;
-    claim(db, planned)?;
-    Ok(changed)
+    Ok((text, changed))
 }
 
 /// Remembers a file that already says what the record says as one the

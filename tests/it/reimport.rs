@@ -50,7 +50,7 @@ fn body(path: &Path) -> String {
 fn export(data: &Path) -> String {
     let out = data.join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     body(&out.join("План.md"))
 }
 
@@ -142,7 +142,7 @@ fn a_version_shipped_since_the_last_import_leads_the_changelog() {
 
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     let written = body(&out.join("Изменения.md"));
     let second = written.find("## v0.2.0").expect("the shipped version is in the changelog");
     let first = written.find("## v0.1.0").unwrap();
@@ -196,7 +196,7 @@ fn a_stale_plan_neither_reopens_a_closed_task_nor_shapes_a_shipped_stage() {
 
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     let changes = body(&out.join("Изменения.md"));
     let plan_out = body(&out.join("План.md"));
     assert!(
@@ -250,7 +250,7 @@ fn a_stage_in_both_files_keeps_the_changelogs_shape() {
 
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     assert_eq!(body(&out.join("Изменения.md")), changes);
 }
 
@@ -292,7 +292,7 @@ fn a_generated_hub_read_back_strikes_nothing() {
     // The hub is now written by rigger, the way every hub of the line is.
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     // The raw file, not `body`: `body` drops the first line, which is the
     // mark itself.
     assert!(

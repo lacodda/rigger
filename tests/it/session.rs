@@ -303,7 +303,7 @@ fn a_hook_leaves_a_sitting_open_while_the_assistants_own_work_runs() {
         .stderr(predicate::str::contains("no session is open"));
     let hub = data.path().join("written");
     std::fs::create_dir_all(&hub).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&hub).assert().success();
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&hub).assert().success();
     let diary = std::fs::read_to_string(hub.join("Дневник.md")).unwrap();
     assert!(diary.contains("started the mutation run"), "{diary}");
     assert!(diary.contains("written after the wait"), "{diary}");

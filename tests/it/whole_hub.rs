@@ -117,7 +117,11 @@ fn every_file_of_a_hub_that_is_not_a_text_is_kept_byte_for_byte() {
     // Written into an empty directory, every file comes back as it was.
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--docs", "--hub"]).arg(&out).assert().success();
+    rigger(data.path())
+        .args(["export", "alpha", "--docs", "--move", "--hub"])
+        .arg(&out)
+        .assert()
+        .success();
     for rel in [
         "Исследования/2026-09-01 — Голоса/voice.wav",
         "Исследования/bench/result.json",

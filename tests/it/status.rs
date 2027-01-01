@@ -89,7 +89,7 @@ fn a_task_is_struck_by_hand_and_brought_back_by_a_word() {
 
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     let plan = std::fs::read_to_string(out.join("План.md")).unwrap();
     assert!(!plan.contains("сделать одно"), "{plan}");
 
@@ -149,13 +149,13 @@ fn a_hubs_box_neither_resets_nor_loses_a_status() {
 
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     let plan = std::fs::read_to_string(out.join("План.md")).unwrap();
     assert!(plan.contains("- [ ] сделать одно\n- [ ] сделать другое\n"), "{plan}");
 
     // And once done, the box is ticked, whatever the word before was.
     output(data.path(), &["task", "status", &id, "done"]);
-    rigger(data.path()).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     let plan = std::fs::read_to_string(out.join("План.md")).unwrap();
     assert!(plan.contains("- [x] сделать одно\n- [ ] сделать другое\n"), "{plan}");
 }

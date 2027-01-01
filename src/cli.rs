@@ -353,14 +353,17 @@ pub(crate) enum Command {
         /// Directory of the hub to write; the one the record knows when omitted
         #[arg(long, conflicts_with_all = ["line", "all"])]
         hub: Option<PathBuf>,
+        /// Move the hub: the directory of --hub is the project's hub from now on
+        #[arg(long = "move", requires = "hub")]
+        moved: bool,
         /// Write every hub the record knows, each where it lies, making the ones that are gone
         #[arg(long, conflicts_with = "line")]
         all: bool,
         /// Write the line's public registry instead of a hub
         #[arg(long)]
         line: bool,
-        /// Where the registry goes; standard output when omitted
-        #[arg(long, value_name = "FILE", requires = "line")]
+        /// With a project, a new or empty directory for a copy of its files, the hub left as it is; with --line, the file of the registry
+        #[arg(long, value_name = "PATH", conflicts_with_all = ["hub", "all", "adopt", "forget"])]
         to: Option<PathBuf>,
         /// Say what would change without writing anything
         #[arg(long)]

@@ -1141,7 +1141,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("skill", &["skill", "--print-template"]);
     let out_hub = data.join("out").join("alpha");
     std::fs::create_dir_all(&out_hub).unwrap();
-    r.json("export", &["export", "alpha", "--hub", out_hub.to_str().unwrap(), "--docs"]);
+    r.json("export", &["export", "alpha", "--move", "--hub", out_hub.to_str().unwrap(), "--docs"]);
     r.json("export", &["export", "alpha", "--hub", out_hub.to_str().unwrap(), "--check"]);
     // A hub the record wrote: read back, its files are untouched and not
     // taken in; then a sitting ends and brings it up to date, past the one

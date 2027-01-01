@@ -791,6 +791,8 @@ rigger export --json: version is string
 rigger export --json: written is boolean
 rigger export --line
 rigger export --line may be left out
+rigger export --move
+rigger export --move may be left out
 rigger export --to <value>
 rigger export --to <value> may be left out
 rigger export <1>

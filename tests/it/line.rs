@@ -38,7 +38,7 @@ fn body(path: &Path) -> String {
 fn export(data: &Path, file: &str) -> String {
     let out = data.join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     body(&out.join(file))
 }
 
