@@ -346,10 +346,12 @@ pub(crate) fn resolve(id: i64, answer: Option<&str>, option: Option<usize>, appr
         "question" if approve => println!("Approved [{id}]: {head}"),
         "question" => println!("Answered [{id}]: {head}"),
         "blocker" => println!("Cleared [{id}]: {head}"),
+        "answer" => println!("Taken up [{id}]: {head}"),
         _ if built => println!("Built [{id}]: {head}"),
         _ => println!("Sorted [{id}]: {head}"),
     }
     match answer {
+        Some(_) if kind == "answer" => println!("  what was done is recorded as a change"),
         Some(_) if built => println!("  what was built is recorded as a change"),
         Some(_) => println!("  the answer is recorded as a decision"),
         None => {}

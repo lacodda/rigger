@@ -61,6 +61,18 @@ pub struct Code {
     pub omitted: usize,
 }
 
+/// An answer of the owner's, with what it opens: it waits until that is done,
+/// or has its place in the plan.
+#[derive(Debug, Serialize)]
+pub struct Answer {
+    pub id: i64,
+    /// The line it is known by.
+    pub head: String,
+    /// The day it was given.
+    pub date: String,
+    pub opens: Vec<String>,
+}
+
 /// One module, by the comment its file opens with.
 #[derive(Debug, Serialize)]
 pub struct Module {
@@ -82,6 +94,9 @@ pub struct Packet {
     /// What stops this project's tag and is out of reach. Never left out by
     /// the budget: a session that has not heard of it will walk into it.
     pub blockers: Vec<Blocker>,
+    /// What the owner has answered and nobody has taken up, oldest first.
+    /// Like what stops the tag, it is never left out: nothing else says it.
+    pub answers: Vec<Answer>,
     pub questions: Vec<Item>,
     /// How many questions the budget left out - the newest; `inbox` lists
     /// every one.
@@ -463,6 +478,16 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
         gap_limit: gap_limit(db, project)?,
         alpha: plan.alpha.map(Alpha::from),
         blockers,
+        answers: db
+            .answers_to_take_up(project.id)?
+            .into_iter()
+            .map(|answer| Answer {
+                id: answer.id,
+                head: headline(&answer.body),
+                date: answer.date,
+                opens: answer.opens,
+            })
+            .collect(),
         questions: Vec::new(),
         questions_omitted: 0,
         wishes: Vec::new(),
@@ -583,6 +608,7 @@ pub fn build(db: &Db, project: &Project, budget: usize) -> Result<Packet> {
 
 const BLOCKED: &str = "Blocked: out of reach, and the queue has gone on without it";
 const LOOK_AGAIN: &str = "Stopped days ago by something out of reach: look again before anything else";
+const ANSWERS: &str = "Answered by the owner, to be taken up";
 const QUESTIONS: &str = "Waiting for the owner";
 const WISHES: &str = "Wishes, not yet sorted";
 
@@ -920,6 +946,10 @@ pub fn costs(packet: &Packet) -> Vec<Cost> {
         Cost {
             section: "blockers",
             tokens: estimate_tokens(&render_blockers(&packet.blockers)),
+        },
+        Cost {
+            section: "answers",
+            tokens: estimate_tokens(&render_answers(&packet.answers)),
         },
         Cost {
             section: "questions",
@@ -1271,6 +1301,26 @@ fn render_blockers(blockers: &[Blocker]) -> String {
     out
 }
 
+/// What the owner has answered, each with what it opens, and how it leaves the
+/// list.
+fn render_answers(answers: &[Answer]) -> String {
+    let Some(first) = answers.first() else {
+        return String::new();
+    };
+    let mut out = format!("\n## {ANSWERS}\n");
+    for answer in answers {
+        out.push_str(&format!(
+            "- [{}] {} · {} - it opens: {}\n",
+            answer.id,
+            answer.date,
+            answer.head,
+            answer.opens.join("; ")
+        ));
+    }
+    out.push_str(&format!("Once it is done, or the plan holds it: `rigger resolve {}`.\n", first.id));
+    out
+}
+
 fn render_questions(packet: &Packet) -> String {
     let footer = (packet.questions_omitted > 0).then(|| questions_footer(packet.questions_omitted, &packet.project));
     render_list(QUESTIONS, &packet.questions, footer)
@@ -1318,6 +1368,7 @@ pub fn render(packet: &Packet) -> String {
         out.push_str(&render_alpha(alpha, &packet.project));
     }
     out.push_str(&render_blockers(&packet.blockers));
+    out.push_str(&render_answers(&packet.answers));
     out.push_str(&render_questions(packet));
     out.push_str(&render_wishes(packet));
     out.push_str(&render_known(&packet.known));
@@ -1330,7 +1381,13 @@ pub fn render(packet: &Packet) -> String {
     }
     // Said once, under the last list that carries ids: a line that names
     // a text is only as good as the way to read it.
-    if !packet.blockers.is_empty() || !packet.questions.is_empty() || !packet.wishes.is_empty() || !packet.known.is_empty() || !packet.events.is_empty() {
+    if !packet.blockers.is_empty()
+        || !packet.answers.is_empty()
+        || !packet.questions.is_empty()
+        || !packet.wishes.is_empty()
+        || !packet.known.is_empty()
+        || !packet.events.is_empty()
+    {
         out.push_str(&read_whole());
     }
     out.push_str(&render_documents(packet));

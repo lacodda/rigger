@@ -224,7 +224,7 @@ pub fn first_message(target: &Target, tail: Option<&str>) -> String {
     // A neighbour's need that has not moved it yet is still its to take up.
     let moved = match (target.moved, target.early) {
         (true, true) => " It comes before its turn: `rigger queue` says why, and that comes first in this stage.",
-        (true, false) => " Its neighbours left it something to take up: `rigger queue` says what, and that comes first in this stage.",
+        (true, false) => " Something is left for it to take up: `rigger queue` says what, and that comes first in this stage.",
         (false, _) => "",
     };
     let tail = tail.unwrap_or_default();
@@ -518,7 +518,7 @@ mod tests {
         let mut due = candidate("due", None);
         due.moved = vec![asked];
         let said = first_message(&Target::of(&due), None);
-        assert!(said.contains("Its neighbours left it something to take up"), "{said}");
+        assert!(said.contains("Something is left for it to take up"), "{said}");
         assert!(!said.contains("It comes before its turn"), "{said}");
 
         let said = first_message(&Target::of(&candidate("plain", None)), None);

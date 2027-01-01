@@ -588,12 +588,12 @@
               "openWorldHint": false,
               "readOnlyHint": false
             },
-            "description": "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it. A question asked in another open one now is closed with `into`.",
+            "description": "Answer a question waiting for the owner, or mark a wish sorted into the plan, so it leaves the packet. Ids come from the packet. Answer a question only when the owner has actually said something - this records their answer, not your guess at it. A question asked in another open one now is closed with `into`. An answer the packet lists to be taken up is resolved by its own id, once what it opens is done or has its place in the plan.",
             "inputSchema": {
               "additionalProperties": false,
               "properties": {
                 "answer": {
-                  "description": "What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish, or with `built` say what was built.",
+                  "description": "What the owner decided; recorded as a decision. A question is closed by nothing else. Omit for a wish, or with `built` say what was built; for an answer taken up, say what was done.",
                   "type": "string"
                 },
                 "approve": {
@@ -605,7 +605,7 @@
                   "type": "boolean"
                 },
                 "id": {
-                  "description": "Id of the question, wish or blocker, as the packet lists it; it says which project it is of",
+                  "description": "Id of the question, wish, blocker or answer to take up, as the packet lists it; it says which project it is of",
                   "type": "integer"
                 },
                 "into": {
@@ -2276,7 +2276,7 @@
         "messages": [
           {
             "content": {
-              "text": "This is where the project stands, from rigger. Pick up from the next step; record what you decide or find with `record_decision` and `record_finding` as it happens, leave the next session a line with `set_next_step`, and send anything only the owner can settle to `ask_owner`.\n\n# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 1 task open\n\n## Current stage: v0.2.0 · Charts\n\n## Waiting for the owner\n- [9] Which colour is the axis?\n- [20] The key of the registry\n\n## Recent\n- [21] <day> · decision · Live with the warning - Sign the archives? [19] — Ask again in spring.\n- [13] <day> · decision · Approved - The mockup of 'The first chart': https://example.com/m [1]\n- [12] <day> · decision · CSV; the rest later - Which formats come first? [8]\n- [10] <day> · sorted · Count the empty rows.\n- [6] <day> · change · The report has a heading.\n- [5] <day> · pitfall · An empty sheet has one empty row.\n- [4] <day> · finding · A merged cell is read as its first cell, and says how far it runs.\n- [2] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\n(left <day>)\nDraw the first chart.\n",
+              "text": "This is where the project stands, from rigger. Pick up from the next step; record what you decide or find with `record_decision` and `record_finding` as it happens, leave the next session a line with `set_next_step`, and send anything only the owner can settle to `ask_owner`.\n\n# sample\n\n<data>/sample\nA folder with no repository: the work is the files in it, and git is never asked\nLast shipped: v0.1.0 on 2026-09-01\n2 versions planned, 1 task open\n\n## Current stage: v0.2.0 · Charts\n\n## Answered by the owner, to be taken up\n- [21] <day> · Live with the warning - Sign the archives? - it opens: the installer\nOnce it is done, or the plan holds it: `rigger resolve 21`.\n\n## Waiting for the owner\n- [9] Which colour is the axis?\n- [20] The key of the registry\n\n## Recent\n- [21] <day> · decision · Live with the warning - Sign the archives? [19] — Ask again in spring.\n- [13] <day> · decision · Approved - The mockup of 'The first chart': https://example.com/m [1]\n- [12] <day> · decision · CSV; the rest later - Which formats come first? [8]\n- [10] <day> · sorted · Count the empty rows.\n- [6] <day> · change · The report has a heading.\n- [5] <day> · pitfall · An empty sheet has one empty row.\n- [4] <day> · finding · A merged cell is read as its first cell, and says how far it runs.\n- [2] <day> · decision · Read sheets with one library, not two.\n\n(Any [id] above reads whole with `rigger event <id>`.)\n\n## Written down\n- research · Sheets · <day> — `rigger doc show sample sheets`\n\n## Next step\n(left <day>)\nDraw the first chart.\n",
               "type": "text"
             },
             "role": "user"

@@ -106,6 +106,8 @@ pub(super) fn resolve(call: &Call) -> Result<String> {
         ("question", _) if approve => format!("Approved [{id}]: {first_line}\nIts themes may go into code."),
         ("question", Some(_)) => format!("Answered [{id}]: {first_line}\nThe answer is recorded as a decision."),
         ("question", None) => format!("Closed question [{id}]: {first_line}"),
+        ("answer", None) => format!("Taken up [{id}]: {first_line}"),
+        ("answer", Some(_)) => format!("Taken up [{id}]: {first_line}\nWhat was done is recorded as a change."),
         ("blocker", _) => format!("Cleared [{id}]: {first_line}"),
         (_, Some(_)) if built => format!("Built [{id}]: {first_line}\nWhat was built is recorded as a change."),
         _ if built => format!("Built [{id}]: {first_line}"),

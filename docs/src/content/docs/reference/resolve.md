@@ -51,6 +51,18 @@ Answered [7]: Sign the archives?
   the answer is recorded as a decision
 ```
 
+### What an answer opens
+
+A question can say [what an answer to it lets through](/rigger/reference/ask/). Answered, it leaves the lists of what waits for you, and something now waits for whoever works on the project. So such an answer stays in the [packet](/rigger/reference/context/) and in what the project has [to take up](/rigger/reference/queue/#moved-up) until somebody resolves it by its own id (v0.75.0) - once it is done, or a version of the plan holds it:
+
+```console
+$ rigger resolve 9 "A copy lies there from today."
+Taken up [9]: Beside the notes - Where does the second copy go? [8]
+  what was done is recorded as a change
+```
+
+The words are not needed. An answer to a question that opens nothing waits for nobody, and is not resolved.
+
 ### A mockup
 
 A question about a [mockup](/rigger/reference/theme/#theme-mockup) is answered with `--approve` when it will do, and its themes may go into code. Any other answer is what is to be changed: the mockup is to be drawn again.
@@ -116,7 +128,7 @@ Still blocked [7]: The runner is down
 
 The record is a history: a question that was asked stays asked. Resolving changes its kind - to `answered`, `sorted`, `built` or `cleared` - so it leaves the packet's waiting lists while remaining in the record.
 
-Only questions, wishes and blockers can be resolved. A decision, finding or pitfall is refused: closing one would quietly rewrite what happened.
+Only questions, wishes, blockers and [answers that open something](#what-an-answer-opens) can be resolved. Any other decision, a finding or a pitfall is refused: closing one would quietly rewrite what happened.
 
 ```console
 $ rigger resolve 7
@@ -142,9 +154,9 @@ The MCP server offers the same as a `resolve` tool. An assistant should use it f
 | `resolved` | object | The question, wish or blocker that was closed. |
 | `resolved.id` | integer | Its id. |
 | `resolved.project` | string | The project it was recorded against. |
-| `resolved.was` | string | What it was before: `question`, `wish`, `blocker`, or `sorted` for an order built after it was sorted. |
+| `resolved.was` | string | What it was before: `question`, `wish`, `blocker`, `answer` for one taken up, or `sorted` for an order built after it was sorted. |
 | `resolved.body` | string | Its text. |
-| `resolved.answer` | string or null | What was said with it: the answer, recorded as a decision, or what was built, recorded as a change; null when nothing was. |
+| `resolved.answer` | string or null | What was said with it: the answer, recorded as a decision, or what was built or done, recorded as a change; null when nothing was. |
 | `resolved.still` | boolean | Whether this was `--still`: a blocker looked at, and nothing closed. |
 | `resolved.put_off_until` | string or null | With `--later`, the day the question comes back; nothing is closed. |
 | `resolved.asked_in` | integer or null | With `--into`, the question it is asked in now. |

@@ -190,6 +190,13 @@ rigger context --json: alpha.tasks[].title is string
 rigger context --json: alpha.tasks[].woke is string or null
 rigger context --json: alpha.title is string or null
 rigger context --json: alpha.version is string
+rigger context --json: answers is array
+rigger context --json: answers[] is object
+rigger context --json: answers[].date is string
+rigger context --json: answers[].head is string
+rigger context --json: answers[].id is integer
+rigger context --json: answers[].opens is array
+rigger context --json: answers[].opens[] is string
 rigger context --json: assembled is array
 rigger context --json: assembled[] is object
 rigger context --json: assembled[].title is string or null
@@ -2768,6 +2775,8 @@ rigger sync --json: [].last_commit_at is string or null
 rigger sync --json: [].other_tags is integer
 rigger sync --json: [].project is string
 rigger sync --json: [].remote is string
+rigger sync --json: [].reopened is array
+rigger sync --json: [].reopened[] is string
 rigger sync --json: [].shipped is array
 rigger sync --json: [].shipped[] is object
 rigger sync --json: [].shipped[].date is string

@@ -56,6 +56,18 @@ pub struct Resolved {
     pub body: String,
 }
 
+/// An answer of the owner's that opens something nobody has taken up yet.
+#[derive(Debug, Clone)]
+pub struct Opened {
+    /// The decision the answer was recorded as.
+    pub id: i64,
+    pub body: String,
+    /// The day it was given, `YYYY-MM-DD`.
+    pub date: String,
+    /// What the question said an answer lets through.
+    pub opens: Vec<String>,
+}
+
 /// An event as a write reports it: the row, with its project, its card and
 /// the neighbour that asked named rather than numbered.
 #[derive(Debug, Clone, Serialize)]
@@ -316,6 +328,11 @@ impl Db {
             project.ensure_working()?;
         }
         let (kind, body) = self.kind_and_body(id)?;
+        if kind == "decision"
+            && let Some(resolved) = self.take_up_answer(&project, id, &body, answer)?
+        {
+            return Ok(resolved);
+        }
         // A neighbour's order usually goes through the plan: sorted when it
         // finds a stage, built when that stage is done. Sorting is not the end of
         // it, or an order that waited its turn in a plan could never move up who
@@ -391,6 +408,67 @@ impl Db {
             kind,
             body,
         })
+    }
+
+    /// The answers of the owner's that wait to be taken up, oldest first.
+    ///
+    /// A question says what an answer to it lets through. Answered, it leaves
+    /// every list of what waits, and the answer is one decision among the
+    /// others: where to keep the second copy of the record was told on a
+    /// Monday and done on Friday, by somebody who came upon it. So an answer
+    /// that opens something waits in its turn, until it is done or the plan
+    /// holds it.
+    pub fn answers_to_take_up(&self, project_id: i64) -> Result<Vec<Opened>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT said.id, said.body, said.created_at, l.body
+             FROM events said JOIN ask_lines l ON l.event_id = said.answers AND l.what = 'opens'
+             WHERE said.project_id = ?1 AND said.kind = 'decision' AND said.resolved_at IS NULL
+             ORDER BY said.created_at, said.id, l.position",
+        )?;
+        let rows = stmt.query_map([project_id], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, r.get(3)?)))?;
+        let mut out: Vec<Opened> = Vec::new();
+        for row in rows {
+            let (id, body, at, opens) = row?;
+            match out.last_mut().filter(|last| last.id == id) {
+                Some(last) => last.opens.push(opens),
+                None => out.push(Opened {
+                    id,
+                    body,
+                    date: super::day_of(&at),
+                    opens: vec![opens],
+                }),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Takes up an answer: what it opens is done, or the plan holds it. None
+    /// when the decision is no such answer.
+    fn take_up_answer(&self, project: &super::Project, id: i64, body: &str, done: Option<&str>) -> Result<Option<Resolved>> {
+        let taken: Option<Option<String>> = self
+            .conn
+            .query_row(
+                "SELECT resolved_at FROM events
+                 WHERE id = ?1 AND EXISTS (SELECT 1 FROM ask_lines l WHERE l.event_id = events.answers AND l.what = 'opens')",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match taken {
+            None => return Ok(None),
+            Some(Some(at)) => bail!("[{id}] was taken up on {} already; there is nothing left to resolve", super::day_of(&at)),
+            Some(None) => {}
+        }
+        self.conn.execute("UPDATE events SET resolved_at = ?2 WHERE id = ?1", params![id, now()])?;
+        if let Some(done) = done {
+            let text = format!("{done}\n\nTaken up from the answer [{id}]: {}", crate::context::headline(body));
+            self.record_event(project.id, "change", &text, &now(), "assistant")?;
+        }
+        Ok(Some(Resolved {
+            project: project.name.clone(),
+            kind: "answer".to_string(),
+            body: body.to_string(),
+        }))
     }
 
     pub(super) fn kind_and_body(&self, id: i64) -> Result<(String, String)> {

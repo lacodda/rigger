@@ -109,6 +109,22 @@ fn awaited(db: &Db, project: &crate::db::Project) -> Result<Vec<Note>> {
         .collect())
 }
 
+/// What the owner has answered and nobody has taken up. It moves the project in
+/// its share, like what a neighbour did: the owner who wants it at once has a
+/// word for that.
+fn answered(db: &Db, project: &crate::db::Project) -> Result<Vec<Note>> {
+    Ok(db
+        .answers_to_take_up(project.id)?
+        .into_iter()
+        .map(|answer| Note {
+            id: answer.id,
+            head: format!("the owner's answer opens: {}", answer.opens.join("; ")),
+            since: answer.date,
+            by: None,
+        })
+        .collect())
+}
+
 /// What a project's neighbours did that it has to take up: see the head of
 /// this module. Worked out each time, so it needs nobody to remember to undo
 /// it: the project's next release is what settles it.
@@ -225,7 +241,8 @@ pub fn gather(db: &Db) -> Result<Vec<Standing>> {
             continue;
         }
         let last_turn = turns.iter().filter(|(of, _)| *of == project.id).map(|(_, at)| at).max().cloned();
-        let pulled = pulls(db, project, took_up(db, project)?.as_deref(), &projects, &uses, &mut touched)?;
+        let mut pulled = answered(db, project)?;
+        pulled.extend(pulls(db, project, took_up(db, project)?.as_deref(), &projects, &uses, &mut touched)?);
         let plan = db.plan_now(project.id)?;
         // A project with nothing to build on its stable line builds its alpha.
         let building = plan.current.as_ref().filter(|stage| !stage.is_put_down());

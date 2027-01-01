@@ -990,6 +990,8 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("theme mockup", &["theme", "mockup", &screen, "--none"]);
     r.json("version drop", &["version", "drop", "beta", "v0.9.0"]);
     r.json("resolve", &["resolve", &choice, "--option", "2"]);
+    let chosen = r.json("context", &["context", "beta"])["answers"][0]["id"].to_string();
+    r.json("resolve", &["resolve", &chosen]);
     r.json("digest", &["digest", "--since", "3650d"]);
     r.json(
         "digest",

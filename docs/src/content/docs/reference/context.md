@@ -52,6 +52,14 @@ What was read is found again by a word of it.
 Ship the importer next.
 ```
 
+An answer of yours that opens something has a list of its own until it is [taken up](/rigger/reference/resolve/#what-an-answer-opens) (v0.75.0):
+
+```
+## Answered by the owner, to be taken up
+- [9] 2026-09-04 · Beside the notes - Where does the second copy go? [8] - it opens: a copy off this disk
+Once it is done, or the plan holds it: `rigger resolve 9`.
+```
+
 Its first lines also say what is out of order, and only then: a release that fell short of its shops, checks that are red, a [copy of the record](/rigger/reference/backup/#a-copy-that-was-not-taken) that was not taken.
 
 ## Of a ticket
@@ -320,6 +328,13 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `blockers[].days` | integer | How many days it has stood. |
 | `blockers[].waits_for` | string | `owner` or `service`. |
 | `blockers[].look_again` | boolean | It waits for a service and nobody has looked for three days, so it no longer keeps the project out of the queue. |
+| `answers` | array | What the owner has answered and nobody has [taken up](/rigger/reference/resolve/#what-an-answer-opens) yet, oldest first; never left out by the budget. |
+| `answers[]` | object | One answer. |
+| `answers[].id` | integer | The decision it was recorded as; [`resolve`](/rigger/reference/resolve/) takes it up. |
+| `answers[].head` | string | The line it is known by. |
+| `answers[].date` | string | The day it was given, `YYYY-MM-DD`. |
+| `answers[].opens` | array | What the question said an answer lets through. |
+| `answers[].opens[]` | string | One thing. |
 | `questions` | array | Questions waiting for the owner. |
 | `questions[]` | object | One question. |
 | `questions[].id` | integer | The question's id; `rigger event` reads it whole. |
