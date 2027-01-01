@@ -223,7 +223,7 @@ fn work() -> ExitCode {
         Ok(cli) => cli,
         Err(err) => return usage_error(cli::explained(err, &args)),
     };
-    match run(cli) {
+    match paths::refuse_misnamed().and_then(|()| run(cli)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("error: {:#}", rescue::explained(err));

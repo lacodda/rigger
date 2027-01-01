@@ -104,6 +104,7 @@ A command has one name. Until v0.72.0 three had two: `rigger search` is `rigger 
 
 - `--version` and `--help` on the bare binary; `--help` on every command.
 - `RIGGER_DATA_DIR` overrides the data directory for every command; `RIGGER_PROFILE` names the [profile](/rigger/reference/profile/) to use over the one the config points at.
+- A variable a slip of the pen away from one rigger reads stops the command before it does anything (v0.75.0): with RIGGER_DATA set for `RIGGER_DATA_DIR`, a rehearsal meant for a copy would go into the real record without a word. One that resembles no other is left alone.
 - A record under `RIGGER_DATA_DIR` is a scratch one, and reaches nothing outside its own files - no GitHub, no kasl - unless the program is named: `RIGGER_GH` for [`sync`](/rigger/reference/sync/#releases-and-publishing), `RIGGER_KASL` for [sessions](/rigger/reference/session/#told-to-kasl) and [tickets](/rigger/reference/task/#tickets-from-kasls-inbox), `RIGGER_INTAKE_DIRS` for [`tray intake`](/rigger/reference/tray/#tray-intake).
 - `rigger` alone prints the [queue](/rigger/reference/queue/); before `rigger init` it prints the help. At a terminal, `rigger --help` lists only the commands a person types - `go`, `queue`, `priority`, `inbox`, `ideas`, `config`, `init`, `project`, `doctor` and `help`; `rigger --help --all` lists every command, and a program reading the help gets the whole list too. All of them work either way.
 - `--json` is taken by every command, and prints one JSON document on standard output - see [JSON output](#json-output).
