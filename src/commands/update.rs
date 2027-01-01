@@ -131,7 +131,7 @@ pub(crate) fn update(check: bool, channel: Option<Channel>, json: bool) -> Resul
     if json {
         return answer(true);
     }
-    println!("Updated rigger from {VERSION} to {version}. A session begun before works with the old one until it is started again.");
+    println!("Updated rigger from {VERSION} to {version}. A session begun before asks the new one from its next call on.");
     Ok(())
 }
 

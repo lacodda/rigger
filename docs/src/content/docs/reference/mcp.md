@@ -50,6 +50,14 @@ A sitting on a [ticket](/rigger/reference/session/#a-session-on-a-ticket) is hel
 
 Started in a directory no project is recorded at, the server holds a ticket's sitting, if one is open, and otherwise nothing.
 
+## An update under a server
+
+A conversation left open for days outlives an update, and its server would go on by the rules of the program it was started from. So each request is answered by the rigger installed when it comes (v0.75.0): once another program lies where this one was started from, the server hands it the call, the prompt or the resource, and passes its answer on ([ADR 0021](https://github.com/lacodda/rigger/blob/main/docs/adr/0021-a-server-answers-by-the-program-installed.md)). The sitting stays the server's, and so does the list of tools the client was given: a tool added by the update is there once the session's server is started again.
+
+A program that does not start - an update half way to its place - is tried for a second and a half; then the call is refused with the reason, and nothing was written. Where the record was moved on by a rigger installed in another place, past what this one can work on, a call is refused as any command of it would be.
+
+A server of a rigger older than v0.75.0 knows nothing of this: after the update that brings it, start the sessions that are open again.
+
 ## Tools
 
 Where a tool below speaks of a ticket as well as of a project, `project` takes a card's key: `context`, `record_decision`, `record_finding`, `record_pitfall`, `record_change`, `record_plan`, `set_next_step` and `ask_owner` (v0.71.0).

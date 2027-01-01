@@ -57,7 +57,12 @@ pub fn without_assistants() -> &'static OsStr {
 
 /// The program as a process a test talks to while it runs.
 pub fn process() -> std::process::Command {
-    let mut cmd = std::process::Command::new(assert_cmd::cargo::cargo_bin("rigger"));
+    process_of(&assert_cmd::cargo::cargo_bin("rigger"))
+}
+
+/// A copy of it in another place.
+pub fn process_of(program: &Path) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
     for assistant in ASSISTANTS {
         cmd.env_remove(assistant);
     }

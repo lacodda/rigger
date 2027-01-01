@@ -42,7 +42,7 @@ fn a_tool_named_in_a_description_is_served() {
 /// to find out why: the schema is the only documentation it gets.
 #[test]
 fn every_tool_declares_the_shape_of_its_arguments() {
-    assert_eq!(server().faults(), Vec::<String>::new());
+    assert_eq!(server(None).faults(), Vec::<String>::new());
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn a_call_that_is_refused_is_still_the_client_asking() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::create(&dir.path().join("rigger.db")).unwrap();
     let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "context", "arguments": { "projct": "x" } } });
-    let answer = server().session().answer(&mut &db, &call).unwrap();
+    let answer = server(None).session().answer(&mut &db, &call).unwrap();
     assert_eq!(answer["result"]["isError"], true, "{answer}");
     assert!(asked_since(ASKED.load(Ordering::Relaxed), "2026-11-22T10:00:00Z"));
 }

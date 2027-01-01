@@ -16,13 +16,15 @@ mod call;
 mod line;
 mod plan;
 mod record;
+mod successor;
 mod texts;
 mod tools;
 
 #[cfg(test)]
 mod tests;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -33,6 +35,7 @@ use lacodda_mcp::{PROTOCOL_VERSIONS, ProtocolError, Server};
 use serde_json::{Value, json};
 
 use call::run_tool;
+use successor::Program;
 use tools::tools;
 
 use crate::commands::place;
@@ -48,12 +51,16 @@ use crate::rescue;
 /// While it serves, the server is at the sitting of the project its
 /// directory belongs to (see `Attendant`); when the client goes away, it
 /// closes the sitting it held.
+///
+/// An update under it changes the program that answers and not the server: see
+/// `successor`.
 pub fn serve() -> Result<()> {
+    let program = Program::running().map(Rc::new);
     let db = Db::current()?;
     let watch = Watch::start(&db);
-    let served = server().serve(&mut &db);
+    let served = server(program.clone()).serve(&mut &db);
     if let Some(watch) = watch {
-        watch.leave(&db);
+        watch.leave(&db, program.as_deref().map(Program::path));
     }
     Ok(served?)
 }
@@ -223,7 +230,7 @@ impl Watch {
     /// process: it may print, run the project's own closing command and write
     /// a hub, and none of that may reach this server's stdout, which belongs
     /// to the protocol.
-    fn leave(self, db: &Db) {
+    fn leave(self, db: &Db, program: Option<&Path>) {
         let _ = self.stop.send(());
         let _ = self.looker.join();
         let Ok(mut attendant) = self.attendant.lock() else {
@@ -232,7 +239,7 @@ impl Watch {
         if let Some(open) = attendant.leave(db)
             && let Ok(place) = place::of_sitting(db, &open)
         {
-            close(place.name());
+            close(place.name(), program);
         }
     }
 }
@@ -254,13 +261,10 @@ fn look_until_stopped(path: &Path, attendant: &Mutex<Attendant>, stopped: &mpsc:
 }
 
 /// Closes the sitting on a project or a card the way the end-of-turn hook does.
-fn close(name: &str) {
-    let exe: PathBuf = match std::env::current_exe() {
-        Ok(exe) => exe,
-        Err(e) => {
-            eprintln!("rigger mcp: the sitting on {name} is left open: cannot find this program ({e})");
-            return;
-        }
+fn close(name: &str, program: Option<&Path>) {
+    let Some(exe) = program else {
+        eprintln!("rigger mcp: the sitting on {name} is left open: cannot tell where this program is");
+        return;
     };
     let closed = std::process::Command::new(exe)
         .args(["session", "end", name, "--remind"])
@@ -283,7 +287,7 @@ fn close(name: &str) {
 /// that would make a broken install look healthy.
 pub fn self_check(db: &Db) -> Result<Check> {
     let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
-    let server = server();
+    let server = server(None);
     let Some(response) = server.session().answer(&mut &*db, &request) else {
         bail!("the server returned nothing to a request that requires an answer");
     };
@@ -321,11 +325,16 @@ pub(crate) fn listed() -> Vec<Value> {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::create(&dir.path().join("rigger.db")).unwrap();
     let asked = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
-    let answer = server().session().answer(&mut &db, &asked).unwrap();
+    let answer = server(None).session().answer(&mut &db, &asked).unwrap();
     answer["result"]["tools"].as_array().unwrap().clone()
 }
 
-fn server<'a>() -> Server<&'a Db> {
+///
+/// `program` is the file this server was started from: what is asked once
+/// another program lies there is that one's to answer.
+fn server<'a>(program: Option<Rc<Program>>) -> Server<&'a Db> {
+    let installed = move || program.clone().filter(|program| program.is_replaced());
+    let (to_get, to_read, to_list) = (installed.clone(), installed.clone(), installed.clone());
     Server::<&Db>::new("rigger", env!("CARGO_PKG_VERSION"))
         .instructions(
             "The record of this project: what is done, what is next, what waits for the owner. \
@@ -338,10 +347,33 @@ fn server<'a>() -> Server<&'a Db> {
     to `ask_owner`; anything for the plan later goes to `wish`.",
         )
         .hint("a coding assistant starts this, not a person: `rigger connect` sets it up; Ctrl+C ends it")
-        .prompts(|_, _| Ok(json!({ "prompts": prompts() })), |db, params| get_prompt(db, params))
+        .prompts(
+            |_, _| Ok(json!({ "prompts": prompts() })),
+            move |db, params| match to_get() {
+                Some(newer) => Ok(newer.ask("prompts/get", params)?),
+                None => get_prompt(db, params),
+            },
+        )
         .on_call(|_| ASKED.store(jiff::Timestamp::now().as_second(), Ordering::Relaxed))
-        .resources(|db, _| resources(db), |db, params| read_resource(db, params))
-        .tools(tools(), |db, call| run_tool(db, call.name(), call.arguments()).map_err(rescue::explained))
+        .resources(
+            move |db, params| match to_list() {
+                Some(newer) => Ok(newer.ask("resources/list", params)?),
+                None => resources(db),
+            },
+            move |db, params| match to_read() {
+                Some(newer) => Ok(newer.ask("resources/read", params)?),
+                None => read_resource(db, params),
+            },
+        )
+        .tools(tools(), move |db, call| match installed() {
+            Some(newer) => newer.call(call.name(), call.arguments()),
+            // No newer program is here, and one elsewhere may have moved the
+            // record on.
+            None => db
+                .still_understood()
+                .and_then(|()| run_tool(db, call.name(), call.arguments()))
+                .map_err(|err| format!("{:#}", rescue::explained(err))),
+        })
 }
 
 /// The packet as a prompt, so that a session starts with `/rigger` rather

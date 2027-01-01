@@ -15,7 +15,7 @@ rigger 0.59.0 is out; this is 0.58.0: https://github.com/lacodda/rigger/releases
 `rigger update` brings it in
 
 $ rigger update
-Updated rigger from 0.58.0 to 0.59.0. A session begun before works with the old one until it is started again.
+Updated rigger from 0.58.0 to 0.59.0. A session begun before asks the new one from its next call on.
 ```
 
 It never looks for a release by itself: nothing is asked and nothing is replaced until you say so.

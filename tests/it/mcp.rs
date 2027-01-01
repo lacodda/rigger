@@ -12,7 +12,7 @@ use std::process::{Child, ChildStdin, Stdio};
 
 use serde_json::{Value, json};
 
-use crate::common::{process, rigger};
+use crate::common::{process, process_of, put_program, rigger};
 
 /// A running server, with the pipes a client talks through.
 struct Server {
@@ -28,7 +28,11 @@ impl Server {
 
     /// Started in a directory, as a client starts it in the one it works in.
     fn start_in(data: &Path, dir: &Path) -> Server {
-        let mut child = process()
+        Server::start_as(process(), data, dir)
+    }
+
+    fn start_as(mut program: std::process::Command, data: &Path, dir: &Path) -> Server {
+        let mut child = program
             .arg("mcp")
             .current_dir(dir)
             .env("RIGGER_DATA_DIR", data)
@@ -921,5 +925,72 @@ fn the_transcript_calls_every_tool() {
         .filter(|name| !asked.iter().any(|(_, params)| params["name"] == *name))
         .collect();
     assert!(missed.is_empty(), "no line in the transcript calls {missed:?}");
+    server.finish();
+}
+
+/// A server outlives the update of its program: what is asked afterwards is the
+/// new one's to answer, and the old one writes nothing more by its own rules.
+#[test]
+fn a_server_hands_its_calls_to_the_program_installed_since() {
+    let data = tempfile::tempdir().unwrap();
+    project(data.path());
+    let here = assert_cmd::cargo::cargo_bin("rigger");
+    let bin = data.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let installed = bin.join(here.file_name().unwrap());
+    put_program(&here, &installed);
+
+    let mut server = Server::start_as(process_of(&installed), data.path(), data.path());
+    server.call(1, "record_finding", json!({ "project": "proj", "text": "Written by the first program" }));
+
+    // What lies in its place now is no program at all: the call is not carried
+    // out by the one that was there.
+    std::fs::rename(&installed, bin.join("before")).unwrap();
+    std::fs::write(&installed, "not a program").unwrap();
+    let said = server.refused(2, "record_finding", json!({ "project": "proj", "text": "Written by nobody" }));
+    assert!(said.contains("rigger was updated while this conversation was going on"), "{said}");
+    assert!(said.contains("Nothing was done: ask again in a moment"), "{said}");
+
+    std::fs::remove_file(&installed).unwrap();
+    put_program(&here, &installed);
+    // A copy has the day of what it was copied from on Windows, and this is an
+    // update.
+    if cfg!(windows) {
+        let file = std::fs::File::options().write(true).open(&installed).unwrap();
+        file.set_modified(std::time::SystemTime::now()).unwrap();
+    }
+    server.call(3, "record_finding", json!({ "project": "proj", "text": "Written by the next program" }));
+    let said = server.refused(4, "record_finding", json!({ "project": "nobody", "text": "Nowhere to go" }));
+    assert!(said.contains("nobody"), "{said}");
+    let packet = server.request(5, "prompts/get", json!({ "name": "start session", "arguments": { "project": "proj" } }));
+    let text = packet["result"]["messages"][0]["content"]["text"].as_str().unwrap();
+    assert!(
+        text.contains("Written by the next program") && text.contains("Written by the first program"),
+        "{text}"
+    );
+    assert!(!text.contains("Written by nobody"), "{text}");
+    let refused = server.request(6, "prompts/get", json!({ "name": "no such", "arguments": {} }));
+    assert_eq!(refused["error"]["code"], -32602, "{refused}");
+    let read = server.request(7, "resources/read", json!({ "uri": "rigger://proj/context" }));
+    assert!(read["result"]["contents"][0]["text"].as_str().unwrap().contains("proj"), "{read}");
+    server.finish();
+}
+
+/// Another program than the one in its place may have moved the record on, and
+/// then the server says so instead of writing into what it cannot read.
+#[test]
+fn a_server_writes_nothing_into_a_record_grown_past_it() {
+    let data = tempfile::tempdir().unwrap();
+    project(data.path());
+    let mut server = Server::start(data.path());
+    server.call(1, "context", json!({ "project": "proj" }));
+    let record = rusqlite::Connection::open(data.path().join("profiles/line/rigger.db")).unwrap();
+    record.execute_batch("UPDATE open_to SET schema = 9999; PRAGMA user_version = 9999;").unwrap();
+    let said = server.refused(2, "record_finding", json!({ "project": "proj", "text": "Too late" }));
+    assert!(said.contains("newer than this rigger understands"), "{said}");
+    let written: i64 = record
+        .query_row("SELECT COUNT(*) FROM events WHERE body = 'Too late'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(written, 0);
     server.finish();
 }

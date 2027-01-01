@@ -62,7 +62,11 @@ const QUIET_FOR: jiff::SignedDuration = jiff::SignedDuration::from_hours(12);
 /// What an assistant names its conversation by, to every command it runs.
 /// Codex first: started from Claude Code it hands on the other's name too, and
 /// the other way round is not met with.
-const CONVERSATIONS: [&str; 2] = ["CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"];
+const CONVERSATIONS: [&str; 3] = ["CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", HANDED_CONVERSATION];
+
+/// How a server hands the conversation it holds to the newer program it has a
+/// request answered by, where the assistant named none to either.
+pub const HANDED_CONVERSATION: &str = "RIGGER_CONVERSATION";
 
 /// The conversation of the sitting this process holds, for a server an
 /// assistant told nothing about whose it is.

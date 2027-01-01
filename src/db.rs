@@ -66,7 +66,7 @@ pub use prose::{ProseFrom, written_heading};
 pub use releases::{Delivered, EarlyBuild, VersionFacts, is_early, leads_to, named_order};
 pub use salvage::Salvaged;
 pub use search::{ComposedTexts, Found, FoundDoc, Narrow};
-pub use sessions::{On, Session, ToNeighbour, conversation, hold_conversation};
+pub use sessions::{HANDED_CONVERSATION, On, Session, ToNeighbour, conversation, hold_conversation};
 pub use stretch::{Stretch, WorkedOn};
 pub use tasks::{Claims, LineRule, TASK_STATUSES, Task, is_open_status};
 pub use theme::{Theme, by_theme};
@@ -334,6 +334,12 @@ impl Db {
 
     pub fn schema_version(&self) -> Result<u32> {
         Ok(self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+    }
+
+    /// Refuses a record that a newer rigger has changed past what this one can
+    /// work on since it was opened: a server has it open for days.
+    pub fn still_understood(&self) -> Result<()> {
+        understood(&self.conn, self.schema_version()?, &self.path)
     }
 
     /// Puts back a column an edited migration left out.
