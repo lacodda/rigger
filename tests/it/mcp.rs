@@ -12,7 +12,7 @@ use std::process::{Child, ChildStdin, Stdio};
 
 use serde_json::{Value, json};
 
-use crate::common::{process, rigger};
+use crate::common::{process, process_of, put_program, rigger};
 
 /// A running server, with the pipes a client talks through.
 struct Server {
@@ -28,7 +28,11 @@ impl Server {
 
     /// Started in a directory, as a client starts it in the one it works in.
     fn start_in(data: &Path, dir: &Path) -> Server {
-        let mut child = process()
+        Server::start_as(process(), data, dir)
+    }
+
+    fn start_as(mut program: std::process::Command, data: &Path, dir: &Path) -> Server {
+        let mut child = program
             .arg("mcp")
             .current_dir(dir)
             .env("RIGGER_DATA_DIR", data)
@@ -346,39 +350,6 @@ fn the_plan_hands_out_the_ids_close_task_takes() {
     server.finish();
 }
 
-/// A task put to sleep leaves the packet, stays in the plan with its day -
-/// the plan is where the id to wake it comes from - and wakes on the same
-/// tool without a day.
-#[test]
-fn a_task_is_put_to_sleep_and_woken_through_the_same_door() {
-    let data = tempfile::tempdir().unwrap();
-    project(data.path());
-    let mut server = Server::start(data.path());
-
-    let plan = server.call(1, "plan", json!({ "project": "proj" }));
-    let id: i64 = plan
-        .lines()
-        .find(|l| l.contains("first task"))
-        .and_then(|l| l.split(['[', ']']).nth(1).map(str::to_string))
-        .unwrap()
-        .parse()
-        .unwrap();
-
-    let slept = server.call(2, "snooze_task", json!({ "project": "proj", "task": id, "until": "2w" }));
-    assert!(slept.contains("sleeps until"), "{slept}");
-    let packet = server.call(3, "context", json!({ "project": "proj" }));
-    assert!(!packet.contains("first task") && packet.contains("(1 task asleep until "), "{packet}");
-    let plan = server.call(4, "plan", json!({ "project": "proj" }));
-    assert!(plan.contains(&format!("[{id}] first task (asleep until ")), "{plan}");
-
-    let woken = server.call(5, "snooze_task", json!({ "project": "proj", "task": id }));
-    assert!(woken.contains("is awake"), "{woken}");
-    let packet = server.call(6, "context", json!({ "project": "proj" }));
-    assert!(packet.contains("- first task [task "), "{packet}");
-
-    server.finish();
-}
-
 #[test]
 fn the_packet_is_served_as_a_prompt_and_as_a_resource() {
     let data = tempfile::tempdir().unwrap();
@@ -649,14 +620,6 @@ fn a_blocker_recorded_over_mcp_takes_the_project_out_of_the_pick() {
     let said = server.call(7, "queue", json!({}));
     assert!(said.starts_with("Next: alpha"), "{said}");
 
-    // The owner's "raise it" and "it cannot wait", said to the assistant.
-    let said = server.call(8, "set_priority", json!({ "project": "alpha", "change": "up" }));
-    assert!(said.contains("weight 3"), "{said}");
-    let said = server.call(9, "set_priority", json!({ "project": "alpha", "change": "7" }));
-    assert!(said.contains("weight 7"), "{said}");
-    server.call(10, "move_first", json!({ "project": "alpha", "why": "the owner needs it for Monday" }));
-    let said = server.call(11, "queue", json!({}));
-    assert!(said.contains("moved up: the owner needs it for Monday"), "{said}");
     server.finish();
 }
 
@@ -688,10 +651,6 @@ fn asked() -> Vec<(&'static str, Value)> {
         ),
         call("record_pitfall", json!({ "project": "sample", "text": "An empty sheet has one empty row." })),
         call("record_change", json!({ "project": "sample", "text": "The report has a heading." })),
-        call(
-            "record_state",
-            json!({ "project": "sample", "text": "**The first sheet is read.** The report is next." }),
-        ),
         call("set_next_step", json!({ "project": "sample", "text": "Draw the first chart." })),
         call(
             "ask_owner",
@@ -703,49 +662,32 @@ fn asked() -> Vec<(&'static str, Value)> {
             "wish",
             json!({ "project": "widget", "text": "Say which sheet failed.", "from": "sample", "waits": true }),
         ),
-        call("raise_idea", json!({ "project": "sample", "text": "A window that shows the sheet." })),
-        call("tail_done", json!({ "project": "sample", "text": "Two wishes sorted." })),
-        call(
-            "refactor_done",
-            json!({ "project": "sample", "text": "Looked at the loader; it did not need it." }),
-        ),
-        call("principles", json!({})),
-        call("why_principle", json!({ "principle": "one door" })),
-        call("why_principle", json!({ "principle": "two doors" })),
-        call("event", json!({ "id": 3 })),
+        call("event", json!({ "id": 4 })),
         call("event", json!({ "id": 9000 })),
         call(
             "correct",
-            json!({ "id": 3, "text": "A merged cell is read as its first cell, and says how far it runs." }),
+            json!({ "id": 4, "text": "A merged cell is read as its first cell, and says how far it runs." }),
         ),
-        call("event", json!({ "id": 3 })),
+        call("event", json!({ "id": 4 })),
         call("correct", json!({ "id": 9000, "text": "x" })),
-        call("resolve", json!({ "id": 7, "answer": "CSV; the rest later." })),
-        call("resolve", json!({ "id": 9 })),
-        call("resolve", json!({ "id": 10, "built": true })),
-        call("resolve", json!({ "id": 11 })),
+        call("resolve", json!({ "id": 8, "answer": "CSV; the rest later." })),
+        call("resolve", json!({ "id": 10 })),
+        call("resolve", json!({ "id": 11, "built": true })),
+        call("resolve", json!({ "id": 12 })),
         call("resolve", json!({ "id": 9000 })),
         // A call of a tool by what it does not take, without what it needs,
         // and with a value of another kind.
         call("resolve", json!({ "project": "sample", "id": 9000 })),
         call("event", json!({})),
         call("close_task", json!({ "project": "sample", "task": "1" })),
+        // Its theme begins with a mockup the owner has not said yes to.
+        call("close_task", json!({ "project": "sample", "task": 1 })),
+        call("resolve", json!({ "id": 1, "approve": true })),
         call("set_task_status", json!({ "project": "sample", "task": 1, "status": "active" })),
         call("set_task_status", json!({ "project": "sample", "task": 1, "status": "asleep" })),
-        call("snooze_task", json!({ "project": "sample", "task": 2, "until": "2040-01-10" })),
-        call("snooze_task", json!({ "project": "sample", "task": 2, "until": "2001-01-10" })),
-        call("snooze_task", json!({ "project": "sample", "task": 2 })),
         call("close_task", json!({ "project": "sample", "task": 1 })),
         call("close_task", json!({ "project": "sample", "task": 1 })),
         call("plan", json!({ "project": "sample" })),
-        call(
-            "link",
-            json!({ "from": "sample@v0.2.0", "to": "widget", "kind": "consumer", "note": "one format", "reads": ["format", "src/sheet.rs"] }),
-        ),
-        call("link", json!({ "from": "sample", "to": "sample" })),
-        call("link", json!({ "from": "sample", "to": "widget", "kind": "cousin" })),
-        call("links", json!({ "project": "sample" })),
-        call("links", json!({ "project": "widget" })),
         call(
             "record_shipped",
             json!({ "project": "widget", "tag": "v0.2.0", "release": true, "registries": ["crates.io", "npm"], "installed": true, "text": "Went out at once." }),
@@ -758,18 +700,13 @@ fn asked() -> Vec<(&'static str, Value)> {
             "record_blocker",
             json!({ "project": "widget", "text": "The registry is down.", "waits_for": "weather" }),
         ),
-        call("close_theme", json!({ "theme": 2 })),
-        call("close_theme", json!({ "theme": 2 })),
-        call("close_theme", json!({ "theme": 9000 })),
+        call("close_task", json!({ "project": "widget", "theme": 2 })),
+        call("close_task", json!({ "project": "widget", "theme": 2 })),
+        call("close_task", json!({ "project": "widget", "theme": 1 })),
+        call("close_task", json!({ "project": "widget", "theme": 9000 })),
         call("plan", json!({ "project": "widget" })),
-        call("meet_condition", json!({ "condition": 1 })),
-        call("meet_condition", json!({ "condition": 1 })),
-        call("meet_condition", json!({ "condition": 1, "not": true })),
-        call("meet_condition", json!({ "condition": 9000 })),
-        call("set_priority", json!({ "project": "sample", "change": "up" })),
-        call("move_first", json!({ "project": "sample", "why": "it is needed by Monday" })),
         call("queue", json!({})),
-        call("resolve", json!({ "id": 16, "still": true })),
+        call("resolve", json!({ "id": 15, "still": true })),
         call("doc_show", json!({ "project": "sample" })),
         call(
             "doc_write",
@@ -793,7 +730,7 @@ fn asked() -> Vec<(&'static str, Value)> {
         call("record_finding", json!({ "text": "x" })),
         call("record_finding", json!({ "project": "sample", "text": "   " })),
         call("context", json!({ "project": "sample" })),
-        // A question with its parts, and a mockup the owner says yes to.
+        // A question with its parts.
         call(
             "ask_owner",
             json!({
@@ -803,16 +740,12 @@ fn asked() -> Vec<(&'static str, Value)> {
         ),
         call("ask_owner", json!({ "project": "sample", "text": "The key of the registry", "kind": "give" })),
         call("ask_owner", json!({ "project": "sample", "text": "Which icon?", "kind": "guess" })),
-        call("event", json!({ "id": 21 })),
-        call("resolve", json!({ "id": 21, "option": 3 })),
-        call("resolve", json!({ "id": 21, "option": 2, "answer": "Ask again in spring." })),
-        call("resolve", json!({ "id": 22, "later": "2040-01-10" })),
-        call("resolve", json!({ "id": 22, "approve": true })),
-        call("theme_mockup", json!({ "themes": [1] })),
+        call("event", json!({ "id": 19 })),
+        call("resolve", json!({ "id": 19, "option": 3 })),
+        call("resolve", json!({ "id": 19, "option": 2, "answer": "Ask again in spring." })),
+        call("resolve", json!({ "id": 20, "later": "2040-01-10" })),
+        call("resolve", json!({ "id": 20, "approve": true })),
         call("close_task", json!({ "project": "sample", "task": 2 })),
-        call("theme_mockup", json!({ "themes": [1], "url": "https://example.com/m" })),
-        call("plan", json!({ "project": "sample" })),
-        call("resolve", json!({ "id": 24, "approve": true })),
         call("plan", json!({ "project": "sample" })),
         ("prompts/get", json!({ "name": "start session", "arguments": { "project": "sample" } })),
         ("prompts/get", json!({ "name": "start session" })),
@@ -828,10 +761,9 @@ fn asked() -> Vec<(&'static str, Value)> {
             json!({ "project": "widget", "text": "Does it start there?", "kind": "check", "at": "desk" }),
         ),
         call("ask_owner", json!({ "project": "widget", "text": "Does it stop there?", "at": "Desk" })),
-        call("correct", json!({ "id": 26, "opens": ["v0.2.0"], "due": "2040-01-10" })),
-        call("resolve", json!({ "id": 27, "into": 26 })),
-        call("event", json!({ "id": 26 })),
-        call("event", json!({ "id": 27 })),
+        call("resolve", json!({ "id": 23, "into": 22 })),
+        call("event", json!({ "id": 22 })),
+        call("event", json!({ "id": 23 })),
     ]
 }
 
@@ -878,6 +810,7 @@ fn two_projects(data: &Path) {
         .args(["task", "new", "merged cells are lost", "--id", "acme-7310", "--project", "sample"])
         .assert()
         .success();
+    rigger(data).args(["theme", "mockup", "1", "--url", "https://example.com/m"]).assert().success();
 }
 
 /// An answer with what differs from run to run taken out of it: where the
@@ -992,5 +925,72 @@ fn the_transcript_calls_every_tool() {
         .filter(|name| !asked.iter().any(|(_, params)| params["name"] == *name))
         .collect();
     assert!(missed.is_empty(), "no line in the transcript calls {missed:?}");
+    server.finish();
+}
+
+/// A server outlives the update of its program: what is asked afterwards is the
+/// new one's to answer, and the old one writes nothing more by its own rules.
+#[test]
+fn a_server_hands_its_calls_to_the_program_installed_since() {
+    let data = tempfile::tempdir().unwrap();
+    project(data.path());
+    let here = assert_cmd::cargo::cargo_bin("rigger");
+    let bin = data.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let installed = bin.join(here.file_name().unwrap());
+    put_program(&here, &installed);
+
+    let mut server = Server::start_as(process_of(&installed), data.path(), data.path());
+    server.call(1, "record_finding", json!({ "project": "proj", "text": "Written by the first program" }));
+
+    // What lies in its place now is no program at all: the call is not carried
+    // out by the one that was there.
+    std::fs::rename(&installed, bin.join("before")).unwrap();
+    std::fs::write(&installed, "not a program").unwrap();
+    let said = server.refused(2, "record_finding", json!({ "project": "proj", "text": "Written by nobody" }));
+    assert!(said.contains("rigger was updated while this conversation was going on"), "{said}");
+    assert!(said.contains("Nothing was done: ask again in a moment"), "{said}");
+
+    std::fs::remove_file(&installed).unwrap();
+    put_program(&here, &installed);
+    // A copy has the day of what it was copied from on Windows, and this is an
+    // update.
+    if cfg!(windows) {
+        let file = std::fs::File::options().write(true).open(&installed).unwrap();
+        file.set_modified(std::time::SystemTime::now()).unwrap();
+    }
+    server.call(3, "record_finding", json!({ "project": "proj", "text": "Written by the next program" }));
+    let said = server.refused(4, "record_finding", json!({ "project": "nobody", "text": "Nowhere to go" }));
+    assert!(said.contains("nobody"), "{said}");
+    let packet = server.request(5, "prompts/get", json!({ "name": "start session", "arguments": { "project": "proj" } }));
+    let text = packet["result"]["messages"][0]["content"]["text"].as_str().unwrap();
+    assert!(
+        text.contains("Written by the next program") && text.contains("Written by the first program"),
+        "{text}"
+    );
+    assert!(!text.contains("Written by nobody"), "{text}");
+    let refused = server.request(6, "prompts/get", json!({ "name": "no such", "arguments": {} }));
+    assert_eq!(refused["error"]["code"], -32602, "{refused}");
+    let read = server.request(7, "resources/read", json!({ "uri": "rigger://proj/context" }));
+    assert!(read["result"]["contents"][0]["text"].as_str().unwrap().contains("proj"), "{read}");
+    server.finish();
+}
+
+/// Another program than the one in its place may have moved the record on, and
+/// then the server says so instead of writing into what it cannot read.
+#[test]
+fn a_server_writes_nothing_into_a_record_grown_past_it() {
+    let data = tempfile::tempdir().unwrap();
+    project(data.path());
+    let mut server = Server::start(data.path());
+    server.call(1, "context", json!({ "project": "proj" }));
+    let record = rusqlite::Connection::open(data.path().join("profiles/line/rigger.db")).unwrap();
+    record.execute_batch("UPDATE open_to SET schema = 9999; PRAGMA user_version = 9999;").unwrap();
+    let said = server.refused(2, "record_finding", json!({ "project": "proj", "text": "Too late" }));
+    assert!(said.contains("newer than this rigger understands"), "{said}");
+    let written: i64 = record
+        .query_row("SELECT COUNT(*) FROM events WHERE body = 'Too late'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(written, 0);
     server.finish();
 }

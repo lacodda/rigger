@@ -402,3 +402,47 @@ fn answers_kept_under_their_questions_become_answers() {
     // Found by the words it says now.
     assert!(output(data.path(), &["find", "Friday", "--kind", "decision"]).contains("Friday - Which day"));
 }
+
+/// A question says what an answer to it lets through. Answered, it left every
+/// list of what waits, and what the owner had said was one decision among the
+/// others until somebody came upon it.
+#[test]
+fn an_answer_that_opens_something_waits_to_be_taken_up() {
+    let data = record();
+    let data = data.path();
+    let ask = |question: &str, opens: &[&str]| {
+        let mut args = vec!["ask", "sample", question];
+        args.extend(opens.iter().flat_map(|what| ["--opens", what]));
+        json(data, &args)["event"]["id"].to_string()
+    };
+    let place = ask("Where does the second copy go?", &["a copy off this disk", "a copy each day"]);
+    let colour = ask("Which colour?", &[]);
+    assert!(!output(data, &["context", "sample"]).contains("to be taken up"));
+    output(data, &["resolve", &place, "Beside the notes, which are carried away already."]);
+    output(data, &["resolve", &colour, "Blue."]);
+    let id = |question: &str| json(data, &["event", question])["event"]["answer"]["id"].to_string();
+    let (said, blue) = (id(&place), id(&colour));
+
+    let packet = output(data, &["context", "sample"]);
+    let line = "- it opens: a copy off this disk; a copy each day";
+    assert!(packet.contains("## Answered by the owner, to be taken up"), "{packet}");
+    assert!(packet.contains(line), "{packet}");
+    assert!(packet.contains(&format!("`rigger resolve {said}`")), "{packet}");
+    assert!(!packet.contains(&format!("- [{blue}] {}", "Blue - Which colour? - it opens")), "{packet}");
+    // Whatever else is left out of the packet, this is not.
+    assert!(output(data, &["context", "sample", "--budget", "1"]).contains(line));
+    let queue = output(data, &["queue"]);
+    assert!(queue.contains("the owner's answer opens: a copy off this disk; a copy each day"), "{queue}");
+
+    // The question is not what is taken up, and neither is an answer that
+    // opens nothing.
+    refused(data, &["resolve", &place, "Done"], "is a question answered on ");
+    refused(data, &["resolve", &blue], "is a decision, not a question");
+    let taken = json(data, &["resolve", &said, "A copy lies there from today."]);
+    assert_eq!(taken["resolved"]["was"], "answer", "{taken}");
+    let packet = output(data, &["context", "sample"]);
+    assert!(!packet.contains("to be taken up"), "{packet}");
+    assert!(packet.contains("change · A copy lies there from today."), "{packet}");
+    assert!(!output(data, &["queue"]).contains("the owner's answer opens"));
+    refused(data, &["resolve", &said], "was taken up on ");
+}

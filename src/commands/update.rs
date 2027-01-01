@@ -34,7 +34,7 @@ impl By {
 fn archive(version: &str) -> Option<String> {
     let (target, kind) = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => ("x86_64-pc-windows-msvc", "zip"),
-        ("linux", "x86_64") => ("x86_64-unknown-linux-gnu", "tar.gz"),
+        ("linux", "x86_64") => ("x86_64-unknown-linux-musl", "tar.gz"),
         ("macos", "aarch64") => ("aarch64-apple-darwin", "tar.gz"),
         _ => return None,
     };
@@ -106,7 +106,7 @@ pub(crate) fn update(check: bool, channel: Option<Channel>, json: bool) -> Resul
     if json {
         return answer(true);
     }
-    println!("Updated rigger from {VERSION} to {version}. A session begun before works with the old one until it is started again.");
+    println!("Updated rigger from {VERSION} to {version}. A session begun before asks the new one from its next call on.");
     Ok(())
 }
 

@@ -505,6 +505,8 @@ fn a_missing_assistant_is_named() {
         .assert()
         .failure()
         .stderr(predicates::str::contains("cannot run `no-such-assistant-binary`"));
+    // Nobody was there, so no sitting was begun beside the one of `project`.
+    assert_eq!(crate::common::json(data.path(), &["doctor"])["counts"]["sessions"], 1);
 }
 
 /// Flags travel with the command the owner names, on the way through `cmd` too.

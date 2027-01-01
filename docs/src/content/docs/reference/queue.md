@@ -196,7 +196,7 @@ gadget is back in its turn.
 
 ## Over MCP
 
-The same answer is the [`queue` tool](/rigger/reference/mcp/#tools), so an assistant told to get on with the line, with no project named, asks the record which one and then reads that project's [`context`](/rigger/reference/context/). `move_first` is `queue first`. At a desk the tool prints the cards.
+The same answer is the [`queue` tool](/rigger/reference/mcp/#tools), so an assistant told to get on with the line, with no project named, asks the record which one and then reads that project's [`context`](/rigger/reference/context/). At a desk the tool prints the cards.
 
 ## The JSON is a contract
 
@@ -239,9 +239,9 @@ Every field is named here, and the test suite fails when the JSON prints one thi
 | `order[].moved` | array | Everything that asks for it to come first, while it stands, whatever `reason` says: the owner's word first, then its neighbours', each oldest first. Empty when nothing does. What a neighbour did moves it only once it has [waited its share](#its-share), so a project whose `reason` is `turn` can have something here: what that turn takes up. |
 | `order[].moved[]` | object | One of them. |
 | `order[].moved[].id` | integer | The event's id: [`resolve`](/rigger/reference/resolve/) closes the owner's word or a neighbour's order by it. |
-| `order[].moved[].head` | string | The line it is known by: the reason given, or what the neighbour did. |
+| `order[].moved[].head` | string | The line it is known by: the reason given, what the owner's answer opens, or what the neighbour did. |
 | `order[].moved[].since` | string | The day it was recorded, as `YYYY-MM-DD`; empty for a neighbour's order its stage waits on. |
-| `order[].moved[].by` | object or null | The neighbour whose doing it is, in parts: what `head` says in one line. `null` for the owner's word. |
+| `order[].moved[].by` | object or null | The neighbour whose doing it is, in parts: what `head` says in one line. `null` for the owner's word and the owner's answer. |
 | `order[].moved[].by.project` | string | Who it is. |
 | `order[].moved[].by.did` | string | `waits`: its stage waits on an order this project holds; `broke`: it released a change that breaks what this one uses; `built`: it built and released what this one ordered. |
 | `order[].moved[].by.what` | string | The order, or the subject of the change. |
@@ -377,6 +377,7 @@ A project can come before its turn, and it gets no more turns for being moved th
 | --- | --- | --- |
 | `rigger queue first` - the owner's word | at once | its next release, or `queue back` |
 | A neighbour's order it holds, placed with [`wish --waits`](/rigger/reference/note/): that stage cannot go on without it | at once | resolving the order |
+| An answer of the owner's that [opens something](/rigger/reference/resolve/#what-an-answer-opens) | once it has waited its share | taking the answer up |
 | A release of something it [builds against](/rigger/reference/link/#what-a-project-builds-against) with a breaking change to a package it uses, since its own last release | once it has waited its share | its next release |
 | An order of its own, [built](/rigger/reference/resolve/) and released, since its own last release | once it has waited its share | its next release |
 
@@ -392,7 +393,7 @@ A breaking release reaches through the packages it changed. A breaking commit mo
 
 All of it is named. The screen gives the first thing, with the id [`rigger event`](/rigger/reference/event/) reads it whole by, and counts the rest - `moved up: the owner asked [27] (and 2 more)` - and `order[].moved` has every one, so a note with nothing to do in it cannot hide a release that broke the build. The id alone is enough: what a neighbour broke is the neighbour's event, and `rigger event` does not ask whose it is.
 
-Being unfinished comes before being moved up, and does not hide it. [`rigger go`](/rigger/reference/go/) opens a sitting before it starts your assistant, so a project moved up reads as `unfinished` from the moment its turn begins; the screen then says both - `; moved up: …`, or `; to take up: …` for what has not waited its share - and `order[].moved` still names everything that asked for it. The assistant's first message says the same: a project moved up hears that it comes before its turn, and one in its turn with something a neighbour did hears that its neighbours left it something to take up.
+Being unfinished comes before being moved up, and does not hide it. [`rigger go`](/rigger/reference/go/) opens a sitting before it starts your assistant, so a project moved up reads as `unfinished` from the moment its turn begins; the screen then says both - `; moved up: …`, or `; to take up: …` for what has not waited its share - and `order[].moved` still names everything that asked for it. The assistant's first message says the same: a project moved up hears that it comes before its turn, and one in its turn with something a neighbour did hears that something is left for it to take up.
 
 `queue back` takes back only the owner's word. What a neighbour did stays, and the answer says where that leaves the project: still moved up, or back in its turn and how far it has got towards its share.
 

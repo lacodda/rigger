@@ -338,7 +338,7 @@ impl Db {
             });
             out.last_mut().expect("just pushed")
         }
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         let mut out: Vec<CardRead> = Vec::new();
         for b in &seen.branches {
             entry(&mut out, b.task_id).branches += 1;

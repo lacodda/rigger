@@ -1605,7 +1605,7 @@ fn exporting_documents_writes_files_that_import_reads_back_unchanged() {
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
     rigger(data.path())
-        .args(["export", "demo", "--adopt", "--docs", "--hub"])
+        .args(["export", "demo", "--adopt", "--docs", "--move", "--hub"])
         .arg(&out)
         .assert()
         .success();
@@ -1642,7 +1642,11 @@ fn exporting_documents_writes_files_that_import_reads_back_unchanged() {
     // four more files in every diff serve nobody.
     let bare = data.path().join("bare");
     std::fs::create_dir_all(&bare).unwrap();
-    rigger(data.path()).args(["export", "demo", "--adopt", "--hub"]).arg(&bare).assert().success();
+    rigger(data.path())
+        .args(["export", "demo", "--adopt", "--move", "--hub"])
+        .arg(&bare)
+        .assert()
+        .success();
     assert!(!bare.join("Видение.md").exists(), "documents are written only when asked for");
 }
 
@@ -1789,4 +1793,19 @@ fn rigger_alone_says_how_to_begin_before_there_is_a_record() {
     }
     init(data.path());
     assert!(!output(data.path(), &[]).contains("There is no record"));
+}
+
+/// A rehearsal meant for a copy ran under `RIGGER_DATA`, a name nobody reads,
+/// and wrote into the real record.
+#[test]
+fn a_misnamed_variable_stops_the_command_before_it_writes() {
+    let data = tempfile::tempdir().unwrap();
+    rigger(data.path())
+        .env("RIGGER_DATA", "elsewhere")
+        .arg("init")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("RIGGER_DATA is set").and(predicate::str::contains("RIGGER_DATA_DIR")));
+    assert_eq!(std::fs::read_dir(data.path()).unwrap().count(), 0, "a refused command wrote something");
+    rigger(data.path()).env("RIGGER_OF_ANOTHER_KIND", "1").arg("init").assert().success();
 }

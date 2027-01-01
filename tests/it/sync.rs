@@ -135,6 +135,61 @@ fn an_early_build_does_not_close_the_version_it_leads_to() {
         .stdout(predicate::str::contains("Last shipped: v2.0.0").and(predicate::str::contains("Early build").not()));
 }
 
+/// A rigger that read `v2.0.0-alpha.1` as v2.0.0 left the milestone closed, and
+/// its server may still be at work beside a newer program.
+#[test]
+fn a_version_an_early_build_closed_goes_back_in_the_plan() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("proj");
+    repo_with_history(&root, &[("feat: first", "v1.0.0"), ("feat: window", "v2.0.0"), ("feat: pane", "v3.0.0")]);
+    hub(
+        &root.join("hub"),
+        "# План\n\n## v2.0.0 · The window\n\n- [ ] draw the frame\n",
+        "# Изменения\n\n## v1.0.0 · First — выпущен 2026-01-01\n",
+    );
+    rigger(data.path()).arg("init").assert().success();
+    rigger(data.path()).args(["project", "add"]).arg(&root).assert().success();
+    rigger(data.path()).args(["import", "proj", "--hub"]).arg(root.join("hub")).assert().success();
+    // What such a rigger leaves: both numbers closed by the early builds' tags,
+    // and the second of them in no plan.
+    rigger(data.path())
+        .args(["sync", "proj"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("shipped    v2.0.0 on ").and(predicate::str::contains("shipped    v3.0.0 on ")));
+    for number in ["v2.0.0", "v3.0.0"] {
+        git(&root, &["tag", &format!("{number}-alpha.1"), number]);
+        git(&root, &["tag", "-d", number]);
+    }
+
+    rigger(data.path()).args(["sync", "proj"]).assert().success().stdout(
+        predicate::str::contains("reopened   v2.0.0: an early build of it had closed it")
+            .and(predicate::str::contains("v3.0.0:").not())
+            .and(predicate::str::contains("no tag").not())
+            .and(predicate::str::contains("2 commits since v1.0.0")),
+    );
+    rigger(data.path()).args(["context", "proj"]).assert().success().stdout(
+        predicate::str::contains("Last shipped: v1.0.0")
+            .and(predicate::str::contains("Current stage: v2.0.0 · The window"))
+            .and(predicate::str::contains("draw the frame")),
+    );
+    rigger(data.path())
+        .args(["sync", "proj"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("nothing changed"));
+
+    // Its own tag, on the very commit of the early build, closes it for good.
+    git(&root, &["tag", "v2.0.0", "v2.0.0-alpha.1"]);
+    for said in ["shipped    v2.0.0 on ", "nothing changed"] {
+        rigger(data.path())
+            .args(["sync", "proj"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(said));
+    }
+}
+
 /// The release engine reports an early build by the same word as a release.
 #[test]
 fn an_early_build_the_engine_made_closes_nothing_either() {

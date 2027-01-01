@@ -58,7 +58,7 @@ versions:  3
 tasks:     1
 sessions:  0
 events:    1
-mcp:       answers - protocol 2026-07-28, 32 tools, 1 prompt
+mcp:       answers - protocol 2026-07-28, 22 tools, 1 prompt
 backup:    today, 1 copy kept
 
 closed in the plan, no tag in git (1):
@@ -103,6 +103,14 @@ sample:
 ```
 
 [`version show`](/rigger/reference/version/) names the newest early build of a version, and [`context`](/rigger/reference/context/) and [`show`](/rigger/reference/show/) the newest one of a version not out yet. GitHub is not asked about early builds.
+
+A rigger older than v0.55.0 took such a tag for the version itself, and one can be at work long after an update: a [server](/rigger/reference/mcp/) a session started keeps the program it was started from. A version it closed that way - no tag of its own, and the moment of an early build of it - goes back in the plan with its tasks and its promise (v0.75.0):
+
+```console
+$ rigger sync sample
+sample:
+  reopened   v2.0.0: an early build of it had closed it
+```
 
 Annotated and lightweight tags both work. The date is always the commit's, because a lightweight tag - what `git tag v0.5.0` makes - has no date of its own. The day is the one on the clock of whoever made that commit - git keeps the offset beside the moment - so a release made late in the evening is of that evening, on every machine that reads it.
 
@@ -229,6 +237,8 @@ Under `--json` it prints an array with one report per project read.
 | `[].early[].tag` | string | What it is called in the repository. |
 | `[].early[].date` | string | The day the tag's commit was made, `YYYY-MM-DD`. |
 | `[].early[].newly` | boolean | Whether this run is what recorded it. |
+| `[].reopened` | array | Versions an early build had closed, put back in the plan; absent when there are none. |
+| `[].reopened[]` | string | A version. |
 | `[].other_tags` | integer | Tags that name no release of the project: a package beside it, a day, a pointer that moves. |
 | `[].unplanned` | array | Tags whose version the plan never mentioned. |
 | `[].unplanned[]` | string | A version. |

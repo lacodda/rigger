@@ -39,7 +39,7 @@ fn write_plan(data: &Path, hub: &Path, plan: &str) -> Value {
 fn export(data: &Path) -> String {
     let out = data.join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data).args(["export", "sample", "--hub"]).arg(&out).assert().success();
+    rigger(data).args(["export", "sample", "--move", "--hub"]).arg(&out).assert().success();
     std::fs::read_to_string(out.join("План.md")).unwrap()
 }
 

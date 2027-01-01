@@ -41,7 +41,7 @@ pub(crate) fn theme_rename(id: i64, title: &str, json: bool) -> Result<()> {
 
 pub(crate) fn theme_close(id: i64, json: bool) -> Result<()> {
     let db = Db::current()?;
-    let (theme, closed) = db.close_theme(id)?;
+    let (theme, closed) = db.close_theme(db.project_of_theme(id)?, id)?;
     if json {
         return print_json(&serde_json::json!({ "theme": theme, "closed": closed }));
     }

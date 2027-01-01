@@ -23,7 +23,7 @@ Only the text is needed. The rest is what makes a question quick to answer: the 
 | `--kind` | What is asked of the owner, below. |
 | `--option` | An answer to choose from, in a few words; repeat for each. They are numbered in the order given. |
 | `--advice` | Which one you would take, and why. |
-| `--opens` | What an answer lets through: a version, a step of the work. Repeat for each. |
+| `--opens` | What an answer lets through: a version, a step of the work. Repeat for each. An answer to such a question waits to be [taken up](/rigger/reference/resolve/#what-an-answer-opens). |
 | `--at` | Where the owner has to be to answer it, [below](#where-it-is-answered). |
 | `--due` | The day the answer is needed by. |
 

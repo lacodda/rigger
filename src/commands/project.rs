@@ -1,5 +1,6 @@
 //! `rigger project` and `rigger gate`: adding, setting and retiring projects, and running a project's gate.
 
+use super::NO_PROJECT;
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
@@ -96,7 +97,7 @@ pub(crate) fn project_list(json: bool) -> Result<()> {
         return Ok(());
     }
     if projects.is_empty() {
-        println!("No projects yet. Add one with: rigger project add <path>");
+        println!("{NO_PROJECT}");
         return Ok(());
     }
     let width = projects.iter().map(|p| p.name.len()).max().unwrap_or(0);

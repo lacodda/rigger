@@ -245,7 +245,7 @@ fn two_entries_of_one_day_survive_an_import() {
     rigger(data.path()).args(["import", "alpha", "--hub"]).arg(&hub).assert().success();
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&out).assert().success();
     let back = read(&out.join("Дневник.md"));
     assert!(back.contains("Первое за день."), "a sitting was deleted: {back}");
     assert!(back.contains("Второе за день, поправлено."), "{back}");
@@ -297,7 +297,7 @@ fn a_hub_read_in_part_strikes_and_wipes_nothing() {
     assert!(project["hub_path"].as_str().unwrap().ends_with("hub"), "{project}");
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&out).assert().success();
     assert!(read(&out.join("README.md")).contains("сделано второе"), "the state lines were wiped");
     assert!(read(&out.join("Дневник.md")).contains("Дописали."), "the part that was there is read");
 }
@@ -317,7 +317,7 @@ fn an_import_does_not_read_back_what_the_record_wrote() {
     assert!(import.contains("not read back"), "{import}");
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&out).assert().success();
     assert!(read(&out.join("README.md")).contains("сделано второе"), "the newer state line was undone");
 }
 
@@ -362,7 +362,11 @@ fn every_handwritten_file_of_a_hub_is_taken_in() {
     // Back out to the same paths, to the byte; and read again, nothing moves.
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--docs", "--hub"]).arg(&out).assert().success();
+    rigger(data.path())
+        .args(["export", "alpha", "--docs", "--move", "--hub"])
+        .arg(&out)
+        .assert()
+        .success();
     assert_eq!(read(&out.join("Макеты/Экран.md")), "Без заголовка.\n");
     assert_eq!(read(&out.join("Стенды.md")), read(&hub.join("Стенды.md")));
     let again = output(data.path(), &["import", "alpha", "--hub", hub.to_str().unwrap()]);
@@ -527,7 +531,7 @@ fn a_diary_read_in_part_keeps_the_order_it_does_not_name() {
 
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&out).assert().success();
     let back = read(&out.join("Дневник.md"));
     let order: Vec<&str> = back.lines().filter(|l| l.starts_with("## ")).collect();
     assert_eq!(order.len(), 4, "{back}");

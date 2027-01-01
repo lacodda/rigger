@@ -616,9 +616,9 @@ and to    D:\copies\line-7cfe8835\rigger.v55-20270104-120253.bak.gz
 
 The second line is there when the profile names a [second place](/rigger/reference/backup/#the-second-place), and a place out of reach is said and holds nothing up.
 
-A second sitting on the same day does not take another: today's copy is insurance enough. The copy is taken on every path a session can close by, including `--json` and the Stop hook - a step that only runs when someone remembers it is the step that stops happening.
+A second sitting on the same day does not take another: today's copy is insurance enough. A sitting nobody ended has its copy taken when the next one [closes it](#a-sitting-nobody-closed). The copy is taken on every path a session can close by, including `--json` and the Stop hook - a step that only runs when someone remembers it is the step that stops happening.
 
-A copy that cannot be written is reported on stderr but does not fail the close: the session has already ended, and an error there would invite a second `end` on a record that has none open.
+A copy that cannot be written is reported on stderr but does not fail the close: the session has already ended, and an error there would invite a second `end` on a record that has none open. It goes on [being said](/rigger/reference/backup/#a-copy-that-was-not-taken) until there is one.
 
 ## The code, read again
 

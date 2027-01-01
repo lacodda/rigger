@@ -36,6 +36,7 @@ The line
 
 | Part | What is in it |
 | --- | --- |
+| no copy | A place the day's copy of the record [did not get to](/rigger/reference/backup/#a-copy-that-was-not-taken), since when, and what stopped it. |
 | on its way | A release between its commit and its shops: the newest commit is a release commit whose checks still run, or the tag is out and its publish has not finished. |
 | red | A branch that is [red](/rigger/reference/sync/#the-checks-of-the-branches), since when, and what failed. |
 | cut short | A branch with a check GitHub [cancelled](/rigger/reference/sync/#the-checks-of-the-branches) before it said anything, and the command that runs it again. |
@@ -44,11 +45,11 @@ The line
 | Next | The first five turns of the [queue](/rigger/reference/queue/), each with the [theme](/rigger/reference/theme/) it goes on with and why it is there. |
 | The line | Every project in the work, the ones with more [weight](/rigger/reference/priority/) first: what is out, the version being built with its themes done and planned, the [alpha](/rigger/reference/milestone/#milestone-alpha) beside it, and how many questions wait for you in the [inbox](/rigger/reference/inbox/). A milestone with every theme done shows how many of its conditions are met instead. |
 
-The first four are printed only when there is something in them. Without GitHub the rest is the same, and the checks are as they stood when it was last asked.
+The first five are printed only when there is something in them. Without GitHub the rest is the same, and the checks are as they stood when it was last asked.
 
 ## At a desk
 
-Where the work goes by [tickets](/rigger/guides/tickets/), the morning is of cards (v0.71.0): the order [`queue`](/rigger/reference/queue/#at-a-desk) gives them, then what waits for your answer, and the cards closed in the last seven days. GitHub is not asked.
+Where the work goes by [tickets](/rigger/guides/tickets/), the morning is of cards (v0.71.0): the order [`queue`](/rigger/reference/queue/#at-a-desk) gives them, then what waits for your answer, and the cards closed in the last seven days. A copy of the record that was not taken is said there first too. GitHub is not asked.
 
 ```console
 $ rigger today
@@ -77,6 +78,11 @@ A project is one row with everything about it; what is on its way or red is pick
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `date` | string | The day, `YYYY-MM-DD`. |
+| `copies_missed` | array | The places the day's copy of the record [did not get to](/rigger/reference/backup/#a-copy-that-was-not-taken). |
+| `copies_missed[]` | object | One of them. |
+| `copies_missed[].place` | string | `beside` the record, or `elsewhere`: the [second place](/rigger/reference/backup/#the-second-place). |
+| `copies_missed[].since` | string or null | When the last copy there was taken, in RFC 3339 UTC; `null` when none is known. |
+| `copies_missed[].why` | string or null | What stopped the last that was tried; `null` when it could not be written down. |
 | `desk` | object or null | The cards, at a desk; `null` where the work goes by projects. |
 | `desk.order` | array | The cards to work on, in their order; the first is next. |
 | `desk.order[]` | object | One card. |

@@ -47,7 +47,7 @@ trays = "C:\\work\\trays"
 
 `trays` is read by [`tray`](/rigger/reference/tray/) since v0.25.0; `kind` says which way of working the profile is, and the rest of the surface grows around it. The profile is configuration, not a branch of the code.
 
-A key the file holds that is none of these - a misspelt `root`, a field rigger no longer reads - stops every command with the key, its line and the file, rather than being passed over: a setting read as nothing would leave you sure of one that does not exist. `id_pattern` is such a field since v0.48.0: it was stored and read by nothing, while every command already reads a ticket id one way - two to eight letters, a dash and up to six digits, `ACME-7310` or `ops-512`. A config that still says it is told so; delete the line.
+A key the file holds that is none of these - a misspelt `root`, a field rigger no longer reads - stops every command with the key, its line and the file, rather than being passed over: a setting read as nothing would leave you sure of one that does not exist. `id_pattern` is such a field since v0.48.0: it was stored and read by nothing, while every command already reads a ticket id one way - two to eight letters, a dash and up to six digits, `ACME-7310` or `ops-512`. A config that still says it is told so; delete the line. [`doctor`](/rigger/reference/doctor/#settings-that-do-not-read) names every such line at once.
 
 ## Which profile
 

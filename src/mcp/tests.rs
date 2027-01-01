@@ -1,41 +1,40 @@
 use super::*;
 
+/// What a session works with, and nothing else: every tool is paid for at the
+/// start of every conversation, used or not. A new one takes the place of
+/// something, or the budget is raised by whoever can say what it is worth.
 #[test]
-fn the_stage_lists_every_tool_the_plan_promised() {
-    let names: Vec<String> = tools().iter().map(|tool| tool.name().to_string()).collect();
-    for promised in [
-        "context",
-        "queue",
-        "set_priority",
-        "move_first",
-        "raise_idea",
-        "tail_done",
-        "refactor_done",
-        "event",
-        "plan",
-        "record_decision",
-        "record_finding",
-        "record_pitfall",
-        "record_blocker",
-        "record_change",
-        "record_state",
-        "record_plan",
-        "task_find",
-        "task_context",
-        "set_next_step",
-        "ask_owner",
-        "wish",
-        "resolve",
-        "close_task",
-        "set_task_status",
-        "snooze_task",
-        "principles",
-        "why_principle",
-        "link",
-        "links",
-        "record_shipped",
-    ] {
-        assert!(names.contains(&promised.to_string()), "{promised} is missing from {names:?}");
+fn the_tools_are_worth_what_a_conversation_pays_for_them() {
+    const BUDGET: usize = 20_000;
+    let mut heaviest: Vec<(usize, String)> = listed()
+        .iter()
+        .map(|tool| (tool.to_string().chars().count(), tool["name"].to_string()))
+        .collect();
+    heaviest.sort_unstable_by(|a, b| b.cmp(a));
+    let whole: usize = heaviest.iter().map(|(weight, _)| weight).sum();
+    assert!(
+        whole <= BUDGET,
+        "{} tools weigh {whole} characters, over {BUDGET}: {:?}",
+        heaviest.len(),
+        &heaviest[..8]
+    );
+}
+
+/// A description that sends to a tool sends to one there is.
+#[test]
+fn a_tool_named_in_a_description_is_served() {
+    let listed = listed();
+    let served: Vec<&str> = listed.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
+    for tool in &listed {
+        let arguments = tool["inputSchema"]["properties"].as_object().unwrap();
+        for word in tool.to_string().split('`').skip(1).step_by(2) {
+            let is_name = word.contains('_') && word.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+            assert!(
+                !is_name || served.contains(&word) || arguments.contains_key(word),
+                "{} speaks of `{word}`, which is not served",
+                tool["name"]
+            );
+        }
     }
 }
 
@@ -43,7 +42,7 @@ fn the_stage_lists_every_tool_the_plan_promised() {
 /// to find out why: the schema is the only documentation it gets.
 #[test]
 fn every_tool_declares_the_shape_of_its_arguments() {
-    assert_eq!(server().faults(), Vec::<String>::new());
+    assert_eq!(server(None).faults(), Vec::<String>::new());
 }
 
 #[test]
@@ -60,7 +59,7 @@ fn a_call_that_is_refused_is_still_the_client_asking() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::create(&dir.path().join("rigger.db")).unwrap();
     let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "context", "arguments": { "projct": "x" } } });
-    let answer = server().session().answer(&mut &db, &call).unwrap();
+    let answer = server(None).session().answer(&mut &db, &call).unwrap();
     assert_eq!(answer["result"]["isError"], true, "{answer}");
     assert!(asked_since(ASKED.load(Ordering::Relaxed), "2026-11-22T10:00:00Z"));
 }
@@ -181,4 +180,27 @@ fn a_sitting_whose_holder_died_is_taken_over() {
     // not this one's to close again.
     db.end_session(sitting.id, "2026-11-22T11:00:00Z").unwrap();
     assert!(attendant.leave(&db).is_none());
+}
+
+/// Five pages show what `doctor` says of the server, and each had stayed at
+/// the number of tools there were when it was written.
+#[test]
+fn the_pages_say_how_many_tools_there_are() {
+    let said = format!(", {} tools, 1 prompt", listed().len());
+    let mut shown = 0;
+    for folder in ["", "guides", "reference"] {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/content/docs").join(folder);
+        for page in std::fs::read_dir(folder)
+            .unwrap()
+            .map(|page| page.unwrap().path())
+            .filter(|page| page.is_file())
+        {
+            let text = std::fs::read_to_string(&page).unwrap();
+            for line in text.lines().filter(|line| line.contains("answers - protocol")) {
+                assert!(line.ends_with(&said), "{}: {line}", page.display());
+                shown += 1;
+            }
+        }
+    }
+    assert!(shown >= 5, "{shown} pages show it");
 }

@@ -6,6 +6,7 @@ use crate::activity;
 use crate::card;
 use crate::commands::plural;
 use crate::context;
+use crate::copies;
 use crate::db;
 use crate::db::Db;
 use crate::handoff;
@@ -87,6 +88,9 @@ pub(crate) fn render_card(db: &Db, card: &card::Card, budget: usize) -> Result<S
         out.push_str(&format!(" · also {}", card.aliases.join(", ")));
     }
     out.push('\n');
+    for missed in copies::missed(db)? {
+        out.push_str(&format!("No copy {}\n", missed.line()));
+    }
     if let Some(summary) = &card.summary {
         out.push_str(&format!("\n{summary}\n"));
     }

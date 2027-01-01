@@ -110,6 +110,16 @@ impl Record {
     /// Runs `rigger <args> --json`, insists it succeeds with one JSON
     /// document, and files every path of it under `leaf`.
     fn json(&mut self, leaf: &str, args: &[&str]) -> Value {
+        self.document(leaf, args, true)
+    }
+
+    /// The same of a command that leaves with 1 and prints its document all
+    /// the same: a record that is damaged is told of so.
+    fn red(&mut self, leaf: &str, args: &[&str]) -> Value {
+        self.document(leaf, args, false)
+    }
+
+    fn document(&mut self, leaf: &str, args: &[&str], done: bool) -> Value {
         let mut cmd = rigger_bin();
         cmd.env("RIGGER_DATA_DIR", &self.data);
         cmd.env("RIGGER_SKILLS_DIR", self.data.join("skills"));
@@ -121,9 +131,10 @@ impl Record {
             cmd.env(key, value);
         }
         let out = cmd.args(args).arg("--json").output().unwrap();
-        if !out.status.success() {
+        if out.status.success() != done {
             self.broken.push(format!(
-                "{leaf}: rigger {args:?} --json failed: {}",
+                "{leaf}: rigger {args:?} --json {}: {}",
+                if done { "failed" } else { "did not fail" },
                 String::from_utf8_lossy(&out.stderr).trim()
             ));
             return Value::Null;
@@ -916,6 +927,16 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("ask", &["ask", "alpha", "Should the header move too?"]);
     r.json("note", &["note", "alpha", "The reader stands apart from the writer", "--kind", "state"]);
     r.json("task status", &["task", "status", &task_id(0), "done"]);
+    // A rigger that took the early build for the version has closed it.
+    rusqlite::Connection::open(data.join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute(
+            "UPDATE versions SET status = 'shipped', shipped_source = 'tag', shipped_at = e.shipped_at, shipped_ts = e.shipped_ts
+             FROM early_builds e WHERE e.name = 'v0.3.0-alpha.1' AND versions.name = 'v0.3.0' AND versions.project_id = e.project_id",
+            [],
+        )
+        .unwrap();
+    r.json("sync", &["sync", "alpha"]);
     commit(&alpha, "d.txt", "fix: draw the footer once");
     git(&alpha, &["tag", "v0.3.0"]);
     r.json("sync", &["sync", "alpha"]);
@@ -951,6 +972,7 @@ fn fill(r: &mut Record, data: &Path) {
 
     // ---- reading the record ----------------------------------------------------
     r.json("context", &["context", "alpha"]);
+    r.json("plan", &["plan", "alpha"]);
     r.json("context", &["context", "beta", "--budget", "400"]);
     r.json("context", &["context", "alpha", "--explain", "--budget", "300"]);
     r.json("show", &["show", "alpha"]);
@@ -968,6 +990,8 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("theme mockup", &["theme", "mockup", &screen, "--none"]);
     r.json("version drop", &["version", "drop", "beta", "v0.9.0"]);
     r.json("resolve", &["resolve", &choice, "--option", "2"]);
+    let chosen = r.json("context", &["context", "beta"])["answers"][0]["id"].to_string();
+    r.json("resolve", &["resolve", &chosen]);
     r.json("digest", &["digest", "--since", "3650d"]);
     r.json(
         "digest",
@@ -1117,7 +1141,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("skill", &["skill", "--print-template"]);
     let out_hub = data.join("out").join("alpha");
     std::fs::create_dir_all(&out_hub).unwrap();
-    r.json("export", &["export", "alpha", "--hub", out_hub.to_str().unwrap(), "--docs"]);
+    r.json("export", &["export", "alpha", "--move", "--hub", out_hub.to_str().unwrap(), "--docs"]);
     r.json("export", &["export", "alpha", "--hub", out_hub.to_str().unwrap(), "--check"]);
     // A hub the record wrote: read back, its files are untouched and not
     // taken in; then a sitting ends and brings it up to date, past the one
@@ -1162,6 +1186,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("project unretire", &["project", "unretire", "late", "--why", "Split out again"]);
     r.json("project retire", &["project", "retire", "late", "--why", "Folded into alpha for good"]);
     r.json("context", &["context", "late"]);
+    r.json("plan", &["plan", "late"]);
     r.json("show", &["show", "late"]);
 
     for dir in [&hub, &out_hub] {
@@ -1263,6 +1288,7 @@ fn fill(r: &mut Record, data: &Path) {
     // Beta's waits for the owner, so it is in the inbox with the tag it holds.
     r.json("inbox", &["inbox"]);
     r.json("context", &["context", "beta"]);
+    r.json("plan", &["plan", "beta"]);
     r.json("queue", &["queue"]);
     r.json("today", &["today"]);
     r.json("go", &["go"]);
@@ -1280,6 +1306,7 @@ fn fill(r: &mut Record, data: &Path) {
     let done = r.json("version add", &["version", "add", "delta", "v0.1.0", "--title", "First", "--task", "the table"]);
     r.json("task status", &["task", "status", &id(&done, "/tasks/0/id"), "done"]);
     r.json("context", &["context", "delta"]);
+    r.json("plan", &["plan", "delta"]);
     let untitled = r.json("version add", &["version", "add", "delta", "v0.2.0", "--task", "the ruler"]);
     r.json("task status", &["task", "status", &id(&untitled, "/tasks/0/id"), "done"]);
     for version in ["v1.0.0", "v2.0.0"] {
@@ -1291,10 +1318,12 @@ fn fill(r: &mut Record, data: &Path) {
         r.json("version add", &["version", "add", "delta", version, "--task", "the bulb", "--task", "the plug"]);
         r.json("milestone set", &["milestone", "set", "delta", version, "--condition", "It shines"]);
         r.json("context", &["context", "delta"]);
+        r.json("plan", &["plan", "delta"]);
         r.json("show", &["show", "delta"]);
         if version == "v2.0.0" {
             r.json("milestone alpha", &["milestone", "alpha", "delta", version]);
             r.json("context", &["context", "delta"]);
+            r.json("plan", &["plan", "delta"]);
             r.json("show", &["show", "delta"]);
             r.json("queue", &["queue"]);
             r.json("today", &["today"]);
@@ -1330,6 +1359,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("version list", &["version", "list", "delta"]);
     r.json("version move", &["version", "move", "delta", "v2.0.0", "v3.0.0"]);
     r.json("context", &["context", "delta"]);
+    r.json("plan", &["plan", "delta"]);
     r.json("show", &["show", "delta"]);
     r.json("queue", &["queue"]);
     r.json("today", &["today"]);
@@ -1446,6 +1476,7 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("find", &["find", "--again"]);
     r.json("version add", &["version", "add", "echo", "v0.1.0", "--task", "the ruler between two margins"]);
     r.json("context", &["context", "echo"]);
+    r.json("plan", &["plan", "echo"]);
     // A sitting that wrote about a neighbour, and one nobody closed.
     r.with("CLAUDE_CODE_SESSION_ID", "a conversation");
     r.json("session start", &["session", "start", "echo"]);
@@ -1496,6 +1527,7 @@ fn fill(r: &mut Record, data: &Path) {
     // A neighbour's stage waiting, and what it was waiting for built.
     let waited = r.json("wish", &["wish", "beta", "A reader block", "--from", "alpha", "--waits"]);
     r.json("context", &["context", "beta"]);
+    r.json("plan", &["plan", "beta"]);
     r.json("queue", &["queue"]);
     r.json("today", &["today"]);
     // Its release commit is being checked.
@@ -1593,4 +1625,41 @@ fn fill(r: &mut Record, data: &Path) {
     r.json("restore", &["restore", &copy]);
     r.json("doctor", &["doctor"]);
     r.json("project moved", &["project", "moved", repos.to_str().unwrap(), elsewhere.to_str().unwrap()]);
+
+    // On another computer the record it was copied from is not there.
+    rusqlite::Connection::open(data.join("away").join("profiles").join("line").join("rigger.db"))
+        .unwrap()
+        .execute("UPDATE settings SET value = 'nowhere' WHERE key = 'record.home'", [])
+        .unwrap();
+
+    // A second place the day's copy does not get to.
+    let cloud = data.join("cloud");
+    std::fs::create_dir(&cloud).unwrap();
+    r.json("profile set", &["profile", "set", "--copies", cloud.to_str().unwrap()]);
+    std::fs::remove_dir(&cloud).unwrap();
+    // And settings with a line too many.
+    let config = data.join("away").join("config.toml");
+    let settings = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("speed = 3\n{settings}")).unwrap();
+    r.red("doctor", &["doctor"]);
+    std::fs::write(&config, settings).unwrap();
+    r.json("backup", &["backup"]);
+    r.json("today", &["today"]);
+    r.json("context", &["context", "alpha"]);
+    r.json("doctor", &["doctor"]);
+
+    // The record damaged, and put back with what was written since.
+    r.json("backup", &["backup"]);
+    r.json("version add", &["version", "add", "alpha", "v9.9.0", "--task", "after the copy"]);
+    let record = data.join("away").join("profiles").join("line").join("rigger.db");
+    let whole = std::fs::read(&record).unwrap();
+    std::fs::write(&record, &whole[..whole.len() / 2]).unwrap();
+    let hurt = r.red("doctor", &["doctor"]);
+    let listed = r.json("restore", &["restore"]);
+    assert_eq!(listed["record"]["state"], "damaged");
+    let copy = hurt["record"]["newest_whole_copy"].as_str().unwrap_or_default().to_string();
+    r.json("restore", &["restore", &copy]);
+    let torn = record.with_file_name("rigger.v1-20200101-000000.bak.gz");
+    std::fs::write(&torn, "not packed at all").unwrap();
+    r.json("restore", &["restore"]);
 }

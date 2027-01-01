@@ -1,5 +1,6 @@
 //! `rigger go`, `queue`, `priority`, `tail`, `refactor`, `ideas` and `config`: whose turn it is, and the numbers that decide it.
 
+use super::NO_PROJECT;
 use anyhow::{Result, bail};
 use std::path::Path;
 
@@ -21,6 +22,7 @@ use crate::paths;
 use crate::profile;
 use crate::queue;
 use crate::refactor;
+use crate::rescue::Places;
 use crate::tail;
 
 /// What a turn should start with besides its stage: a refactoring, when it is
@@ -113,7 +115,7 @@ pub(crate) fn go_on(named: Option<&str>, force: bool, json: bool) -> Result<()> 
     }
     let dir = Path::new(&project.path);
     open::check_dir(dir)?;
-    let (program, _) = open::assistant();
+    let program = open::ready()?;
     let message = go::first_message(&target, first_order(&db, &project)?.as_deref());
     if force && named.is_none() {
         let past = go::passed_over(&chosen, &target);
@@ -273,7 +275,9 @@ pub(crate) fn show_ahead(turns: usize, json: bool) -> Result<()> {
 /// asking. Before there is a record there is no queue, and what there is to
 /// see is how to begin.
 pub(crate) fn bare(json: bool) -> Result<()> {
-    if paths::db_path()?.is_file() {
+    let path = paths::db_path()?;
+    // A record gone from beside its copies was here, and that is said there.
+    if path.is_file() || Places::of(&path).count() > 0 {
         return show_queue(None, json);
     }
     short_command_line().print_help()?;
@@ -426,6 +430,9 @@ pub(crate) fn show_tail(project: Option<&str>, json: bool) -> Result<()> {
     let tails = projects.iter().map(|p| tail::of(&db, p)).collect::<Result<Vec<_>>>()?;
     if json {
         return print_json(&serde_json::json!({ "tails": tails }));
+    }
+    if tails.is_empty() {
+        println!("{NO_PROJECT}");
     }
     let name = tails.iter().map(|t| t.project.chars().count()).max().unwrap_or(0);
     for item in &tails {

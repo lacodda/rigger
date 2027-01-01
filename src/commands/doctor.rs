@@ -1,20 +1,21 @@
 //! `rigger doctor`: the database, its counts, and where the record and the hubs disagree.
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 use crate::assistant::{Assistant, Standing};
 use crate::commands::connect::ourselves;
 use crate::commands::profile::backup_state;
-use crate::commands::{days_since_utc, plural};
+use crate::commands::{days_since_utc, plural, print_json};
 use crate::context;
 use crate::db::{Db, Project};
 use crate::hub;
 use crate::hubfile;
 use crate::mcp;
 use crate::paths;
-use crate::profile;
+use crate::profile::{self, Misread};
+use crate::rescue::{Found, State};
 
 /// One file of a hub that `doctor --hubs` has something to say about.
 #[derive(Debug, Serialize)]
@@ -227,21 +228,87 @@ pub(crate) fn hubs_with_wishes(db: &Db) -> Result<Vec<(String, usize)>> {
     Ok(out)
 }
 
+/// How many faults are shown whole; the rest are counted, and in `--json`.
+const SHOWN: usize = 3;
+
+/// What is said of a record that cannot be worked on: what is wrong with it,
+/// and which copy to go back to. Everything else `doctor` says is read out of
+/// the record, and would be said of what is left of it.
+fn unfit(profile_name: &str, path: &Path, record: &Found, settings: &serde_json::Value, json: bool) -> Result<()> {
+    // A computer rigger has only come to: nothing is lost there.
+    let new_here = record.state == State::Missing && record.copies() == 0;
+    if json {
+        print_json(&serde_json::json!({
+            "profile": profile_name, "database": path, "settings": settings, "initialised": record.state == State::Damaged, "record": record,
+        }))?;
+    } else if new_here {
+        println!("database:  {} (missing - run `rigger init`)", path.display());
+    } else {
+        println!("database:  {}", path.display());
+        match record.state {
+            State::Missing => println!("record:    missing"),
+            State::Empty => println!("record:    empty"),
+            _ => println!("record:    damaged, {}", record.how_many()),
+        }
+        for fault in record.faults.iter().take(SHOWN) {
+            println!("  {fault}");
+        }
+        if record.faults.len() > SHOWN {
+            println!("  ...");
+        }
+        let whole = match &record.newest_whole_copy {
+            Some(copy) => format!("the newest whole one taken {}", crate::copies::when(copy)),
+            None => "none of them whole".to_string(),
+        };
+        match record.copies() {
+            0 => println!("backup:    none"),
+            n => println!("backup:    {} kept, {whole}", plural(n, "copy", "copies")),
+        }
+    }
+    match new_here {
+        true => Ok(()),
+        false => bail!(record.trouble()),
+    }
+}
+
 pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
+    // The settings before all else, for they say which record it is.
+    let misread = profile::Config::as_far_as_it_reads()?;
+    look_over(&misread, hubs, json)?;
+    match misread.first() {
+        None => Ok(()),
+        Some(first) => bail!(
+            "{} does not read ({}); until it is put right, every command but this one stops at it",
+            profile::Config::path()?.display(),
+            first.told()
+        ),
+    }
+}
+
+fn look_over(misread: &[Misread], hubs: bool, json: bool) -> Result<()> {
     let config = profile::Config::load()?;
     let (profile_name, _) = config.current()?;
     let path = paths::db_path()?;
-    if !path.exists() {
-        if json {
-            println!("{}", serde_json::json!({ "profile": profile_name, "database": path, "initialised": false }));
-        } else {
-            println!("profile:   {profile_name}");
-            println!("database:  {} (missing - run `rigger init`)", path.display());
-        }
-        return Ok(());
-    }
+    // The record itself first: everything below is read out of it, and says
+    // nothing of the pages it does not come across.
+    let record = Found::at(&path)?;
+    let settings = profile::Config::path()?;
     if !json {
-        println!("profile:   {profile_name} ({})", profile::Config::path()?.display());
+        match record.state {
+            State::Sound => println!("profile:   {profile_name} ({})", settings.display()),
+            _ => println!("profile:   {profile_name}"),
+        }
+        if !misread.is_empty() {
+            println!("settings:  {} that cannot be read:", plural(misread.len(), "line", "lines"));
+        }
+        misread.iter().take(SHOWN).for_each(|one| println!("  {}", one.told()));
+        if misread.len() > SHOWN {
+            println!("  ...");
+        }
+    }
+    let settings = serde_json::json!({ "path": settings, "misread": misread });
+    if record.state != State::Sound {
+        return unfit(&profile_name, &path, &record, &settings, json);
     }
     let db = Db::open(&path)?;
     let schema = db.schema_version()?;
@@ -252,6 +319,8 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
     let newest_backup = db.newest_backup_at()?;
     let backup_age = newest_backup.as_deref().and_then(days_since_utc);
     let elsewhere = crate::copies::elsewhere(&db)?;
+    let copy_of = db.copied_from()?;
+    let missed = crate::copies::missed(&db)?;
     let absent = crate::commands::copies::absent(&db)?;
 
     // Whether the other door opens. An assistant talks to the record over
@@ -326,7 +395,10 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
             serde_json::to_string_pretty(&serde_json::json!({
                 "profile": profile_name,
                 "database": path,
+                "copy_of": copy_of,
                 "initialised": true,
+                "record": record,
+                "settings": settings,
                 "schema_version": schema,
                 "counts": counts,
                 "mcp": match &server {
@@ -340,6 +412,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
                     "copies": db.backups()?.len(),
                     "state": backup_state(backup_age),
                     "elsewhere": elsewhere,
+                    "missed": missed,
                 },
                 "hubs": match &drift {
                     Some(HubDrift { drift, .. }) => serde_json::to_value(drift)?,
@@ -390,6 +463,16 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
         return Ok(());
     }
     println!("database:  {}", path.display());
+    if let Some(original) = &copy_of {
+        println!(
+            "copy of:   {} - its hubs, its second place and the commands that end a sitting are left alone",
+            original.display()
+        );
+    }
+    match record.read_only {
+        true => println!("record:    sound, and nothing can be written into it: the file, its folder or its disk does not take it"),
+        false => println!("record:    sound"),
+    }
     println!("schema:    version {schema}");
     match counts.retired {
         0 => println!("projects:  {}", counts.projects),
@@ -421,6 +504,7 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
         ),
     }
     match &elsewhere {
+        None if copy_of.is_some() => {}
         None => println!("elsewhere: nowhere - every copy is on the disk the record is on; `rigger profile set --copies <DIR>` names a second place"),
         Some(place) => match place.age_days {
             Some(days) => println!(
@@ -433,6 +517,10 @@ pub(crate) fn doctor(hubs: bool, json: bool) -> Result<()> {
             None if place.reachable => println!("elsewhere: no copy yet in {}; run `rigger backup`", place.folder.display()),
             None => println!("elsewhere: out of reach - {}; run `rigger backup` when it is there", place.folder.display()),
         },
+    }
+    // How old the last one is has been said; why there is no other has not.
+    for one in missed.iter().filter(|one| one.why.is_some()) {
+        println!("no copy    {}", one.line());
     }
     if !absent.is_empty() {
         println!("not on this computer ({}):", plural(absent.len(), "project", "projects"));

@@ -52,6 +52,16 @@ What was read is found again by a word of it.
 Ship the importer next.
 ```
 
+An answer of yours that opens something has a list of its own until it is [taken up](/rigger/reference/resolve/#what-an-answer-opens) (v0.75.0):
+
+```
+## Answered by the owner, to be taken up
+- [9] 2026-09-04 · Beside the notes - Where does the second copy go? [8] - it opens: a copy off this disk
+Once it is done, or the plan holds it: `rigger resolve 9`.
+```
+
+Its first lines also say what is out of order, and only then: a release that fell short of its shops, checks that are red, a [copy of the record](/rigger/reference/backup/#a-copy-that-was-not-taken) that was not taken.
+
 ## Of a ticket
 
 Named by its key, or found by the [branch the folder is on](/rigger/reference/task/#named-where-a-project-is), a ticket has a [packet of its own](/rigger/reference/task/#the-packet-of-a-card): what is asked, where it is worked, what was decided and found, what waits, and the next step (v0.71.0).
@@ -196,6 +206,11 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `state.checks[].unpassed[].url` | string or null | Where to read about it. |
 | `state.checks[].red_since` | string or null | Since when the branch has been red, in RFC 3339 UTC. It stays until its checks have all passed. |
 | `state.checks[].read_at` | string | When GitHub was asked, in RFC 3339 UTC. |
+| `state.copies_missed` | array | The places the day's copy of the record [did not get to](/rigger/reference/backup/#a-copy-that-was-not-taken). Absent when there are none. |
+| `state.copies_missed[]` | object | One of them. |
+| `state.copies_missed[].place` | string | `beside` the record, or `elsewhere`: the second place. |
+| `state.copies_missed[].since` | string or null | When the last copy there was taken, in RFC 3339 UTC; `null` when none is known. |
+| `state.copies_missed[].why` | string or null | What stopped the last that was tried; `null` when it could not be written down. |
 | `state.early` | object | The newest [early build](/rigger/reference/sync/#early-builds) of a version not out yet. Absent when there is none. |
 | `state.early.version` | string | Its tag, as `v2.0.0-alpha.1`. |
 | `state.early.shipped_at` | string | The day it went out, `YYYY-MM-DD`. |
@@ -313,6 +328,13 @@ The same packet as data, for a tool that renders it or an editor that feeds it t
 | `blockers[].days` | integer | How many days it has stood. |
 | `blockers[].waits_for` | string | `owner` or `service`. |
 | `blockers[].look_again` | boolean | It waits for a service and nobody has looked for three days, so it no longer keeps the project out of the queue. |
+| `answers` | array | What the owner has answered and nobody has [taken up](/rigger/reference/resolve/#what-an-answer-opens) yet, oldest first; never left out by the budget. |
+| `answers[]` | object | One answer. |
+| `answers[].id` | integer | The decision it was recorded as; [`resolve`](/rigger/reference/resolve/) takes it up. |
+| `answers[].head` | string | The line it is known by. |
+| `answers[].date` | string | The day it was given, `YYYY-MM-DD`. |
+| `answers[].opens` | array | What the question said an answer lets through. |
+| `answers[].opens[]` | string | One thing. |
 | `questions` | array | Questions waiting for the owner. |
 | `questions[]` | object | One question. |
 | `questions[].id` | integer | The question's id; `rigger event` reads it whole. |

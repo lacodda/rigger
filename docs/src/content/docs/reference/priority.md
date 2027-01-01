@@ -44,10 +44,6 @@ gadget has weight 0: out of the queue, worked on when asked
 
 A project that is out is not forgotten: [`rigger go gadget`](/rigger/reference/go/#naming-a-project) works on it, and [`queue first`](/rigger/reference/queue/#queue-first) brings it back for a turn.
 
-## Over MCP
-
-The tool is `set_priority`, with a `project` and a `change`: `up`, `down` or a whole number.
-
 ## JSON
 
 Without a project, the weights of all; with one, that project's.

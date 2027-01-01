@@ -76,13 +76,14 @@ What git cannot confirm is reported, never corrected: [`doctor`](/rigger/referen
 $ rigger doctor
 profile:   line (C:\Users\you\AppData\Local\lacodda\rigger\data\config.toml)
 database:  C:\Users\you\AppData\Local\lacodda\rigger\data\profiles\line\rigger.db
-schema:    version 59
+record:    sound
+schema:    version 60
 projects:  1
 versions:  3
 tasks:     3
 sessions:  0
 events:    4
-mcp:       answers - protocol 2026-07-28, 36 tools, 1 prompt
+mcp:       answers - protocol 2026-07-28, 22 tools, 1 prompt
 backup:    none - one file, no copy of it; run `rigger backup`
 elsewhere: nowhere - every copy is on the disk the record is on; `rigger profile set --copies <DIR>` names a second place
 ```

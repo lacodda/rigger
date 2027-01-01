@@ -303,7 +303,7 @@ fn a_hook_leaves_a_sitting_open_while_the_assistants_own_work_runs() {
         .stderr(predicate::str::contains("no session is open"));
     let hub = data.path().join("written");
     std::fs::create_dir_all(&hub).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&hub).assert().success();
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&hub).assert().success();
     let diary = std::fs::read_to_string(hub.join("Дневник.md")).unwrap();
     assert!(diary.contains("started the mutation run"), "{diary}");
     assert!(diary.contains("written after the wait"), "{diary}");
@@ -763,6 +763,8 @@ fn a_forgotten_sitting_ends_when_it_was_last_written_in() {
         .unwrap();
     assert_eq!(ended, last);
     assert!(notes.contains("Rows are counted from one"), "its entry is in the diary: {notes}");
+    // The day has its copy, as after a sitting somebody ended.
+    assert_eq!(json(data, &["backup", "--list"])["backups"].as_array().unwrap().len(), 1);
 
     // And one closed by hand after a night ends the evening before.
     note(data, "sample", "decision", "Rows are named");

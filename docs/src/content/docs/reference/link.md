@@ -313,4 +313,3 @@ This is the list the [queue](/rigger/reference/queue/) goes by when a release [m
 - [`show`](/rigger/reference/show/) - the neighbours on a project's screen.
 - [`queue`](/rigger/reference/queue/) - where the drift is raised without being asked for.
 - [`note`](/rigger/reference/note/) - `--from`, for a wish one project asks another for.
-- [`mcp`](/rigger/reference/mcp/) - `link` and `links`, as an assistant's tools.

@@ -36,6 +36,15 @@ fn names_under(dir: &Path) -> Vec<String> {
     names
 }
 
+/// The files of a folder and of those in it.
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .flat_map(|path| if path.is_dir() { files_under(&path) } else { vec![path] })
+        .collect()
+}
+
 /// A record with two repositories in one folder, and a second place that is
 /// there.
 fn line(home: &Path) -> (PathBuf, PathBuf, PathBuf) {
@@ -124,6 +133,87 @@ fn a_second_place_out_of_reach_is_said_and_holds_nothing_up() {
     assert_eq!(copies(&beside_the_record(&data)).len(), 1);
     output(&data, &["session", "start", "sample"]);
     assert!(json(&data, &["session", "end", "sample"])["backup"].is_null(), "both places have today's");
+}
+
+/// Has the last copies be of `days` ago: the one beside the record by its name,
+/// the one in the second place by what the record knows of it.
+fn age_the_copies(data: &Path, days: i64) -> String {
+    let day = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days);
+    let folder = beside_the_record(data);
+    for name in copies(&folder) {
+        let schema = name.split('-').next().unwrap();
+        let aged = format!("{schema}-{}.bak.gz", day.strftime("%Y%m%d-%H%M%S"));
+        std::fs::rename(folder.join(&name), folder.join(aged)).unwrap();
+    }
+    let conn = rusqlite::Connection::open(folder.join("rigger.db")).unwrap();
+    conn.execute(
+        "UPDATE settings SET value = ?1 WHERE key = 'copy.elsewhere.arrived'",
+        [day.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()],
+    )
+    .unwrap();
+    day.strftime("%Y-%m-%d").to_string()
+}
+
+#[test]
+fn a_second_place_no_copy_gets_to_is_said_until_one_does() {
+    let home = tempfile::tempdir().unwrap();
+    let (data, _, cloud) = line(home.path());
+    output(&data, &["backup"]);
+    let missed = |args: &[&str]| json(&data, args)["copies_missed"].clone();
+    assert_eq!(missed(&["today"]), serde_json::json!([]));
+    assert!(!output(&data, &["context", "sample"]).contains("No copy"));
+
+    // The folder goes, and three days later so does the day's copy.
+    let since = age_the_copies(&data, 3);
+    let away = home.path().join("away");
+    std::fs::rename(&cloud, &away).unwrap();
+    output(&data, &["session", "start", "sample"]);
+    output(&data, &["session", "end", "sample"]);
+    let said = missed(&["today"]);
+    assert_eq!(said.as_array().unwrap().len(), 1, "the one beside the record was taken: {said}");
+    assert_eq!(said[0]["place"], "elsewhere");
+    assert!(said[0]["since"].as_str().unwrap().starts_with(&since), "{said}");
+    assert!(said[0]["why"].as_str().unwrap().starts_with("cannot reach "), "{said}");
+    let line = format!(" in the second place since {since}: cannot reach ");
+    assert!(output(&data, &["today"]).contains(&format!("\nno copy    {line}")));
+    assert!(output(&data, &["context", "sample"]).contains(&format!("\nNo copy{line}")));
+    assert!(output(&data, &["doctor"]).contains(&format!("\nno copy   {line}")));
+
+    // Back it is, and nothing is left to say.
+    std::fs::rename(&away, &cloud).unwrap();
+    output(&data, &["backup"]);
+    assert_eq!(missed(&["today"]), serde_json::json!([]));
+}
+
+#[test]
+fn days_with_sittings_and_no_copy_are_counted_when_nobody_knows_why() {
+    let home = tempfile::tempdir().unwrap();
+    let (data, _, cloud) = line(home.path());
+    output(&data, &["session", "start", "sample"]);
+    output(&data, &["session", "end", "sample"]);
+    let since = age_the_copies(&data, 2);
+    let said = output(&data, &["context", "sample"]);
+    assert!(
+        said.contains(&format!(
+            "\nNo copy of the record since {since}, though sittings ended: `rigger backup` takes one, or says why not\nNo copy in the second place since {since}, "
+        )),
+        "{said}"
+    );
+
+    // A line that has rested since its last copy has missed none.
+    let conn = rusqlite::Connection::open(beside_the_record(&data).join("rigger.db")).unwrap();
+    conn.execute("UPDATE sessions SET ended_at = ?1", [format!("{since}T00:00:00Z")]).unwrap();
+    drop(conn);
+    assert!(!output(&data, &["context", "sample"]).contains("No copy"));
+
+    // Put back, the record goes by the copies there are and not by those there
+    // were when this one was taken.
+    let copy = json(&data, &["backup"])["elsewhere"]["path"].as_str().unwrap().to_string();
+    std::fs::remove_dir_all(&data).unwrap();
+    std::fs::create_dir(&data).unwrap();
+    output(&data, &["restore", &copy]);
+    output(&data, &["profile", "set", "--copies", cloud.to_str().unwrap()]);
+    assert_eq!(json(&data, &["today"])["copies_missed"], serde_json::json!([]));
 }
 
 #[test]
@@ -295,4 +385,69 @@ fn a_folder_the_record_knows_nothing_of_is_not_moved() {
     assert!(said.contains("'widget' in the record already"), "{said}");
     let paths = json(&data, &["project", "list"]);
     assert!(paths[0]["path"].as_str().unwrap().ends_with("sample"), "{paths}");
+}
+
+/// A rehearsal on a copy of the record ended a sitting and wrote the hub in the
+/// owner's notes; the record that owns it took that for an edit by hand.
+#[test]
+fn a_copy_of_a_record_leaves_what_is_the_originals_alone() {
+    let home = tempfile::tempdir().unwrap();
+    let (data, apart) = (home.path().join("data"), home.path().join("apart"));
+    let (code, hub, cloud) = (home.path().join("code"), home.path().join("hub"), home.path().join("cloud"));
+    for dir in [&data, &code.join("alpha"), &hub, &cloud] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    init(&data);
+    output(&data, &["profile", "set", "--copies", cloud.to_str().unwrap()]);
+    git(&code.join("alpha"), &["init", "-q"]);
+    output(&data, &["project", "add", code.join("alpha").to_str().unwrap()]);
+    output(&data, &["project", "set", "alpha", "--on-session-end", "echo ran > ran.txt"]);
+    output(&data, &["export", "alpha", "--hub", hub.to_str().unwrap()]);
+    assert_eq!(json(&data, &["doctor"])["copy_of"], Value::Null);
+
+    // The whole folder, settings and all, as a rehearsal takes it.
+    let copied = |from: &Path, to: &Path| {
+        for entry in files_under(from) {
+            let to = to.join(entry.strip_prefix(from).unwrap());
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::copy(&entry, to).unwrap();
+        }
+    };
+    copied(&data, &apart);
+    let hub_before = std::fs::read(hub.join("План.md")).unwrap();
+    let in_cloud = || files_under(&cloud).len();
+    let clouded = in_cloud();
+
+    // A version in the plan is in the hub whatever second it was written in.
+    let sitting = |data: &Path, version: &str| {
+        output(data, &["session", "start", "alpha"]);
+        output(data, &["version", "add", "alpha", version, "--task", "Tried it on"]);
+        output(data, &["session", "end", "alpha"])
+    };
+    let said = sitting(&apart, "v0.1.0");
+    assert!(said.contains("left the hub as it was: this record is a copy of"), "{said}");
+    output(&apart, &["backup"]);
+    assert_eq!(std::fs::read(hub.join("План.md")).unwrap(), hub_before, "the copy wrote the original's hub");
+    assert_eq!(in_cloud(), clouded, "the copy put a copy of itself beside the original's");
+    assert!(!code.join("alpha").join("ran.txt").exists(), "the copy ran the project's own command");
+    assert!(refusal(&apart, &["export", "alpha"]).contains("is that one's hub"));
+    assert!(refusal(&apart, &["export", "--all"]).contains("is that one's hub"));
+    let doctor = json(&apart, &["doctor"]);
+    assert!(doctor["copy_of"].as_str().is_some_and(|of| Path::new(of).ends_with("rigger.db")), "{doctor}");
+
+    // A hub of its own is the copy's to write.
+    let own = home.path().join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    output(&apart, &["export", "alpha", "--move", "--hub", own.to_str().unwrap()]);
+    let said = sitting(&apart, "v0.2.0");
+    assert!(said.contains("brought the hub up to date"), "{said}");
+
+    // The original goes on as it was: nobody has edited its hub.
+    let said = sitting(&data, "v0.1.0");
+    assert!(said.contains("brought the hub up to date") && !said.contains("holds edits"), "{said}");
+    assert!(code.join("alpha").join("ran.txt").exists());
+
+    // And where the original is gone, what was a copy is the record.
+    std::fs::remove_dir_all(&data).unwrap();
+    assert_eq!(json(&apart, &["doctor"])["copy_of"], Value::Null);
 }

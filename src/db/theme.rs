@@ -78,7 +78,7 @@ impl Db {
     /// are refused: a theme is what is done in one sitting.
     pub fn put_under_theme(&self, title: &str, tasks: &[i64]) -> Result<Theme> {
         let title = theme_title(title)?;
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let mut home: Option<Home> = None;
         for &task in tasks {
             let (stands, status) = self.plan_line(task)?;
@@ -133,7 +133,7 @@ impl Db {
         if status != "planned" {
             bail!("{name} has shipped, and nothing more goes into it");
         }
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let mut from: Vec<Home> = Vec::new();
         let mut brought: Vec<i64> = Vec::new();
         for &line in lines {
@@ -229,7 +229,7 @@ impl Db {
 
     /// Takes lines out of their themes. Says how many were in one.
     pub fn take_out_of_theme(&self, tasks: &[i64]) -> Result<usize> {
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let mut taken = 0;
         for &task in tasks {
             let (home, _) = self.plan_line(task)?;
@@ -252,10 +252,20 @@ impl Db {
         Ok(was)
     }
 
+    /// The project a theme is of.
+    pub fn project_of_theme(&self, id: i64) -> Result<i64> {
+        self.theme(id)?;
+        Ok(self.conn.query_row("SELECT project_id FROM themes WHERE id = ?1", [id], |r| r.get(0))?)
+    }
+
     /// Closes every line of a theme still open, wherever it stands. Returns
-    /// their ids: none, when it was done already.
-    pub fn close_theme(&self, id: i64) -> Result<(Theme, Vec<i64>)> {
+    /// their ids: none, when it was done already. An id is one digit away from
+    /// another project's, and one of those is refused.
+    pub fn close_theme(&self, project: i64, id: i64) -> Result<(Theme, Vec<i64>)> {
         let theme = self.theme(id)?;
+        if self.project_of_theme(id)? != project {
+            bail!("theme {id} is another project's: {}", theme.title);
+        }
         theme.ensure_drawn()?;
         let mut stmt = self.conn.prepare(
             "UPDATE tasks SET status = 'done', closed_at = ?2

@@ -72,9 +72,9 @@ pub fn side_by_side<T: Sync, R: Send>(of: &[T], read: impl Fn(&T) -> R + Sync) -
 
 /// What a repository holds that has gone nowhere yet.
 ///
-/// A stash is left out, where furca-core's `settled` counts it: nobody means
-/// to finish a stash by the next tag, and one forgotten in a corner would
-/// hold the whole line up for good.
+/// A stash is left out, as furca-core's `Unsent` leaves it out: nobody means to
+/// finish a stash by the next tag, and one forgotten in a corner would hold the
+/// whole line up for good.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Held {
     pub changed: usize,
@@ -86,13 +86,13 @@ pub struct Held {
 /// Reads what a repository holds. A repository with no remote has nowhere to
 /// push to, so nothing in it counts as unpushed.
 pub fn held(repo: &Repository) -> Result<Held, String> {
-    let standing = repo.standing().map_err(|e| e.to_string())?;
+    let unsent = repo.unsent().map_err(|e| e.to_string())?;
     let remotes = repo.remotes().map_err(|e| e.to_string())?;
     Ok(Held {
-        changed: standing.changed,
-        untracked: standing.untracked,
-        unpushed: if remotes.is_empty() { 0 } else { standing.unpushed },
-        operation: standing
+        changed: unsent.changed,
+        untracked: unsent.untracked,
+        unpushed: if remotes.is_empty() { 0 } else { unsent.unpushed },
+        operation: unsent
             .operation
             .and_then(|op| serde_json::to_value(op).ok())
             .and_then(|op| op.as_str().map(str::to_string)),

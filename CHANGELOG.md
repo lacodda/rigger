@@ -2,6 +2,87 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.75.0] - 2027-01-01
+
+### Bug Fixes
+- Open again a version its early build closed
+- Keep the tools' words within their weight
+- Leave the original's hubs alone from a copy
+
+### Features
+- Answer by the program installed since the server started
+- Keep an answer in sight until it is taken up
+- Refuse a variable a slip away from one rigger reads
+- Move a hub only by a word, and write a copy apart
+
+### Performance
+- Ask git only for what has gone nowhere yet
+
+### Testing
+- Move the hub by its word where the documents go out
+- Let a sitting of one second change the hub
+
+## [0.74.0] - 2026-12-30
+
+### Documentation
+- Say what to do when only the file is damaged
+- Bring the registry of the line up to date
+
+### Features
+- Read the whole record and name the copy to go back to
+- Bring over what a damaged record still tells
+- Begin no empty record beside the copies of one
+- Say until it is taken that a day's copy was not
+- Read it where nothing can be written
+- Go past a line of config.toml that does not read
+- Copy a record that takes no writing itself
+
+## [0.73.0] - 2026-12-28
+
+### Bug Fixes
+- Keep both copies taken in the same second
+- Lose no word when several write at once
+
+### CI
+- Walk the first minute after every publishing
+
+### Documentation
+- Bring the registry of the line up to date
+
+## [0.72.0] - 2026-12-28
+
+### Breaking Changes
+
+- **Serve what a session uses, and leave the rest to commands**
+set_priority, move_first, raise_idea, tail_done,
+refactor_done, record_state, principles, why_principle, link, links,
+snooze_task, theme_mockup, close_theme and meet_condition are commands
+only; correct takes id and text.
+
+- **Answer with the open work of the stage, as the tool does**
+`rigger plan` lists open work, `rigger version list`
+the versions; `rigger search` and `rigger links` are gone, `find` and
+`link` are their names.
+
+### Bug Fixes
+- Start on every Linux, not on the newest alone
+- Say what comes next where a record has nothing in it
+
+### CI
+- Type the first minute as the README has it
+
+### Documentation
+- Bring the registry of the line up to date
+
+### Features
+- Serve what a session uses, and leave the rest to commands
+- Answer with the open work of the stage, as the tool does
+- Write down what 1.0 promises, and hold every change to it
+
+### Testing
+- Walk a record through every schema there has been
+- Ask a retired project with a tool that is served
+
 ## [2.0.0-alpha.4] - 2026-12-28
 
 Take it if you have rigger 0.71 or later: that one keeps a newer record, and alpha.3 leaves a newer record alone. It is installed over alpha.3 and keeps what the window remembers.

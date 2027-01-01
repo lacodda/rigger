@@ -136,3 +136,16 @@ jobs:
       # A scoped package is private by default; the line publishes in the open.
       - run: npm publish --access public
         working-directory: npm
+
+  # What a new person gets from here on, tried on clean machines.
+  first-minute:
+    needs: [crates-io, npm]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Ask for the first minute
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run first-minute.yml --ref main

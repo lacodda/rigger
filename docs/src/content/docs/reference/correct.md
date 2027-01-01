@@ -51,7 +51,7 @@ A hub that still says the old words does not bring them back: [`import`](/rigger
 
 ## JSON
 
-Over MCP it is the `correct` tool, taking `id`, `text` and the parts of a question. Under `--json` it answers as [`note`](/rigger/reference/note/) does, with the `event` as it now stands and `changed`, which is `false` when it said that already:
+Over MCP it is the `correct` tool, taking `id` and `text`; the parts of a question are put right by asking it again. Under `--json` it answers as [`note`](/rigger/reference/note/) does, with the `event` as it now stands and `changed`, which is `false` when it said that already:
 
 <!-- json: correct -->
 | Field | Type | Meaning |

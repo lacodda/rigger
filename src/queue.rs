@@ -256,8 +256,9 @@ pub struct Standing {
     /// go on without them, so they move it at once. Unlike the owner's word
     /// they do not bring back a project set aside on purpose.
     pub awaited: Vec<Note>,
-    /// What its neighbours did that it has to take up, oldest first: a break
-    /// in what it uses, an order of its own built. It moves the project once
+    /// What it has to take up: the owner's answers that open something, then
+    /// what its neighbours did, oldest first - a break in what it uses, an
+    /// order of its own built. It moves the project once
     /// that has waited its share, and brings back nothing set aside either.
     pub pulled: Vec<Note>,
     pub waiting: usize,
@@ -421,9 +422,11 @@ pub struct Queue {
 /// The queue as it stands now: git read first, so that a commit made since the
 /// last sitting counts, then the rule.
 pub fn now(db: &Db) -> Result<Queue> {
-    let unread = read_git(db)?;
-    let mut queue = choose(&gather(db)?);
-    queue.parted = crate::link::parted(&db.pairs()?);
-    queue.unread = unread;
-    Ok(queue)
+    db.read_through(|db| {
+        let unread = read_git(db)?;
+        let mut queue = choose(&gather(db)?);
+        queue.parted = crate::link::parted(&db.pairs()?);
+        queue.unread = unread;
+        Ok(queue)
+    })
 }

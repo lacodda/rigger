@@ -222,7 +222,6 @@ pub(crate) enum Command {
         md: Option<PathBuf>,
     },
     /// Search the record: where was this decided, when was that fixed
-    #[command(alias = "search")]
     Find {
         /// What to look for, one word or several; FTS5 syntax, so `budget OR packet` works. Without it, the newest events
         query: Option<String>,
@@ -265,8 +264,12 @@ pub(crate) enum Command {
         #[arg(long)]
         principles: bool,
     },
-    /// One version whole, and adding stages to the plan
-    #[command(alias = "plan")]
+    /// What is open in the stage being built and in the alpha beside it, each line with its id
+    Plan {
+        /// Project name; the one the working directory sits in when omitted
+        project: Option<String>,
+    },
+    /// The versions of a project: one whole, all to come, and adding one to them
     Version {
         #[command(subcommand)]
         command: Option<VersionCommand>,
@@ -350,14 +353,17 @@ pub(crate) enum Command {
         /// Directory of the hub to write; the one the record knows when omitted
         #[arg(long, conflicts_with_all = ["line", "all"])]
         hub: Option<PathBuf>,
+        /// Move the hub: the directory of --hub is the project's hub from now on
+        #[arg(long = "move", requires = "hub")]
+        moved: bool,
         /// Write every hub the record knows, each where it lies, making the ones that are gone
         #[arg(long, conflicts_with = "line")]
         all: bool,
         /// Write the line's public registry instead of a hub
         #[arg(long)]
         line: bool,
-        /// Where the registry goes; standard output when omitted
-        #[arg(long, value_name = "FILE", requires = "line")]
+        /// With a project, a new or empty directory for a copy of its files, the hub left as it is; with --line, the file of the registry
+        #[arg(long, value_name = "PATH", conflicts_with_all = ["hub", "all", "adopt", "forget"])]
         to: Option<PathBuf>,
         /// Say what would change without writing anything
         #[arg(long)]
@@ -453,7 +459,6 @@ pub(crate) enum Command {
         waits: bool,
     },
     /// Tie two projects together: a pair, what one draws on, what draws on it
-    #[command(alias = "links")]
     Link {
         #[command(subcommand)]
         command: Option<LinkCommand>,
@@ -490,10 +495,10 @@ pub(crate) enum Command {
         #[arg(long)]
         list: bool,
     },
-    /// Put a copy of the record in place of the record, which is kept aside
+    /// Put a copy of the record in place of the record, which is kept aside; with no copy named, list what there is
     Restore {
         /// The copy: its name, its path, or a folder of copies for the newest in it
-        copy: String,
+        copy: Option<String>,
         /// Only prove the copy, and say what it holds
         #[arg(long)]
         check: bool,

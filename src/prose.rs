@@ -375,7 +375,7 @@ fn replace(db: &Db, project: &Project, piece: &Piece, mut new: Vec<Prose>) -> Re
         last.gap_after = if last.body.is_empty() { 0 } else { gap };
     }
 
-    db.all_or_nothing(|db| {
+    db.at_once(|| {
         let before = Reading::of(&hubfile::generate(db, project, file)?, file);
         // What follows a piece taken out follows the one above it now, at
         // the distance the file kept there: taking out a section that was

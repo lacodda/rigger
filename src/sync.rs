@@ -38,6 +38,9 @@ pub struct Report {
     /// Early builds of a version still being built, as `v2.0.0-alpha.1`: they
     /// went out, and the version is not closed by them.
     pub early: Vec<Shipped>,
+    /// Versions an early build had closed, put back in the plan.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reopened: Vec<String>,
     /// Tags that name no release of this project: a package beside it, a day,
     /// a pointer that moves.
     pub other_tags: u32,
@@ -93,6 +96,7 @@ pub struct Shipped {
 impl Report {
     pub fn changed(&self) -> bool {
         self.shipped.iter().chain(&self.early).any(|s| s.newly)
+            || !self.reopened.is_empty()
             || !self.unplanned.is_empty()
             || self.changes_recorded > 0
             || self.changes_found_again > 0
@@ -301,6 +305,8 @@ fn write(db: &Db, project: &Project, said: Said) -> Result<Report> {
                 newly: change != Change::Unchanged,
             });
         }
+        let tagged: Vec<&str> = tags.iter().map(|tag| tag.version.as_str()).collect();
+        report.reopened = db.reopen_closed_by_early(project.id, &tagged)?;
         Ok(())
     })?;
 

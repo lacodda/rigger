@@ -1,0 +1,47 @@
+name: First minute
+
+# A new person's first minute, on machines that have only what they came with:
+# the README's own line installs the newest release, and what it installed
+# takes a first project and a first version. rigger did not start on Ubuntu
+# 22.04 for seventy releases, and no check of the repository could see it.
+#
+# Asked for by publish.yml by name: what a run started with GITHUB_TOKEN ends
+# in starts no other, so waiting for it to complete waited for ever.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'debian:12', 'fedora:latest', 'alpine:latest']
+    steps:
+      - uses: actions/checkout@v7
+      - name: By the README
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker run --rm -v "$PWD:/repo:ro" "$IMAGE" sh /repo/tools/first-minute.sh
+
+  windows:
+    name: windows (${{ matrix.shell }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@v7
+      - name: By the README
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: ./tools/first-minute.ps1
+      - name: By the README
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
+        run: ./tools/first-minute.ps1

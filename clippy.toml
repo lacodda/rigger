@@ -1,0 +1,6 @@
+# What a write begins with is `Db::writing`: it waits for its turn, and these
+# do not once they have read something.
+disallowed-methods = [
+    { path = "rusqlite::Connection::unchecked_transaction", reason = "use `Db::writing`, which waits for its turn" },
+    { path = "rusqlite::Connection::transaction", reason = "use `Db::writing`, which waits for its turn" },
+]

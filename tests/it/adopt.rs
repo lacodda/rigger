@@ -132,7 +132,7 @@ fn check_writes_nothing() {
     assert!(out.contains("Nothing was written."), "{out}");
 
     let list = output(data.path(), &["project", "list"]);
-    assert!(list.contains("No projects yet"), "{list}");
+    assert!(list.contains("No project is recorded yet"), "{list}");
 }
 
 #[test]

@@ -4,7 +4,8 @@ description: Write a hub back out of the record.
 ---
 
 ```
-rigger export <PROJECT> [--hub <DIR>] [--check] [--adopt] [--docs] [--json]
+rigger export <PROJECT> [--hub <DIR> [--move]] [--check] [--adopt] [--docs] [--json]
+rigger export <PROJECT> --to <DIR> [--check] [--docs] [--json]
 rigger export --all [--check] [--adopt] [--docs] [--json]
 rigger export --forget <PROJECT>|--all [--check] [--json]
 rigger export --line [--to <FILE>] [--check]
@@ -76,6 +77,21 @@ $ rigger export sample --hub C:\dev\sample\hub --check
 ```
 
 `--adopt` hands the files over, once and on purpose. After that the record owns them and a plain `export` keeps them current.
+
+## Another folder: a copy, or the hub moved
+
+Since v0.75.0 a folder that is not the project's hub does not become it in passing. Before, an export into a folder made to look at the files left the notes vault behind, and every later export and check read the folder:
+
+```console
+$ rigger export sample --hub C:\dev\look
+error: the hub of sample is C:\dev\sample\hub.
+`--move` makes C:\dev\look its hub from now on; `--to` in place of `--hub` writes a copy and leaves the hub where it is.
+```
+
+- `--move` says the hub lies in the folder of `--hub` from now on. The files of the old one stay where they are, and are yours to delete. A hub whose folder is gone has moved already, and needs no word.
+- `--to <DIR>` writes the files into a new or empty directory, which it makes when it is not there. Nothing about it is noted, so what the record knows of the hub's own files stays true. With `--docs` the copy holds the texts and the kept files too.
+
+`--check` with `--hub` asks about any folder without either word: it writes nothing.
 
 ## The handwritten texts
 

@@ -67,12 +67,15 @@ mod releasefile;
 pub mod releases;
 mod repo;
 mod report;
+mod rescue;
 mod rewritten;
 mod search;
 mod session;
 mod settings;
 mod show;
 mod skill;
+#[cfg(test)]
+mod surface;
 mod sync;
 mod tags;
 mod tail;
@@ -99,7 +102,7 @@ use crate::commands::doc::{
     answer_text, doc_add, doc_edit, doc_files, doc_history, doc_list, doc_remove, doc_show, doc_template, event_text, notes_text, rules,
 };
 use crate::commands::doctor::doctor;
-use crate::commands::export::{export_all, export_hub, export_line, forget_hubs};
+use crate::commands::export::{export_all, export_copy, export_hub, export_line, forget_hubs};
 use crate::commands::find::{find, met_again};
 use crate::commands::import::{adopt_root, import_answers, import_hub};
 use crate::commands::inbox::{digest, inbox};
@@ -108,6 +111,7 @@ use crate::commands::link::{link_add, link_drift, link_list, link_reads, link_re
 use crate::commands::milestone::{milestone_alpha, milestone_drop, milestone_met, milestone_set};
 use crate::commands::moved::project_moved;
 use crate::commands::note::{ask_within, correct, note, note_blocker, note_on_task, note_shipped, put_off, resolve, show_events, still_blocked, wish};
+use crate::commands::plan::plan;
 use crate::commands::print_json;
 use crate::commands::profile::{init, profile_add, profile_list, profile_set, profile_show, profile_use};
 use crate::commands::project::{
@@ -221,10 +225,10 @@ fn work() -> ExitCode {
         Ok(cli) => cli,
         Err(err) => return usage_error(cli::explained(err, &args)),
     };
-    match run(cli) {
+    match paths::refuse_misnamed().and_then(|()| run(cli)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("error: {err:#}");
+            eprintln!("error: {:#}", rescue::explained(err));
             ExitCode::FAILURE
         }
     }
@@ -399,6 +403,7 @@ fn run(cli: Cli) -> Result<()> {
         } => write_skill(install || dir.is_some(), dir.as_deref(), replace, template.as_deref(), print_template, json),
         Command::Show { project } => show_project(project.as_deref(), json),
         Command::Context { project, explain, budget } => show_context(project.as_deref(), json, explain, budget),
+        Command::Plan { project } => plan(project.as_deref(), json),
         Command::Go { project, force } => go_on(project.as_deref(), force, json),
         Command::Note {
             project,
@@ -637,6 +642,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Export {
             project,
             hub,
+            moved,
             all,
             line,
             to,
@@ -648,9 +654,17 @@ fn run(cli: Cli) -> Result<()> {
             _ if forget => forget_hubs(project.as_deref(), check, json),
             (true, _) => export_line(to.as_deref(), check, json),
             (false, true) => export_all(check, adopt, docs, json),
+            (false, false) if to.is_some() => export_copy(
+                &project.expect("clap requires a project without --line or --all"),
+                &to.expect("asked for above"),
+                check,
+                docs,
+                json,
+            ),
             (false, false) => export_hub(
                 &project.expect("clap requires a project without --line or --all"),
                 hub.as_deref(),
+                moved,
                 check,
                 adopt,
                 docs,
@@ -761,7 +775,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Gate { project, check } => gate(project.as_deref(), check, json),
         Command::Rules { project, about, part } => rules(project.as_deref(), &about, part, json),
         Command::Backup { keep, list } => backup(keep, list, json),
-        Command::Restore { copy, check } => restore(&copy, check, json),
+        Command::Restore { copy, check } => restore(copy.as_deref(), check, json),
         Command::Doctor { hubs } => doctor(hubs, json),
     }
 }

@@ -12,6 +12,7 @@ use crate::commands::queue::{Sat, holder_of, sit};
 use crate::commands::task::take_up;
 use crate::commands::{plural, print_json};
 use crate::context::headline;
+use crate::copies;
 use crate::db::{self, Db};
 use crate::desk::{self, Candidate, Desk, Reason};
 use crate::{activity, git, go, open, profile};
@@ -112,10 +113,17 @@ pub(crate) fn morning(json: bool) -> Result<()> {
             })
             .collect(),
     };
+    let missed = copies::missed(&db)?;
     if json {
-        return print_json(&serde_json::json!({ "date": db::today(), "projects": [], "next": [], "desk": found }));
+        return print_json(&serde_json::json!({
+            "date": db::today(), "projects": [], "next": [], "copies_missed": missed, "desk": found,
+        }));
     }
     println!("{}\n", db::today());
+    if !missed.is_empty() {
+        missed.iter().for_each(|one| println!("no copy     {}", one.line()));
+        println!();
+    }
     print!("{}", desk::render(&found.desk));
     if !found.waiting.is_empty() {
         println!("\nWaits for your answer: `rigger inbox`");
@@ -247,9 +255,8 @@ pub(crate) fn go_on_card(named: Option<&str>, force: bool, json: bool) -> Result
     let db = Db::current()?;
     let named = named.map(|name| card_named(&db, name)).transpose()?;
     let choice = choose(&db, desk::now(&db)?, named.as_ref(), force)?;
-    let (program, _) = open::assistant();
     if json {
-        return print_json(&as_json(&db, &choice, &program)?);
+        return print_json(&as_json(&db, &choice, &open::assistant().0)?);
     }
     let next = match choice {
         Choice::Start(next) => next,
@@ -269,6 +276,7 @@ pub(crate) fn go_on_card(named: Option<&str>, force: bool, json: bool) -> Result
         bail!("{} is a project, and not a card", next.card);
     };
     let at = workplace(&db, &place, card)?;
+    let program = open::ready()?;
     println!("Work on {}  {}", next.card, headline(&next.title));
     println!("  {}", desk::why(&next));
     if at.on_branch == Some(false) {

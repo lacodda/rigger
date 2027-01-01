@@ -35,7 +35,7 @@ The stage still goes to a release in the same sitting. A project with nothing pl
 
 ## `tail done`
 
-Says the plan has been gone through, with what changed, so this turn does not ask again. It asks once a turn at most: an assistant that looked and honestly found nothing good to add is not sent to look again until something has shipped. Over MCP it is `tail_done`.
+Says the plan has been gone through, with what changed, so this turn does not ask again. It asks once a turn at most: an assistant that looked and honestly found nothing good to add is not sent to look again until something has shipped.
 
 ## The ritual
 

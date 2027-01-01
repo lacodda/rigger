@@ -16,7 +16,7 @@
 
 use serde::Serialize;
 
-use crate::commands::plural;
+use crate::commands::{ADD_ONE, plural};
 use crate::db::Kind;
 use crate::hold::Holder;
 use crate::queue::{Candidate, Queue, Reason, Unfinished};
@@ -150,7 +150,7 @@ pub fn choose(queue: &Queue, named: Option<&str>, force: bool) -> Choice {
     let Some(first) = first else {
         return Choice::Nothing(match (force, !queue.order.is_empty()) {
             (true, true) => "Nothing to go on to: every project in the order is unfinished.".to_string(),
-            _ if queue.left_out.is_empty() => "Nothing to work on: no project is in the work.".to_string(),
+            _ if queue.left_out.is_empty() => format!("Nothing to work on: no project is in the work. {ADD_ONE}"),
             _ => "Nothing to work on: every project is left out - `rigger queue` says why.".to_string(),
         });
     };
@@ -224,7 +224,7 @@ pub fn first_message(target: &Target, tail: Option<&str>) -> String {
     // A neighbour's need that has not moved it yet is still its to take up.
     let moved = match (target.moved, target.early) {
         (true, true) => " It comes before its turn: `rigger queue` says why, and that comes first in this stage.",
-        (true, false) => " Its neighbours left it something to take up: `rigger queue` says what, and that comes first in this stage.",
+        (true, false) => " Something is left for it to take up: `rigger queue` says what, and that comes first in this stage.",
         (false, _) => "",
     };
     let tail = tail.unwrap_or_default();
@@ -518,7 +518,7 @@ mod tests {
         let mut due = candidate("due", None);
         due.moved = vec![asked];
         let said = first_message(&Target::of(&due), None);
-        assert!(said.contains("Its neighbours left it something to take up"), "{said}");
+        assert!(said.contains("Something is left for it to take up"), "{said}");
         assert!(!said.contains("It comes before its turn"), "{said}");
 
         let said = first_message(&Target::of(&candidate("plain", None)), None);

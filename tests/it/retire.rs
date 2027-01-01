@@ -220,7 +220,10 @@ fn the_assistant_door_refuses_it_too() {
         ("record_decision", json!({ "project": "attic", "text": "Paint it" })),
         ("set_next_step", json!({ "project": "attic", "text": "Paint it" })),
         ("wish", json!({ "project": "sample", "text": "Shelves", "from": "attic" })),
-        ("link", json!({ "from": "sample", "to": "attic" })),
+        (
+            "ask_owner",
+            json!({ "project": "attic", "text": "Which colour?", "kind": "decide", "advice": "White" }),
+        ),
     ];
     for (n, (tool, arguments)) in tools.into_iter().enumerate() {
         let answer = ask(10 + n as i64, "tools/call", json!({ "name": tool, "arguments": arguments }));

@@ -138,13 +138,60 @@ fn a_hub_survives_being_written_from_the_record() {
 
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&out).assert().success();
 
     for (name, source) in [("План.md", PLAN), ("Изменения.md", CHANGES), ("Дневник.md", DIARY)] {
         assert_eq!(body(&out.join(name)), source, "{name} came back different");
     }
     // And the source hub is untouched: an export writes where it is told.
     assert_eq!(std::fs::read_to_string(hub.join("План.md")).unwrap(), PLAN);
+}
+
+/// Looking at the files in another folder made that folder the hub, and the
+/// notes vault went stale without a word: moving takes the word for it.
+#[test]
+fn a_hub_moves_by_a_word_and_a_copy_leaves_it() {
+    let data = tempfile::tempdir().unwrap();
+    rigger(data.path()).arg("init").assert().success();
+    let hub = project(data.path(), "alpha");
+    rigger(data.path()).args(["export", "alpha", "--adopt"]).assert().success();
+    let digests = || output(data.path(), &["doctor", "--hubs", "--json"]);
+    let before = digests();
+
+    let other = data.path().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&other).assert().failure().stderr(
+        predicate::str::contains("the hub of alpha is")
+            .and(predicate::str::contains("--move"))
+            .and(predicate::str::contains("--to")),
+    );
+    assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0, "a refused export wrote something");
+
+    // A copy says what the hub says, and the record goes on knowing the hub.
+    rigger(data.path()).args(["export", "alpha", "--to"]).arg(&other).assert().success();
+    assert_eq!(std::fs::read(other.join("План.md")).unwrap(), std::fs::read(hub.join("План.md")).unwrap());
+    assert_eq!(digests(), before);
+    rigger(data.path())
+        .args(["export", "alpha", "--to"])
+        .arg(&other)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("not an empty directory"));
+    // One that is not there yet is made, and only asked about it is not.
+    let fresh = data.path().join("fresh");
+    rigger(data.path()).args(["export", "alpha", "--check", "--to"]).arg(&fresh).assert().success();
+    assert!(!fresh.exists());
+    rigger(data.path()).args(["export", "alpha", "--docs", "--to"]).arg(&fresh).assert().success();
+    assert!(fresh.join("План.md").is_file());
+    assert_eq!(digests(), before);
+
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&other).assert().success();
+    let moved = output(data.path(), &["export", "alpha", "--check"]);
+    assert!(moved.contains("other is already what the record says"), "{moved}");
+
+    // A hub that is gone has moved already: the folder named is where to.
+    std::fs::remove_dir_all(&other).unwrap();
+    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&hub).assert().success();
 }
 
 /// The same record twice gives the same bytes. The mark carries no
@@ -157,7 +204,7 @@ fn the_same_record_writes_the_same_bytes() {
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
 
-    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&out).assert().success();
     let first: Vec<String> = ["План.md", "Изменения.md", "Дневник.md"].iter().map(|n| body(&out.join(n))).collect();
 
     let again = output(data.path(), &["export", "alpha", "--hub", out.to_str().unwrap()]);
@@ -194,7 +241,7 @@ fn a_changelog_keeps_the_order_its_hub_had() {
 
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "beta", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "beta", "--move", "--hub"]).arg(&out).assert().success();
 
     let text = std::fs::read_to_string(out.join("Изменения.md")).unwrap();
     let at = |v: &str| text.find(v).unwrap_or_else(|| panic!("{v} is missing from\n{text}"));
@@ -279,7 +326,7 @@ fn importing_what_was_exported_changes_nothing() {
     project(data.path(), "alpha");
     let out = data.path().join("out");
     std::fs::create_dir_all(&out).unwrap();
-    rigger(data.path()).args(["export", "alpha", "--hub"]).arg(&out).assert().success();
+    rigger(data.path()).args(["export", "alpha", "--move", "--hub"]).arg(&out).assert().success();
 
     let report = output(data.path(), &["import", "alpha", "--hub", out.to_str().unwrap(), "--json"]);
     let report: serde_json::Value = serde_json::from_str(&report).unwrap();

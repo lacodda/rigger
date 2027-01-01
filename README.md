@@ -121,6 +121,7 @@ The whole first week, command by command: [Your first week](https://lacodda.gith
 - **`rigger go`** - which project to work on now, the one reason it comes first, and your assistant started on it for one theme; nothing new starts while the last one is not over, or a finished version has no tag.
 - **Your inbox and a queue with weights** - `rigger queue` puts every project in the order it gets a turn, `rigger priority` sets how often one comes round - derived from the same record rather than kept by hand.
 - **`--json` on every command**, each field held by a test to its reference page.
+- **A record that comes back.** A copy a day, beside the record and in a second place you name. `doctor` reads every page and names the copy to go back to; `restore` puts it back with what the damaged file still tells of the time since.
 - **Hubs as an export.** Markdown notes are written from the record and kept that way: the end of each sitting writes again what nobody touched, and `doctor --hubs` names what somebody did. A hand-kept hub [moves into the record](https://lacodda.github.io/rigger/guides/from-a-hub/) in one command, every note in it.
 
 ## Status
@@ -140,6 +141,15 @@ curl -fsSL https://raw.githubusercontent.com/lacodda/rigger/main/tools/install.s
 ```bash
 npm i -g @lacodda/rigger
 cargo install rigger
+```
+
+Windows and Linux on x86_64, macOS on arm64; the Linux build runs on any distribution. The two scripts also connect the coding assistant they find; after npm or cargo, `rigger connect` does it. Then, in a new terminal, the first project and the first version of it:
+
+```bash
+cd sample                  # a repository, or any folder you work in
+rigger project add .
+rigger version add . v0.1.0 --title "First light" --task "read a sheet"
+rigger                     # what comes next, and why
 ```
 
 `rigger update` brings in the newest release later on.

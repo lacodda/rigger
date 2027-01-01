@@ -18,13 +18,17 @@ mod blockers;
 mod cards;
 mod checks;
 mod commits;
+mod copied;
 mod corrections;
 mod diary;
 mod documents;
 mod events;
+mod health;
 mod later;
 mod leftovers;
 mod links;
+#[cfg(test)]
+mod lived;
 mod milestone;
 mod mockups;
 mod numbers;
@@ -32,6 +36,7 @@ mod plan;
 mod projects;
 mod prose;
 mod releases;
+mod salvage;
 mod search;
 mod sessions;
 mod stretch;
@@ -43,12 +48,13 @@ mod versions;
 mod why;
 
 pub use asks::{Ask, AskKind, Asking};
-pub use backups::{Tally, carry, copies_in, look_into, stamp_of, thin_out};
+pub use backups::{Tally, carry, copies_in, glance_into, identity_of, lay_aside, look_into, newest_first, stamp_of, tally_of, thin_out};
 pub use blockers::{Blocking, HeldTag};
 pub use cards::{Attachment, CardRead};
 pub use corrections::Correction;
 pub use documents::{DOC_KINDS, DocLine, Document, NewText, RULES_KIND, SINGULAR_DOC_KINDS, Text, Writer, foremost, more_documents, slugify};
 pub use events::{Asked, AskedOf, DigestFacts, EventText, EventWritten, NextStep, RecentEvent, Resolved, Waiting};
+pub use health::{ENOUGH, Health, NoRecord, health_of, is_there, stops_writing, tells_of_damage, tells_of_no_writing};
 pub use later::{Later, LaterCount, LaterKind};
 pub use leftovers::Leftovers;
 pub use links::NewLink;
@@ -59,8 +65,9 @@ pub use plan::{CurrentStage, PlanNow};
 pub use projects::{DESK, Kind, Mark, Project};
 pub use prose::{ProseFrom, written_heading};
 pub use releases::{Delivered, EarlyBuild, VersionFacts, is_early, leads_to, named_order};
+pub use salvage::Salvaged;
 pub use search::{ComposedTexts, Found, FoundDoc, Narrow};
-pub use sessions::{On, Session, ToNeighbour, conversation, hold_conversation};
+pub use sessions::{HANDED_CONVERSATION, On, Session, ToNeighbour, conversation, hold_conversation};
 pub use stretch::{Stretch, WorkedOn};
 pub use tasks::{Claims, LineRule, TASK_STATUSES, Task, is_open_status};
 pub use theme::{Theme, by_theme};
@@ -106,6 +113,11 @@ fn understood(conn: &Connection, schema: u32, path: &Path) -> Result<()> {
     )
 }
 
+/// How long a command waits while others write. A sync of the whole line or a
+/// copy of the record holds it for a second or two, and there may be several in
+/// a row: an answer half a minute late is better than a word that was lost.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
 pub struct Db {
     conn: Connection,
     path: PathBuf,
@@ -138,12 +150,23 @@ impl Db {
     /// Writes several things as one: all of them are kept or none is, and a
     /// thousand of them cost one write to the disk and not a thousand.
     ///
-    /// Nothing slow belongs in it, for nobody else writes meanwhile.
+    /// A write that is checked by looking at what it made can take itself back
+    /// so. Nothing slow belongs in it, for nobody else writes meanwhile.
     pub(crate) fn at_once<T>(&self, write: impl FnOnce() -> Result<T>) -> Result<T> {
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let tx = self.writing()?;
         let written = write()?;
         tx.commit()?;
         Ok(written)
+    }
+
+    /// Begins a write, and waits for its turn if somebody else is writing.
+    ///
+    /// The turn is asked for at the start and not at the first write. A
+    /// transaction that has read already cannot wait for one: whoever writes
+    /// waits for the readers, so SQLite refuses the second on the spot, and of
+    /// 120 notes taken at the same moment one was lost to it.
+    fn writing(&self) -> Result<Transaction<'_>> {
+        Ok(Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?)
     }
 
     /// Creates the database (and its directory) if needed and migrates it
@@ -159,16 +182,30 @@ impl Db {
 
     /// The record of the profile in use: where every command begins.
     pub fn current() -> Result<Db> {
-        Db::open(&crate::paths::db_path()?)
+        let db = Db::open(&crate::paths::db_path()?)?;
+        // A record nothing can be written into is read all the same.
+        let _ = db.settle();
+        Ok(db)
     }
 
     /// Opens an existing database; a missing file is the "run `rigger init`
     /// first" case, reported as such rather than as a fresh empty database.
     pub fn open(path: &Path) -> Result<Db> {
         if !path.exists() {
-            bail!("no database at {} - run `rigger init` first", path.display());
+            return Err(NoRecord::Missing(path.to_path_buf()).into());
         }
         let db = Db::connect(path)?;
+        if db.is_empty()? {
+            return Err(NoRecord::Empty(path.to_path_buf()).into());
+        }
+        if db.conn.is_readonly("main")? && db.schema_version()? < SCHEMA_VERSION {
+            // An older record that cannot be written is read as this rigger
+            // would have it, and what is written into it is refused.
+            let read = db.in_memory()?;
+            read.bring_up(read.schema_version()?, SCHEMA_VERSION)?;
+            read.conn.pragma_update(None, "query_only", "ON")?;
+            return Ok(read);
+        }
         db.migrate()?;
         Ok(db)
     }
@@ -185,8 +222,49 @@ impl Db {
         Ok(Some((schema, understood(&conn, schema, path).is_ok())))
     }
 
+    /// The whole of it in memory: what is written there is forgotten with it.
+    fn in_memory(&self) -> Result<Db> {
+        let mut conn = Connection::open_in_memory()?;
+        rusqlite::backup::Backup::new(&self.conn, &mut conn)?.run_to_completion(i32::MAX, PATIENCE, None)?;
+        Db::over(conn, &self.path)
+    }
+
+    /// Answers a question that notes what it learns on the way: what git says
+    /// now, what GitHub does. Where the record cannot be written - a file that
+    /// is only to be read, a disk with no room - the answer is worth no less,
+    /// and the notes are made in a copy in memory that goes with the question.
+    pub fn read_through<T>(&self, answer: impl Fn(&Db) -> Result<T>) -> Result<T> {
+        if !self.conn.is_readonly("main")? {
+            match answer(self) {
+                Err(why) if tells_of_no_writing(&why) => {}
+                answered => return answered,
+            }
+        }
+        eprintln!("note: the record cannot be written, so what git says now is shown and not kept");
+        answer(&self.in_memory()?)
+    }
+
+    /// Whether the file is there and no record is in it: what is left of one
+    /// when a disk was full, or a sync wrote the name and not yet the contents.
+    fn is_empty(&self) -> Result<bool> {
+        if self.schema_version()? > 0 {
+            return Ok(false);
+        }
+        // One being founded this moment is empty until it is whole.
+        if !self.conn.is_readonly("main")? {
+            self.writing()?;
+        }
+        Ok(self.schema_version()? == 0)
+    }
+
     fn connect(path: &Path) -> Result<Db> {
         let conn = Connection::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+        Db::over(conn, path)
+    }
+
+    /// Makes a connection one the code here works through.
+    fn over(conn: Connection, path: &Path) -> Result<Db> {
+        conn.busy_timeout(PATIENCE)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         // `day(moment)`, so that a query and the code beside it have one idea
         // of which day a moment fell on.
@@ -219,12 +297,13 @@ impl Db {
                 backup.display()
             );
         }
-        self.bring_up(current)
+        self.bring_up(current, SCHEMA_VERSION)
     }
 
-    /// Runs every migration a record at schema `current` has not had. Copying
-    /// it first is the caller's: a record read out of a copy needs none.
-    fn bring_up(&self, current: u32) -> Result<()> {
+    /// Runs every migration a record at schema `current` has not had, up to
+    /// `target`. Copying it first is the caller's: a record read out of a copy
+    /// needs none.
+    fn bring_up(&self, current: u32, target: u32) -> Result<()> {
         if current == 0 {
             // A record that does not exist yet comes to be whole or not at all,
             // and in one write to the disk rather than one a migration.
@@ -232,11 +311,14 @@ impl Db {
         } else {
             // One that holds something goes a version at a time: whatever stops
             // it, it stands at a version some rigger wrote.
-            for next in current as usize + 1..=MIGRATIONS.len() {
+            for next in current as usize + 1..=target as usize {
                 self.apply(&MIGRATIONS[..next], next as u32 - 1)?;
             }
         }
-        self.repair()?;
+        // Only a record at the last schema is asked for what the last has.
+        if target == SCHEMA_VERSION {
+            self.repair()?;
+        }
         Ok(())
     }
 
@@ -244,7 +326,7 @@ impl Db {
     /// transaction. Does nothing to a record another process has moved on in
     /// the meantime: two commands may well open it at once after an update.
     fn apply(&self, migrations: &[&str], from: u32) -> Result<()> {
-        let write = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let write = self.writing()?;
         if self.schema_version()? != from {
             return Ok(());
         }
@@ -268,6 +350,12 @@ impl Db {
 
     pub fn schema_version(&self) -> Result<u32> {
         Ok(self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+    }
+
+    /// Refuses a record that a newer rigger has changed past what this one can
+    /// work on since it was opened: a server has it open for days.
+    pub fn still_understood(&self) -> Result<()> {
+        understood(&self.conn, self.schema_version()?, &self.path)
     }
 
     /// Puts back a column an edited migration left out.
@@ -321,28 +409,15 @@ impl Db {
     /// how `import --check` came to write the whole import it was asked
     /// only to describe.
     pub fn rehearse<T>(&self, f: impl FnOnce(&Db) -> Result<T>) -> Result<T> {
-        self.conn.execute_batch("SAVEPOINT rehearsal")?;
+        let write = self.writing()?;
         let out = f(self);
-        self.conn.execute_batch("ROLLBACK TO rehearsal; RELEASE rehearsal")?;
-        out
-    }
-
-    /// Runs `f` and keeps what it wrote only if it succeeded: a write that
-    /// is checked by looking at what it made has to be able to take itself
-    /// back.
-    pub fn all_or_nothing<T>(&self, f: impl FnOnce(&Db) -> Result<T>) -> Result<T> {
-        self.conn.execute_batch("SAVEPOINT attempt")?;
-        let out = f(self);
-        self.conn.execute_batch(match out.is_ok() {
-            true => "RELEASE attempt",
-            false => "ROLLBACK TO attempt; RELEASE attempt",
-        })?;
+        write.rollback()?;
         out
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{Db, Kind};
 
     /// A migration that fails takes the ones before it with it, so a record
@@ -367,6 +442,41 @@ mod tests {
         // One that another process has moved on is left as it stands.
         db.apply(&["CREATE TABLE first (id INTEGER);"], 0).unwrap();
         assert_eq!(db.schema_version().unwrap(), 1);
+    }
+
+    /// Two sessions write at the same moment every day. The one that comes
+    /// second waits, however much it has to read before it writes.
+    #[test]
+    fn a_write_waits_for_the_one_before_it() {
+        let (dir, db, project) = scratch();
+        let path = dir.path().join("rigger.db");
+        let first = db.writing().unwrap();
+        db.set_setting("first", Some("written")).unwrap();
+        let second = std::thread::spawn(move || {
+            let db = Db::open(&path).unwrap();
+            db.retire(project, "Done with it")
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        first.commit().unwrap();
+        assert_eq!(second.join().unwrap().unwrap(), super::Change::Updated);
+    }
+
+    /// A disk that fills up in the middle of a question does not cost the
+    /// answer, only the notes that were made on the way to it.
+    #[test]
+    fn a_question_is_answered_with_no_room_to_note_what_it_learnt() {
+        let (_dir, db, _) = scratch();
+        let pages: i64 = db.conn.query_row("PRAGMA page_count", [], |row| row.get(0)).unwrap();
+        db.conn.pragma_update_and_check(None, "max_page_count", pages, |_| Ok(())).unwrap();
+        let noted = "a long note ".repeat(4096);
+        let answer = |db: &Db| {
+            db.set_setting("noted", Some(&noted))?;
+            Ok(db.setting("noted")?.map(|noted| noted.len()))
+        };
+        let full = answer(&db).unwrap_err();
+        assert!(super::tells_of_no_writing(&full), "{full:#}");
+        assert_eq!(db.read_through(answer).unwrap(), Some(noted.len()));
+        assert_eq!(db.setting("noted").unwrap(), None);
     }
 
     pub(super) fn scratch() -> (tempfile::TempDir, Db, i64) {

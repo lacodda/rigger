@@ -60,7 +60,7 @@ dunce = "1"
 flate2 = "1.2"
 # Every read of git goes through the line's git library, so that what the
 # line has learnt about gitoxide lives in one crate (see src/git.rs).
-furca-core = "0.20"
+furca-core = "0.22"
 jiff = "1"
 # The line's MCP server, in this repository and at a version of its own.
 lacodda-mcp = { version = "0.1.0", path = "crates/lacodda-mcp" }

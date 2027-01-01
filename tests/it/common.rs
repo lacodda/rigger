@@ -57,7 +57,12 @@ pub fn without_assistants() -> &'static OsStr {
 
 /// The program as a process a test talks to while it runs.
 pub fn process() -> std::process::Command {
-    let mut cmd = std::process::Command::new(assert_cmd::cargo::cargo_bin("rigger"));
+    process_of(&assert_cmd::cargo::cargo_bin("rigger"))
+}
+
+/// A copy of it in another place.
+pub fn process_of(program: &Path) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
     for assistant in ASSISTANTS {
         cmd.env_remove(assistant);
     }
@@ -200,7 +205,7 @@ pub fn releases(stable: &str, tags: &[&str], files: &Path) -> String {
     use std::io::{BufRead, BufReader, Write};
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let place = format!("http://{}/releases", server.local_addr().unwrap());
-    let targets = ["x86_64-pc-windows-msvc.zip", "x86_64-unknown-linux-gnu.tar.gz", "aarch64-apple-darwin.tar.gz"];
+    let targets = ["x86_64-pc-windows-msvc.zip", "x86_64-unknown-linux-musl.tar.gz", "aarch64-apple-darwin.tar.gz"];
     let list: Vec<Value> = tags
         .iter()
         .map(|tag| {

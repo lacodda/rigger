@@ -138,7 +138,7 @@ impl Db {
         if text.is_empty() {
             bail!("a question needs its text");
         }
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let change = match on.card {
             Some(card) => self.record_task_event(on.project, card, "question", text, &now(), author)?,
             None => self.record_event(on.project, "question", text, &now(), author)?,

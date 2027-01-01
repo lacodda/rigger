@@ -83,7 +83,7 @@ pub(crate) fn export_line(to: Option<&Path>, check: bool, json_out: bool) -> Res
 /// The point at which the hub stops being where work is written down and
 /// becomes a view of what was written down somewhere else. The generated
 /// files are always written; the handwritten texts only with `--docs`.
-pub(crate) fn export_hub(project: &str, hub_dir: Option<&Path>, check: bool, adopt: bool, docs: bool, json: bool) -> Result<()> {
+pub(crate) fn export_hub(project: &str, hub_dir: Option<&Path>, moved: bool, check: bool, adopt: bool, docs: bool, json: bool) -> Result<()> {
     let db = Db::current()?;
     let project = open_project(&db, project)?;
     // A directory named on the command line has to be there: a mistyped one
@@ -94,6 +94,12 @@ pub(crate) fn export_hub(project: &str, hub_dir: Option<&Path>, check: bool, ado
         Some(dir) => dir.to_path_buf(),
         None => recorded_hub(&project)?,
     };
+    if !check {
+        ensure_not_the_originals(&db, &hub_dir)?;
+    }
+    if !moved && !check {
+        ensure_its_hub(&project, &hub_dir)?;
+    }
     if !adopt && !check {
         let by_hand = hubfile::by_hand(&db, &project, &hub_dir)?;
         if let Some(first) = by_hand.first() {
@@ -104,8 +110,25 @@ Check what would change with `--check`, then hand it over with `--adopt`.",
             );
         }
     }
-    let HubWritten { dir: hub_dir, written, diffs } = write_hub(&db, &project, &hub_dir, check, docs)?;
+    let wrote = write_hub(&db, &project, &hub_dir, Keeps::Hub, check, docs)?;
+    say_written(&project, &wrote, check, json)
+}
 
+/// Writes a project's files into a directory of their own, the hub and what
+/// the record knows of it left as they are: something to read, hand over or
+/// try on, never written over what is already there.
+pub(crate) fn export_copy(project: &str, to: &Path, check: bool, docs: bool, json: bool) -> Result<()> {
+    let db = Db::current()?;
+    let project = open_project(&db, project)?;
+    if to.exists() && !to.read_dir().is_ok_and(|mut inside| inside.next().is_none()) {
+        bail!("{} is not an empty directory; a copy goes into a new one", to.display());
+    }
+    let wrote = write_hub(&db, &project, to, Keeps::Copy, check, docs)?;
+    say_written(&project, &wrote, check, json)
+}
+
+fn say_written(project: &db::Project, wrote: &HubWritten, check: bool, json: bool) -> Result<()> {
+    let HubWritten { dir: hub_dir, written, diffs } = wrote;
     if json {
         println!(
             "{}",
@@ -115,7 +138,7 @@ Check what would change with `--check`, then hand it over with `--adopt`.",
     }
 
     let changed = written.iter().filter(|w| !w.unchanged).count();
-    for file in &written {
+    for file in written {
         let state = match (file.unchanged, check) {
             (true, _) => "unchanged",
             (false, true) => "would change",
@@ -123,7 +146,7 @@ Check what would change with `--check`, then hand it over with `--adopt`.",
         };
         println!("  {:<14} {state:<12} {} bytes", file.file, file.bytes);
     }
-    for (file, lines) in &diffs {
+    for (file, lines) in diffs {
         if lines.is_empty() {
             continue;
         }
@@ -138,6 +161,49 @@ Check what would change with `--check`, then hand it over with `--adopt`.",
         (n, false) => println!("\n{} wrote {} of {} files.", project.name, n, written.len()),
     }
     Ok(())
+}
+
+/// Refuses to write a project's hub into another directory than its own.
+///
+/// What is written is the project's hub from then on, and the one before goes
+/// stale without a word: an export into a folder made to look at the files left
+/// the notes vault behind by a week. Where its own is gone, moved by hand, the
+/// directory named is the answer and not a question.
+fn ensure_its_hub(project: &db::Project, named: &Path) -> Result<()> {
+    let Some(own) = project.hub_path.as_deref().map(Path::new).filter(|own| own.is_dir()) else {
+        return Ok(());
+    };
+    let spelt = |dir: &Path| dunce::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if spelt(own) == spelt(named) {
+        return Ok(());
+    }
+    bail!(
+        "the hub of {} is {}.
+`--move` makes {} its hub from now on; `--to` in place of `--hub` writes a copy and leaves the hub where it is.",
+        project.name,
+        own.display(),
+        named.display()
+    )
+}
+
+/// Refuses a copy of a record the hubs of the one it was copied from.
+fn ensure_not_the_originals(db: &Db, hub_dir: &Path) -> Result<()> {
+    let Some(original) = db.whose_hub(hub_dir)? else { return Ok(()) };
+    bail!(
+        "this record is a copy of {}, and {} is that one's hub.
+`--to <DIR>` writes the files apart; `--hub <DIR> --move` gives the copy a hub of its own.",
+        original.display(),
+        hub_dir.display()
+    )
+}
+
+/// What the files written are to the record.
+#[derive(Clone, Copy, PartialEq)]
+enum Keeps {
+    /// The project's hub, noted as such and each file by what it says.
+    Hub,
+    /// A copy, of which nothing is noted.
+    Copy,
 }
 
 /// What writing one hub did.
@@ -155,13 +221,19 @@ struct HubWritten {
 ///
 /// A file kept by hand is the caller's to refuse before this runs: `--all`
 /// refuses for every hub before it writes into any.
-fn write_hub(db: &Db, project: &db::Project, hub_dir: &Path, check: bool, docs: bool) -> Result<HubWritten> {
+fn write_hub(db: &Db, project: &db::Project, hub_dir: &Path, keeps: Keeps, check: bool, docs: bool) -> Result<HubWritten> {
     if !check && !hub_dir.is_dir() {
         std::fs::create_dir_all(hub_dir).with_context(|| format!("cannot make {}", hub_dir.display()))?;
     }
     // Spelt the way the platform spells it, the way import records it.
     let hub_dir = dunce::canonicalize(hub_dir).unwrap_or_else(|_| hub_dir.to_path_buf());
-    let present = hub_dir.is_dir();
+    let noted = keeps == Keeps::Hub && !check;
+    // A text without a file of its own is named after the one in the hub that
+    // says the same, and a copy names it alike.
+    let beside = match keeps {
+        Keeps::Hub => hub_dir.is_dir().then(|| hub_dir.clone()),
+        Keeps::Copy => hubfile::dir_of(project),
+    };
 
     // The handwritten texts are planned always and written only when asked
     // for. Off by default because they are a cache and nothing reads them
@@ -170,8 +242,8 @@ fn write_hub(db: &Db, project: &db::Project, hub_dir: &Path, check: bool, docs: 
     // Planned all the same, so that one already saying what the record says
     // is noted as such - an edit to it later is then told apart from a file
     // of unknown history.
-    let planned = hubfile::planned(db, project, true, present.then_some(hub_dir.as_path()))?;
-    if !check {
+    let planned = hubfile::planned(db, project, true, beside.as_deref())?;
+    if noted {
         db.set_hub_path(project.id, &hub_dir)?;
     }
 
@@ -181,7 +253,7 @@ fn write_hub(db: &Db, project: &db::Project, hub_dir: &Path, check: bool, docs: 
         let path = hub_dir.join(&file.name);
         let before = std::fs::read_to_string(&path).unwrap_or_default();
         if !file.generated && !docs {
-            if !check && !before.is_empty() && db::lf(&before) == file.text.as_str() {
+            if noted && !before.is_empty() && db::lf(&before) == file.text.as_str() {
                 hubfile::account(db, project.id, file, &before)?;
             }
             continue;
@@ -191,8 +263,14 @@ fn write_hub(db: &Db, project: &db::Project, hub_dir: &Path, check: bool, docs: 
         // source on every line - which is not a diff anybody reads.
         let text = export::with_line_ending(&file.text, export::line_ending(&before));
         let unchanged = before == text;
-        if !check {
-            hubfile::write(db, project.id, &hub_dir, file)?;
+        match keeps {
+            _ if check => {}
+            Keeps::Hub => {
+                hubfile::write(db, project.id, &hub_dir, file)?;
+            }
+            Keeps::Copy => {
+                hubfile::put(&hub_dir, file)?;
+            }
         }
         // What would change, not just which file: the question `--check`
         // answers is whether a hand-written line is about to be lost.
@@ -255,12 +333,15 @@ Check what would change with `--check`, then hand them over with `--adopt`.",
     let mut planned = Vec::new();
     for project in &projects {
         let dir = recorded_hub(project)?;
+        if !check {
+            ensure_not_the_originals(&db, &dir)?;
+        }
         let gone = !dir.is_dir();
         planned.push((project, dir, gone));
     }
     let mut hubs = Vec::new();
     for (project, dir, gone) in planned {
-        let out = write_hub(&db, project, &dir, check, docs)?;
+        let out = write_hub(&db, project, &dir, Keeps::Hub, check, docs)?;
         hubs.push((project.name.clone(), out, gone));
     }
 

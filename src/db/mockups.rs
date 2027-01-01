@@ -82,7 +82,7 @@ impl Db {
     /// Says that themes begin with a mockup. One that has a mockup already
     /// keeps it.
     pub fn want_mockup(&self, themes: &[i64]) -> Result<Vec<Theme>> {
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         self.themes_of_one_project(themes)?;
         for theme in themes {
             self.conn
@@ -99,7 +99,7 @@ impl Db {
         if url.is_empty() || url.contains(char::is_whitespace) {
             bail!("a mockup is shown by a link or a path without spaces");
         }
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let project = self.themes_of_one_project(themes)?;
         let text = match words.map(str::trim).filter(|w| !w.is_empty()) {
             Some(words) if words.contains(url) => words.to_string(),
@@ -129,7 +129,7 @@ impl Db {
     /// The owner's yes to the mockup of these themes, given somewhere else than
     /// in answer to its question.
     pub fn approve_mockup(&self, themes: &[i64], url: Option<&str>) -> Result<Vec<Theme>> {
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let project = self.themes_of_one_project(themes)?;
         let before = self.asked_about(themes)?;
         for (id, theme) in themes.iter().zip(self.themes(themes)?) {
@@ -166,7 +166,7 @@ impl Db {
         if themes.is_empty() {
             bail!("[{question}] asks about no mockup, so there is nothing to approve; answer it in words");
         }
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         let resolved = self.resolve_event(question, Some(words), false)?;
         self.conn
             .execute("UPDATE mockups SET approved_at = ?1 WHERE asked = ?2", params![now(), question])?;
@@ -176,7 +176,7 @@ impl Db {
 
     /// Says that themes need no mockup after all.
     pub fn forget_mockup(&self, themes: &[i64]) -> Result<Vec<Theme>> {
-        let write = self.conn.unchecked_transaction()?;
+        let write = self.writing()?;
         self.themes_of_one_project(themes)?;
         let before = self.asked_about(themes)?;
         for theme in themes {

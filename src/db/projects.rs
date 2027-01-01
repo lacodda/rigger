@@ -268,7 +268,7 @@ impl Db {
     /// one that says why it was retired has to get in before the door
     /// closes. Retiring a retired project changes nothing and says so.
     pub fn retire(&self, project_id: i64, why: &str) -> Result<Change> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         let retired: Option<String> = tx.query_row("SELECT retired_at FROM projects WHERE id = ?1", [project_id], |r| r.get(0))?;
         if retired.is_some() {
             return Ok(Change::Unchanged);
@@ -291,7 +291,7 @@ impl Db {
     /// back - and why, when that is said - as a decision. The door opens
     /// before the decision is written, the reverse of `retire`.
     pub fn unretire(&self, project_id: i64, why: Option<&str>) -> Result<Change> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         let retired: Option<String> = tx.query_row("SELECT retired_at FROM projects WHERE id = ?1", [project_id], |r| r.get(0))?;
         let Some(since) = retired else {
             return Ok(Change::Unchanged);
@@ -457,7 +457,7 @@ impl Db {
 
     /// Puts projects at other paths, each with its hub, all or none.
     pub fn set_places(&self, places: &[(i64, String, Option<String>)]) -> Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.writing()?;
         // Out of the way first: one may take the place another is leaving.
         for (id, ..) in places {
             tx.execute("UPDATE projects SET path = 'moving:' || id WHERE id = ?1", [id])?;

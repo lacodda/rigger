@@ -62,7 +62,11 @@ const QUIET_FOR: jiff::SignedDuration = jiff::SignedDuration::from_hours(12);
 /// What an assistant names its conversation by, to every command it runs.
 /// Codex first: started from Claude Code it hands on the other's name too, and
 /// the other way round is not met with.
-const CONVERSATIONS: [&str; 2] = ["CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"];
+const CONVERSATIONS: [&str; 3] = ["CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", HANDED_CONVERSATION];
+
+/// How a server hands the conversation it holds to the newer program it has a
+/// request answered by, where the assistant named none to either.
+pub const HANDED_CONVERSATION: &str = "RIGGER_CONVERSATION";
 
 /// The conversation of the sitting this process holds, for a server an
 /// assistant told nothing about whose it is.
@@ -212,7 +216,7 @@ impl Db {
     /// race whenever the moment grew. Here there is no moment, and a hold that
     /// is refused leaves no session behind.
     pub fn start_session_held<T>(&self, on: impl Into<On>, at: &str, hold: impl FnOnce(&Session) -> Result<T>) -> Result<(Session, Change, T)> {
-        let opening = self.conn.unchecked_transaction()?;
+        let opening = self.writing()?;
         let (session, change) = self.start_session(on, at)?;
         let held = hold(&session)?;
         opening.commit()?;
@@ -252,6 +256,11 @@ impl Db {
             .parse::<jiff::Timestamp>()
             .is_ok_and(|at| jiff::Timestamp::now().duration_since(at) >= QUIET_FOR);
         Ok(quiet.then_some(last))
+    }
+
+    /// When the last sitting that ended did, whatever project it was on.
+    pub fn last_sitting_ended(&self) -> Result<Option<String>> {
+        Ok(self.conn.query_row("SELECT MAX(ended_at) FROM sessions", [], |row| row.get(0))?)
     }
 
     /// Closes the open session.

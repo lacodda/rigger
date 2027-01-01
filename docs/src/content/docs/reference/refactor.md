@@ -43,7 +43,7 @@ It takes the project's own turn, not an extra one, and moves nothing in the [que
 
 ## `refactor done`
 
-Says a project was refactored, or looked at and did not need it, with what was measured. That starts the count to its next one, and takes this week's slot. Over MCP it is `refactor_done`.
+Says a project was refactored, or looked at and did not need it, with what was measured. That starts the count to its next one, and takes this week's slot.
 
 ## The numbers
 
