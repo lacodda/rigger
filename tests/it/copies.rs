@@ -414,19 +414,20 @@ fn a_copy_of_a_record_leaves_what_is_the_originals_alone() {
         }
     };
     copied(&data, &apart);
-    let hub_before = std::fs::read(hub.join("Дневник.md")).unwrap();
+    let hub_before = std::fs::read(hub.join("План.md")).unwrap();
     let in_cloud = || files_under(&cloud).len();
     let clouded = in_cloud();
 
-    let sitting = |data: &Path| {
+    // A version in the plan is in the hub whatever second it was written in.
+    let sitting = |data: &Path, version: &str| {
         output(data, &["session", "start", "alpha"]);
-        output(data, &["note", "alpha", "Tried it on.", "--kind", "decision"]);
+        output(data, &["version", "add", "alpha", version, "--task", "Tried it on"]);
         output(data, &["session", "end", "alpha"])
     };
-    let said = sitting(&apart);
+    let said = sitting(&apart, "v0.1.0");
     assert!(said.contains("left the hub as it was: this record is a copy of"), "{said}");
     output(&apart, &["backup"]);
-    assert_eq!(std::fs::read(hub.join("Дневник.md")).unwrap(), hub_before, "the copy wrote the original's hub");
+    assert_eq!(std::fs::read(hub.join("План.md")).unwrap(), hub_before, "the copy wrote the original's hub");
     assert_eq!(in_cloud(), clouded, "the copy put a copy of itself beside the original's");
     assert!(!code.join("alpha").join("ran.txt").exists(), "the copy ran the project's own command");
     assert!(refusal(&apart, &["export", "alpha"]).contains("is that one's hub"));
@@ -438,11 +439,11 @@ fn a_copy_of_a_record_leaves_what_is_the_originals_alone() {
     let own = home.path().join("own");
     std::fs::create_dir_all(&own).unwrap();
     output(&apart, &["export", "alpha", "--move", "--hub", own.to_str().unwrap()]);
-    let said = sitting(&apart);
+    let said = sitting(&apart, "v0.2.0");
     assert!(said.contains("brought the hub up to date"), "{said}");
 
     // The original goes on as it was: nobody has edited its hub.
-    let said = sitting(&data);
+    let said = sitting(&data, "v0.1.0");
     assert!(said.contains("brought the hub up to date") && !said.contains("holds edits"), "{said}");
     assert!(code.join("alpha").join("ran.txt").exists());
 
