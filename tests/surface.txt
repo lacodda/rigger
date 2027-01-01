@@ -1,4 +1,4 @@
-# The promise of rigger 0
+# The promise of rigger 2
 rigger
 rigger --json
 rigger --json may be left out
@@ -4207,6 +4207,7 @@ variable RIGGER_ASSISTANT
 variable RIGGER_DATA_DIR
 variable RIGGER_EDITOR
 variable RIGGER_FFMPEG
+variable RIGGER_FROM
 variable RIGGER_GH
 variable RIGGER_INSTALL_DIR
 variable RIGGER_INTAKE_DIRS
